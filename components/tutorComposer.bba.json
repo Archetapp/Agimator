@@ -1,0 +1,245 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "tutorComposer",
+  "doc": "The Tutor chat's text field, and the Ask a question field on the Explanation page (the same composer drawn inert). One rounded rect with a 2pt rim: gray at rest, blue while typing, red while listening, where a waveform leads the line and lights bar by bar. It grows to four lines. The host puts its own text view in the draftText part to edit. Source: iOS DerdBotChat.ComposerUIKitView, DerdBotChat.Layout (composer metrics), QuestionFeedback.AskQuestionField.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "text": { "type": "text", "default": "", "doc": "The draft" },
+      "hasText": { "type": "bool", "default": false, "doc": "Something is typed or heard: hides the placeholder" },
+      "placeholder": { "type": "text", "default": "Ask a question" },
+      "listeningPlaceholder": {
+        "type": "text",
+        "default": "Listening…",
+        "doc": "The placeholder while listening. iOS also shows Getting ready… and Allow the microphone to talk to Tutor while dictation starts"
+      },
+      "mode": {
+        "type": "enum",
+        "values": ["idle", "focused", "listening", "inert"],
+        "default": "idle",
+        "doc": "idle: at rest. focused: the keyboard is up (blue rim). listening: dictation is on (red rim, waveform, the text can't be edited). inert: the Ask a question field on the Explanation page, the idle look as a button that opens the chat"
+      },
+      "hostDraft": {
+        "type": "bool",
+        "default": false,
+        "doc": "The host edits the draft in its own text view laid over textClip (a textarea on web), so the component draws no draft text of its own; text still sizes the field"
+      }
+    },
+    "events": { "tap": { "doc": "The inert field was tapped: open the chat from this field's frame" } },
+    "width": "fill",
+    "height": "hug",
+    "parts": {
+      "field": {
+        "type": "rect",
+        "width": "fill",
+        "height": "hug",
+        "minHeight": 48,
+        "padding": ["token:space.compact", "token:space.md", "token:space.compact", "token:space.md"],
+        "cornerRadius": "token:radius.button",
+        "cornerStyle": "continuousPath",
+        "fill": "token:shared.surfaces.card",
+        "stroke": "token:shared.border.default",
+        "strokeWidth": 2,
+        "strokeAlign": "inside",
+        "doc": "iOS fills and strokes one UIBezierPath(roundedRect:) 1pt in from the edge with radius 13, 2pt wide: the continuousPath rect of radius 14 with its stroke inside. At least 48 tall, text padded 16 x 10 and centered while it is one line",
+        "children": {
+          "line": {
+            "type": "group",
+            "width": "fill",
+            "height": "hug",
+            "stack": "row",
+            "children": {
+              "waveformBox": {
+                "type": "group",
+                "width": 0,
+                "height": 20.29,
+                "alignY": "start",
+                "doc": "Room for the waveform on the first line while listening: its 19.5pt plus iOS's 10pt row spacing",
+                "children": {
+                  "waveform": {
+                    "type": "group",
+                    "width": 19.5,
+                    "height": 20,
+                    "alignX": "start",
+                    "stack": "row",
+                    "padding": [0, 0, 0, "token:space.xxxs"],
+                    "gap": 1.475,
+                    "opacity": 0,
+                    "doc": "iOS UIImageView of the waveform symbol at its default size (19.5 x 20), centered on the first line, in accents.red.deep",
+                    "children": {
+                      "bar1": {
+                        "type": "rect",
+                        "width": 1.354,
+                        "height": 3.886,
+                        "cornerRadius": 0.677,
+                        "fill": "token:shared.accents.red.deep",
+                        "doc": "Six capsule bars 1.354pt wide, 2.829pt apart, at the heights of the waveform symbol iOS shows (19.5 x 20.5 at the default size)"
+                      },
+                      "bar2": {
+                        "type": "rect",
+                        "width": 1.354,
+                        "height": 10.746,
+                        "cornerRadius": 0.677,
+                        "fill": "token:shared.accents.red.deep"
+                      },
+                      "bar3": {
+                        "type": "rect",
+                        "width": 1.354,
+                        "height": 17.477,
+                        "cornerRadius": 0.677,
+                        "fill": "token:shared.accents.red.deep"
+                      },
+                      "bar4": {
+                        "type": "rect",
+                        "width": 1.354,
+                        "height": 8.709,
+                        "cornerRadius": 0.677,
+                        "fill": "token:shared.accents.red.deep"
+                      },
+                      "bar5": {
+                        "type": "rect",
+                        "width": 1.354,
+                        "height": 13.766,
+                        "cornerRadius": 0.677,
+                        "fill": "token:shared.accents.red.deep"
+                      },
+                      "bar6": {
+                        "type": "rect",
+                        "width": 1.354,
+                        "height": 5.332,
+                        "cornerRadius": 0.677,
+                        "fill": "token:shared.accents.red.deep"
+                      }
+                    }
+                  }
+                }
+              },
+              "textClip": {
+                "type": "rect",
+                "width": "fill",
+                "height": "hug",
+                "clip": true,
+                "doc": "The text, up to four lines tall; past four iOS scrolls the field, so a longer draft is cut off here rather than ending in an ellipsis. With hostDraft the host's text view fills this part and takes taps",
+                "children": {
+                  "sizer": {
+                    "type": "text",
+                    "text": "=text",
+                    "style": "token:type.chatBody",
+                    "color": "token:shared.text.primary",
+                    "width": "fill",
+                    "maxLines": 4,
+                    "opacity": 0,
+                    "doc": "Measures the draft, at most four lines (DerdBotChat.Layout.composerMaxLines); not drawn"
+                  },
+                  "placeholderText": {
+                    "type": "text",
+                    "text": "=placeholder",
+                    "style": "token:type.chatBody",
+                    "color": "token:shared.text.tertiary",
+                    "width": "fill",
+                    "maxLines": 1,
+                    "alignX": "start",
+                    "alignY": "center",
+                    "doc": "iOS placeholder: one line of body text in text.tertiary"
+                  },
+                  "draftText": {
+                    "type": "text",
+                    "text": "=text",
+                    "style": "token:type.chatBody",
+                    "color": "token:shared.text.primary",
+                    "width": "fill",
+                    "height": "fill",
+                    "alignX": "start",
+                    "doc": "The draft in body text (17 regular); the host's own text view goes here to edit"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": {
+      "hasText": { "true": { "placeholderText.opacity": 0 } },
+      "mode": {
+        "listening": {
+          "waveformBox.width": 29.5,
+          "waveform.opacity": 1,
+          "placeholderText.text": "=listeningPlaceholder"
+        }
+      },
+      "hostDraft": { "true": { "draftText.opacity": 0 } }
+    },
+    "states": {
+      "idle": {},
+      "focused": { "field.stroke": "token:shared.button.primaryBackground" },
+      "listening": { "field.stroke": "token:shared.accents.red.deep" }
+    },
+    "machine": [
+      { "when": { "mode": "listening" }, "state": "listening" },
+      { "when": { "mode": "focused" }, "state": "focused" },
+      { "when": { "mode": "inert", "pressed": true }, "state": "idle" },
+      { "state": "idle" }
+    ],
+    "transitions": [{ "from": "*", "to": "*", "motion": "token:motion.composer" }],
+    "accessibility": { "role": "button", "label": "=placeholder" },
+    "timelines": {
+      "listenStart": {
+        "doc": "Listening starts: every waveform bar dims from 1 to 0.3 over 0.35s, easeInOut, then the cue started fires and the host plays listen. Measured from SF Symbols' variableColor.iterative (macOS 27 window captures, ~20 fps, within 0.03 opacity rms).",
+        "duration": 21,
+        "hold": true,
+        "state": "listening",
+        "with": { "mode": "listening" },
+        "tracks": [
+          { "part": "bar1", "field": "opacity", "keys": [[0, 1, "easeInOut"], [21, 0.3]] },
+          { "part": "bar2", "field": "opacity", "keys": [[0, 1, "easeInOut"], [21, 0.3]] },
+          { "part": "bar3", "field": "opacity", "keys": [[0, 1, "easeInOut"], [21, 0.3]] },
+          { "part": "bar4", "field": "opacity", "keys": [[0, 1, "easeInOut"], [21, 0.3]] },
+          { "part": "bar5", "field": "opacity", "keys": [[0, 1, "easeInOut"], [21, 0.3]] },
+          { "part": "bar6", "field": "opacity", "keys": [[0, 1, "easeInOut"], [21, 0.3]] }
+        ],
+        "cues": [{ "at": 21, "emit": "started" }]
+      },
+      "listen": {
+        "doc": "While listening, the waveform lights bar by bar, left to right, as iOS's .variableColor.iterative symbol effect does: each bar rises from 0.3 to 1 over 0.155s and falls back over 0.57s (both easeInOut), 0.1236s after the bar before it; the cycle repeats every 1.66s. Measured from macOS 27 window captures of the effect (~20 fps), fit within 0.03 opacity rms.",
+        "duration": 99.6,
+        "loop": true,
+        "state": "listening",
+        "with": { "mode": "listening" },
+        "tracks": [
+          {
+            "part": "bar1",
+            "field": "opacity",
+            "keys": [[0, 0.3, "easeInOut"], [9.3, 1, "easeInOut"], [43.5, 0.3], [99.6, 0.3]]
+          },
+          {
+            "part": "bar2",
+            "field": "opacity",
+            "keys": [[0, 0.3], [7.416, 0.3, "easeInOut"], [16.716, 1, "easeInOut"], [50.916, 0.3], [99.6, 0.3]]
+          },
+          {
+            "part": "bar3",
+            "field": "opacity",
+            "keys": [[0, 0.3], [14.832, 0.3, "easeInOut"], [24.132, 1, "easeInOut"], [58.332, 0.3], [99.6, 0.3]]
+          },
+          {
+            "part": "bar4",
+            "field": "opacity",
+            "keys": [[0, 0.3], [22.248, 0.3, "easeInOut"], [31.548, 1, "easeInOut"], [65.748, 0.3], [99.6, 0.3]]
+          },
+          {
+            "part": "bar5",
+            "field": "opacity",
+            "keys": [[0, 0.3], [29.664, 0.3, "easeInOut"], [38.964, 1, "easeInOut"], [73.164, 0.3], [99.6, 0.3]]
+          },
+          {
+            "part": "bar6",
+            "field": "opacity",
+            "keys": [[0, 0.3], [37.08, 0.3, "easeInOut"], [46.38, 1, "easeInOut"], [80.58, 0.3], [99.6, 0.3]]
+          }
+        ]
+      }
+    }
+  }
+}

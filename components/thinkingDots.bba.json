@@ -1,0 +1,409 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "thinkingDots",
+  "doc": "Tutor's thinking pill: three hopping dots in a gray received bubble with a leading tail, shown until the first token of a reply arrives. Source: iOS DerdBotChat.ThinkingDotsView and MessageRowView (MessageRowView.swift:16-152, 294-298), MessageEntranceMotion.",
+  "fps": 60,
+  "component": {
+    "props": {},
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "body": {
+        "type": "group",
+        "width": "hug",
+        "height": "hug",
+        "padding": [0, 0, 0, 5],
+        "doc": "The pill and its tail, 5pt in from the leading edge for the tail's reach, like chatBubble received",
+        "children": {
+          "bubble": {
+            "type": "rect",
+            "width": "hug",
+            "height": "hug",
+            "padding": ["token:space.compact", "token:space.card", "token:space.compact", "token:space.card"],
+            "cornerRadius": "token:radius.cardLarge",
+            "fill": "token:shared.surfaces.grouped",
+            "doc": "chatBubble's received bubble: radius 18, padding 14 x 10, surfaces.grouped (iOS MessageRowView while waiting for the first token)",
+            "children": {
+              "dots": {
+                "type": "group",
+                "width": 31,
+                "height": 12,
+                "stack": "row",
+                "gap": 5,
+                "doc": "iOS ThinkingDotsView: three 7pt dots 5pt apart, 7 + 5pt lift tall, dots on the floor",
+                "children": {
+                  "dot1": {
+                    "type": "ellipse",
+                    "width": 7,
+                    "height": 7,
+                    "alignY": "end",
+                    "anchorY": 1,
+                    "fill": "token:shared.text.secondary"
+                  },
+                  "dot2": {
+                    "type": "ellipse",
+                    "width": 7,
+                    "height": 7,
+                    "alignY": "end",
+                    "anchorY": 1,
+                    "fill": "token:shared.text.secondary"
+                  },
+                  "dot3": {
+                    "type": "ellipse",
+                    "width": 7,
+                    "height": 7,
+                    "alignY": "end",
+                    "anchorY": 1,
+                    "fill": "token:shared.text.secondary"
+                  }
+                }
+              }
+            },
+            "cornerStyle": "continuousPath"
+          },
+          "tail": {
+            "type": "path",
+            "width": 19,
+            "height": 17,
+            "alignX": "start",
+            "alignY": "end",
+            "translateX": -5,
+            "translateY": 1,
+            "viewBox": [-5, -16, 19, 17],
+            "d": "M0 -16 C0 -6 -2 -1 -5 0 C2 1 7 0 14 -3 L14 -16 Z",
+            "fill": "token:shared.surfaces.grouped",
+            "doc": "chatBubble's leading tail, the same drawing (iOS MessageBubbleView hook: reach 5, height 16, foot 14)"
+          }
+        }
+      }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "Tutor is thinking" },
+    "timelines": {
+      "hop": {
+        "doc": "The dots hop in turn, forever: 1.20s cycle, dot i starting 0.13s x i. Each hop (0.62s) rises 9pt fast, falls, lands and rebounds 2.5pt, squashing and stretching about its base (iOS's cubic keyframes as exact cubic segments), and the dot brightens from 0.5 to 1 in the air. Resting opacity 0.5 while it plays; stopped or under Reduce Motion the dots sit still at opacity 1, as iOS does (DerdBotChat.ThinkingDotsView).",
+        "duration": 72,
+        "loop": true,
+        "tracks": [
+          {
+            "part": "dot1",
+            "field": "translateY",
+            "keys": [
+              [0, 0, "linear"],
+              [4.464, 0, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15.624, -9, "cubic(0.55, 0, 0.9, 0.5)"],
+              [25.296, 0, "easeOut"],
+              [30.504, -2.5, "easeIn"],
+              [37.2, 0]
+            ]
+          },
+          {
+            "part": "dot1",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "cubic(0.333333, 0.333333, 0.666667, 1.086420)"],
+              [4.464, 0.76, "cubic(0.333333, 0.068226, 0.666667, 0.894737)"],
+              [10.044, 1.14, "cubic(0.333333, -0.285714, 0.666667, 0.959184)"],
+              [15.624, 1, "cubic(0.333333, -0.076190, 0.666667, 1.666667)"],
+              [23.064, 1.1, "cubic(0.333333, 0.070175, 0.666667, 0.982456)"],
+              [26.04, 0.72, "cubic(0.333333, -0.030303, 0.666667, 0.886869)"],
+              [30.504, 1.05, "cubic(0.333333, -1.120000, 0.666667, 0.666667)"],
+              [37.2, 1]
+            ]
+          },
+          {
+            "part": "dot1",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "cubic(0.333333, 0.333333, 0.666667, 1.074074)"],
+              [4.464, 1.2, "cubic(0.333333, 0.061728, 0.666667, 0.888889)"],
+              [10.044, 0.9, "cubic(0.333333, -0.333333, 0.666667, 0.957143)"],
+              [15.624, 1, "cubic(0.333333, -0.081633, 0.666667, 1.816327)"],
+              [23.064, 0.93, "cubic(0.333333, 0.073733, 0.666667, 0.982796)"],
+              [26.04, 1.24, "cubic(0.333333, -0.029630, 0.666667, 0.881481)"],
+              [30.504, 0.97, "cubic(0.333333, -1.600000, 0.666667, 0.666667)"],
+              [37.2, 1]
+            ]
+          },
+          {
+            "part": "dot1",
+            "field": "opacity",
+            "keys": [[0, 0.5, "linear"], [4.464, 1, "linear"], [25.296, 1, "linear"], [37.2, 0.5, "linear"], [72, 0.5]]
+          },
+          {
+            "part": "dot2",
+            "field": "translateY",
+            "keys": [
+              [7.8, 0, "linear"],
+              [12.264, 0, "cubic(0.22, 0.9, 0.36, 1)"],
+              [23.424, -9, "cubic(0.55, 0, 0.9, 0.5)"],
+              [33.096, 0, "easeOut"],
+              [38.304, -2.5, "easeIn"],
+              [45, 0]
+            ]
+          },
+          {
+            "part": "dot2",
+            "field": "scaleY",
+            "keys": [
+              [7.8, 1, "cubic(0.333333, 0.333333, 0.666667, 1.086420)"],
+              [12.264, 0.76, "cubic(0.333333, 0.068226, 0.666667, 0.894737)"],
+              [17.844, 1.14, "cubic(0.333333, -0.285714, 0.666667, 0.959184)"],
+              [23.424, 1, "cubic(0.333333, -0.076190, 0.666667, 1.666667)"],
+              [30.864, 1.1, "cubic(0.333333, 0.070175, 0.666667, 0.982456)"],
+              [33.84, 0.72, "cubic(0.333333, -0.030303, 0.666667, 0.886869)"],
+              [38.304, 1.05, "cubic(0.333333, -1.120000, 0.666667, 0.666667)"],
+              [45, 1]
+            ]
+          },
+          {
+            "part": "dot2",
+            "field": "scaleX",
+            "keys": [
+              [7.8, 1, "cubic(0.333333, 0.333333, 0.666667, 1.074074)"],
+              [12.264, 1.2, "cubic(0.333333, 0.061728, 0.666667, 0.888889)"],
+              [17.844, 0.9, "cubic(0.333333, -0.333333, 0.666667, 0.957143)"],
+              [23.424, 1, "cubic(0.333333, -0.081633, 0.666667, 1.816327)"],
+              [30.864, 0.93, "cubic(0.333333, 0.073733, 0.666667, 0.982796)"],
+              [33.84, 1.24, "cubic(0.333333, -0.029630, 0.666667, 0.881481)"],
+              [38.304, 0.97, "cubic(0.333333, -1.600000, 0.666667, 0.666667)"],
+              [45, 1]
+            ]
+          },
+          {
+            "part": "dot2",
+            "field": "opacity",
+            "keys": [[7.8, 0.5, "linear"], [12.264, 1, "linear"], [33.096, 1, "linear"], [45, 0.5, "linear"], [72, 0.5]]
+          },
+          {
+            "part": "dot3",
+            "field": "translateY",
+            "keys": [
+              [15.6, 0, "linear"],
+              [20.064, 0, "cubic(0.22, 0.9, 0.36, 1)"],
+              [31.224, -9, "cubic(0.55, 0, 0.9, 0.5)"],
+              [40.896, 0, "easeOut"],
+              [46.104, -2.5, "easeIn"],
+              [52.8, 0]
+            ]
+          },
+          {
+            "part": "dot3",
+            "field": "scaleY",
+            "keys": [
+              [15.6, 1, "cubic(0.333333, 0.333333, 0.666667, 1.086420)"],
+              [20.064, 0.76, "cubic(0.333333, 0.068226, 0.666667, 0.894737)"],
+              [25.644, 1.14, "cubic(0.333333, -0.285714, 0.666667, 0.959184)"],
+              [31.224, 1, "cubic(0.333333, -0.076190, 0.666667, 1.666667)"],
+              [38.664, 1.1, "cubic(0.333333, 0.070175, 0.666667, 0.982456)"],
+              [41.64, 0.72, "cubic(0.333333, -0.030303, 0.666667, 0.886869)"],
+              [46.104, 1.05, "cubic(0.333333, -1.120000, 0.666667, 0.666667)"],
+              [52.8, 1]
+            ]
+          },
+          {
+            "part": "dot3",
+            "field": "scaleX",
+            "keys": [
+              [15.6, 1, "cubic(0.333333, 0.333333, 0.666667, 1.074074)"],
+              [20.064, 1.2, "cubic(0.333333, 0.061728, 0.666667, 0.888889)"],
+              [25.644, 0.9, "cubic(0.333333, -0.333333, 0.666667, 0.957143)"],
+              [31.224, 1, "cubic(0.333333, -0.081633, 0.666667, 1.816327)"],
+              [38.664, 0.93, "cubic(0.333333, 0.073733, 0.666667, 0.982796)"],
+              [41.64, 1.24, "cubic(0.333333, -0.029630, 0.666667, 0.881481)"],
+              [46.104, 0.97, "cubic(0.333333, -1.600000, 0.666667, 0.666667)"],
+              [52.8, 1]
+            ]
+          },
+          {
+            "part": "dot3",
+            "field": "opacity",
+            "keys": [
+              [15.6, 0.5, "linear"],
+              [20.064, 1, "linear"],
+              [40.896, 1, "linear"],
+              [52.8, 0.5, "linear"],
+              [72, 0.5]
+            ]
+          }
+        ]
+      },
+      "enter": {
+        "doc": "The pill rises in from the leading side as a new Tutor row (chatBubble enterReceived: -18, +22 pt, +0.045 rad, scale 0.92, opacity 0, spring(duration 0.5, bounce 0.22)) while the dots run their first hop cycle. Play hop when entered fires; under Reduce Motion it fires at once and the dots stay still.",
+        "duration": 72,
+        "params": {
+          "rowWidth": {
+            "default": 0,
+            "min": 0,
+            "doc": "Width of the thread row. iOS turns and scales the whole row about its center; 0 pivots about the pill's own center"
+          }
+        },
+        "tracks": [
+          {
+            "part": "body",
+            "field": "translateX",
+            "keys": [
+              [0, "-18 + (1 - 0.92 * cos(0.045)) * ((max(rowWidth, width) - width) / 2)", "springResponse(0.5, 0.78)"],
+              [60, 0]
+            ]
+          },
+          {
+            "part": "body",
+            "field": "translateY",
+            "keys": [
+              [0, "22 - 0.92 * sin(0.045) * ((max(rowWidth, width) - width) / 2)", "springResponse(0.5, 0.78)"],
+              [60, 0]
+            ]
+          },
+          { "part": "body", "field": "rotate", "keys": [[0, 0.045, "springResponse(0.5, 0.78)"], [60, 0]] },
+          { "part": "body", "field": "scale", "keys": [[0, 0.92, "springResponse(0.5, 0.78)"], [60, 1]] },
+          { "part": "body", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.78)"], [60, 1]] },
+          {
+            "part": "dot1",
+            "field": "translateY",
+            "keys": [
+              [0, 0, "linear"],
+              [4.464, 0, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15.624, -9, "cubic(0.55, 0, 0.9, 0.5)"],
+              [25.296, 0, "easeOut"],
+              [30.504, -2.5, "easeIn"],
+              [37.2, 0]
+            ]
+          },
+          {
+            "part": "dot1",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "cubic(0.333333, 0.333333, 0.666667, 1.086420)"],
+              [4.464, 0.76, "cubic(0.333333, 0.068226, 0.666667, 0.894737)"],
+              [10.044, 1.14, "cubic(0.333333, -0.285714, 0.666667, 0.959184)"],
+              [15.624, 1, "cubic(0.333333, -0.076190, 0.666667, 1.666667)"],
+              [23.064, 1.1, "cubic(0.333333, 0.070175, 0.666667, 0.982456)"],
+              [26.04, 0.72, "cubic(0.333333, -0.030303, 0.666667, 0.886869)"],
+              [30.504, 1.05, "cubic(0.333333, -1.120000, 0.666667, 0.666667)"],
+              [37.2, 1]
+            ]
+          },
+          {
+            "part": "dot1",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "cubic(0.333333, 0.333333, 0.666667, 1.074074)"],
+              [4.464, 1.2, "cubic(0.333333, 0.061728, 0.666667, 0.888889)"],
+              [10.044, 0.9, "cubic(0.333333, -0.333333, 0.666667, 0.957143)"],
+              [15.624, 1, "cubic(0.333333, -0.081633, 0.666667, 1.816327)"],
+              [23.064, 0.93, "cubic(0.333333, 0.073733, 0.666667, 0.982796)"],
+              [26.04, 1.24, "cubic(0.333333, -0.029630, 0.666667, 0.881481)"],
+              [30.504, 0.97, "cubic(0.333333, -1.600000, 0.666667, 0.666667)"],
+              [37.2, 1]
+            ]
+          },
+          {
+            "part": "dot1",
+            "field": "opacity",
+            "keys": [[0, 0.5, "linear"], [4.464, 1, "linear"], [25.296, 1, "linear"], [37.2, 0.5, "linear"], [72, 0.5]]
+          },
+          {
+            "part": "dot2",
+            "field": "translateY",
+            "keys": [
+              [7.8, 0, "linear"],
+              [12.264, 0, "cubic(0.22, 0.9, 0.36, 1)"],
+              [23.424, -9, "cubic(0.55, 0, 0.9, 0.5)"],
+              [33.096, 0, "easeOut"],
+              [38.304, -2.5, "easeIn"],
+              [45, 0]
+            ]
+          },
+          {
+            "part": "dot2",
+            "field": "scaleY",
+            "keys": [
+              [7.8, 1, "cubic(0.333333, 0.333333, 0.666667, 1.086420)"],
+              [12.264, 0.76, "cubic(0.333333, 0.068226, 0.666667, 0.894737)"],
+              [17.844, 1.14, "cubic(0.333333, -0.285714, 0.666667, 0.959184)"],
+              [23.424, 1, "cubic(0.333333, -0.076190, 0.666667, 1.666667)"],
+              [30.864, 1.1, "cubic(0.333333, 0.070175, 0.666667, 0.982456)"],
+              [33.84, 0.72, "cubic(0.333333, -0.030303, 0.666667, 0.886869)"],
+              [38.304, 1.05, "cubic(0.333333, -1.120000, 0.666667, 0.666667)"],
+              [45, 1]
+            ]
+          },
+          {
+            "part": "dot2",
+            "field": "scaleX",
+            "keys": [
+              [7.8, 1, "cubic(0.333333, 0.333333, 0.666667, 1.074074)"],
+              [12.264, 1.2, "cubic(0.333333, 0.061728, 0.666667, 0.888889)"],
+              [17.844, 0.9, "cubic(0.333333, -0.333333, 0.666667, 0.957143)"],
+              [23.424, 1, "cubic(0.333333, -0.081633, 0.666667, 1.816327)"],
+              [30.864, 0.93, "cubic(0.333333, 0.073733, 0.666667, 0.982796)"],
+              [33.84, 1.24, "cubic(0.333333, -0.029630, 0.666667, 0.881481)"],
+              [38.304, 0.97, "cubic(0.333333, -1.600000, 0.666667, 0.666667)"],
+              [45, 1]
+            ]
+          },
+          {
+            "part": "dot2",
+            "field": "opacity",
+            "keys": [[7.8, 0.5, "linear"], [12.264, 1, "linear"], [33.096, 1, "linear"], [45, 0.5, "linear"], [72, 0.5]]
+          },
+          {
+            "part": "dot3",
+            "field": "translateY",
+            "keys": [
+              [15.6, 0, "linear"],
+              [20.064, 0, "cubic(0.22, 0.9, 0.36, 1)"],
+              [31.224, -9, "cubic(0.55, 0, 0.9, 0.5)"],
+              [40.896, 0, "easeOut"],
+              [46.104, -2.5, "easeIn"],
+              [52.8, 0]
+            ]
+          },
+          {
+            "part": "dot3",
+            "field": "scaleY",
+            "keys": [
+              [15.6, 1, "cubic(0.333333, 0.333333, 0.666667, 1.086420)"],
+              [20.064, 0.76, "cubic(0.333333, 0.068226, 0.666667, 0.894737)"],
+              [25.644, 1.14, "cubic(0.333333, -0.285714, 0.666667, 0.959184)"],
+              [31.224, 1, "cubic(0.333333, -0.076190, 0.666667, 1.666667)"],
+              [38.664, 1.1, "cubic(0.333333, 0.070175, 0.666667, 0.982456)"],
+              [41.64, 0.72, "cubic(0.333333, -0.030303, 0.666667, 0.886869)"],
+              [46.104, 1.05, "cubic(0.333333, -1.120000, 0.666667, 0.666667)"],
+              [52.8, 1]
+            ]
+          },
+          {
+            "part": "dot3",
+            "field": "scaleX",
+            "keys": [
+              [15.6, 1, "cubic(0.333333, 0.333333, 0.666667, 1.074074)"],
+              [20.064, 1.2, "cubic(0.333333, 0.061728, 0.666667, 0.888889)"],
+              [25.644, 0.9, "cubic(0.333333, -0.333333, 0.666667, 0.957143)"],
+              [31.224, 1, "cubic(0.333333, -0.081633, 0.666667, 1.816327)"],
+              [38.664, 0.93, "cubic(0.333333, 0.073733, 0.666667, 0.982796)"],
+              [41.64, 1.24, "cubic(0.333333, -0.029630, 0.666667, 0.881481)"],
+              [46.104, 0.97, "cubic(0.333333, -1.600000, 0.666667, 0.666667)"],
+              [52.8, 1]
+            ]
+          },
+          {
+            "part": "dot3",
+            "field": "opacity",
+            "keys": [
+              [15.6, 0.5, "linear"],
+              [20.064, 1, "linear"],
+              [40.896, 1, "linear"],
+              [52.8, 0.5, "linear"],
+              [72, 0.5]
+            ]
+          }
+        ],
+        "cues": [{ "at": 72, "emit": "entered", "doc": "The first hop cycle is done; play hop now" }]
+      }
+    }
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "heartsChip",
+  "doc": "The top bar hearts chip: a heart that fills from the bottom as hearts refill, and the count, on a capsule. Source: iOS HomeLevels.HeartsChip and HeartView. The capsule is home.chipSurface: surfaces.grouped in Light and surfaces.elevated in Dark, as iOS TopBar colors it. Pressing sinks it 1pt and shrinks it to 0.96 like iOS.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "value": { "type": "text", "default": "5" },
+      "fill": {
+        "type": "number",
+        "default": 1,
+        "doc": "How full the heart is, 0 to 1: full at 2 or more hearts, else the refill"
+      },
+      "height": {
+        "type": "number",
+        "default": 44,
+        "doc": "The chip's height (iOS HeartsChip height; TopBar.Metrics.chipHeight is 44)"
+      }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "capsule": {
+        "type": "rect",
+        "width": "hug",
+        "height": "height",
+        "cornerRadius": "height / 2",
+        "fill": "token:home.chipSurface",
+        "padding": [0, "token:space.sm", 0, "token:space.sm"],
+        "stack": "row",
+        "gap": "token:space.tight",
+        "shadow": "token:shadow.chip",
+        "children": {
+          "heart": {
+            "type": "group",
+            "width": 18,
+            "height": 18,
+            "children": {
+              "emptyHeart": {
+                "type": "path",
+                "width": 18,
+                "height": 18,
+                "viewBox": [0, 0, 24, 24],
+                "d": "M12 21.3 C11.6 21.3 11.2 21.1 10.8 20.9 C5.4 17.4 2 13.7 2 9.3 C2 5.9 4.4 3.4 7.5 3.4 C9.5 3.4 11 4.5 12 6.1 C13 4.5 14.5 3.4 16.5 3.4 C19.6 3.4 22 5.9 22 9.3 C22 13.7 18.6 17.4 13.2 20.9 C12.8 21.1 12.4 21.3 12 21.3 Z",
+                "fill": "token:shared.text.primary alpha(0.18)"
+              },
+              "fillClip": {
+                "type": "rect",
+                "width": 18,
+                "height": "18 * fill",
+                "alignY": "end",
+                "clip": true,
+                "doc": "Shows the bottom fill of the heart",
+                "children": {
+                  "fullHeart": {
+                    "type": "path",
+                    "width": 18,
+                    "height": 18,
+                    "viewBox": [0, 0, 24, 24],
+                    "d": "M12 21.3 C11.6 21.3 11.2 21.1 10.8 20.9 C5.4 17.4 2 13.7 2 9.3 C2 5.9 4.4 3.4 7.5 3.4 C9.5 3.4 11 4.5 12 6.1 C13 4.5 14.5 3.4 16.5 3.4 C19.6 3.4 22 5.9 22 9.3 C22 13.7 18.6 17.4 13.2 20.9 C12.8 21.1 12.4 21.3 12 21.3 Z",
+                    "fill": "token:shared.status.feedback.error",
+                    "alignY": "end"
+                  }
+                }
+              }
+            }
+          },
+          "value": {
+            "type": "text",
+            "text": "=value",
+            "style": "token:type.heartsValue",
+            "color": "token:shared.text.primary"
+          }
+        }
+      }
+    },
+    "states": { "idle": {}, "pressed": { "capsule.translateY": 1, "capsule.scale": 0.96 } },
+    "machine": [{ "when": { "pressed": true }, "state": "pressed" }, { "state": "idle" }],
+    "transitions": [
+      { "to": "pressed", "motion": "token:motion.chipPress" },
+      { "from": "pressed", "motion": "token:motion.chipRelease" }
+    ],
+    "events": { "tap": {} },
+    "accessibility": { "role": "button", "label": "=value" },
+    "timelines": {
+      "refill": {
+        "doc": "The heart refilled to full: it grows to 1.25 tipped pi/22 over 0.18s, then springs back on a 0.45s UIKit spring (damping 0.4, velocity 0.6) (HomeLevels.HeartView).",
+        "duration": 37.8,
+        "tracks": [
+          {
+            "part": "heart",
+            "field": "scale",
+            "keys": [[0, 1, "easeOut"], [10.8, 1.25, "spring(0.4, 0.6)"], [37.8, 1]]
+          },
+          {
+            "part": "heart",
+            "field": "rotate",
+            "keys": [[0, 0, "easeOut"], [10.8, 0.1428, "spring(0.4, 0.6)"], [37.8, 0]]
+          }
+        ]
+      }
+    }
+  }
+}

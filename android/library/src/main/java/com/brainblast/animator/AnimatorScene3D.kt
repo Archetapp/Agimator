@@ -1,0 +1,617 @@
+package com.brainblast.animator
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tan
+
+/**
+ * Interactive Compose controller for any BrainblastAnimator `scene3d` document.
+ * Evaluates states, spring transitions, peeling-sheet actions, orbit gestures, and tap rules.
+ */
+class Scene3DController(
+    val document: Document,
+    private val scope: CoroutineScope,
+    params: Map<String, Double> = emptyMap(),
+    private val resolveColor: ColorResolver? = null,
+    private val colorSlots: MutableMap<String, List<Double>> = LinkedHashMap(),
+    private val imageSlots: MutableMap<String, ImageBitmap> = LinkedHashMap(),
+    private val onEvent: ((String) -> Unit)? = null,
+    private val onCue: ((String, Double?) -> Unit)? = null,
+) {
+    private val timelineParams: Map<String, Double> =
+        params.filterKeys { it == "unit" || it in document.params }
+
+    var scene: Scene3D = Scene3DEvaluator.prepare(document, params, resolveColor, colorSlots)
+        private set
+
+    var currentState: String by mutableStateOf(scene.initialState)
+        private set
+
+    var currentPose: Scene3DEvaluatedPose by mutableStateOf(Scene3DEvaluator.evaluateState(scene, scene.initialState))
+        private set
+
+    private var orbitYaw = 0.0
+    private var orbitPitch = 0.0
+    private var transitionJob: Job? = null
+    private var actionJob: Job? = null
+
+    fun setSlotColor(slot: String, rgba: List<Double>) {
+        colorSlots[slot] = rgba
+        currentPose = currentPose.copy()
+    }
+
+    fun setSlotImage(slot: String, image: ImageBitmap?) {
+        if (image != null) imageSlots[slot] = image else imageSlots.remove(slot)
+        currentPose = currentPose.copy()
+    }
+
+    internal fun imageForMaterial(matName: String?): ImageBitmap? {
+        val mat = matName?.let { scene.materials[it] } ?: return null
+        val key = mat.textureSlot ?: mat.componentTexture ?: return null
+        return imageSlots[key]
+    }
+
+    fun transition(toState: String) {
+        actionJob?.cancel()
+        transitionJob?.cancel()
+        val from = currentState
+        val startPose = currentPose
+        orbitYaw = 0.0
+        orbitPitch = 0.0
+        currentState = toState
+
+        val rule = Scene3DEvaluator.findTransition(scene, from, toState)
+        if (rule == null || rule.timeline !in document.timelines) {
+            currentPose = Scene3DEvaluator.evaluateState(scene, toState)
+            return
+        }
+        val prepared = Preparer.prepare(document, rule.timeline, params = timelineParams, resolveColor = resolveColor ?: Preparer.defaultColors(document))
+        val targetName = rule.target ?: "transition"
+        transitionJob = scope.launch {
+            var startNanos = -1L
+            var prevFrame = -1.0
+            while (true) {
+                val frame = withFrameNanos { nanos ->
+                    if (startNanos < 0L) startNanos = nanos
+                    ((nanos - startNanos) / 1_000_000_000.0) * prepared.fps
+                }
+                val clamped = min(frame, prepared.duration)
+                for (cue in Sampler.cuesBetween(prepared, prevFrame, clamped)) {
+                    onCue?.invoke(cue.emit, cue.value)
+                }
+                prevFrame = clamped
+                currentPose = Scene3DEvaluator.evaluateTransition(scene, startPose, toState, prepared, clamped, targetName)
+                if (clamped >= prepared.duration) break
+            }
+        }
+    }
+
+    fun runAction(name: String, onComplete: (() -> Unit)? = null) {
+        val action = scene.actions[name] ?: return
+        if (action.requireState != null && currentState != action.requireState) return
+        actionJob?.cancel()
+
+        val basePose = Scene3DEvaluator.evaluateState(scene, currentState)
+        val prepared = Preparer.prepare(document, action.timeline, params = timelineParams, resolveColor = resolveColor ?: Preparer.defaultColors(document))
+        actionJob = scope.launch {
+            var startNanos = -1L
+            var prevFrame = -1.0
+            while (true) {
+                val frame = withFrameNanos { nanos ->
+                    if (startNanos < 0L) startNanos = nanos
+                    ((nanos - startNanos) / 1_000_000_000.0) * prepared.fps
+                }
+                val clamped = min(frame, prepared.duration)
+                for (cue in Sampler.cuesBetween(prepared, prevFrame, clamped)) {
+                    onCue?.invoke(cue.emit, cue.value)
+                }
+                prevFrame = clamped
+                val sampled = Sampler.timeline(prepared, clamped)
+                currentPose = Scene3DEvaluator.evaluateActionFrame(scene, basePose, action, sampled)
+                if (clamped >= prepared.duration) break
+            }
+            currentPose = basePose
+            onComplete?.invoke()
+        }
+    }
+
+    fun applyOrbitDelta(dx: Double, dy: Double) {
+        val orbit = scene.orbit ?: return
+        val degToRad = PI / 180.0
+        orbitYaw += dx * orbit.yawSensitivity * degToRad
+        orbitPitch = min(orbit.maxOrbitPitch, max(-orbit.maxOrbitPitch, orbitPitch + dy * orbit.pitchSensitivity * degToRad))
+        currentPose = Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch)
+    }
+
+    fun handleTap(normalizedX: Double) {
+        val rule = Scene3DEvaluator.matchTap(scene, currentState, normalizedX) ?: return
+        rule.transitionTo?.let { transition(it) }
+        rule.action?.let { runAction(it) }
+        rule.emit?.let { onEvent?.invoke(it) }
+    }
+
+    internal fun colorForMaterial(matName: String?): List<Double> {
+        val mat = matName?.let { scene.materials[it] } ?: return listOf(0.95, 0.93, 0.88, 1.0)
+        val slotColor = mat.colorSlot?.let { colorSlots[it] }
+        return slotColor ?: mat.color
+    }
+}
+
+@Composable
+fun rememberScene3DController(
+    document: Document,
+    params: Map<String, Double> = emptyMap(),
+    resolveColor: ColorResolver? = null,
+    colorSlots: Map<String, List<Double>> = emptyMap(),
+    imageSlots: Map<String, ImageBitmap> = emptyMap(),
+    onEvent: ((String) -> Unit)? = null,
+    onCue: ((String, Double?) -> Unit)? = null,
+): Scene3DController {
+    val scope = rememberCoroutineScope()
+    return remember(document.name, params) {
+        Scene3DController(
+            document = document,
+            scope = scope,
+            params = params,
+            resolveColor = resolveColor,
+            colorSlots = LinkedHashMap(colorSlots),
+            imageSlots = LinkedHashMap(imageSlots),
+            onEvent = onEvent,
+            onCue = onCue,
+        )
+    }
+}
+
+/** Renders a live interactive `scene3d` document in Compose using depth-sorted lit 3D projection. */
+@Composable
+fun AnimatorScene3D(
+    controller: Scene3DController,
+    modifier: Modifier = Modifier,
+) {
+    val pose = controller.currentPose
+    val scene = controller.scene
+
+    Canvas(
+        modifier = modifier
+            .pointerInput(controller) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    controller.applyOrbitDelta(dragAmount.x.toDouble(), dragAmount.y.toDouble())
+                }
+            }
+            .pointerInput(controller) {
+                detectTapGestures { offset ->
+                    val normX = (offset.x / max(size.width, 1)).toDouble()
+                    controller.handleTap(normX)
+                }
+            },
+    ) {
+        val tris = ArrayList<ProjectedTri>(256)
+        val aspect = size.width / max(size.height, 1f)
+        val f = 1.0 / tan((pose.cameraFov * PI / 180.0) * 0.5)
+        val cam = pose.cameraPosition
+
+        fun project(wx: Double, wy: Double, wz: Double): Triple<Float, Float, Double>? {
+            val vx = wx - cam.x
+            val vy = wy - cam.y
+            val vz = wz - cam.z
+            val depth = -vz
+            if (depth <= scene.camera.near) return null
+            val nx = (vx * f / aspect) / depth
+            val ny = (vy * f) / depth
+            val sx = ((nx * 0.5 + 0.5) * size.width).toFloat()
+            val sy = ((0.5 - ny * 0.5) * size.height).toFloat()
+            return Triple(sx, sy, depth)
+        }
+
+        val lightDir = Vec3(0.45, 0.40, 0.80)
+        val lightLen = sqrt(lightDir.x * lightDir.x + lightDir.y * lightDir.y + lightDir.z * lightDir.z)
+        val lx = lightDir.x / lightLen
+        val ly = lightDir.y / lightLen
+        val lz = lightDir.z / lightLen
+
+        fun shade(base: List<Double>, nx: Double, ny: Double, nz: Double): Color {
+            val ndl = max(0.0, nx * lx + ny * ly + nz * lz)
+            val lit = 0.36 + 0.64 * ndl
+            return Color(
+                red = min(1.0, base[0] * lit).toFloat(),
+                green = min(1.0, base[1] * lit).toFloat(),
+                blue = min(1.0, base[2] * lit).toFloat(),
+                alpha = base.getOrElse(3) { 1.0 }.toFloat(),
+            )
+        }
+
+        fun emitQuad(
+            m: DoubleArray,
+            p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3,
+            n: Vec3,
+            color: List<Double>,
+            bitmap: ImageBitmap? = null,
+        ) {
+            val w0 = transformPoint(m, p0)
+            val w1 = transformPoint(m, p1)
+            val w2 = transformPoint(m, p2)
+            val w3 = transformPoint(m, p3)
+            val wn = transformNormal(m, n)
+            val col = shade(color, wn.x, wn.y, wn.z)
+            val s0 = project(w0.x, w0.y, w0.z) ?: return
+            val s1 = project(w1.x, w1.y, w1.z) ?: return
+            val s2 = project(w2.x, w2.y, w2.z) ?: return
+            val s3 = project(w3.x, w3.y, w3.z) ?: return
+            val avgDepth = (s0.third + s1.third + s2.third + s3.third) * 0.25
+            tris += ProjectedTri(s0.first, s0.second, s1.first, s1.second, s2.first, s2.second, (s0.third + s1.third + s2.third) / 3.0, col, bitmap, s3.first, s3.second, avgDepth)
+            if (bitmap == null) {
+                tris += ProjectedTri(s0.first, s0.second, s2.first, s2.second, s3.first, s3.second, (s0.third + s2.third + s3.third) / 3.0, col)
+            }
+        }
+
+        fun walk(node: Scene3DNode, parentMat: DoubleArray) {
+            val t = pose.nodes[node.name] ?: node.base
+            if (!t.visible) return
+            val world = mulMat4(parentMat, trsMat4(t))
+
+            when (node.type) {
+                Scene3DNodeType.Box, Scene3DNodeType.RoundedBoard -> {
+                    val hw = node.width * 0.5
+                    val hh = node.height * 0.5
+                    val hd = node.depth * 0.5
+                    val frontMat = node.materials.getOrNull(0)
+                    val backMat = node.materials.getOrNull(if (node.type == Scene3DNodeType.RoundedBoard) 1 else 2) ?: node.materials.firstOrNull()
+                    val sideMat = node.materials.getOrNull(if (node.type == Scene3DNodeType.RoundedBoard) 2 else 3) ?: node.materials.firstOrNull()
+                    val cFront = controller.colorForMaterial(frontMat)
+                    val cBack = controller.colorForMaterial(backMat)
+                    val cSide = controller.colorForMaterial(sideMat)
+                    emitQuad(world, Vec3(-hw, -hh, hd), Vec3(hw, -hh, hd), Vec3(hw, hh, hd), Vec3(-hw, hh, hd), Vec3(0.0, 0.0, 1.0), cFront, controller.imageForMaterial(frontMat))
+                    emitQuad(world, Vec3(hw, -hh, -hd), Vec3(-hw, -hh, -hd), Vec3(-hw, hh, -hd), Vec3(hw, hh, -hd), Vec3(0.0, 0.0, -1.0), cBack, controller.imageForMaterial(backMat))
+                    emitQuad(world, Vec3(hw, -hh, hd), Vec3(hw, -hh, -hd), Vec3(hw, hh, -hd), Vec3(hw, hh, hd), Vec3(1.0, 0.0, 0.0), cSide)
+                    emitQuad(world, Vec3(-hw, -hh, -hd), Vec3(-hw, -hh, hd), Vec3(-hw, hh, hd), Vec3(-hw, hh, -hd), Vec3(-1.0, 0.0, 0.0), cSide)
+                    emitQuad(world, Vec3(-hw, hh, hd), Vec3(hw, hh, hd), Vec3(hw, hh, -hd), Vec3(-hw, hh, -hd), Vec3(0.0, 1.0, 0.0), cSide)
+                    emitQuad(world, Vec3(-hw, -hh, -hd), Vec3(hw, -hh, -hd), Vec3(hw, -hh, hd), Vec3(-hw, -hh, hd), Vec3(0.0, -1.0, 0.0), cSide)
+                }
+                Scene3DNodeType.Plane -> {
+                    val hw = node.width * 0.5
+                    val hh = node.height * 0.5
+                    val mat = node.materials.firstOrNull()
+                    val c = controller.colorForMaterial(mat)
+                    emitQuad(world, Vec3(-hw, -hh, 0.0), Vec3(hw, -hh, 0.0), Vec3(hw, hh, 0.0), Vec3(-hw, hh, 0.0), Vec3(0.0, 0.0, 1.0), c, controller.imageForMaterial(mat))
+                }
+                Scene3DNodeType.Cylinder -> {
+                    val segs = node.segments.coerceIn(6, 48)
+                    val hh = node.height * 0.5
+                    val r = node.radius
+                    val cSide = controller.colorForMaterial(node.materials.getOrNull(0))
+                    val cCap = controller.colorForMaterial(node.materials.getOrNull(1) ?: node.materials.firstOrNull())
+                    val cBot = controller.colorForMaterial(node.materials.getOrNull(2) ?: node.materials.firstOrNull())
+                    for (i in 0 until segs) {
+                        val a0 = i * 2.0 * PI / segs
+                        val a1 = (i + 1) * 2.0 * PI / segs
+                        val x0 = cos(a0) * r; val z0 = sin(a0) * r
+                        val x1 = cos(a1) * r; val z1 = sin(a1) * r
+                        val am = (a0 + a1) * 0.5
+                        emitQuad(world, Vec3(x0, -hh, z0), Vec3(x1, -hh, z1), Vec3(x1, hh, z1), Vec3(x0, hh, z0), Vec3(cos(am), 0.0, sin(am)), cSide)
+                        emitQuad(world, Vec3(0.0, hh, 0.0), Vec3(x0, hh, z0), Vec3(x1, hh, z1), Vec3(0.0, hh, 0.0), Vec3(0.0, 1.0, 0.0), cCap)
+                        emitQuad(world, Vec3(0.0, -hh, 0.0), Vec3(x1, -hh, z1), Vec3(x0, -hh, z0), Vec3(0.0, -hh, 0.0), Vec3(0.0, -1.0, 0.0), cBot)
+                    }
+                }
+                Scene3DNodeType.Sphere -> {
+                    val lon = node.segments.coerceIn(10, 32)
+                    val lat = max(6, (lon * 0.65).toInt())
+                    val r = node.radius
+                    val c = controller.colorForMaterial(node.materials.firstOrNull())
+                    for (j in 0 until lat) {
+                        val t0 = j * PI / lat; val t1 = (j + 1) * PI / lat
+                        for (i in 0 until lon) {
+                            val p0 = i * 2.0 * PI / lon; val p1 = (i + 1) * 2.0 * PI / lon
+                            fun pt(th: Double, ph: Double) = Vec3(sin(th) * cos(ph) * r, cos(th) * r, sin(th) * sin(ph) * r)
+                            val tm = (t0 + t1) * 0.5; val pm = (p0 + p1) * 0.5
+                            val n = Vec3(sin(tm) * cos(pm), cos(tm), sin(tm) * sin(pm))
+                            emitQuad(world, pt(t0, p0), pt(t1, p0), pt(t1, p1), pt(t0, p1), n, c)
+                        }
+                    }
+                }
+                Scene3DNodeType.Torus -> {
+                    val segs = node.segments.coerceIn(8, 36)
+                    val tSegs = node.tubeSegments.coerceIn(6, 16)
+                    val c = controller.colorForMaterial(node.materials.firstOrNull())
+                    for (i in 0 until segs) {
+                        val p0 = i * 2.0 * PI / segs; val p1 = (i + 1) * 2.0 * PI / segs
+                        val pm = (p0 + p1) * 0.5
+                        for (j in 0 until tSegs) {
+                            val t0 = j * 2.0 * PI / tSegs; val t1 = (j + 1) * 2.0 * PI / tSegs
+                            val tm = (t0 + t1) * 0.5
+                            fun pt(ph: Double, th: Double): Vec3 {
+                                val rr = node.radius + node.tubeRadius * cos(th)
+                                return Vec3(rr * cos(ph), node.tubeRadius * sin(th), rr * sin(ph))
+                            }
+                            val n = Vec3(cos(tm) * cos(pm), sin(tm), cos(tm) * sin(pm))
+                            emitQuad(world, pt(p0, t0), pt(p0, t1), pt(p1, t1), pt(p1, t0), n, c)
+                        }
+                    }
+                }
+                Scene3DNodeType.Lathe -> {
+                    val profile = node.profile
+                    if (profile.size >= 2) {
+                        val segs = node.segments.coerceIn(3, 48)
+                        val c = controller.colorForMaterial(node.materials.firstOrNull())
+                        var flux = 0.0
+                        for (j in 0 until profile.size - 1) {
+                            flux += (max(0.0, profile[j].x) + max(0.0, profile[j + 1].x)) * (profile[j + 1].y - profile[j].y)
+                        }
+                        val ordered = if (flux < 0.0) profile.reversed() else profile
+                        for (j in 0 until ordered.size - 1) {
+                            val r0 = max(0.0, ordered[j].x); val y0 = ordered[j].y
+                            val r1 = max(0.0, ordered[j + 1].x); val y1 = ordered[j + 1].y
+                            val dr = r1 - r0; val dy = y1 - y0
+                            val l = sqrt(dr * dr + dy * dy).coerceAtLeast(1e-6)
+                            val nr = dy / l; val ny = -dr / l
+                            for (i in 0 until segs) {
+                                val a0 = i * 2.0 * PI / segs; val a1 = (i + 1) * 2.0 * PI / segs
+                                val am = (a0 + a1) * 0.5
+                                val n = Vec3(nr * cos(am), ny, nr * sin(am))
+                                emitQuad(
+                                    world,
+                                    Vec3(r0 * cos(a0), y0, r0 * sin(a0)),
+                                    Vec3(r1 * cos(a0), y1, r1 * sin(a0)),
+                                    Vec3(r1 * cos(a1), y1, r1 * sin(a1)),
+                                    Vec3(r0 * cos(a1), y0, r0 * sin(a1)),
+                                    n,
+                                    c,
+                                )
+                            }
+                        }
+                    }
+                }
+                Scene3DNodeType.Extrude -> {
+                    val pts = node.points
+                    if (pts.size >= 3) {
+                        val hd = max(node.depth, 0.002) * 0.5
+                        val cFront = controller.colorForMaterial(node.materials.getOrNull(0))
+                        val cBack = controller.colorForMaterial(node.materials.getOrNull(1) ?: node.materials.firstOrNull())
+                        val cSide = controller.colorForMaterial(node.materials.getOrNull(2) ?: node.materials.firstOrNull())
+                        val n = pts.size
+                        for (i in 0 until n) {
+                            val a = pts[i]; val b = pts[(i + 1) % n]
+                            val dx = b.x - a.x; val dy = b.y - a.y
+                            val l = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-6)
+                            emitQuad(world, Vec3(a.x, a.y, hd), Vec3(a.x, a.y, -hd), Vec3(b.x, b.y, -hd), Vec3(b.x, b.y, hd), Vec3(dy / l, -dx / l, 0.0), cSide)
+                        }
+                        for (i in 1 until n - 1) {
+                            val a = pts[0]; val b = pts[i]; val cPt = pts[i + 1]
+                            emitQuad(world, Vec3(a.x, a.y, hd), Vec3(b.x, b.y, hd), Vec3(cPt.x, cPt.y, hd), Vec3(a.x, a.y, hd), Vec3(0.0, 0.0, 1.0), cFront)
+                            emitQuad(world, Vec3(a.x, a.y, -hd), Vec3(cPt.x, cPt.y, -hd), Vec3(b.x, b.y, -hd), Vec3(a.x, a.y, -hd), Vec3(0.0, 0.0, -1.0), cBack)
+                        }
+                    }
+                }
+                Scene3DNodeType.Tube -> {
+                    val path = node.path
+                    if (path.size >= 2) {
+                        val c = controller.colorForMaterial(node.materials.firstOrNull())
+                        val r = node.tubeRadius.coerceAtLeast(0.01)
+                        val radial = node.tubeSegments.coerceIn(6, 14)
+                        for (i in 0 until path.size - 1) {
+                            val a = path[i]; val b = path[i + 1]
+                            val tx = b.x - a.x; val ty = b.y - a.y; val tz = b.z - a.z
+                            val tl = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(1e-6)
+                            val ux = tx / tl; val uy = ty / tl; val uz = tz / tl
+                            val ref = if (kotlin.math.abs(uy) < 0.9) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)
+                            val nx0 = uy * ref.z - uz * ref.y; val ny0 = uz * ref.x - ux * ref.z; val nz0 = ux * ref.y - uy * ref.x
+                            val nl = sqrt(nx0 * nx0 + ny0 * ny0 + nz0 * nz0).coerceAtLeast(1e-6)
+                            val nx = nx0 / nl; val ny = ny0 / nl; val nz = nz0 / nl
+                            val bx = uy * nz - uz * ny; val by = uz * nx - ux * nz; val bz = ux * ny - uy * nx
+                            for (j in 0 until radial) {
+                                val a0 = j * 2.0 * PI / radial; val a1 = (j + 1) * 2.0 * PI / radial
+                                val am = (a0 + a1) * 0.5
+                                val c0 = cos(a0); val s0 = sin(a0); val c1 = cos(a1); val s1 = sin(a1)
+                                val r0 = Vec3((nx * c0 + bx * s0) * r, (ny * c0 + by * s0) * r, (nz * c0 + bz * s0) * r)
+                                val r1 = Vec3((nx * c1 + bx * s1) * r, (ny * c1 + by * s1) * r, (nz * c1 + bz * s1) * r)
+                                val nm = Vec3(nx * cos(am) + bx * sin(am), ny * cos(am) + by * sin(am), nz * cos(am) + bz * sin(am))
+                                emitQuad(
+                                    world,
+                                    Vec3(a.x + r0.x, a.y + r0.y, a.z + r0.z),
+                                    Vec3(b.x + r0.x, b.y + r0.y, b.z + r0.z),
+                                    Vec3(b.x + r1.x, b.y + r1.y, b.z + r1.z),
+                                    Vec3(a.x + r1.x, a.y + r1.y, a.z + r1.z),
+                                    nm,
+                                    c,
+                                )
+                            }
+                        }
+                    }
+                }
+                Scene3DNodeType.Sparkle -> {
+                    val hs = node.size * 0.5
+                    val c = controller.colorForMaterial(node.materials.firstOrNull())
+                    emitQuad(world, Vec3(-hs, 0.0, 0.0), Vec3(0.0, hs, 0.0), Vec3(hs, 0.0, 0.0), Vec3(0.0, -hs, 0.0), Vec3(0.0, 0.0, 1.0), c)
+                }
+                Scene3DNodeType.Mesh -> {
+                    val verts = node.vertices
+                    val c = controller.colorForMaterial(node.materials.firstOrNull())
+                    for (face in node.faces) {
+                        if (face.size < 3) continue
+                        val v0 = verts.getOrNull(face[0]) ?: continue
+                        for (k in 1 until face.size - 1) {
+                            val v1 = verts.getOrNull(face[k]) ?: continue
+                            val v2 = verts.getOrNull(face[k + 1]) ?: continue
+                            val e1x = v1.x - v0.x; val e1y = v1.y - v0.y; val e1z = v1.z - v0.z
+                            val e2x = v2.x - v0.x; val e2y = v2.y - v0.y; val e2z = v2.z - v0.z
+                            var nx = e1y * e2z - e1z * e2y; var ny = e1z * e2x - e1x * e2z; var nz = e1x * e2y - e1y * e2x
+                            val l = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6)
+                            nx /= l; ny /= l; nz /= l
+                            emitQuad(world, v0, v1, v2, v0, Vec3(nx, ny, nz), c)
+                        }
+                    }
+                }
+                Scene3DNodeType.PeelingSheet -> {
+                    val peel = pose.peel
+                    val isActiveAction = peel != null && peel.active && peel.sheetNode == node.name
+                    val progress = if (isActiveAction) peel.progress else t.peel
+                    val forward = if (isActiveAction) peel.forward else t.peelForward
+                    val mesh = Scene3DEvaluator.evaluatePeelingSheetMesh(
+                        node.width, node.height, node.outerRadius,
+                        min(node.cols, 12), min(node.rows, 8),
+                        node.maxAngle, node.curlBoost, progress, forward,
+                        t.arch, t.curl, t.cornerCurl,
+                    )
+                    val cFront = controller.colorForMaterial(node.materials.getOrNull(0))
+                    val cBack = controller.colorForMaterial(node.materials.getOrNull(1) ?: node.materials.firstOrNull())
+                    fun emitMeshSide(indices: IntArray, color: List<Double>) {
+                        var k = 0
+                        while (k < indices.size) {
+                            val i0 = indices[k] * 3
+                            val i1 = indices[k + 1] * 3
+                            val i2 = indices[k + 2] * 3
+                            val w0 = transformPoint(world, Vec3(mesh.positions[i0], mesh.positions[i0 + 1], mesh.positions[i0 + 2]))
+                            val w1 = transformPoint(world, Vec3(mesh.positions[i1], mesh.positions[i1 + 1], mesh.positions[i1 + 2]))
+                            val w2 = transformPoint(world, Vec3(mesh.positions[i2], mesh.positions[i2 + 1], mesh.positions[i2 + 2]))
+                            val wn = transformNormal(world, Vec3(mesh.normals[i0], mesh.normals[i0 + 1], mesh.normals[i0 + 2]))
+                            val vx = cam.x - w0.x; val vy = cam.y - w0.y; val vz = cam.z - w0.z
+                            if (wn.x * vx + wn.y * vy + wn.z * vz >= 0.0) {
+                                val s0 = project(w0.x, w0.y, w0.z)
+                                val s1 = project(w1.x, w1.y, w1.z)
+                                val s2 = project(w2.x, w2.y, w2.z)
+                                if (s0 != null && s1 != null && s2 != null) {
+                                    tris += ProjectedTri(
+                                        s0.first, s0.second, s1.first, s1.second, s2.first, s2.second,
+                                        (s0.third + s1.third + s2.third) / 3.0,
+                                        shade(color, wn.x, wn.y, wn.z),
+                                    )
+                                }
+                            }
+                            k += 3
+                        }
+                    }
+                    emitMeshSide(mesh.frontIndices, cFront)
+                    emitMeshSide(mesh.backIndices, cBack)
+                }
+                else -> {}
+            }
+
+            for (child in node.children) walk(child, world)
+        }
+
+        val identity = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+        for (root in scene.nodes) walk(root, identity)
+
+        scene.shadow?.takeIf { it.enabled }?.let { sh ->
+            val rootLift = max(0.0, pose.nodes[scene.nodes.firstOrNull()?.name]?.translateY ?: 0.0)
+            val s = 1.0 + rootLift * sh.liftScale
+            val center = project(0.0, sh.offsetY, 0.0)
+            val edge = project(sh.radius * s, sh.offsetY, 0.0)
+            if (center != null && edge != null) {
+                val rx = kotlin.math.abs(edge.first - center.first).coerceAtLeast(8f)
+                val ry = rx * 0.34f
+                val alpha = (sh.opacity * (1.0 - rootLift * sh.liftScale * 0.7)).coerceIn(0.0, 1.0).toFloat()
+                drawOval(
+                    color = Color.Black.copy(alpha = alpha),
+                    topLeft = Offset(center.first - rx, center.second - ry),
+                    size = androidx.compose.ui.geometry.Size(rx * 2f, ry * 2f),
+                )
+            }
+        }
+
+        tris.sortByDescending { it.depth }
+        val path = Path()
+        for (tri in tris) {
+            if (tri.bitmap != null) {
+                val minX = minOf(tri.x0, tri.x1, tri.x2, tri.x3)
+                val maxX = maxOf(tri.x0, tri.x1, tri.x2, tri.x3)
+                val minY = minOf(tri.y0, tri.y1, tri.y2, tri.y3)
+                val maxY = maxOf(tri.y0, tri.y1, tri.y2, tri.y3)
+                val w = (maxX - minX).toInt().coerceAtLeast(1)
+                val h = (maxY - minY).toInt().coerceAtLeast(1)
+                drawImage(
+                    image = tri.bitmap,
+                    dstOffset = IntOffset(minX.toInt(), minY.toInt()),
+                    dstSize = IntSize(w, h),
+                )
+            } else {
+                path.reset()
+                path.moveTo(tri.x0, tri.y0)
+                path.lineTo(tri.x1, tri.y1)
+                path.lineTo(tri.x2, tri.y2)
+                path.close()
+                drawPath(path, color = tri.color)
+            }
+        }
+    }
+}
+
+private data class ProjectedTri(
+    val x0: Float, val y0: Float,
+    val x1: Float, val y1: Float,
+    val x2: Float, val y2: Float,
+    val depth: Double,
+    val color: Color,
+    val bitmap: ImageBitmap? = null,
+    val x3: Float = x2,
+    val y3: Float = y2,
+    val quadDepth: Double = depth,
+)
+
+private fun trsMat4(t: Scene3DNodeTransform): DoubleArray {
+    val cx = cos(t.rotateX); val sx = sin(t.rotateX)
+    val cy = cos(t.rotateY); val sy = sin(t.rotateY)
+    val cz = cos(t.rotateZ); val sz = sin(t.rotateZ)
+    val r00 = cz * cy; val r01 = cz * sy * sx - sz * cx; val r02 = cz * sy * cx + sz * sx
+    val r10 = sz * cy; val r11 = sz * sy * sx + cz * cx; val r12 = sz * sy * cx - cz * sx
+    val r20 = -sy; val r21 = cy * sx; val r22 = cy * cx
+    return doubleArrayOf(
+        r00 * t.scaleX, r10 * t.scaleX, r20 * t.scaleX, 0.0,
+        r01 * t.scaleY, r11 * t.scaleY, r21 * t.scaleY, 0.0,
+        r02 * t.scaleZ, r12 * t.scaleZ, r22 * t.scaleZ, 0.0,
+        t.translateX, t.translateY, t.translateZ, 1.0,
+    )
+}
+
+private fun mulMat4(a: DoubleArray, b: DoubleArray): DoubleArray {
+    val out = DoubleArray(16)
+    for (c in 0..3) {
+        for (r in 0..3) {
+            out[c * 4 + r] =
+                a[0 * 4 + r] * b[c * 4 + 0] +
+                a[1 * 4 + r] * b[c * 4 + 1] +
+                a[2 * 4 + r] * b[c * 4 + 2] +
+                a[3 * 4 + r] * b[c * 4 + 3]
+        }
+    }
+    return out
+}
+
+private fun transformPoint(m: DoubleArray, p: Vec3): Vec3 = Vec3(
+    m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12],
+    m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13],
+    m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14],
+)
+
+private fun transformNormal(m: DoubleArray, n: Vec3): Vec3 {
+    val x = m[0] * n.x + m[4] * n.y + m[8] * n.z
+    val y = m[1] * n.x + m[5] * n.y + m[9] * n.z
+    val z = m[2] * n.x + m[6] * n.y + m[10] * n.z
+    val len = sqrt(x * x + y * y + z * z).coerceAtLeast(1e-6)
+    return Vec3(x / len, y / len, z / len)
+}

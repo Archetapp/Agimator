@@ -1,0 +1,32 @@
+name: AnimatorPlayground
+options:
+  bundleIdPrefix: com.brainblast
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  BrainblastAnimator:
+    path: ..
+targets:
+  AnimatorPlayground:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: BrainblastAnimator
+        product: BrainblastAnimator
+      - package: BrainblastAnimator
+        product: BrainblastAnimatorLibrary
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Animator
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.brainblast.animator.playground
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1,2"

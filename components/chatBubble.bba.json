@@ -1,0 +1,197 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "chatBubble",
+  "doc": "A Tutor chat message bubble: the student's sent message (chat.sentBubble, white text, tail bottom-right) or Tutor's received text (gray, optional tail bottom-left), with each one's entrance. Source: iOS DerdBotChat.MessageBubbleView, MessageRowView, ReplyContentView, MessageEntranceMotion. The bubble is UIKit's UIBezierPath(roundedRect:) shape and hugs its longest line.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "text": { "type": "text", "default": "Explain it more simply", "doc": "The message" },
+      "role": {
+        "type": "enum",
+        "values": ["sent", "received"],
+        "default": "sent",
+        "doc": "sent: the student's message (chat.sentBubble, right). received: Tutor's text (gray, left)"
+      },
+      "tail": {
+        "type": "enum",
+        "values": ["trailing", "leading", "none"],
+        "default": "trailing",
+        "doc": "The curved tail: trailing (bottom-right, sent), leading (bottom-left, the last bubble of a Tutor reply) or none"
+      },
+      "hostContent": {
+        "type": "bool",
+        "default": false,
+        "doc": "The host draws the message itself in the content part (markdown and LaTeX: MarkdownLaTeX on iOS, KaTeX on web), sized by contentWidth and contentHeight, in place of the plain label. Keep text set to the plain message: VoiceOver reads it"
+      },
+      "contentWidth": {
+        "type": "number",
+        "default": 120,
+        "doc": "Width of the host's content in points, when hostContent. The host measures it no wider than the bubble's room for text: the row's width less the bubble's 28pt padding, its 5pt tail reach and trailingSlack"
+      },
+      "contentHeight": {
+        "type": "number",
+        "default": 40,
+        "doc": "Height of the host's content in points, when hostContent"
+      },
+      "trailingSlack": {
+        "type": "number",
+        "default": 0,
+        "doc": "Extra width on the bubble's right, in points. iOS adds 6 (ReplyContentView bubbleWidthSlack) to a received bubble that is one plain paragraph; the host sets 6 only then"
+      }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "body": {
+        "type": "group",
+        "width": "hug",
+        "height": "hug",
+        "padding": [0, 5, 0, 0],
+        "doc": "The bubble and its tail, with 5pt kept on the tail's side for the tail's reach (iOS places the bubble that far in from the row edge, received bubbles always)",
+        "children": {
+          "bubble": {
+            "type": "rect",
+            "width": "hug",
+            "height": "hug",
+            "padding": ["token:space.compact", "14 + trailingSlack", "token:space.compact", "token:space.card"],
+            "cornerRadius": "token:radius.cardLarge",
+            "fill": "token:chat.sentBubble",
+            "doc": "iOS MessageBubbleView: UIBezierPath(roundedRect:cornerRadius:) with radius min(18, half the height, half the width), padding 14 x 10 (DerdBotChat.Layout), plus trailingSlack on the right",
+            "children": {
+              "label": {
+                "type": "text",
+                "text": "=text",
+                "style": "token:type.chatBody",
+                "color": "token:chat.sentText",
+                "alignX": "start",
+                "hugLines": true
+              },
+              "content": {
+                "type": "group",
+                "width": 0,
+                "height": 0,
+                "alignX": "start",
+                "alignY": "start",
+                "doc": "The host's rich message (iOS MeasuredMarkdownView), when hostContent: the bubble hugs contentWidth x contentHeight plus its padding. Host content here takes taps (links)"
+              }
+            },
+            "cornerStyle": "continuousPath"
+          },
+          "tail": {
+            "type": "path",
+            "width": 19,
+            "height": 17,
+            "alignX": "end",
+            "alignY": "end",
+            "translateX": 5,
+            "translateY": 1,
+            "viewBox": [-14, -16, 19, 17],
+            "d": "M0 -16 C0 -6 2 -1 5 0 C-2 1 -7 0 -14 -3 L-14 -16 Z",
+            "fill": "token:chat.sentBubble",
+            "doc": "iOS MessageBubbleView hook, in points from the bubble's bottom corner: reach 5, height 16, foot 14. Drawn over the bubble in the same fill, so the two read as one shape. iOS draws it only when the bubble is at least 16 tall, which the 10pt padding always gives"
+          }
+        }
+      }
+    },
+    "variants": {
+      "hostContent": {
+        "true": {
+          "label.width": 0,
+          "label.height": 0,
+          "label.opacity": 0,
+          "content.width": "contentWidth",
+          "content.height": "contentHeight"
+        }
+      },
+      "role": {
+        "received": {
+          "body.padding": [0, 0, 0, 5],
+          "bubble.fill": "token:shared.surfaces.grouped",
+          "label.color": "token:shared.text.primary",
+          "tail.fill": "token:shared.surfaces.grouped"
+        }
+      },
+      "tail": {
+        "leading": {
+          "tail.alignX": "start",
+          "tail.translateX": -5,
+          "tail.viewBox": [-5, -16, 19, 17],
+          "tail.d": "M0 -16 C0 -6 -2 -1 -5 0 C2 1 7 0 14 -3 L14 -16 Z"
+        },
+        "none": { "tail.opacity": 0 }
+      }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "none", "label": "=text" },
+    "timelines": {
+      "enterSent": {
+        "doc": "A sent message pops up from the composer: from +22, +34 pt, turned -0.07 rad, scale 0.84 and opacity 0.35 to rest, translate then rotate then scale, on spring(duration 0.38, bounce 0.36) (iOS DerdBotChat.MessageEntranceMotion). Play it only for rows new since the last update, never on the first load.",
+        "duration": 60,
+        "params": {
+          "rowWidth": {
+            "default": 0,
+            "min": 0,
+            "doc": "Width of the thread row the bubble sits in. iOS turns and scales the whole row (cell.contentView) about its center, so the bubble pivots about the row's center; 0 pivots about the bubble's own center"
+          }
+        },
+        "tracks": [
+          {
+            "part": "body",
+            "field": "translateX",
+            "keys": [
+              [0, "22 + (1 - 0.84 * cos(-0.07)) * (-(max(rowWidth, width) - width) / 2)", "springResponse(0.38, 0.64)"],
+              [60, 0]
+            ]
+          },
+          {
+            "part": "body",
+            "field": "translateY",
+            "keys": [
+              [0, "34 - 0.84 * sin(-0.07) * (-(max(rowWidth, width) - width) / 2)", "springResponse(0.38, 0.64)"],
+              [60, 0]
+            ]
+          },
+          { "part": "body", "field": "rotate", "keys": [[0, -0.07, "springResponse(0.38, 0.64)"], [60, 0]] },
+          { "part": "body", "field": "scale", "keys": [[0, 0.84, "springResponse(0.38, 0.64)"], [60, 1]] },
+          { "part": "body", "field": "opacity", "keys": [[0, 0.35, "springResponse(0.38, 0.64)"], [60, 1]] }
+        ],
+        "with": { "role": "sent", "tail": "trailing" }
+      },
+      "enterReceived": {
+        "doc": "Tutor's message rises in from the leading side: from -18, +22 pt, turned +0.045 rad, scale 0.92 and opacity 0 to rest, on spring(duration 0.5, bounce 0.22) (iOS DerdBotChat.MessageEntranceMotion).",
+        "duration": 60,
+        "params": {
+          "rowWidth": {
+            "default": 0,
+            "min": 0,
+            "doc": "Width of the thread row the bubble sits in. iOS turns and scales the whole row (cell.contentView) about its center, so the bubble pivots about the row's center; 0 pivots about the bubble's own center"
+          }
+        },
+        "tracks": [
+          {
+            "part": "body",
+            "field": "translateX",
+            "keys": [
+              [0, "-18 + (1 - 0.92 * cos(0.045)) * ((max(rowWidth, width) - width) / 2)", "springResponse(0.5, 0.78)"],
+              [60, 0]
+            ]
+          },
+          {
+            "part": "body",
+            "field": "translateY",
+            "keys": [
+              [0, "22 - 0.92 * sin(0.045) * ((max(rowWidth, width) - width) / 2)", "springResponse(0.5, 0.78)"],
+              [60, 0]
+            ]
+          },
+          { "part": "body", "field": "rotate", "keys": [[0, 0.045, "springResponse(0.5, 0.78)"], [60, 0]] },
+          { "part": "body", "field": "scale", "keys": [[0, 0.92, "springResponse(0.5, 0.78)"], [60, 1]] },
+          { "part": "body", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.78)"], [60, 1]] }
+        ],
+        "with": { "role": "received", "tail": "leading" }
+      }
+    }
+  }
+}

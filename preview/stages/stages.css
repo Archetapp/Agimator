@@ -1,0 +1,25 @@
+/* Shared by the preview page and the editor. Each page sets --accent, --path, --shadow, --surface, --border and the --coin-* colors. */
+.generic-stage { position: absolute; inset: 0; display: flex; flex-wrap: wrap; gap: 28px; align-content: center; justify-content: center; padding: 24px; }
+.generic-target { width: 64px; height: 64px; border-radius: 14px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 10px; font-weight: 700; text-align: center; padding: 4px; border: 4px solid transparent; }
+
+.path-line { position: absolute; left: 50%; top: 0; bottom: 0; width: 10px; margin-left: -5px; background: repeating-linear-gradient(var(--path) 0 14px, transparent 14px 26px); border-radius: 5px; }
+.coin-anchor { position: absolute; left: 50%; top: 66%; width: 0; height: 0; }
+.coin-shadow { position: absolute; width: 84px; height: 26px; left: -42px; top: 26px; border-radius: 50%; background: var(--shadow); filter: blur(2px); }
+.coin-stage { position: absolute; width: 84px; height: 84px; left: -42px; top: -42px; }
+.coin-spin { position: absolute; inset: 0; transform-style: preserve-3d; }
+.coin-disc { position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden; }
+.coin-front { background: radial-gradient(circle at 38% 32%, #fff2b8 0 8%, var(--coin-face) 30%, var(--coin-face-deep) 100%); box-shadow: inset 0 0 0 5px var(--coin-face-deep), inset 0 0 0 7px var(--coin-face); display: grid; place-items: center; }
+.coin-front svg { width: 46%; height: 46%; fill: var(--coin-mark); }
+.coin-back { background: var(--coin-edge); transform: rotateY(180deg); }
+.coin-edge { position: absolute; inset: 0; border-radius: 50%; background: var(--coin-edge); }
+.coin-front.pressed { filter: brightness(0.92); }
+.landed-ring { position: absolute; width: 84px; height: 84px; left: -42px; top: -42px; border-radius: 50%; border: 3px solid var(--coin-face-deep); opacity: 0; pointer-events: none; }
+.landed-ring.pop { animation: ring 0.45s ease-out; }
+@keyframes ring { from { opacity: 0.8; transform: scale(0.9); } to { opacity: 0; transform: scale(1.5); } }
+
+.confetti-card { position: absolute; left: 50%; top: 52%; width: 300px; height: 140px; margin-left: -150px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); display: grid; place-items: center; font-weight: 700; z-index: 0; }
+
+.bolt-box { position: absolute; left: 50%; top: 50%; }
+.bolt-coin-ledge, .bolt-coin-face { position: absolute; left: 0; width: 100%; border-radius: 50%; }
+.bolt-coin-ledge { top: 13.5%; height: 86.5%; background: #1d6fae; }
+.bolt-coin-face { top: 0; height: 86.5%; background: #2b9be0; }

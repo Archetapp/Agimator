@@ -1,0 +1,96 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "confettiBurst",
+  "doc": "The big celebration confetti: 100 pieces 6 to 14pt across, flung 150 to 350pt out and spun up to two turns either way, each easing out over 1.2 to 2.5s after up to 0.15s, fading as they go. Source: iOS ConfettiAnimation.ContentView (an 800pt box). The iOS triangles are drawn as rects. Its raw RGB gold, teal and pink come from theme tokens with HSB adjustments: yellow.soft saturated, lightning deepened (bluer than the iOS teal), and the rainbow red softened. Each piece waits at the center, fully shown, through its delay, as iOS's do.",
+  "fps": 60,
+  "params": {
+    "burstSeed": { "default": 1, "doc": "Seeds every piece; pass a new one per burst" },
+    "originX": { "default": 400, "doc": "The burst's center in the scene container, points (iOS uses an 800pt box)" },
+    "originY": { "default": 400, "doc": "The burst's center in the scene container, points" }
+  },
+  "nodes": {
+    "bits": {
+      "type": "emitter",
+      "doc": "Rects, standing in for the iOS rects and triangles",
+      "count": 67,
+      "seed": "burstSeed + 0",
+      "start": 0,
+      "life": "wait + dur",
+      "let": {
+        "w": "mix(6, 14, rand(1))",
+        "aspect": "mix(0.3, 1, rand(2))",
+        "angle": "rand(3) * 2 * pi",
+        "reach": "mix(150, 350, rand(4))",
+        "spin": "mix(-720, 720, rand(5)) * pi / 180",
+        "dur": "mix(1.2, 2.5, rand(6))",
+        "wait": "rand(7) * 0.15"
+      },
+      "shape": {
+        "type": "rect",
+        "width": "w",
+        "height": "w * aspect",
+        "fill": [
+          "token:shared.status.feedback.success",
+          "token:shared.brand.primary",
+          "token:shared.brand.signature",
+          "token:shared.status.feedback.warning",
+          "token:shared.accents.yellow.soft saturation(0.44)",
+          "token:shared.accents.lightning saturation(0.57) brightness(-0.19)",
+          "token:brand.rainbow.red saturation(-0.11) brightness(-0.08)"
+        ]
+      },
+      "props": {
+        "translateX": "originX + cos(angle) * reach * (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 1.68))",
+        "translateY": "originY + sin(angle) * reach * (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 1.68))",
+        "rotate": "spin * (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 1.68))",
+        "opacity": "1 - (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 1.68))"
+      }
+    },
+    "dots": {
+      "type": "emitter",
+      "doc": "Circles",
+      "count": 33,
+      "seed": "burstSeed + 1000",
+      "start": 0,
+      "life": "wait + dur",
+      "let": {
+        "w": "mix(6, 14, rand(1))",
+        "aspect": "mix(0.3, 1, rand(2))",
+        "angle": "rand(3) * 2 * pi",
+        "reach": "mix(150, 350, rand(4))",
+        "spin": "mix(-720, 720, rand(5)) * pi / 180",
+        "dur": "mix(1.2, 2.5, rand(6))",
+        "wait": "rand(7) * 0.15"
+      },
+      "shape": {
+        "type": "ellipse",
+        "width": "w",
+        "height": "w * aspect",
+        "fill": [
+          "token:shared.status.feedback.success",
+          "token:shared.brand.primary",
+          "token:shared.brand.signature",
+          "token:shared.status.feedback.warning",
+          "token:shared.accents.yellow.soft saturation(0.44)",
+          "token:shared.accents.lightning saturation(0.57) brightness(-0.19)",
+          "token:brand.rainbow.red saturation(-0.11) brightness(-0.08)"
+        ]
+      },
+      "props": {
+        "translateX": "originX + cos(angle) * reach * (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 1.68))",
+        "translateY": "originY + sin(angle) * reach * (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 1.68))",
+        "rotate": "spin * (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 1.68))",
+        "opacity": "1 - (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 1.68))"
+      }
+    }
+  },
+  "timelines": {
+    "burst": {
+      "doc": "One burst. Ends when the last piece's life is over.",
+      "duration": "(0.15 + 2.5) * 60",
+      "cues": [{ "at": 0, "emit": "burst" }]
+    }
+  },
+  "reduceMotion": "skip"
+}

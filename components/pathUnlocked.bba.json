@@ -1,0 +1,1533 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "pathUnlocked",
+  "doc": "The paywall trust flow's path-unlocked showcase (Figma A2 4064:29737): the first three level coins drop onto the path, the trail lights up to the current level, which falls, flips and unlocks with a ring, then the level count rolls up like an odometer, the Math, Reading and Writing bars fill, and the question count rises in",
+  "fps": 60,
+  "component": {
+    "width": 342,
+    "height": 533,
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "=accessibilityLabel" },
+    "props": {
+      "total": { "type": "text", "default": "664", "doc": "The level count on the current coin" },
+      "mathCount": { "type": "text", "default": "335", "doc": "Math levels" },
+      "readingCount": { "type": "text", "default": "202", "doc": "Reading levels" },
+      "writingCount": { "type": "text", "default": "127", "doc": "Writing levels" },
+      "mathShare": { "type": "number", "default": 1, "doc": "Math bar length, a share of the longest subject" },
+      "readingShare": { "type": "number", "default": 0.603, "doc": "Reading bar length (202 / 335)" },
+      "writingShare": { "type": "number", "default": 0.379, "doc": "Writing bar length (127 / 335)" },
+      "questions": { "type": "text", "default": "2,816", "doc": "Questions across the path" },
+      "hundreds": { "type": "number", "default": 6, "doc": "The count's hundreds digit (the odometer rests on it)" },
+      "tens": { "type": "number", "default": 6, "doc": "The count's tens digit" },
+      "ones": { "type": "number", "default": 4, "doc": "The count's ones digit" },
+      "accessibilityLabel": {
+        "type": "text",
+        "default": "664 levels unlocked: Math 335, Reading 202, Writing 127",
+        "doc": "What VoiceOver reads"
+      }
+    },
+    "parts": {
+      "card": {
+        "type": "rect",
+        "width": "fill",
+        "height": "fill",
+        "cornerRadius": "token:radius.sheet",
+        "cornerStyle": "continuous",
+        "fill": "token:shared.surfaces.page",
+        "stroke": "token:shared.border.default",
+        "strokeWidth": 1.5,
+        "doc": "The showcase box: the page color inside a 1.5pt border, 28pt corners; it clips everything, so the coins fall in from its top edge",
+        "clip": true,
+        "children": {
+          "coin1": {
+            "width": 84,
+            "height": 74,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 15,
+            "translateY": 35.21,
+            "type": "group",
+            "scale": 0.6429,
+            "doc": "Level coin 1: the Home path coin (levelButton's 84 x 64 face on a 10pt extrusion) at 54pt",
+            "children": {
+              "coin1Face": {
+                "type": "ellipse",
+                "width": 84,
+                "height": 64,
+                "alignY": "start",
+                "viewAngle": "acos(64 / 84)",
+                "extrude": 10,
+                "fill": "token:shared.button.primaryBackground",
+                "extrudeFill": "token:shared.accents.blue.deep",
+                "backFill": "token:shared.accents.blue.deep",
+                "children": {
+                  "coin1Number": {
+                    "type": "text",
+                    "text": "1",
+                    "style": "token:type.levelNumber",
+                    "color": "token:shared.button.primaryForeground",
+                    "maxLines": 1
+                  }
+                }
+              }
+            }
+          },
+          "coin2": {
+            "width": 84,
+            "height": 74,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 79,
+            "translateY": 17.21,
+            "type": "group",
+            "scale": 0.6429,
+            "doc": "Level coin 2: the Home path coin (levelButton's 84 x 64 face on a 10pt extrusion) at 54pt",
+            "children": {
+              "coin2Face": {
+                "type": "ellipse",
+                "width": 84,
+                "height": 64,
+                "alignY": "start",
+                "viewAngle": "acos(64 / 84)",
+                "extrude": 10,
+                "fill": "token:shared.button.primaryBackground",
+                "extrudeFill": "token:shared.accents.blue.deep",
+                "backFill": "token:shared.accents.blue.deep",
+                "children": {
+                  "coin2Number": {
+                    "type": "text",
+                    "text": "2",
+                    "style": "token:type.levelNumber",
+                    "color": "token:shared.button.primaryForeground",
+                    "maxLines": 1
+                  }
+                }
+              }
+            }
+          },
+          "coin3": {
+            "width": 84,
+            "height": 74,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 143,
+            "translateY": 35.21,
+            "type": "group",
+            "scale": 0.6429,
+            "doc": "Level coin 3: the Home path coin (levelButton's 84 x 64 face on a 10pt extrusion) at 54pt",
+            "children": {
+              "coin3Face": {
+                "type": "ellipse",
+                "width": 84,
+                "height": 64,
+                "alignY": "start",
+                "viewAngle": "acos(64 / 84)",
+                "extrude": 10,
+                "fill": "token:shared.button.primaryBackground",
+                "extrudeFill": "token:shared.accents.blue.deep",
+                "backFill": "token:shared.accents.blue.deep",
+                "children": {
+                  "coin3Number": {
+                    "type": "text",
+                    "text": "3",
+                    "style": "token:type.levelNumber",
+                    "color": "token:shared.button.primaryForeground",
+                    "maxLines": 1
+                  }
+                }
+              }
+            }
+          },
+          "dot0": {
+            "width": 8,
+            "height": 8,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 222,
+            "translateY": 66,
+            "type": "ellipse",
+            "fill": "token:shared.progress.track",
+            "doc": "A step of the trail to the current level"
+          },
+          "dotLit0": {
+            "width": 8,
+            "height": 8,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 222,
+            "translateY": 66,
+            "type": "ellipse",
+            "fill": "token:shared.accents.blue.base",
+            "opacity": 1,
+            "doc": "The step lit blue as the path unlocks"
+          },
+          "dot1": {
+            "width": 8,
+            "height": 8,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 236,
+            "translateY": 66,
+            "type": "ellipse",
+            "fill": "token:shared.progress.track",
+            "doc": "A step of the trail to the current level"
+          },
+          "dotLit1": {
+            "width": 8,
+            "height": 8,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 236,
+            "translateY": 66,
+            "type": "ellipse",
+            "fill": "token:shared.accents.blue.base",
+            "opacity": 1,
+            "doc": "The step lit blue as the path unlocks"
+          },
+          "dot2": {
+            "width": 8,
+            "height": 8,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 250,
+            "translateY": 66,
+            "type": "ellipse",
+            "fill": "token:shared.progress.track",
+            "doc": "A step of the trail to the current level"
+          },
+          "dotLit2": {
+            "width": 8,
+            "height": 8,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 250,
+            "translateY": 66,
+            "type": "ellipse",
+            "fill": "token:shared.accents.blue.base",
+            "opacity": 1,
+            "doc": "The step lit blue as the path unlocks"
+          },
+          "big": {
+            "width": 84,
+            "height": 74,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 253,
+            "translateY": 29.93,
+            "type": "group",
+            "scale": 0.7857,
+            "doc": "Level coin =total: the Home path coin (levelButton's 84 x 64 face on a 10pt extrusion) at 66pt",
+            "children": {
+              "bigHalo": {
+                "type": "ellipse",
+                "width": 94.64,
+                "height": 85.04,
+                "fill": "token:shared.accents.blue.soft alpha(0.45)",
+                "opacity": 0,
+                "doc": "The unlock flash behind the ring (levelButton halo)"
+              },
+              "bigShock": {
+                "type": "ellipse",
+                "width": 84,
+                "height": 74,
+                "stroke": "token:shared.accents.blue.soft",
+                "strokeWidth": 5,
+                "strokeAlign": "center",
+                "opacity": 0,
+                "doc": "The shockwave that rings out as the coin lands"
+              },
+              "bigRing": {
+                "type": "ellipse",
+                "width": 94.64,
+                "height": 85.04,
+                "stroke": "token:shared.accents.blue.soft",
+                "strokeWidth": 8,
+                "scale": 1.06,
+                "opacity": 1,
+                "doc": "The current level ring (levelButton ringPulse), in accents.blue.soft as on the Figma A2 screen"
+              },
+              "bigFace": {
+                "type": "ellipse",
+                "width": 84,
+                "height": 64,
+                "alignY": "start",
+                "viewAngle": "acos(64 / 84)",
+                "extrude": 10,
+                "fill": "token:shared.button.primaryBackground",
+                "extrudeFill": "token:shared.accents.blue.deep",
+                "backFill": "token:shared.accents.blue.deep",
+                "children": {
+                  "bigGlints": {
+                    "type": "ellipse",
+                    "width": 74,
+                    "height": 54,
+                    "clip": true,
+                    "opacity": 0.28,
+                    "doc": "Clips the glint sweep to the face (levelButton glints)",
+                    "children": {
+                      "bigWideSweep": {
+                        "type": "path",
+                        "d": "M62.38 -56.14 L82.75 -39.04 L-20.09 83.53 L-40.47 66.43 Z",
+                        "viewBox": [0, 0, 74, 54],
+                        "width": 74,
+                        "height": 54,
+                        "fill": "token:shared.text.overlay",
+                        "translateX": -117.6
+                      },
+                      "bigThinSweep": {
+                        "type": "path",
+                        "d": "M89.19 -33.64 L103.74 -21.43 L0.90 101.14 L-13.66 88.93 Z",
+                        "viewBox": [0, 0, 74, 54],
+                        "width": 74,
+                        "height": 54,
+                        "fill": "token:shared.text.overlay",
+                        "translateX": -117.6
+                      }
+                    }
+                  },
+                  "bigNumber": {
+                    "type": "text",
+                    "text": "=total",
+                    "style": "token:type.levelNumber",
+                    "color": "token:shared.button.primaryForeground",
+                    "maxLines": 1,
+                    "scale": 0.82
+                  }
+                }
+              },
+              "bigSpark0": {
+                "type": "path",
+                "width": 11,
+                "height": 11,
+                "viewBox": [0, 0, 1, 1],
+                "d": "M0.5 0 L1 0.5 L0.5 1 L0 0.5 Z",
+                "fill": "token:shared.accents.yellow.base",
+                "opacity": 0,
+                "doc": "A spark thrown out at -73 degrees as the coin lands"
+              },
+              "bigSpark1": {
+                "type": "path",
+                "width": 8,
+                "height": 8,
+                "viewBox": [0, 0, 1, 1],
+                "d": "M0.5 0 L1 0.5 L0.5 1 L0 0.5 Z",
+                "fill": "token:shared.accents.blue.soft",
+                "opacity": 0,
+                "doc": "A spark thrown out at -13 degrees as the coin lands"
+              },
+              "bigSpark2": {
+                "type": "path",
+                "width": 11,
+                "height": 11,
+                "viewBox": [0, 0, 1, 1],
+                "d": "M0.5 0 L1 0.5 L0.5 1 L0 0.5 Z",
+                "fill": "token:shared.accents.yellow.base",
+                "opacity": 0,
+                "doc": "A spark thrown out at 47 degrees as the coin lands"
+              },
+              "bigSpark3": {
+                "type": "path",
+                "width": 8,
+                "height": 8,
+                "viewBox": [0, 0, 1, 1],
+                "d": "M0.5 0 L1 0.5 L0.5 1 L0 0.5 Z",
+                "fill": "token:shared.accents.blue.soft",
+                "opacity": 0,
+                "doc": "A spark thrown out at 107 degrees as the coin lands"
+              },
+              "bigSpark4": {
+                "type": "path",
+                "width": 11,
+                "height": 11,
+                "viewBox": [0, 0, 1, 1],
+                "d": "M0.5 0 L1 0.5 L0.5 1 L0 0.5 Z",
+                "fill": "token:shared.accents.yellow.base",
+                "opacity": 0,
+                "doc": "A spark thrown out at 167 degrees as the coin lands"
+              },
+              "bigSpark5": {
+                "type": "path",
+                "width": 8,
+                "height": 8,
+                "viewBox": [0, 0, 1, 1],
+                "d": "M0.5 0 L1 0.5 L0.5 1 L0 0.5 Z",
+                "fill": "token:shared.accents.blue.soft",
+                "opacity": 0,
+                "doc": "A spark thrown out at 227 degrees as the coin lands"
+              }
+            }
+          },
+          "count": {
+            "width": 123,
+            "height": 76,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 109.5,
+            "translateY": 118,
+            "type": "group",
+            "stack": "row",
+            "doc": "The level count as an odometer: each digit's column rolls up to its digit (params hundreds, tens, ones)",
+            "children": {
+              "hundredsWindow": {
+                "type": "rect",
+                "width": 41,
+                "height": 76,
+                "clip": true,
+                "children": {
+                  "hundredsRoll": {
+                    "type": "group",
+                    "stack": "column",
+                    "width": 41,
+                    "height": "hug",
+                    "alignY": "start",
+                    "translateY": "-76 * (hundreds)",
+                    "children": {
+                      "hundredsDigit0": {
+                        "type": "text",
+                        "text": "0",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "hundredsDigit1": {
+                        "type": "text",
+                        "text": "1",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "hundredsDigit2": {
+                        "type": "text",
+                        "text": "2",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "hundredsDigit3": {
+                        "type": "text",
+                        "text": "3",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "hundredsDigit4": {
+                        "type": "text",
+                        "text": "4",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "hundredsDigit5": {
+                        "type": "text",
+                        "text": "5",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "hundredsDigit6": {
+                        "type": "text",
+                        "text": "6",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "hundredsDigit7": {
+                        "type": "text",
+                        "text": "7",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "hundredsDigit8": {
+                        "type": "text",
+                        "text": "8",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "hundredsDigit9": {
+                        "type": "text",
+                        "text": "9",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      }
+                    }
+                  }
+                }
+              },
+              "tensWindow": {
+                "type": "rect",
+                "width": 41,
+                "height": 76,
+                "clip": true,
+                "children": {
+                  "tensRoll": {
+                    "type": "group",
+                    "stack": "column",
+                    "width": 41,
+                    "height": "hug",
+                    "alignY": "start",
+                    "translateY": "-76 * (10 + tens)",
+                    "children": {
+                      "tensDigit0": {
+                        "type": "text",
+                        "text": "0",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit1": {
+                        "type": "text",
+                        "text": "1",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit2": {
+                        "type": "text",
+                        "text": "2",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit3": {
+                        "type": "text",
+                        "text": "3",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit4": {
+                        "type": "text",
+                        "text": "4",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit5": {
+                        "type": "text",
+                        "text": "5",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit6": {
+                        "type": "text",
+                        "text": "6",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit7": {
+                        "type": "text",
+                        "text": "7",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit8": {
+                        "type": "text",
+                        "text": "8",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit9": {
+                        "type": "text",
+                        "text": "9",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit10": {
+                        "type": "text",
+                        "text": "0",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit11": {
+                        "type": "text",
+                        "text": "1",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit12": {
+                        "type": "text",
+                        "text": "2",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit13": {
+                        "type": "text",
+                        "text": "3",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit14": {
+                        "type": "text",
+                        "text": "4",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit15": {
+                        "type": "text",
+                        "text": "5",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit16": {
+                        "type": "text",
+                        "text": "6",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit17": {
+                        "type": "text",
+                        "text": "7",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit18": {
+                        "type": "text",
+                        "text": "8",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "tensDigit19": {
+                        "type": "text",
+                        "text": "9",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      }
+                    }
+                  }
+                }
+              },
+              "onesWindow": {
+                "type": "rect",
+                "width": 41,
+                "height": 76,
+                "clip": true,
+                "children": {
+                  "onesRoll": {
+                    "type": "group",
+                    "stack": "column",
+                    "width": 41,
+                    "height": "hug",
+                    "alignY": "start",
+                    "translateY": "-76 * (30 + ones)",
+                    "children": {
+                      "onesDigit0": {
+                        "type": "text",
+                        "text": "0",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit1": {
+                        "type": "text",
+                        "text": "1",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit2": {
+                        "type": "text",
+                        "text": "2",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit3": {
+                        "type": "text",
+                        "text": "3",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit4": {
+                        "type": "text",
+                        "text": "4",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit5": {
+                        "type": "text",
+                        "text": "5",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit6": {
+                        "type": "text",
+                        "text": "6",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit7": {
+                        "type": "text",
+                        "text": "7",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit8": {
+                        "type": "text",
+                        "text": "8",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit9": {
+                        "type": "text",
+                        "text": "9",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit10": {
+                        "type": "text",
+                        "text": "0",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit11": {
+                        "type": "text",
+                        "text": "1",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit12": {
+                        "type": "text",
+                        "text": "2",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit13": {
+                        "type": "text",
+                        "text": "3",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit14": {
+                        "type": "text",
+                        "text": "4",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit15": {
+                        "type": "text",
+                        "text": "5",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit16": {
+                        "type": "text",
+                        "text": "6",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit17": {
+                        "type": "text",
+                        "text": "7",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit18": {
+                        "type": "text",
+                        "text": "8",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit19": {
+                        "type": "text",
+                        "text": "9",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit20": {
+                        "type": "text",
+                        "text": "0",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit21": {
+                        "type": "text",
+                        "text": "1",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit22": {
+                        "type": "text",
+                        "text": "2",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit23": {
+                        "type": "text",
+                        "text": "3",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit24": {
+                        "type": "text",
+                        "text": "4",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit25": {
+                        "type": "text",
+                        "text": "5",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit26": {
+                        "type": "text",
+                        "text": "6",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit27": {
+                        "type": "text",
+                        "text": "7",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit28": {
+                        "type": "text",
+                        "text": "8",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit29": {
+                        "type": "text",
+                        "text": "9",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit30": {
+                        "type": "text",
+                        "text": "0",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit31": {
+                        "type": "text",
+                        "text": "1",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit32": {
+                        "type": "text",
+                        "text": "2",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit33": {
+                        "type": "text",
+                        "text": "3",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit34": {
+                        "type": "text",
+                        "text": "4",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit35": {
+                        "type": "text",
+                        "text": "5",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit36": {
+                        "type": "text",
+                        "text": "6",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit37": {
+                        "type": "text",
+                        "text": "7",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit38": {
+                        "type": "text",
+                        "text": "8",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      },
+                      "onesDigit39": {
+                        "type": "text",
+                        "text": "9",
+                        "style": "token:type.unlockCount",
+                        "color": "token:shared.text.primary",
+                        "maxLines": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "caption": {
+            "type": "text",
+            "text": "levels, all yours",
+            "style": "token:type.unlockCaption",
+            "color": "token:shared.text.slate",
+            "alignY": "start",
+            "translateY": 196
+          },
+          "mathRow": {
+            "type": "group",
+            "width": 342,
+            "height": 52,
+            "alignX": "start",
+            "alignY": "start",
+            "translateY": 248,
+            "doc": "Math: its subject coin, name, level count and share of the path",
+            "children": {
+              "mathCoin": {
+                "type": "ellipse",
+                "width": 26,
+                "height": 22,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 20,
+                "translateY": 2,
+                "viewAngle": "acos(22 / 26)",
+                "extrude": 4,
+                "fill": "token:shared.accents.blue.base",
+                "extrudeFill": "token:shared.accents.blue.strong"
+              },
+              "mathLabel": {
+                "type": "text",
+                "text": "Math",
+                "style": "token:type.title",
+                "color": "token:shared.text.primary",
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 58,
+                "translateY": -1
+              },
+              "mathCount": {
+                "type": "text",
+                "text": "=mathCount",
+                "style": "token:type.unlockRowCount",
+                "color": "token:shared.text.primary",
+                "alignX": "end",
+                "alignY": "start",
+                "translateX": -20,
+                "translateY": 0
+              },
+              "mathTrack": {
+                "type": "rect",
+                "width": 264,
+                "height": 8,
+                "cornerRadius": "token:radius.xs",
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 58,
+                "translateY": 30,
+                "fill": "token:shared.progress.track"
+              },
+              "mathBar": {
+                "type": "rect",
+                "width": "264 * mathShare",
+                "height": 8,
+                "cornerRadius": "token:radius.xs",
+                "clip": true,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 58,
+                "translateY": 30,
+                "children": {
+                  "mathFill": {
+                    "type": "rect",
+                    "width": "264 * mathShare",
+                    "height": 8,
+                    "cornerRadius": "token:radius.xs",
+                    "fill": "token:shared.accents.blue.base"
+                  }
+                }
+              }
+            }
+          },
+          "readingRow": {
+            "type": "group",
+            "width": 342,
+            "height": 52,
+            "alignX": "start",
+            "alignY": "start",
+            "translateY": 304,
+            "doc": "Reading: its subject coin, name, level count and share of the path",
+            "children": {
+              "readingCoin": {
+                "type": "ellipse",
+                "width": 26,
+                "height": 22,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 20,
+                "translateY": 2,
+                "viewAngle": "acos(22 / 26)",
+                "extrude": 4,
+                "fill": "token:shared.accents.green.base",
+                "extrudeFill": "token:shared.accents.green.strong"
+              },
+              "readingLabel": {
+                "type": "text",
+                "text": "Reading",
+                "style": "token:type.title",
+                "color": "token:shared.text.primary",
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 58,
+                "translateY": -1
+              },
+              "readingCount": {
+                "type": "text",
+                "text": "=readingCount",
+                "style": "token:type.unlockRowCount",
+                "color": "token:shared.text.primary",
+                "alignX": "end",
+                "alignY": "start",
+                "translateX": -20,
+                "translateY": 0
+              },
+              "readingTrack": {
+                "type": "rect",
+                "width": 264,
+                "height": 8,
+                "cornerRadius": "token:radius.xs",
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 58,
+                "translateY": 30,
+                "fill": "token:shared.progress.track"
+              },
+              "readingBar": {
+                "type": "rect",
+                "width": "264 * readingShare",
+                "height": 8,
+                "cornerRadius": "token:radius.xs",
+                "clip": true,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 58,
+                "translateY": 30,
+                "children": {
+                  "readingFill": {
+                    "type": "rect",
+                    "width": "264 * readingShare",
+                    "height": 8,
+                    "cornerRadius": "token:radius.xs",
+                    "fill": "token:shared.accents.green.base"
+                  }
+                }
+              }
+            }
+          },
+          "writingRow": {
+            "type": "group",
+            "width": 342,
+            "height": 52,
+            "alignX": "start",
+            "alignY": "start",
+            "translateY": 360,
+            "doc": "Writing: its subject coin, name, level count and share of the path",
+            "children": {
+              "writingCoin": {
+                "type": "ellipse",
+                "width": 26,
+                "height": 22,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 20,
+                "translateY": 2,
+                "viewAngle": "acos(22 / 26)",
+                "extrude": 4,
+                "fill": "token:shared.accents.purple.base",
+                "extrudeFill": "token:shared.accents.purple.strong"
+              },
+              "writingLabel": {
+                "type": "text",
+                "text": "Writing",
+                "style": "token:type.title",
+                "color": "token:shared.text.primary",
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 58,
+                "translateY": -1
+              },
+              "writingCount": {
+                "type": "text",
+                "text": "=writingCount",
+                "style": "token:type.unlockRowCount",
+                "color": "token:shared.text.primary",
+                "alignX": "end",
+                "alignY": "start",
+                "translateX": -20,
+                "translateY": 0
+              },
+              "writingTrack": {
+                "type": "rect",
+                "width": 264,
+                "height": 8,
+                "cornerRadius": "token:radius.xs",
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 58,
+                "translateY": 30,
+                "fill": "token:shared.progress.track"
+              },
+              "writingBar": {
+                "type": "rect",
+                "width": "264 * writingShare",
+                "height": 8,
+                "cornerRadius": "token:radius.xs",
+                "clip": true,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 58,
+                "translateY": 30,
+                "children": {
+                  "writingFill": {
+                    "type": "rect",
+                    "width": "264 * writingShare",
+                    "height": 8,
+                    "cornerRadius": "token:radius.xs",
+                    "fill": "token:shared.accents.purple.base"
+                  }
+                }
+              }
+            }
+          },
+          "questionsCard": {
+            "type": "rect",
+            "width": 310,
+            "height": 84,
+            "cornerRadius": "token:radius.cardLarge",
+            "cornerStyle": "continuous",
+            "fill": "token:shared.surfaces.grouped",
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 16,
+            "translateY": 424,
+            "stack": "column",
+            "gap": 5,
+            "padding": ["token:space.card", 0, 0, 0],
+            "children": {
+              "questionsValue": {
+                "type": "text",
+                "text": "=questions",
+                "style": "token:type.statValue",
+                "color": "token:shared.text.primary",
+                "alignY": "start"
+              },
+              "questionsLabel": {
+                "type": "text",
+                "text": "questions",
+                "style": "token:type.unlockStatLabel",
+                "color": "token:shared.text.slate",
+                "alignY": "start"
+              }
+            }
+          }
+        }
+      }
+    },
+    "timelines": {
+      "intro": {
+        "duration": 150,
+        "hold": true,
+        "doc": "Plays once as the screen appears: coins drop, the trail lights, the current level unlocks, the count rolls up from 000 to its digits, bars fill and the question count rises. Holds its last frame.",
+        "tracks": [
+          { "part": "coin1", "field": "opacity", "keys": [[0, 0, "hold"], [1, 0, "easeOut"], [2, 1]] },
+          {
+            "part": "coin1",
+            "field": "translateY",
+            "keys": [[0, -90, "hold"], [1, -90, "cubic(.55,0,.9,.6)"], [17, 0]],
+            "doc": "Coin 1 drops in"
+          },
+          { "part": "coin1", "field": "scale", "keys": [[0, 0.7, "hold"], [1, 0.7, "easeOut"], [17, 1]] },
+          {
+            "part": "coin1Face",
+            "field": "tiltX",
+            "keys": [[0, "2*pi", "hold"], [1, "2*pi", "cubic(.25,.5,.45,1)"], [17, 0]]
+          },
+          {
+            "part": "coin1Face",
+            "field": "extrude",
+            "keys": [[0, 10, "hold"], [17, 3, "easeOut"], [23, 10]],
+            "doc": "Lands pressed and springs back up"
+          },
+          { "part": "coin2", "field": "opacity", "keys": [[0, 0, "hold"], [4, 0, "easeOut"], [7, 1]] },
+          {
+            "part": "coin2",
+            "field": "translateY",
+            "keys": [[0, -90, "hold"], [4, -90, "cubic(.55,0,.9,.6)"], [22, 0]],
+            "doc": "Coin 2 drops in"
+          },
+          { "part": "coin2", "field": "scale", "keys": [[0, 0.7, "hold"], [4, 0.7, "easeOut"], [22, 1]] },
+          {
+            "part": "coin2Face",
+            "field": "tiltX",
+            "keys": [[0, "2*pi", "hold"], [4, "2*pi", "cubic(.25,.5,.45,1)"], [22, 0]]
+          },
+          {
+            "part": "coin2Face",
+            "field": "extrude",
+            "keys": [[0, 10, "hold"], [22, 3, "easeOut"], [27, 10]],
+            "doc": "Lands pressed and springs back up"
+          },
+          { "part": "coin3", "field": "opacity", "keys": [[0, 0, "hold"], [9, 0, "easeOut"], [11, 1]] },
+          {
+            "part": "coin3",
+            "field": "translateY",
+            "keys": [[0, -90, "hold"], [9, -90, "cubic(.55,0,.9,.6)"], [26, 0]],
+            "doc": "Coin 3 drops in"
+          },
+          { "part": "coin3", "field": "scale", "keys": [[0, 0.7, "hold"], [9, 0.7, "easeOut"], [26, 1]] },
+          {
+            "part": "coin3Face",
+            "field": "tiltX",
+            "keys": [[0, "2*pi", "hold"], [9, "2*pi", "cubic(.25,.5,.45,1)"], [26, 0]]
+          },
+          {
+            "part": "coin3Face",
+            "field": "extrude",
+            "keys": [[0, 10, "hold"], [26, 3, "easeOut"], [32, 10]],
+            "doc": "Lands pressed and springs back up"
+          },
+          { "part": "dot0", "field": "opacity", "keys": [[0, 0, "hold"], [21, 0, "easeOut"], [24, 1]] },
+          { "part": "dot0", "field": "scale", "keys": [[0, 0, "hold"], [21, 0, "spring(0.5)"], [30, 1]] },
+          { "part": "dotLit0", "field": "opacity", "keys": [[0, 0, "hold"], [32, 0, "easeOut"], [35, 1]] },
+          { "part": "dotLit0", "field": "scale", "keys": [[0, 1.6, "hold"], [32, 1.6, "easeOut"], [38, 1]] },
+          { "part": "dot1", "field": "opacity", "keys": [[0, 0, "hold"], [24, 0, "easeOut"], [26, 1]] },
+          { "part": "dot1", "field": "scale", "keys": [[0, 0, "hold"], [24, 0, "spring(0.5)"], [32, 1]] },
+          { "part": "dotLit1", "field": "opacity", "keys": [[0, 0, "hold"], [35, 0, "easeOut"], [38, 1]] },
+          { "part": "dotLit1", "field": "scale", "keys": [[0, 1.6, "hold"], [35, 1.6, "easeOut"], [42, 1]] },
+          { "part": "dot2", "field": "opacity", "keys": [[0, 0, "hold"], [26, 0, "easeOut"], [29, 1]] },
+          { "part": "dot2", "field": "scale", "keys": [[0, 0, "hold"], [26, 0, "spring(0.5)"], [35, 1]] },
+          { "part": "dotLit2", "field": "opacity", "keys": [[0, 0, "hold"], [38, 0, "easeOut"], [41, 1]] },
+          { "part": "dotLit2", "field": "scale", "keys": [[0, 1.6, "hold"], [38, 1.6, "easeOut"], [45, 1]] },
+          { "part": "big", "field": "opacity", "keys": [[0, 0, "hold"], [38, 0, "easeOut"], [41, 1]] },
+          {
+            "part": "big",
+            "field": "translateY",
+            "keys": [[0, -120, "hold"], [38, -120, "cubic(.55,0,.9,.6)"], [60, 0]],
+            "doc": "The current level drops in"
+          },
+          { "part": "big", "field": "scale", "keys": [[0, 0.7, "hold"], [38, 0.7, "easeOut"], [60, 1]] },
+          {
+            "part": "bigFace",
+            "field": "tiltX",
+            "keys": [[0, "4*pi", "hold"], [38, "4*pi", "cubic(.25,.5,.45,1)"], [60, 0]],
+            "doc": "Two flips on the way down"
+          },
+          { "part": "bigFace", "field": "extrude", "keys": [[0, 10, "hold"], [60, 3, "easeOut"], [66, 10]] },
+          {
+            "part": "bigHalo",
+            "field": "scale",
+            "keys": [[0, 0.98, "hold"], [60, 0.98, "easeOut"], [67, 1.25]],
+            "doc": "Unlock flash (levelButton unlock)"
+          },
+          { "part": "bigHalo", "field": "opacity", "keys": [[0, 0, "hold"], [60, 1, "easeOut"], [67, 0]] },
+          {
+            "part": "bigRing",
+            "field": "scale",
+            "keys": [[0, 0.86, "hold"], [60, 0.86, "cubic(0.15, 0.85, 0.3, 1)"], [74, 1]]
+          },
+          {
+            "part": "bigRing",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [60, 0.6, "cubic(0.15, 0.85, 0.3, 1)"], [74, 1]]
+          },
+          { "part": "bigShock", "field": "scale", "keys": [[0, 1, "hold"], [60, 1, "easeOut"], [78, 1.8]] },
+          { "part": "bigShock", "field": "opacity", "keys": [[0, 0, "hold"], [60, 0.9, "easeIn"], [78, 0]] },
+          { "part": "bigSpark0", "field": "opacity", "keys": [[0, 0, "hold"], [61, 1, "hold"], [84, 0]] },
+          { "part": "bigSpark0", "field": "translateX", "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [78, 23.1]] },
+          { "part": "bigSpark0", "field": "translateY", "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [78, -65.6]] },
+          {
+            "part": "bigSpark0",
+            "field": "scale",
+            "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [69, 1.2, "easeIn"], [84, 0]]
+          },
+          { "part": "bigSpark0", "field": "rotate", "keys": [[0, 0, "hold"], [61, 0], [84, "pi"]] },
+          { "part": "bigSpark1", "field": "opacity", "keys": [[0, 0, "hold"], [61, 1, "hold"], [84, 0]] },
+          { "part": "bigSpark1", "field": "translateX", "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [78, 62.4]] },
+          { "part": "bigSpark1", "field": "translateY", "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [78, -12.5]] },
+          {
+            "part": "bigSpark1",
+            "field": "scale",
+            "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [69, 1.2, "easeIn"], [84, 0]]
+          },
+          { "part": "bigSpark1", "field": "rotate", "keys": [[0, 0, "hold"], [61, 0], [84, "pi"]] },
+          { "part": "bigSpark2", "field": "opacity", "keys": [[0, 0, "hold"], [61, 1, "hold"], [84, 0]] },
+          { "part": "bigSpark2", "field": "translateX", "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [78, 53]] },
+          { "part": "bigSpark2", "field": "translateY", "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [78, 50.4]] },
+          {
+            "part": "bigSpark2",
+            "field": "scale",
+            "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [69, 1.2, "easeIn"], [84, 0]]
+          },
+          { "part": "bigSpark2", "field": "rotate", "keys": [[0, 0, "hold"], [61, 0], [84, "pi"]] },
+          { "part": "bigSpark3", "field": "opacity", "keys": [[0, 0, "hold"], [61, 1, "hold"], [84, 0]] },
+          { "part": "bigSpark3", "field": "translateX", "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [78, -18.9]] },
+          { "part": "bigSpark3", "field": "translateY", "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [78, 53.8]] },
+          {
+            "part": "bigSpark3",
+            "field": "scale",
+            "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [69, 1.2, "easeIn"], [84, 0]]
+          },
+          { "part": "bigSpark3", "field": "rotate", "keys": [[0, 0, "hold"], [61, 0], [84, "pi"]] },
+          { "part": "bigSpark4", "field": "opacity", "keys": [[0, 0, "hold"], [61, 1, "hold"], [84, 0]] },
+          { "part": "bigSpark4", "field": "translateX", "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [78, -76.1]] },
+          { "part": "bigSpark4", "field": "translateY", "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [78, 15.2]] },
+          {
+            "part": "bigSpark4",
+            "field": "scale",
+            "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [69, 1.2, "easeIn"], [84, 0]]
+          },
+          { "part": "bigSpark4", "field": "rotate", "keys": [[0, 0, "hold"], [61, 0], [84, "pi"]] },
+          { "part": "bigSpark5", "field": "opacity", "keys": [[0, 0, "hold"], [61, 1, "hold"], [84, 0]] },
+          { "part": "bigSpark5", "field": "translateX", "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [78, -43.5]] },
+          { "part": "bigSpark5", "field": "translateY", "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [78, -41.3]] },
+          {
+            "part": "bigSpark5",
+            "field": "scale",
+            "keys": [[0, 0, "hold"], [61, 0, "easeOut"], [69, 1.2, "easeIn"], [84, 0]]
+          },
+          { "part": "bigSpark5", "field": "rotate", "keys": [[0, 0, "hold"], [61, 0], [84, "pi"]] },
+          { "part": "count", "field": "opacity", "keys": [[0, 0, "hold"], [62, 0, "easeOut"], [66, 1]] },
+          { "part": "count", "field": "translateY", "keys": [[0, 12, "hold"], [62, 12, "easeOut"], [69, 0]] },
+          {
+            "part": "hundredsRoll",
+            "field": "translateY",
+            "keys": [[0, "76 * (hundreds)", "hold"], [62, "76 * (hundreds)", "cubic(0.3, 0, 0.12, 1)"], [91, 0]],
+            "doc": "The hundreds column rolls up to its digit"
+          },
+          {
+            "part": "tensRoll",
+            "field": "translateY",
+            "keys": [[0, "76 * (10 + tens)", "hold"], [62, "76 * (10 + tens)", "cubic(0.3, 0, 0.12, 1)"], [94, 0]],
+            "doc": "The tens column rolls up to its digit"
+          },
+          {
+            "part": "onesRoll",
+            "field": "translateY",
+            "keys": [[0, "76 * (30 + ones)", "hold"], [62, "76 * (30 + ones)", "cubic(0.3, 0, 0.12, 1)"], [98, 0]],
+            "doc": "The ones column rolls up to its digit"
+          },
+          {
+            "part": "count",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [98, 1, "easeOut"], [102, 1.08, "easeInOut"], [109, 1]],
+            "doc": "Pops as the last digit lands"
+          },
+          { "part": "caption", "field": "opacity", "keys": [[0, 0, "hold"], [93, 0, "easeOut"], [99, 1]] },
+          { "part": "caption", "field": "translateY", "keys": [[0, 10, "hold"], [93, 10, "easeOut"], [102, 0]] },
+          { "part": "mathRow", "field": "opacity", "keys": [[0, 0, "hold"], [93, 0, "easeOut"], [100, 1]] },
+          { "part": "mathRow", "field": "translateX", "keys": [[0, -24, "hold"], [93, -24, "easeOut"], [103, 0]] },
+          { "part": "mathCoin", "field": "scale", "keys": [[0, 0, "hold"], [95, 0, "spring(0.5)"], [107, 1]] },
+          {
+            "part": "mathFill",
+            "field": "translateX",
+            "keys": [[0, "-264 * mathShare", "hold"], [99, "-264 * mathShare", "cubic(0.3, 0, 0.2, 1)"], [124, 0]],
+            "doc": "The bar fills to its share"
+          },
+          { "part": "mathCount", "field": "opacity", "keys": [[0, 0, "hold"], [120, 0, "easeOut"], [124, 1]] },
+          { "part": "mathCount", "field": "scale", "keys": [[0, 1.3, "hold"], [120, 1.3, "easeOut"], [128, 1]] },
+          { "part": "readingRow", "field": "opacity", "keys": [[0, 0, "hold"], [98, 0, "easeOut"], [105, 1]] },
+          { "part": "readingRow", "field": "translateX", "keys": [[0, -24, "hold"], [98, -24, "easeOut"], [108, 0]] },
+          { "part": "readingCoin", "field": "scale", "keys": [[0, 0, "hold"], [100, 0, "spring(0.5)"], [112, 1]] },
+          {
+            "part": "readingFill",
+            "field": "translateX",
+            "keys": [
+              [0, "-264 * readingShare", "hold"],
+              [104, "-264 * readingShare", "cubic(0.3, 0, 0.2, 1)"],
+              [129, 0]
+            ],
+            "doc": "The bar fills to its share"
+          },
+          { "part": "readingCount", "field": "opacity", "keys": [[0, 0, "hold"], [125, 0, "easeOut"], [129, 1]] },
+          { "part": "readingCount", "field": "scale", "keys": [[0, 1.3, "hold"], [125, 1.3, "easeOut"], [133, 1]] },
+          { "part": "writingRow", "field": "opacity", "keys": [[0, 0, "hold"], [103, 0, "easeOut"], [110, 1]] },
+          { "part": "writingRow", "field": "translateX", "keys": [[0, -24, "hold"], [103, -24, "easeOut"], [113, 0]] },
+          { "part": "writingCoin", "field": "scale", "keys": [[0, 0, "hold"], [105, 0, "spring(0.5)"], [117, 1]] },
+          {
+            "part": "writingFill",
+            "field": "translateX",
+            "keys": [
+              [0, "-264 * writingShare", "hold"],
+              [109, "-264 * writingShare", "cubic(0.3, 0, 0.2, 1)"],
+              [134, 0]
+            ],
+            "doc": "The bar fills to its share"
+          },
+          { "part": "writingCount", "field": "opacity", "keys": [[0, 0, "hold"], [130, 0, "easeOut"], [134, 1]] },
+          { "part": "writingCount", "field": "scale", "keys": [[0, 1.3, "hold"], [130, 1.3, "easeOut"], [138, 1]] },
+          { "part": "questionsCard", "field": "opacity", "keys": [[0, 0, "hold"], [128, 0, "easeOut"], [133, 1]] },
+          {
+            "part": "questionsCard",
+            "field": "translateY",
+            "keys": [[0, 28, "hold"], [128, 28, "spring(0.6)"], [144, 0]]
+          }
+        ],
+        "cues": [
+          { "at": 17, "emit": "haptic.land", "value": 0.5 },
+          { "at": 22, "emit": "haptic.land", "value": 0.5 },
+          { "at": 26, "emit": "haptic.land", "value": 0.5 },
+          { "at": 32, "emit": "haptic.tick" },
+          { "at": 35, "emit": "haptic.tick" },
+          { "at": 38, "emit": "haptic.tick" },
+          { "at": 60, "emit": "landed" },
+          { "at": 60, "emit": "haptic.levelUnlocked" },
+          { "at": 98, "emit": "haptic.land", "value": 0.8 },
+          { "at": 120, "emit": "haptic.tick" },
+          { "at": 125, "emit": "haptic.tick" },
+          { "at": 130, "emit": "haptic.tick" }
+        ]
+      },
+      "shine": {
+        "duration": 240,
+        "loop": true,
+        "doc": "Loops after intro: the ring breathes, a glint sweeps the current coin, a hop waves along the trail and the current coin hops and flips once",
+        "tracks": [
+          {
+            "part": "bigRing",
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [60, 1.05, "easeInOut"],
+              [120, 1, "easeInOut"],
+              [180, 1.05, "easeInOut"],
+              [240, 1]
+            ],
+            "doc": "The ring breathes"
+          },
+          {
+            "part": "bigRing",
+            "field": "opacity",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [60, 0.85, "easeInOut"],
+              [120, 1, "easeInOut"],
+              [180, 0.85, "easeInOut"],
+              [240, 1]
+            ]
+          },
+          {
+            "part": "bigWideSweep",
+            "field": "translateX",
+            "keys": [[0, 0, "hold"], [20, 0, "cubic(0.42, 0, 0.58, 1)"], [44, 235.2, "hold"], [240, 235.2]],
+            "doc": "The glint sweeps across the face"
+          },
+          {
+            "part": "bigThinSweep",
+            "field": "translateX",
+            "keys": [[0, 0, "hold"], [20, 0, "cubic(0.42, 0, 0.58, 1)"], [44, 235.2, "hold"], [240, 235.2]],
+            "doc": "The glint sweeps across the face"
+          },
+          {
+            "part": "coin1",
+            "field": "translateY",
+            "keys": [[0, 0, "hold"], [120, 0, "easeOut"], [130, -9, "easeIn"], [140, 0, "hold"], [240, 0]],
+            "doc": "A hop that waves along the trail"
+          },
+          {
+            "part": "coin2",
+            "field": "translateY",
+            "keys": [[0, 0, "hold"], [128, 0, "easeOut"], [138, -9, "easeIn"], [148, 0, "hold"], [240, 0]],
+            "doc": "A hop that waves along the trail"
+          },
+          {
+            "part": "coin3",
+            "field": "translateY",
+            "keys": [[0, 0, "hold"], [136, 0, "easeOut"], [146, -9, "easeIn"], [156, 0, "hold"], [240, 0]],
+            "doc": "A hop that waves along the trail"
+          },
+          {
+            "part": "dotLit0",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [144, 1, "easeOut"], [150, 1.5, "easeIn"], [158, 1, "hold"], [240, 1]]
+          },
+          {
+            "part": "dotLit1",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [148, 1, "easeOut"], [154, 1.5, "easeIn"], [162, 1, "hold"], [240, 1]]
+          },
+          {
+            "part": "dotLit2",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [152, 1, "easeOut"], [158, 1.5, "easeIn"], [166, 1, "hold"], [240, 1]]
+          },
+          {
+            "part": "bigFace",
+            "field": "translateY",
+            "keys": [[0, 0, "hold"], [158, 0, "easeOut"], [172, -16, "easeIn"], [186, 0, "hold"], [240, 0]],
+            "doc": "The current level hops and flips"
+          },
+          {
+            "part": "bigFace",
+            "field": "tiltX",
+            "keys": [[0, 0, "hold"], [158, 0, "cubic(0.42, 0, 0.58, 1)"], [186, "-2*pi", "hold"], [240, "-2*pi"]]
+          },
+          {
+            "part": "bigFace",
+            "field": "extrude",
+            "keys": [[0, 10, "hold"], [186, 3, "easeOut"], [195, 10, "hold"], [240, 10]]
+          }
+        ]
+      }
+    }
+  }
+}

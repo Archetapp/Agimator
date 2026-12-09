@@ -1,0 +1,112 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "answerRow",
+  "doc": "A row in the Tutor's question card: a short caption (YOU, ANSWER) and the answer itself, hugging both, no wider than the card's inner width. Right: the student's correct answer and the ANSWER row. Wrong: the student's wrong answer. Source: iOS DerdBotChat.AnswerRowView and QuestionContextCardView (Metrics, applyTheme).",
+  "fps": 60,
+  "component": {
+    "props": {
+      "caption": { "type": "text", "default": "YOU", "doc": "YOU or ANSWER" },
+      "value": {
+        "type": "text",
+        "default": "Therefore,",
+        "doc": "The answer. iOS draws it as markdown, so the host can put rendered math in the valueText part"
+      },
+      "tone": {
+        "type": "enum",
+        "values": ["right", "wrong"],
+        "default": "right",
+        "doc": "right: the YOU row of a correct answer, and the ANSWER row. wrong: the YOU row of a wrong answer"
+      },
+      "label": {
+        "type": "text",
+        "default": "You: Therefore,",
+        "doc": "What VoiceOver reads: iOS reads the caption capitalized, a colon and the answer"
+      },
+      "hostValue": {
+        "type": "bool",
+        "default": false,
+        "doc": "The host draws the answer itself in the valueContent part (markdown and LaTeX: MeasuredMarkdownView on iOS, KaTeX on web), sized by valueWidth and valueHeight, in place of the plain valueText"
+      },
+      "valueWidth": {
+        "type": "number",
+        "default": 60,
+        "doc": "Width of the host's answer in points, when hostValue. The host measures it no wider than the row's room: the card's inner width less the row's 16pt padding, the caption and the 6pt gap"
+      },
+      "valueHeight": { "type": "number", "default": 20, "doc": "Height of the host's answer in points, when hostValue" }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "row": {
+        "type": "rect",
+        "width": "hug",
+        "height": "hug",
+        "maxWidth": "fill",
+        "padding": [3, "token:space.xs", 3, "token:space.xs"],
+        "stack": "row",
+        "gap": "token:space.tight",
+        "cornerRadius": "token:radius.compact",
+        "cornerStyle": "continuous",
+        "fill": "token:shared.status.feedback.successBackground",
+        "stroke": "token:shared.status.feedback.successMark",
+        "strokeWidth": 1.5,
+        "strokeAlign": "inside",
+        "doc": "iOS AnswerRowView: layer radius 10 continuous, a 1.5pt layer border, padding 8 x 3, caption then the answer 6pt apart, both centered on the row's height; as wide as both (iOS rounds that up to a whole point), never wider than the card offers",
+        "children": {
+          "captionText": {
+            "type": "text",
+            "text": "=caption",
+            "style": "token:type.chatRowCaption",
+            "color": "token:shared.accents.green.deep",
+            "maxLines": 1
+          },
+          "value": {
+            "type": "group",
+            "width": "hug",
+            "height": "hug",
+            "doc": "The answer: the plain valueText, or the host's valueContent when hostValue (one row child either way, so the row keeps its single 6pt gap)",
+            "children": {
+              "valueText": {
+                "type": "text",
+                "text": "=value",
+                "style": "token:type.chatRowValue",
+                "color": "token:shared.accents.green.deep",
+                "hugLines": true,
+                "doc": "Wraps to more lines when the card is narrow, as iOS's markdown view does; never truncates"
+              },
+              "valueContent": {
+                "type": "group",
+                "width": 0,
+                "height": 0,
+                "doc": "The host's rendered answer (iOS MeasuredMarkdownView), when hostValue: the row hugs valueWidth x valueHeight. Host content here takes taps"
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": {
+      "tone": {
+        "wrong": {
+          "row.fill": "token:shared.status.feedback.errorBackground",
+          "row.stroke": "token:shared.accents.red.deep",
+          "captionText.color": "token:shared.text.primary",
+          "valueText.color": "token:shared.text.primary"
+        }
+      },
+      "hostValue": {
+        "true": {
+          "valueText.width": 0,
+          "valueText.height": 0,
+          "valueText.opacity": 0,
+          "valueContent.width": "valueWidth",
+          "valueContent.height": "valueHeight"
+        }
+      }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "none", "label": "=label" }
+  }
+}

@@ -1,0 +1,409 @@
+{
+  "timelines": {
+    "main": {
+      "samples": [
+        {
+          "frame": -5,
+          "values": { "ball.translateX": -120, "ball.translateY": 80, "ball.scale": 0.5, "ball.opacity": 0.25 }
+        },
+        {
+          "frame": 0,
+          "values": { "ball.translateX": -120, "ball.translateY": 80, "ball.scale": 0.5, "ball.opacity": 0.25 }
+        },
+        {
+          "frame": 0.25,
+          "values": {
+            "ball.translateX": -119.318182,
+            "ball.translateY": 77.850594,
+            "ball.scale": 0.505975,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 1,
+          "values": {
+            "ball.translateX": -117.272727,
+            "ball.translateY": 71.518595,
+            "ball.scale": 0.523727,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 2,
+          "values": {
+            "ball.translateX": -114.545455,
+            "ball.translateY": 63.347107,
+            "ball.scale": 0.547249,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 3,
+          "values": {
+            "ball.translateX": -111.818182,
+            "ball.translateY": 55.485537,
+            "ball.scale": 0.570703,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 4,
+          "values": {
+            "ball.translateX": -109.090909,
+            "ball.translateY": 47.933884,
+            "ball.scale": 0.59413,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 5,
+          "values": {
+            "ball.translateX": -106.363636,
+            "ball.translateY": 40.692149,
+            "ball.scale": 0.617547,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 6,
+          "values": {
+            "ball.translateX": -103.636364,
+            "ball.translateY": 33.760331,
+            "ball.scale": 0.640962,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 7,
+          "values": {
+            "ball.translateX": -100.909091,
+            "ball.translateY": 27.13843,
+            "ball.scale": 0.664377,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 8,
+          "values": {
+            "ball.translateX": -98.181818,
+            "ball.translateY": 20.826446,
+            "ball.scale": 0.68779,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 9,
+          "values": {
+            "ball.translateX": -95.454545,
+            "ball.translateY": 14.82438,
+            "ball.scale": 0.711199,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 10,
+          "values": {
+            "ball.translateX": -92.727273,
+            "ball.translateY": 9.132231,
+            "ball.scale": 0.734596,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 11,
+          "values": { "ball.translateX": -90, "ball.translateY": 3.75, "ball.scale": 0.757976, "ball.opacity": 0.25 }
+        },
+        {
+          "frame": 12,
+          "values": {
+            "ball.translateX": -87.272727,
+            "ball.translateY": -1.322314,
+            "ball.scale": 0.781329,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 13,
+          "values": {
+            "ball.translateX": -84.545455,
+            "ball.translateY": -6.084711,
+            "ball.scale": 0.804646,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 14,
+          "values": {
+            "ball.translateX": -81.818182,
+            "ball.translateY": -10.53719,
+            "ball.scale": 0.827916,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 15,
+          "values": {
+            "ball.translateX": -79.090909,
+            "ball.translateY": -14.679752,
+            "ball.scale": 0.851128,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 16,
+          "values": {
+            "ball.translateX": -76.363636,
+            "ball.translateY": -18.512397,
+            "ball.scale": 0.874268,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 17,
+          "values": {
+            "ball.translateX": -73.636364,
+            "ball.translateY": -22.035124,
+            "ball.scale": 0.897324,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 18,
+          "values": {
+            "ball.translateX": -70.909091,
+            "ball.translateY": -25.247934,
+            "ball.scale": 0.92028,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 19,
+          "values": {
+            "ball.translateX": -68.181818,
+            "ball.translateY": -28.150826,
+            "ball.scale": 0.943122,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 20,
+          "values": {
+            "ball.translateX": -65.454545,
+            "ball.translateY": -30.743802,
+            "ball.scale": 0.965832,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 21,
+          "values": {
+            "ball.translateX": -62.727273,
+            "ball.translateY": -33.02686,
+            "ball.scale": 0.988393,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 22,
+          "values": { "ball.translateX": -60, "ball.translateY": -35, "ball.scale": 1.010786, "ball.opacity": 0.25 }
+        },
+        {
+          "frame": 22.25,
+          "values": {
+            "ball.translateX": -59.318182,
+            "ball.translateY": -35.444861,
+            "ball.scale": 1.012513,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 23,
+          "values": {
+            "ball.translateX": -57.272727,
+            "ball.translateY": -36.663223,
+            "ball.scale": 1.017457,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 24,
+          "values": {
+            "ball.translateX": -54.545455,
+            "ball.translateY": -38.016529,
+            "ball.scale": 1.023495,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 25,
+          "values": {
+            "ball.translateX": -51.818182,
+            "ball.translateY": -39.059917,
+            "ball.scale": 1.028896,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 26,
+          "values": {
+            "ball.translateX": -49.090909,
+            "ball.translateY": -39.793388,
+            "ball.scale": 1.033657,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 27,
+          "values": {
+            "ball.translateX": -46.363636,
+            "ball.translateY": -40.216942,
+            "ball.scale": 1.037773,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 28,
+          "values": {
+            "ball.translateX": -43.636364,
+            "ball.translateY": -40.330579,
+            "ball.scale": 1.041239,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 29,
+          "values": {
+            "ball.translateX": -40.909091,
+            "ball.translateY": -40.134298,
+            "ball.scale": 1.04405,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 30,
+          "values": {
+            "ball.translateX": -38.181818,
+            "ball.translateY": -39.628099,
+            "ball.scale": 1.046199,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 31,
+          "values": {
+            "ball.translateX": -35.454545,
+            "ball.translateY": -38.811983,
+            "ball.scale": 1.047679,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 32,
+          "values": {
+            "ball.translateX": -32.727273,
+            "ball.translateY": -37.68595,
+            "ball.scale": 1.048481,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 33,
+          "values": { "ball.translateX": -30, "ball.translateY": -36.25, "ball.scale": 1.048594, "ball.opacity": 0.25 }
+        },
+        {
+          "frame": 34,
+          "values": {
+            "ball.translateX": -27.272727,
+            "ball.translateY": -34.504132,
+            "ball.scale": 1.04801,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 35,
+          "values": {
+            "ball.translateX": -24.545455,
+            "ball.translateY": -32.448347,
+            "ball.scale": 1.046713,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 36,
+          "values": {
+            "ball.translateX": -21.818182,
+            "ball.translateY": -30.082645,
+            "ball.scale": 1.044692,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 37,
+          "values": {
+            "ball.translateX": -19.090909,
+            "ball.translateY": -27.407025,
+            "ball.scale": 1.04193,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 38,
+          "values": {
+            "ball.translateX": -16.363636,
+            "ball.translateY": -24.421488,
+            "ball.scale": 1.038409,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 39,
+          "values": {
+            "ball.translateX": -13.636364,
+            "ball.translateY": -21.126033,
+            "ball.scale": 1.034109,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 40,
+          "values": {
+            "ball.translateX": -10.909091,
+            "ball.translateY": -17.520661,
+            "ball.scale": 1.029008,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 41,
+          "values": {
+            "ball.translateX": -8.181818,
+            "ball.translateY": -13.605372,
+            "ball.scale": 1.023078,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 42,
+          "values": {
+            "ball.translateX": -5.454545,
+            "ball.translateY": -9.380165,
+            "ball.scale": 1.01629,
+            "ball.opacity": 0.25
+          }
+        },
+        {
+          "frame": 43,
+          "values": {
+            "ball.translateX": -2.727273,
+            "ball.translateY": -4.845041,
+            "ball.scale": 1.008611,
+            "ball.opacity": 0.25
+          }
+        },
+        { "frame": 44, "values": { "ball.translateX": 0, "ball.translateY": 0, "ball.scale": 1, "ball.opacity": 0.25 } },
+        { "frame": 49, "values": { "ball.translateX": 0, "ball.translateY": 0, "ball.scale": 1, "ball.opacity": 0.25 } }
+      ],
+      "cues": []
+    }
+  }
+}

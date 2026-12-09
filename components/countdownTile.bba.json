@@ -1,0 +1,209 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "countdownTile",
+  "doc": "One tile of the SAT countdown flip clock: two halves meeting at the hinge with the value (two digits, or a three-digit day count scaled to fit by digitScale), and its caption. Source: iOS HomeLevels.FlipCardView and UpgradeBanner.Brainblast+Countdown.",
+  "fps": 60,
+  "component": {
+    "width": "hug",
+    "height": "hug",
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "=value" },
+    "props": {
+      "value": { "type": "text", "default": "07" },
+      "caption": { "type": "text", "default": "DAYS" },
+      "previous": { "type": "text", "default": "08", "doc": "The value before this flip" },
+      "digitScale": {
+        "type": "number",
+        "default": 1,
+        "doc": "Scale of the number: a three-digit day count shrinks to fit the 40pt tile (iOS adjustsFontSizeToFitWidth, minimumScaleFactor 0.7 inside a 2pt inset). The host measures it."
+      }
+    },
+    "parts": {
+      "column": {
+        "type": "group",
+        "stack": "column",
+        "gap": 3,
+        "width": "hug",
+        "height": "hug",
+        "children": {
+          "tile": {
+            "type": "group",
+            "width": 40,
+            "height": 32,
+            "children": {
+              "topHalf": {
+                "type": "rect",
+                "width": 40,
+                "height": 16,
+                "alignY": "start",
+                "cornerRadius": ["token:radius.sm", "token:radius.sm", 0, 0],
+                "fill": "token:shared.surfaces.grouped",
+                "clip": true,
+                "children": {
+                  "topDigitBox": {
+                    "type": "group",
+                    "width": 40,
+                    "height": 32,
+                    "alignY": "start",
+                    "children": {
+                      "topDigit": {
+                        "type": "text",
+                        "text": "=value",
+                        "style": "token:type.flipDigit",
+                        "color": "token:shared.text.primary",
+                        "scale": "digitScale"
+                      }
+                    }
+                  }
+                }
+              },
+              "bottomHalf": {
+                "type": "rect",
+                "width": 40,
+                "height": 16,
+                "alignY": "end",
+                "cornerRadius": [0, 0, "token:radius.sm", "token:radius.sm"],
+                "fill": "token:shared.surfaces.grouped",
+                "clip": true,
+                "children": {
+                  "bottomDigitBox": {
+                    "type": "group",
+                    "width": 40,
+                    "height": 32,
+                    "alignY": "end",
+                    "children": {
+                      "bottomDigit": {
+                        "type": "text",
+                        "text": "=value",
+                        "style": "token:type.flipDigit",
+                        "color": "token:shared.text.primary",
+                        "scale": "digitScale"
+                      }
+                    }
+                  }
+                }
+              },
+              "previousBottom": {
+                "type": "rect",
+                "width": 40,
+                "height": 16,
+                "alignY": "end",
+                "cornerRadius": [0, 0, "token:radius.sm", "token:radius.sm"],
+                "fill": "token:shared.surfaces.grouped",
+                "clip": true,
+                "opacity": 0,
+                "doc": "The old value's bottom half, shown until the new one falls over it",
+                "children": {
+                  "previousBottomBox": {
+                    "type": "group",
+                    "width": 40,
+                    "height": 32,
+                    "alignY": "end",
+                    "children": {
+                      "previousBottomDigit": {
+                        "type": "text",
+                        "text": "=previous",
+                        "style": "token:type.flipDigit",
+                        "color": "token:shared.text.primary",
+                        "scale": "digitScale"
+                      }
+                    }
+                  }
+                }
+              },
+              "topFlap": {
+                "type": "rect",
+                "width": 40,
+                "height": 16,
+                "alignY": "start",
+                "cornerRadius": ["token:radius.sm", "token:radius.sm", 0, 0],
+                "fill": "token:shared.surfaces.grouped",
+                "clip": true,
+                "viewAngle": 0.02,
+                "perspective": 140,
+                "lit": false,
+                "anchorY": 1,
+                "opacity": 0,
+                "doc": "The old value's top half, folding down toward the viewer over the hinge (FlipCardView rotation.x 0 to -π/2)",
+                "children": {
+                  "topFlapBox": {
+                    "type": "group",
+                    "width": 40,
+                    "height": 32,
+                    "alignY": "start",
+                    "children": {
+                      "topFlapDigit": {
+                        "type": "text",
+                        "text": "=previous",
+                        "style": "token:type.flipDigit",
+                        "color": "token:shared.text.primary",
+                        "scale": "digitScale"
+                      }
+                    }
+                  }
+                }
+              },
+              "bottomFlap": {
+                "type": "rect",
+                "width": 40,
+                "height": 16,
+                "alignY": "end",
+                "cornerRadius": [0, 0, "token:radius.sm", "token:radius.sm"],
+                "fill": "token:shared.surfaces.grouped",
+                "clip": true,
+                "viewAngle": 0.02,
+                "perspective": 140,
+                "lit": false,
+                "anchorY": 0,
+                "opacity": 0,
+                "doc": "The new value's bottom half, falling into place (FlipCardView)",
+                "children": {
+                  "bottomFlapBox": {
+                    "type": "group",
+                    "width": 40,
+                    "height": 32,
+                    "alignY": "end",
+                    "children": {
+                      "bottomFlapDigit": {
+                        "type": "text",
+                        "text": "=value",
+                        "style": "token:type.flipDigit",
+                        "color": "token:shared.text.primary",
+                        "scale": "digitScale"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "caption": {
+            "type": "text",
+            "text": "=caption",
+            "style": "token:type.flipCaption",
+            "color": "token:shared.text.tertiary"
+          }
+        }
+      }
+    },
+    "timelines": {
+      "flip": {
+        "doc": "The value changes: the old top half folds down over the hinge (0.18s ease in), then the new bottom half falls and bounces into place (0.22s), 1:1 with iOS HomeLevels.FlipCardView, both flaps swinging toward the viewer in its 140pt perspective. Pass the old value as previous.",
+        "duration": 24,
+        "tracks": [
+          { "part": "topFlap", "field": "opacity", "keys": [[0, 1, "hold"], [10.8, 0]] },
+          { "part": "topFlap", "field": "tiltX", "keys": [[0, 0, "easeIn"], [10.8, -1.570796]] },
+          { "part": "previousBottom", "field": "opacity", "keys": [[0, 1, "hold"], [24, 1]] },
+          { "part": "bottomFlap", "field": "opacity", "keys": [[0, 0, "hold"], [10.8, 1, "hold"], [24, 0]] },
+          {
+            "part": "bottomFlap",
+            "field": "tiltX",
+            "keys": [[10.8, 1.570796, "easeIn"], [20.04, 0, "easeOut"], [22.02, 0.18, "easeIn"], [24, 0]]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,420 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "sectionBanner",
+  "doc": "The Home section banner, 1:1 with iOS HomeLevels.SectionBannerView: the section face (eyebrow and title) and the study-plan face (calendar and date), each its own button on a 6pt ledge that sinks onto it while held, in the section's tint. The tint is data on iOS (SubjectCategory.tintHex); the host sorts it by hue into tint, and each family is a theme token white text passes 4.5:1 on, its ledge the face at 0.72 of its brightness. A tint change fades over 0.16s, as on iOS.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "eyebrow": { "type": "text", "default": "SECTION 2", "doc": "CHAPTER N, PART M, uppercased by the host" },
+      "title": { "type": "text", "default": "Linear equations" },
+      "date": {
+        "type": "text",
+        "default": "Nov 27",
+        "doc": "The plan's dates as iOS StudyPlanDateLabelFormatter writes them, its line break kept (STUDY\\nPLAN, NOV\\n27–30): iOS joins the lines and shrinks the text to fit, which the runtime can't"
+      },
+      "previousDate": {
+        "type": "text",
+        "default": "Nov 20",
+        "doc": "The date the plan face is leaving, for dateChange"
+      },
+      "previousEyebrow": {
+        "type": "text",
+        "default": "SECTION 1",
+        "doc": "The section the banner is leaving, for the swaps"
+      },
+      "previousTitle": { "type": "text", "default": "Expressions" },
+      "tint": {
+        "type": "enum",
+        "values": ["selection", "blue", "green", "purple", "orange", "red"],
+        "default": "purple",
+        "doc": "The section's tint family (iOS SubjectCategory.tintColor sorted by hue); selection when the section has none"
+      },
+      "hasEyebrow": {
+        "type": "bool",
+        "default": true,
+        "doc": "false drops the eyebrow line and its 3pt gap (Targeted Practice and practice tests)"
+      }
+    },
+    "width": "fill",
+    "height": "hug",
+    "parts": {
+      "row": {
+        "type": "group",
+        "stack": "row",
+        "gap": "token:space.xs",
+        "height": "hug",
+        "children": {
+          "sectionFace": {
+            "type": "rect",
+            "height": "hug",
+            "minHeight": 56,
+            "cornerRadius": "token:radius.card",
+            "fill": "token:shared.accents.purple.deep",
+            "extrude": 6,
+            "extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)",
+            "padding": ["token:space.sm", "token:space.sm", "token:space.sm", "token:space.md"],
+            "doc": "The section details button. It clips, so the swapping titles slide in and out of it",
+            "clip": true,
+            "children": {
+              "texts": {
+                "type": "group",
+                "stack": "column",
+                "gap": 3,
+                "width": "fill",
+                "height": "hug",
+                "alignY": "center",
+                "children": {
+                  "eyebrowText": {
+                    "type": "text",
+                    "text": "=eyebrow",
+                    "style": "token:type.bannerEyebrow",
+                    "color": "token:shared.text.overlay",
+                    "alignX": "start",
+                    "doc": "Full white (iOS 0.75): white at 0.75 is under 4.5:1 on every tint"
+                  },
+                  "titleText": {
+                    "type": "text",
+                    "text": "=title",
+                    "style": "token:type.bannerTitle",
+                    "color": "token:shared.text.overlay",
+                    "alignX": "start"
+                  }
+                }
+              },
+              "previousTexts": {
+                "type": "group",
+                "stack": "column",
+                "gap": 3,
+                "width": "fill",
+                "height": "fill",
+                "alignY": "center",
+                "opacity": 0,
+                "doc": "The leaving section's text, which slides out the other way during a swap (iOS snapshots it). It fills the face's content box from the top instead of hugging, so it never sizes the face",
+                "children": {
+                  "previousEyebrowText": {
+                    "type": "text",
+                    "text": "=previousEyebrow",
+                    "style": "token:type.bannerEyebrow",
+                    "color": "token:shared.text.overlay",
+                    "alignX": "start"
+                  },
+                  "previousTitleText": {
+                    "type": "text",
+                    "text": "=previousTitle",
+                    "style": "token:type.bannerTitle",
+                    "color": "token:shared.text.overlay",
+                    "alignX": "start"
+                  }
+                }
+              }
+            },
+            "tap": "section",
+            "alignY": "start"
+          },
+          "planFace": {
+            "type": "rect",
+            "width": 76,
+            "cornerRadius": "token:radius.card",
+            "fill": "token:shared.accents.purple.deep",
+            "extrude": 6,
+            "extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)",
+            "children": {
+              "sizer": {
+                "type": "group",
+                "stack": "column",
+                "gap": 3,
+                "width": "fill",
+                "height": "hug",
+                "padding": ["token:space.sm", 0, "token:space.sm", 0],
+                "opacity": 0,
+                "doc": "Invisible one-line copy of the section text that sizes the face",
+                "children": {
+                  "sizerEyebrow": {
+                    "type": "text",
+                    "text": "A",
+                    "style": "token:type.bannerEyebrow",
+                    "color": "token:shared.text.overlay",
+                    "maxLines": 1
+                  },
+                  "sizerTitle": {
+                    "type": "text",
+                    "text": "A",
+                    "style": "token:type.bannerTitle",
+                    "color": "token:shared.text.overlay",
+                    "maxLines": 1
+                  }
+                }
+              },
+              "planContent": {
+                "type": "group",
+                "doc": "The calendar over the date, centered on the face",
+                "stack": "column",
+                "gap": 3,
+                "width": "fill",
+                "height": "hug",
+                "children": {
+                  "calendar": {
+                    "type": "path",
+                    "width": 16,
+                    "height": 16,
+                    "viewBox": [0, 0, 24, 24],
+                    "d": "M6.1 4 L17.9 4 A3.6 3.6 0 0 1 21.5 7.6 L21.5 17.9 A3.6 3.6 0 0 1 17.9 21.5 L6.1 21.5 A3.6 3.6 0 0 1 2.5 17.9 L2.5 7.6 A3.6 3.6 0 0 1 6.1 4 Z M6.2 9.4 A1.6 1.6 0 0 0 4.6 11.0 L4.6 17.8 A1.6 1.6 0 0 0 6.2 19.4 L17.8 19.4 A1.6 1.6 0 0 0 19.4 17.8 L19.4 11.0 A1.6 1.6 0 0 0 17.8 9.4 Z M7.8 1.8 L7.8 1.8 A1.2 1.2 0 0 1 9.0 3.0 L9.0 5.6 A1.2 1.2 0 0 1 7.8 6.8 L7.8 6.8 A1.2 1.2 0 0 1 6.6 5.6 L6.6 3.0 A1.2 1.2 0 0 1 7.8 1.8 Z M16.2 1.8 L16.2 1.8 A1.2 1.2 0 0 1 17.4 3.0 L17.4 5.6 A1.2 1.2 0 0 1 16.2 6.8 L16.2 6.8 A1.2 1.2 0 0 1 15 5.6 L15 3.0 A1.2 1.2 0 0 1 16.2 1.8 Z",
+                    "fill": "token:shared.text.overlay"
+                  },
+                  "dateBox": {
+                    "type": "group",
+                    "width": "hug",
+                    "height": "hug",
+                    "doc": "The date and the one it replaces, drawn in the same place",
+                    "children": {
+                      "dateText": {
+                        "type": "text",
+                        "text": "=date",
+                        "style": "token:type.bannerDate",
+                        "color": "token:shared.text.overlay",
+                        "maxLines": 2,
+                        "textAlign": "center"
+                      },
+                      "previousDateText": {
+                        "type": "text",
+                        "text": "=previousDate",
+                        "style": "token:type.bannerDate",
+                        "color": "token:shared.text.overlay",
+                        "opacity": 0,
+                        "doc": "The old date, cross-dissolving out (iOS UIView.transition)",
+                        "maxLines": 2,
+                        "textAlign": "center"
+                      }
+                    }
+                  }
+                },
+                "padding": [0, "token:space.tight", 0, "token:space.tight"]
+              }
+            },
+            "height": "hug",
+            "minHeight": 56,
+            "alignY": "start",
+            "tap": "plan",
+            "doc": "The study plan button, as tall as the section face with one title line (iOS singleLineFaceHeight)"
+          }
+        }
+      }
+    },
+    "states": {
+      "selection": {
+        "sectionFace.fill": "token:shared.accents.purple.deep",
+        "sectionFace.extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)",
+        "planFace.fill": "token:shared.accents.purple.deep",
+        "planFace.extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)"
+      },
+      "selectionSectionPressed": {
+        "sectionFace.fill": "token:shared.accents.purple.deep",
+        "sectionFace.extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)",
+        "planFace.fill": "token:shared.accents.purple.deep",
+        "planFace.extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)",
+        "sectionFace.extrude": 0
+      },
+      "selectionPlanPressed": {
+        "sectionFace.fill": "token:shared.accents.purple.deep",
+        "sectionFace.extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)",
+        "planFace.fill": "token:shared.accents.purple.deep",
+        "planFace.extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)",
+        "planFace.extrude": 0
+      },
+      "blue": {
+        "sectionFace.fill": "token:shared.accents.blue.strong",
+        "sectionFace.extrudeFill": "token:shared.accents.blue.strong brightness(-0.22)",
+        "planFace.fill": "token:shared.accents.blue.strong",
+        "planFace.extrudeFill": "token:shared.accents.blue.strong brightness(-0.22)"
+      },
+      "blueSectionPressed": {
+        "sectionFace.fill": "token:shared.accents.blue.strong",
+        "sectionFace.extrudeFill": "token:shared.accents.blue.strong brightness(-0.22)",
+        "planFace.fill": "token:shared.accents.blue.strong",
+        "planFace.extrudeFill": "token:shared.accents.blue.strong brightness(-0.22)",
+        "sectionFace.extrude": 0
+      },
+      "bluePlanPressed": {
+        "sectionFace.fill": "token:shared.accents.blue.strong",
+        "sectionFace.extrudeFill": "token:shared.accents.blue.strong brightness(-0.22)",
+        "planFace.fill": "token:shared.accents.blue.strong",
+        "planFace.extrudeFill": "token:shared.accents.blue.strong brightness(-0.22)",
+        "planFace.extrude": 0
+      },
+      "green": {
+        "sectionFace.fill": "token:shared.accents.green.deep",
+        "sectionFace.extrudeFill": "token:shared.accents.green.deep brightness(-0.14)",
+        "planFace.fill": "token:shared.accents.green.deep",
+        "planFace.extrudeFill": "token:shared.accents.green.deep brightness(-0.14)"
+      },
+      "greenSectionPressed": {
+        "sectionFace.fill": "token:shared.accents.green.deep",
+        "sectionFace.extrudeFill": "token:shared.accents.green.deep brightness(-0.14)",
+        "planFace.fill": "token:shared.accents.green.deep",
+        "planFace.extrudeFill": "token:shared.accents.green.deep brightness(-0.14)",
+        "sectionFace.extrude": 0
+      },
+      "greenPlanPressed": {
+        "sectionFace.fill": "token:shared.accents.green.deep",
+        "sectionFace.extrudeFill": "token:shared.accents.green.deep brightness(-0.14)",
+        "planFace.fill": "token:shared.accents.green.deep",
+        "planFace.extrudeFill": "token:shared.accents.green.deep brightness(-0.14)",
+        "planFace.extrude": 0
+      },
+      "purple": {
+        "sectionFace.fill": "token:shared.accents.purple.deep",
+        "sectionFace.extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)",
+        "planFace.fill": "token:shared.accents.purple.deep",
+        "planFace.extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)"
+      },
+      "purpleSectionPressed": {
+        "sectionFace.fill": "token:shared.accents.purple.deep",
+        "sectionFace.extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)",
+        "planFace.fill": "token:shared.accents.purple.deep",
+        "planFace.extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)",
+        "sectionFace.extrude": 0
+      },
+      "purplePlanPressed": {
+        "sectionFace.fill": "token:shared.accents.purple.deep",
+        "sectionFace.extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)",
+        "planFace.fill": "token:shared.accents.purple.deep",
+        "planFace.extrudeFill": "token:shared.accents.purple.deep brightness(-0.18)",
+        "planFace.extrude": 0
+      },
+      "orange": {
+        "sectionFace.fill": "token:shared.accents.orange.deep brightness(-0.15)",
+        "sectionFace.extrudeFill": "token:shared.accents.orange.deep brightness(-0.33)",
+        "planFace.fill": "token:shared.accents.orange.deep brightness(-0.15)",
+        "planFace.extrudeFill": "token:shared.accents.orange.deep brightness(-0.33)"
+      },
+      "orangeSectionPressed": {
+        "sectionFace.fill": "token:shared.accents.orange.deep brightness(-0.15)",
+        "sectionFace.extrudeFill": "token:shared.accents.orange.deep brightness(-0.33)",
+        "planFace.fill": "token:shared.accents.orange.deep brightness(-0.15)",
+        "planFace.extrudeFill": "token:shared.accents.orange.deep brightness(-0.33)",
+        "sectionFace.extrude": 0
+      },
+      "orangePlanPressed": {
+        "sectionFace.fill": "token:shared.accents.orange.deep brightness(-0.15)",
+        "sectionFace.extrudeFill": "token:shared.accents.orange.deep brightness(-0.33)",
+        "planFace.fill": "token:shared.accents.orange.deep brightness(-0.15)",
+        "planFace.extrudeFill": "token:shared.accents.orange.deep brightness(-0.33)",
+        "planFace.extrude": 0
+      },
+      "red": {
+        "sectionFace.fill": "token:shared.accents.red.deep brightness(-0.1)",
+        "sectionFace.extrudeFill": "token:shared.accents.red.deep brightness(-0.33)",
+        "planFace.fill": "token:shared.accents.red.deep brightness(-0.1)",
+        "planFace.extrudeFill": "token:shared.accents.red.deep brightness(-0.33)"
+      },
+      "redSectionPressed": {
+        "sectionFace.fill": "token:shared.accents.red.deep brightness(-0.1)",
+        "sectionFace.extrudeFill": "token:shared.accents.red.deep brightness(-0.33)",
+        "planFace.fill": "token:shared.accents.red.deep brightness(-0.1)",
+        "planFace.extrudeFill": "token:shared.accents.red.deep brightness(-0.33)",
+        "sectionFace.extrude": 0
+      },
+      "redPlanPressed": {
+        "sectionFace.fill": "token:shared.accents.red.deep brightness(-0.1)",
+        "sectionFace.extrudeFill": "token:shared.accents.red.deep brightness(-0.33)",
+        "planFace.fill": "token:shared.accents.red.deep brightness(-0.1)",
+        "planFace.extrudeFill": "token:shared.accents.red.deep brightness(-0.33)",
+        "planFace.extrude": 0
+      }
+    },
+    "machine": [
+      { "when": { "sectionPressed": true, "tint": "selection" }, "state": "selectionSectionPressed" },
+      { "when": { "planPressed": true, "tint": "selection" }, "state": "selectionPlanPressed" },
+      { "when": { "sectionPressed": true, "tint": "blue" }, "state": "blueSectionPressed" },
+      { "when": { "planPressed": true, "tint": "blue" }, "state": "bluePlanPressed" },
+      { "when": { "sectionPressed": true, "tint": "green" }, "state": "greenSectionPressed" },
+      { "when": { "planPressed": true, "tint": "green" }, "state": "greenPlanPressed" },
+      { "when": { "sectionPressed": true, "tint": "purple" }, "state": "purpleSectionPressed" },
+      { "when": { "planPressed": true, "tint": "purple" }, "state": "purplePlanPressed" },
+      { "when": { "sectionPressed": true, "tint": "orange" }, "state": "orangeSectionPressed" },
+      { "when": { "planPressed": true, "tint": "orange" }, "state": "orangePlanPressed" },
+      { "when": { "sectionPressed": true, "tint": "red" }, "state": "redSectionPressed" },
+      { "when": { "planPressed": true, "tint": "red" }, "state": "redPlanPressed" },
+      { "when": { "tint": "selection" }, "state": "selection" },
+      { "when": { "tint": "blue" }, "state": "blue" },
+      { "when": { "tint": "green" }, "state": "green" },
+      { "when": { "tint": "purple" }, "state": "purple" },
+      { "when": { "tint": "orange" }, "state": "orange" },
+      { "when": { "tint": "red" }, "state": "red" }
+    ],
+    "transitions": [
+      { "to": "selectionSectionPressed", "motion": "token:motion.bannerPress" },
+      { "from": "selectionSectionPressed", "motion": "token:motion.bannerPress" },
+      { "to": "selectionPlanPressed", "motion": "token:motion.bannerPress" },
+      { "from": "selectionPlanPressed", "motion": "token:motion.bannerPress" },
+      { "to": "blueSectionPressed", "motion": "token:motion.bannerPress" },
+      { "from": "blueSectionPressed", "motion": "token:motion.bannerPress" },
+      { "to": "bluePlanPressed", "motion": "token:motion.bannerPress" },
+      { "from": "bluePlanPressed", "motion": "token:motion.bannerPress" },
+      { "to": "greenSectionPressed", "motion": "token:motion.bannerPress" },
+      { "from": "greenSectionPressed", "motion": "token:motion.bannerPress" },
+      { "to": "greenPlanPressed", "motion": "token:motion.bannerPress" },
+      { "from": "greenPlanPressed", "motion": "token:motion.bannerPress" },
+      { "to": "purpleSectionPressed", "motion": "token:motion.bannerPress" },
+      { "from": "purpleSectionPressed", "motion": "token:motion.bannerPress" },
+      { "to": "purplePlanPressed", "motion": "token:motion.bannerPress" },
+      { "from": "purplePlanPressed", "motion": "token:motion.bannerPress" },
+      { "to": "orangeSectionPressed", "motion": "token:motion.bannerPress" },
+      { "from": "orangeSectionPressed", "motion": "token:motion.bannerPress" },
+      { "to": "orangePlanPressed", "motion": "token:motion.bannerPress" },
+      { "from": "orangePlanPressed", "motion": "token:motion.bannerPress" },
+      { "to": "redSectionPressed", "motion": "token:motion.bannerPress" },
+      { "from": "redSectionPressed", "motion": "token:motion.bannerPress" },
+      { "to": "redPlanPressed", "motion": "token:motion.bannerPress" },
+      { "from": "redPlanPressed", "motion": "token:motion.bannerPress" },
+      { "motion": "token:motion.bannerSwitch" }
+    ],
+    "events": {
+      "section": { "doc": "The section face was tapped: open the section's details" },
+      "plan": { "doc": "The study plan face was tapped: open the study plan" }
+    },
+    "accessibility": { "role": "none" },
+    "timelines": {
+      "swapForward": {
+        "doc": "A new section's text comes in from 14pt below and fades in while the old text slides 14pt up and fades, on one 0.45s UIKit spring (damping 0.68, velocity 0.9) (HomeLevels.SectionBannerView). Pass the old text as previousEyebrow and previousTitle.",
+        "duration": 27,
+        "tracks": [
+          { "part": "texts", "field": "translateY", "keys": [[0, 14, "spring(0.68, 0.9)"], [27, 0]] },
+          { "part": "texts", "field": "opacity", "keys": [[0, 0, "spring(0.68, 0.9)"], [27, 1]] },
+          { "part": "previousTexts", "field": "translateY", "keys": [[0, 0, "spring(0.68, 0.9)"], [27, -14]] },
+          { "part": "previousTexts", "field": "opacity", "keys": [[0, 1, "spring(0.68, 0.9)"], [27, 0]] }
+        ]
+      },
+      "swapBack": {
+        "doc": "A earlier section's text comes in from 14pt above and fades in while the old text slides 14pt down and fades, on one 0.45s UIKit spring (damping 0.68, velocity 0.9) (HomeLevels.SectionBannerView). Pass the old text as previousEyebrow and previousTitle.",
+        "duration": 27,
+        "tracks": [
+          { "part": "texts", "field": "translateY", "keys": [[0, -14, "spring(0.68, 0.9)"], [27, 0]] },
+          { "part": "texts", "field": "opacity", "keys": [[0, 0, "spring(0.68, 0.9)"], [27, 1]] },
+          { "part": "previousTexts", "field": "translateY", "keys": [[0, 0, "spring(0.68, 0.9)"], [27, 14]] },
+          { "part": "previousTexts", "field": "opacity", "keys": [[0, 1, "spring(0.68, 0.9)"], [27, 0]] }
+        ]
+      },
+      "dateChange": {
+        "doc": "The plan's dates change: the new date cross-dissolves over the old in 0.18s, easing in and out (iOS UIView.transition .transitionCrossDissolve, Metrics.dateTransitionDuration). Pass the old date as previousDate.",
+        "duration": 10.8,
+        "tracks": [
+          { "part": "dateText", "field": "opacity", "keys": [[0, 0, "easeInOut"], [10.8, 1]] },
+          { "part": "previousDateText", "field": "opacity", "keys": [[0, 1, "easeInOut"], [10.8, 0]] }
+        ]
+      }
+    },
+    "variants": {
+      "hasEyebrow": {
+        "false": {
+          "eyebrowText.height": 0,
+          "texts.gap": 0,
+          "sizerEyebrow.height": 0,
+          "sizer.gap": 0,
+          "eyebrowText.opacity": 0
+        }
+      }
+    }
+  }
+}

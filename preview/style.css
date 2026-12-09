@@ -1,0 +1,187 @@
+:root {
+  --page: #f6f5fb;
+  --surface: #ffffff;
+  --stage: #eeecf7;
+  --text: #1d1b26;
+  --muted: #6d6a7c;
+  --border: #dedbea;
+  --accent: #6b4eff;
+  --path: #d7d3e8;
+  --coin-face: #ffc83d;
+  --coin-face-deep: #f4a521;
+  --coin-edge: #c9781a;
+  --coin-mark: #b8650f;
+  --shadow: rgba(40, 30, 80, 0.28);
+  --haptic: #ff8a3d;
+  --error: #d33a4a;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #121118;
+    --surface: #1c1a24;
+    --stage: #24212f;
+    --text: #f1eff8;
+    --muted: #9c98ad;
+    --border: #34303f;
+    --accent: #9d8bff;
+    --path: #3a3548;
+    --shadow: rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Rounded", system-ui, sans-serif;
+}
+
+.muted { color: var(--muted); font-weight: 400; }
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.brand { font-weight: 700; margin-right: auto; }
+
+select, button, input[type="number"] {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 9px;
+}
+
+button { cursor: pointer; font-weight: 600; }
+button:hover { border-color: var(--accent); }
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  gap: 16px;
+  padding: 16px;
+}
+
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+.stage {
+  position: relative;
+  height: 380px;
+  border-radius: 16px;
+  background: var(--stage);
+  overflow: hidden;
+}
+
+.haptics { display: flex; gap: 10px; align-items: center; margin: 10px 2px; min-height: 26px; }
+
+.haptic {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  transition: background 0.25s, color 0.25s, transform 0.25s;
+}
+
+.haptic.on { background: var(--haptic); color: #fff; border-color: var(--haptic); transform: scale(1.08); transition: none; }
+
+.transport { display: flex; gap: 8px; align-items: center; }
+.scrub { position: relative; flex: 1; padding-top: 10px; }
+.scrub input { width: 100%; accent-color: var(--accent); }
+.cue-marks { position: absolute; left: 8px; right: 8px; top: 0; height: 10px; }
+.cue-marks span { position: absolute; width: 2px; height: 9px; background: var(--haptic); border-radius: 1px; transform: translateX(-1px); }
+.cue-marks span.event { background: var(--accent); height: 10px; }
+.frame { font-variant-numeric: tabular-nums; min-width: 92px; text-align: right; color: var(--muted); }
+
+.options, .params { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; align-items: center; }
+.params label { display: flex; gap: 6px; align-items: center; }
+.params input { width: 84px; }
+
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 18px 0 8px; }
+h2:first-child { margin-top: 0; }
+
+.side-column { min-width: 0; }
+
+.tracks { display: grid; gap: 6px; }
+.track { display: grid; grid-template-columns: 128px minmax(0, 1fr) 64px; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px; }
+.track-name { font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.track-value { font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+.track svg { width: 100%; height: 34px; display: block; }
+.track .curve { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.track .key { fill: var(--accent); }
+.track .playhead { stroke: var(--haptic); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+
+.cue-log { margin: 0; padding: 0 0 0 22px; max-height: 190px; overflow: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cue-log li.sensory { color: var(--muted); }
+
+.source { margin: 0; max-height: 320px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 11px; line-height: 1.45; }
+
+.error { position: fixed; left: 16px; right: 16px; bottom: 16px; margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--error); color: #fff; white-space: pre-wrap; }
+
+.component-stage {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.component-surface {
+  position: relative;
+  border-radius: 16px;
+  padding: 44px 24px 40px;
+  border: 1px solid rgba(127, 127, 127, 0.25);
+}
+
+.component-theme {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.component-slot {
+  width: 100%;
+}
+
+.component-readout {
+  display: block;
+  margin: 12px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.state-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+.state-chips button.on {
+  outline: 2px solid currentColor;
+}
+
+@media (max-width: 720px) {
+  .component-stage {
+    grid-template-columns: 1fr;
+  }
+}
+
+[hidden] {
+  display: none !important;
+}

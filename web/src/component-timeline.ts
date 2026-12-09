@@ -1,0 +1,112 @@
+import { propScope, type Look, type PropValue, type RawComponent } from "./component.js";
+import { parseEasing } from "./easing.js";
+import { cuesBetween, sampleTrack } from "./evaluate.js";
+import { evaluateExpression } from "./expr.js";
+import type { Cue, Track } from "./types.js";
+
+/** A component timeline ready to sample (spec §7.1). */
+export interface ComponentTimeline {
+  name: string;
+  fps: number;
+  duration: number;
+  /** Plays again from the start at its end, forever, until stopped (spec §7.1). */
+  loop: boolean;
+  /** Keeps its last frame on screen when it ends, until the host plays again or stops it (spec §7.1). */
+  hold: boolean;
+  tracks: Track[];
+  cues: Cue[];
+}
+
+/** One frame of a timeline: values by part, then by field. */
+export type ComponentTimelineFrame = Record<string, Record<string, number>>;
+
+const ADDS = new Set(["translateX", "translateY"]);
+const MULTIPLIES = new Set(["scale", "scaleX", "scaleY"]);
+
+function value(raw: unknown, scope: Record<string, number>, where: string): number {
+  if (typeof raw === "number") return raw;
+  if (typeof raw === "string") return evaluateExpression(raw, scope);
+  throw new Error(`${where} needs a number or an expression`);
+}
+
+/**
+ * Resolves `component.timelines[name]` with the given props and params (over
+ * the timeline's defaults). Keys and cue frames may be expressions over the
+ * number and bool props, the params, `fps`, and `width` and `height`: the
+ * component's laid-out size, so a motion can scale with the element it plays on.
+ */
+export function prepareComponentTimeline(
+  component: RawComponent,
+  props: Record<string, PropValue>,
+  name: string,
+  fps: number,
+  params: Record<string, number> = {},
+  size: [number, number] = [0, 0],
+): ComponentTimeline {
+  const raw = component.timelines?.[name];
+  if (!raw) throw new Error(`No timeline named "${name}"`);
+  const scope: Record<string, number> = { ...propScope(props), fps, width: size[0], height: size[1] };
+  for (const [param, spec] of Object.entries(raw.params ?? {})) scope[param] = params[param] ?? spec.default;
+  const where = `component.timelines.${name}`;
+  const tracks: Track[] = raw.tracks.map((track, index) => ({
+    target: track.part,
+    prop: track.field,
+    kind: "scalar",
+    keys: track.keys
+      .map(([frame, keyValue, easing], key) => ({
+        frame: value(frame, scope, `${where}.tracks[${index}].keys[${key}][0]`),
+        value: value(keyValue, scope, `${where}.tracks[${index}].keys[${key}][1]`),
+        easing: parseEasing(easing),
+      }))
+      .sort((a, b) => a.frame - b.frame),
+  }));
+  const cues: Cue[] = (raw.cues ?? []).map((cue, order) => ({
+    frame: value(cue.at, scope, `${where}.cues[${order}].at`),
+    emit: cue.emit,
+    ...(cue.value !== undefined ? { value: cue.value } : {}),
+    order,
+  }));
+  cues.sort((a, b) => a.frame - b.frame || a.order - b.order);
+  return { name, fps, duration: value(raw.duration, scope, `${where}.duration`), loop: raw.loop === true, hold: raw.hold === true, tracks, cues };
+}
+
+/** Every track's value at `frame`. Tracks on one field stack: translations add, scales multiply, others take the later track. */
+export function sampleComponentTimeline(timeline: ComponentTimeline, frame: number): ComponentTimelineFrame {
+  const values: ComponentTimelineFrame = {};
+  for (const track of timeline.tracks) {
+    const part = (values[track.target] ??= {});
+    const next = sampleTrack(track, frame, timeline.fps) as number;
+    const previous = part[track.prop];
+    if (previous === undefined) part[track.prop] = next;
+    else if (ADDS.has(track.prop)) part[track.prop] = previous + next;
+    else if (MULTIPLIES.has(track.prop)) part[track.prop] = previous * next;
+    else part[track.prop] = next;
+  }
+  return values;
+}
+
+/** The looks with a timeline frame on top: translations add to the state's, scales multiply it, other fields replace it. */
+export function applyComponentTimeline(looks: Record<string, Look>, frame: ComponentTimelineFrame): Record<string, Look> {
+  const result: Record<string, Look> = {};
+  for (const [name, look] of Object.entries(looks)) {
+    const values = frame[name];
+    if (!values) {
+      result[name] = look;
+      continue;
+    }
+    const next: Look = { ...look };
+    for (const [field, amount] of Object.entries(values)) {
+      const base = typeof look[field] === "number" ? (look[field] as number) : undefined;
+      if (ADDS.has(field)) next[field] = (base ?? 0) + amount;
+      else if (MULTIPLIES.has(field)) next[field] = (base ?? 1) * amount;
+      else next[field] = amount;
+    }
+    result[name] = next;
+  }
+  return result;
+}
+
+/** Cues in `(from, to]`; pass `from = -1` at the start so frame-0 cues fire. */
+export function componentTimelineCues(timeline: ComponentTimeline, from: number, to: number): Cue[] {
+  return cuesBetween({ cues: timeline.cues } as Parameters<typeof cuesBetween>[0], from, to);
+}

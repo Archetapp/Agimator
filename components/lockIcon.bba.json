@@ -1,0 +1,172 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "lockIcon",
+  "doc": "The lock drawn in the app's answer options: a rounded body with its keyhole and the shackle, closed or open. Source: iOS Lock.Brainblast (AnimatedLockIcon): for a size s the frame is s by 1.2s, the body 0.65s by 0.5s from 0.4s down with corner 0.1s, the shackle 0.36s wide with a 0.09s bar, lifting 0.135s when open. Body and shackle fade from 75% to the full tint, top to bottom; the keyhole is the tint at 35%; the body's 0.02s gradient stroke is a solid 80% tint here. tint picks the option state's color; iOS hosts color it with the caller's own tint.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "open": { "type": "bool", "default": false },
+      "tint": {
+        "type": "enum",
+        "values": ["neutral", "selected", "correct", "incorrect"],
+        "default": "neutral",
+        "doc": "neutral is accents.neutral.hare; selected is the option's button.selectedBackground; correct and incorrect are status.answer colors"
+      },
+      "size": {
+        "type": "number",
+        "default": 30,
+        "doc": "The lock's size s, in points (iOS AnimatedLockIcon size; 24 in answer options)"
+      }
+    },
+    "width": "size",
+    "height": "size * 1.2",
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "Locked" },
+    "parts": {
+      "lock": {
+        "type": "group",
+        "width": "size",
+        "height": "size * 1.2",
+        "translateY": "-size * 0.08",
+        "children": {
+          "shackle": {
+            "type": "path",
+            "width": "size",
+            "height": "size * 1.2",
+            "viewBox": [0, 0, 30, 36],
+            "d": "M9.6 13.00 L9.6 10.20 A5.4 5.4 0 0 1 20.4 10.20 L20.4 13 L17.7 13 L17.7 10.20 A2.7 2.7 0 0 0 12.3 10.20 L12.3 13.00 Z",
+            "fill": "token:shared.accents.neutral.hare",
+            "gradient": {
+              "colors": ["token:shared.accents.neutral.hare alpha(0.75)", "token:shared.accents.neutral.hare"],
+              "start": [0.5, 0.1333],
+              "end": [0.5, 0.4583]
+            }
+          },
+          "body": {
+            "type": "rect",
+            "width": "size * 0.65",
+            "height": "size * 0.5",
+            "alignY": "start",
+            "translateY": "size * 0.4",
+            "cornerRadius": "size * 0.1",
+            "children": {
+              "keyhole": {
+                "type": "path",
+                "width": "size * 0.16",
+                "height": "size * 0.26",
+                "viewBox": [0, 0, 4.8, 7.8],
+                "d": "M0 2.4 A2.4 2.4 0 1 1 4.8 2.4 A2.4 2.4 0 1 1 0 2.4 Z M2.16 4.32 L2.64 4.32 A0.36 0.36 0 0 1 3.0 4.68 L3.0 6.96 A0.36 0.36 0 0 1 2.64 7.32 L2.16 7.32 A0.36 0.36 0 0 1 1.8 6.96 L1.8 4.68 A0.36 0.36 0 0 1 2.16 4.32 Z",
+                "fill": "token:shared.accents.neutral.hare alpha(0.35)"
+              }
+            },
+            "gradient": {
+              "colors": ["token:shared.accents.neutral.hare alpha(0.75)", "token:shared.accents.neutral.hare"]
+            },
+            "stroke": "token:shared.accents.neutral.hare alpha(0.8)",
+            "strokeWidth": "size * 0.02",
+            "shadowColor": "token:shared.accents.neutral.hare alpha(0.3)",
+            "shadowOpacity": 1,
+            "shadowRadius": "size * 0.02",
+            "shadowOffsetX": "size * 0.02",
+            "shadowOffsetY": "size * 0.03"
+          }
+        },
+        "anchorY": 0.5667
+      }
+    },
+    "variants": {
+      "open": {
+        "true": {
+          "shackle.d": "M9.6 4.90 L9.6 6.15 A5.4 5.4 0 0 1 20.4 6.15 L20.4 13 L17.7 13 L17.7 6.15 A2.7 2.7 0 0 0 12.3 6.15 L12.3 4.90 Z"
+        }
+      },
+      "tint": {
+        "selected": {
+          "shackle.fill": "token:shared.button.selectedBackground",
+          "shackle.gradient": {
+            "colors": ["token:shared.button.selectedBackground alpha(0.75)", "token:shared.button.selectedBackground"],
+            "start": [0.5, 0.1333],
+            "end": [0.5, 0.4583]
+          },
+          "body.gradient": {
+            "colors": ["token:shared.button.selectedBackground alpha(0.75)", "token:shared.button.selectedBackground"]
+          },
+          "body.stroke": "token:shared.button.selectedBackground alpha(0.8)",
+          "body.shadowColor": "token:shared.button.selectedBackground alpha(0.3)",
+          "keyhole.fill": "token:shared.button.selectedBackground alpha(0.35)"
+        },
+        "correct": {
+          "shackle.fill": "token:shared.status.answer.correct",
+          "shackle.gradient": {
+            "colors": ["token:shared.status.answer.correct alpha(0.75)", "token:shared.status.answer.correct"],
+            "start": [0.5, 0.1333],
+            "end": [0.5, 0.4583]
+          },
+          "body.gradient": {
+            "colors": ["token:shared.status.answer.correct alpha(0.75)", "token:shared.status.answer.correct"]
+          },
+          "body.stroke": "token:shared.status.answer.correct alpha(0.8)",
+          "body.shadowColor": "token:shared.status.answer.correct alpha(0.3)",
+          "keyhole.fill": "token:shared.status.answer.correct alpha(0.35)"
+        },
+        "incorrect": {
+          "shackle.fill": "token:shared.status.answer.incorrect",
+          "shackle.gradient": {
+            "colors": ["token:shared.status.answer.incorrect alpha(0.75)", "token:shared.status.answer.incorrect"],
+            "start": [0.5, 0.1333],
+            "end": [0.5, 0.4583]
+          },
+          "body.gradient": {
+            "colors": ["token:shared.status.answer.incorrect alpha(0.75)", "token:shared.status.answer.incorrect"]
+          },
+          "body.stroke": "token:shared.status.answer.incorrect alpha(0.8)",
+          "body.shadowColor": "token:shared.status.answer.incorrect alpha(0.3)",
+          "keyhole.fill": "token:shared.status.answer.incorrect alpha(0.35)"
+        }
+      }
+    },
+    "timelines": {
+      "jiggle": {
+        "doc": "The lock snaps shut and jiggles: the shackle drops 0.135 of the size on a spring (0.3, 0.5) and, 0.25s in, the lock rocks 3, -3, 2, -2, 1, -1, 0 degrees, 0.06s each, easing in and out (Lock.Brainblast).",
+        "duration": 40.2,
+        "tracks": [
+          {
+            "part": "lock",
+            "field": "rotate",
+            "keys": [
+              [0, 0, "hold"],
+              [15, 0, "easeInOut"],
+              [18.6, 0.05236, "easeInOut"],
+              [22.2, -0.05236, "easeInOut"],
+              [25.8, 0.034907, "easeInOut"],
+              [29.4, -0.034907, "easeInOut"],
+              [33, 0.017453, "easeInOut"],
+              [36.6, -0.017453, "easeInOut"],
+              [40.2, 0]
+            ]
+          },
+          {
+            "part": "shackle",
+            "field": "translateY",
+            "keys": [[0, "-size * 0.135", "springResponse(0.3, 0.5)"], [36, 0]]
+          }
+        ],
+        "with": { "open": false }
+      },
+      "unlock": {
+        "doc": "The lock opens: the shackle lifts 0.135 of the size on spring(response 0.35, damping 0.6) and any jiggle stops (AnimatedLockIcon.AnimationController.animateUnlock).",
+        "duration": 42,
+        "tracks": [
+          {
+            "part": "shackle",
+            "field": "translateY",
+            "keys": [[0, "size * 0.135", "springResponse(0.35, 0.6)"], [42, 0]]
+          }
+        ],
+        "with": { "open": true }
+      }
+    }
+  }
+}

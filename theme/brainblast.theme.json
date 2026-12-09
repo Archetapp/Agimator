@@ -1,0 +1,828 @@
+{
+  "name": "brainblast",
+  "doc": "Brainblast's design system tokens (colors, fonts, text styles, corner radii, spacing, shadows, and motion presets), the source every runtime resolves token: values from. Seeded from the Light and Dark values mirrored from iOS (shared.*), RainbowGradientTheme (brand.rainbow.*), and the component library scales.",
+  "bbaTheme": 0,
+  "appearances": ["light", "dark"],
+  "fonts": {
+    "rounded": {
+      "ios": "rounded",
+      "android": "sans-serif",
+      "web": "ui-rounded, \"SF Pro Rounded\", \"Nunito\", system-ui, sans-serif"
+    },
+    "text": {
+      "ios": "default",
+      "android": "sans-serif",
+      "web": "-apple-system, \"SF Pro Text\", system-ui, sans-serif"
+    }
+  },
+  "textStyles": {
+    "type.button": {
+      "font": "rounded",
+      "size": 17,
+      "weight": 700,
+      "lineHeight": 22,
+      "scalesWith": "headline",
+      "doc": "Depth button titles"
+    },
+    "type.buttonCompact": {
+      "font": "rounded",
+      "size": 15,
+      "weight": 700,
+      "lineHeight": 18,
+      "scalesWith": "headline",
+      "doc": "Compact depth button titles (iOS PathJumpButton isCompact: scaledTitleFont 15)"
+    },
+    "type.levelNumber": {
+      "font": "rounded",
+      "size": 34,
+      "weight": 900,
+      "lineHeight": 41,
+      "doc": "The level button's number: iOS LevelButton .system(size: 34, weight: .black, design: .rounded), not scaled with Dynamic Type"
+    },
+    "type.ringCount": {
+      "font": "rounded",
+      "size": 11,
+      "weight": 800,
+      "lineHeight": 13,
+      "doc": "The Get Started card ring's n/6 count: iOS GetStartedUIKitStyle.rounded(11, .heavy), not scaled with Dynamic Type"
+    },
+    "type.ringCountLarge": {
+      "font": "rounded",
+      "size": 14,
+      "weight": 800,
+      "lineHeight": 17,
+      "doc": "The Get Started sheet ring's n/6 count: rounded 14 heavy"
+    },
+    "type.cardTitle": {
+      "font": "rounded",
+      "size": 15,
+      "weight": 800,
+      "lineHeight": 19,
+      "doc": "Get Started card title: rounded 15 heavy"
+    },
+    "type.cardNext": {
+      "font": "rounded",
+      "size": 12,
+      "weight": 700,
+      "lineHeight": 15,
+      "doc": "Get Started card next step: rounded 12 bold"
+    },
+    "type.cardTrial": {
+      "font": "rounded",
+      "size": 13,
+      "weight": 800,
+      "lineHeight": 16,
+      "tracking": 0.4,
+      "doc": "Get Started card FREE TRIAL button: rounded 13 heavy, kerning 0.4 (iOS cardTrialFontSize, cardTrialKern)"
+    },
+    "type.dayLabel": {
+      "font": "rounded",
+      "size": 14,
+      "weight": 600,
+      "lineHeight": 17,
+      "doc": "Week strip weekday: rounded 14 semibold"
+    },
+    "type.dayDate": {
+      "font": "rounded",
+      "size": 13,
+      "weight": 700,
+      "lineHeight": 16,
+      "doc": "Week strip date inside the rings: rounded 13 bold"
+    },
+    "type.pill": {
+      "font": "rounded",
+      "size": 12,
+      "weight": 800,
+      "lineHeight": 15,
+      "doc": "Up Next pill: rounded 12 heavy"
+    },
+    "type.finishLabel": {
+      "font": "rounded",
+      "size": 13,
+      "weight": 800,
+      "lineHeight": 16,
+      "tracking": 1,
+      "doc": "TODAY'S GOAL over the finish ribbon: rounded 13 heavy, kerning 1 (iOS PathFinishRibbonView)"
+    },
+    "type.weekGoalLabel": {
+      "font": "rounded",
+      "size": 13,
+      "weight": 800,
+      "lineHeight": 16,
+      "tracking": 0.4,
+      "doc": "THIS WEEK'S GOAL over the goal bar: rounded 13 heavy, kerning 0.4 (iOS PathPeriodProgressView)"
+    },
+    "type.weekGoalCount": {
+      "font": "rounded",
+      "size": 14,
+      "weight": 800,
+      "lineHeight": 17,
+      "doc": "7 / 31 levels over the goal bar: rounded 14 heavy (iOS PathPeriodProgressView)"
+    },
+    "type.upNextTitle": {
+      "font": "rounded",
+      "size": 28,
+      "weight": 800,
+      "lineHeight": 34,
+      "doc": "Up Next card title: rounded 28 heavy"
+    },
+    "type.upNextMeta": {
+      "font": "rounded",
+      "size": 15,
+      "weight": 700,
+      "lineHeight": 19,
+      "doc": "Up Next card meta line: rounded 15 bold"
+    },
+    "type.progressCaption": {
+      "font": "rounded",
+      "size": 10,
+      "weight": 800,
+      "lineHeight": 12,
+      "doc": "THIS WEEK over a progress track: rounded 10 heavy"
+    },
+    "type.progressCount": {
+      "font": "rounded",
+      "size": 12,
+      "weight": 800,
+      "lineHeight": 15,
+      "doc": "Levels left over a progress track: rounded 12 heavy"
+    },
+    "type.chipValue": {
+      "font": "rounded",
+      "size": 16,
+      "weight": 800,
+      "lineHeight": 20,
+      "doc": "Top bar stat chip value: rounded 16 heavy"
+    },
+    "type.heartsValue": {
+      "font": "text",
+      "size": 15,
+      "weight": 800,
+      "lineHeight": 19,
+      "doc": "Hearts chip count: 15 heavy"
+    },
+    "type.flipDigit": {
+      "font": "rounded",
+      "size": 19,
+      "weight": 800,
+      "lineHeight": 23,
+      "doc": "Countdown flip tile digits: rounded 19 heavy"
+    },
+    "type.flipCaption": {
+      "font": "rounded",
+      "size": 8,
+      "weight": 800,
+      "lineHeight": 10,
+      "doc": "Countdown tile caption: rounded 8 heavy"
+    },
+    "type.bannerEyebrow": {
+      "font": "text",
+      "size": 13,
+      "weight": 800,
+      "lineHeight": 16,
+      "tracking": 0.6,
+      "doc": "Section banner eyebrow: 13 heavy, kern 0.6 (iOS Metrics.eyebrowKern)"
+    },
+    "type.bannerTitle": {
+      "font": "text",
+      "size": 19,
+      "weight": 700,
+      "lineHeight": 23,
+      "doc": "Section banner title: 19 bold"
+    },
+    "type.bannerDate": {
+      "font": "text",
+      "size": 13,
+      "weight": 800,
+      "lineHeight": 16,
+      "doc": "Section banner study-plan date: 13 heavy"
+    },
+    "type.trialTitle": {
+      "font": "text",
+      "size": 15,
+      "weight": 800,
+      "lineHeight": 19,
+      "doc": "Trial banner title: 15 heavy"
+    },
+    "type.trialSubtitle": {
+      "font": "text",
+      "size": 12,
+      "weight": 600,
+      "lineHeight": 15,
+      "doc": "Trial banner subtitle: 12 semibold"
+    },
+    "type.trialCta": {
+      "font": "text",
+      "size": 15,
+      "weight": 800,
+      "lineHeight": 19,
+      "tracking": 0.4,
+      "doc": "Trial banner text call to action: 15 heavy, kern 0.4"
+    },
+    "type.smallButton": {
+      "font": "rounded",
+      "size": 13,
+      "weight": 700,
+      "lineHeight": 16,
+      "doc": "Small inline button: rounded 13 bold"
+    },
+    "type.badge": { "font": "text", "size": 13, "weight": 800, "lineHeight": 16, "doc": "Hover badge text: 13 heavy" },
+    "type.popoverTitle": {
+      "font": "text",
+      "size": 18,
+      "weight": 800,
+      "lineHeight": 22,
+      "scalesWith": "headline",
+      "doc": "Level popover title: 18 heavy, scaled with headline (iOS DynamicTypeTypography)"
+    },
+    "type.popoverSubtitle": {
+      "font": "text",
+      "size": 14,
+      "weight": 700,
+      "lineHeight": 18,
+      "scalesWith": "subhead",
+      "doc": "Level popover subtitle: 14 bold, scaled with the subheadline style, UICTFontTextStyleSubhead (iOS DynamicTypeTypography)"
+    },
+    "type.popoverButton": {
+      "font": "text",
+      "size": 16,
+      "weight": 800,
+      "lineHeight": 20,
+      "scalesWith": "headline",
+      "doc": "Level popover action, RETRY and LEGENDARY: 16 heavy, scaled with headline (iOS DynamicTypeTypography)"
+    },
+    "type.popoverSmallButton": {
+      "font": "text",
+      "size": 13,
+      "weight": 800,
+      "lineHeight": 16,
+      "scalesWith": "subhead",
+      "doc": "Level popover dev COMPLETE / UNDO: 13 heavy, scaled with the subheadline style, UICTFontTextStyleSubhead (iOS DynamicTypeTypography)"
+    },
+    "type.option": {
+      "font": "text",
+      "size": 17,
+      "weight": 400,
+      "lineHeight": 22,
+      "doc": "Answer option and answer field text: 17 regular"
+    },
+    "type.optionBold": {
+      "font": "text",
+      "size": 17,
+      "weight": 700,
+      "lineHeight": 22,
+      "doc": "The answer field's Invalid message: 17 bold"
+    },
+    "type.heatmap": {
+      "font": "text",
+      "size": 11,
+      "weight": 800,
+      "lineHeight": 13,
+      "doc": "Answer heatmap percentage: 11 heavy"
+    },
+    "type.combo": {
+      "font": "rounded",
+      "size": 11,
+      "weight": 900,
+      "lineHeight": 13,
+      "doc": "Combo xN under the progress bar: rounded 11 black"
+    },
+    "type.raceCorrect": {
+      "font": "rounded",
+      "size": 46,
+      "weight": 900,
+      "lineHeight": 55,
+      "doc": "Race callout +N CORRECT: rounded 46 black"
+    },
+    "type.raceFast": {
+      "font": "rounded",
+      "size": 26,
+      "weight": 900,
+      "lineHeight": 31,
+      "doc": "Race callout FAST: rounded 26 black"
+    },
+    "type.stamp": {
+      "font": "rounded",
+      "size": 44,
+      "weight": 900,
+      "lineHeight": 53,
+      "tracking": 2,
+      "doc": "Level outcome stamp: rounded 44 black, tracking 2"
+    },
+    "type.timer": {
+      "font": "rounded",
+      "size": 15,
+      "weight": 800,
+      "lineHeight": 19,
+      "doc": "Question timer m:ss: rounded 15 heavy"
+    },
+    "type.timerHint": {
+      "font": "rounded",
+      "size": 14,
+      "weight": 600,
+      "lineHeight": 17,
+      "doc": "Question timer hint bubble: rounded 14 semibold"
+    },
+    "type.timerCallout": {
+      "font": "rounded",
+      "size": 14,
+      "weight": 900,
+      "lineHeight": 17,
+      "doc": "Question timer speed callout: rounded 14 black"
+    },
+    "type.goalScreenTitle": {
+      "font": "rounded",
+      "size": 36,
+      "weight": 900,
+      "lineHeight": 43,
+      "doc": "TODAY'S GOAL over the level end ring: rounded black 36 (iOS LevelEnd.Brainblast)"
+    },
+    "type.goalBanner": {
+      "font": "rounded",
+      "size": 16,
+      "weight": 700,
+      "lineHeight": 20,
+      "doc": "The next-step line under the level end ring: rounded bold 16 (iOS NextStepLineView)"
+    },
+    "type.goalCount": {
+      "font": "rounded",
+      "size": 50,
+      "weight": 900,
+      "lineHeight": 60,
+      "doc": "Goal rings count: rounded 50 black"
+    },
+    "type.goalTotal": {
+      "font": "rounded",
+      "size": 28,
+      "weight": 900,
+      "lineHeight": 34,
+      "doc": "Goal rings /N: rounded 28 black"
+    },
+    "type.goalUnit": {
+      "font": "rounded",
+      "size": 12,
+      "weight": 700,
+      "lineHeight": 15,
+      "doc": "Goal rings unit label: rounded 12 bold"
+    },
+    "type.tabNumber": {
+      "font": "rounded",
+      "size": 17,
+      "weight": 900,
+      "lineHeight": 21,
+      "doc": "Level end question tab number and gain bubble: rounded 17 black"
+    },
+    "type.statWord": {
+      "font": "rounded",
+      "size": 12,
+      "weight": 900,
+      "lineHeight": 15,
+      "doc": "Level end stat card band word: rounded 12 black"
+    },
+    "type.statValue": {
+      "font": "rounded",
+      "size": 28,
+      "weight": 900,
+      "lineHeight": 34,
+      "doc": "Level end stat card value: rounded 28 black"
+    },
+    "type.unlockCount": {
+      "font": "rounded",
+      "size": 64,
+      "weight": 900,
+      "lineHeight": 76,
+      "doc": "Paywall trust flow path-unlocked count (664): rounded 64 black"
+    },
+    "type.unlockCaption": {
+      "font": "rounded",
+      "size": 18,
+      "weight": 700,
+      "lineHeight": 21,
+      "doc": "Path-unlocked caption under the count (levels, all yours): rounded 18 bold"
+    },
+    "type.unlockRowCount": {
+      "font": "rounded",
+      "size": 17,
+      "weight": 900,
+      "lineHeight": 20,
+      "doc": "Path-unlocked subject row count: rounded 17 black"
+    },
+    "type.unlockStatLabel": {
+      "font": "rounded",
+      "size": 14,
+      "weight": 600,
+      "lineHeight": 17,
+      "doc": "Path-unlocked stat card label: rounded 14 semibold"
+    },
+    "type.practiceSection": {
+      "font": "rounded",
+      "size": 12,
+      "weight": 800,
+      "lineHeight": 15,
+      "doc": "Practice-unlocked section label (TOPICS): rounded 12 heavy"
+    },
+    "type.practiceSegment": {
+      "font": "rounded",
+      "size": 14,
+      "weight": 700,
+      "lineHeight": 17,
+      "doc": "Practice-unlocked subject switch label: rounded 14 bold"
+    },
+    "type.practiceChip": {
+      "font": "rounded",
+      "size": 15,
+      "weight": 700,
+      "lineHeight": 18,
+      "doc": "Practice-unlocked chip label: rounded 15 bold"
+    },
+    "type.practiceValue": {
+      "font": "rounded",
+      "size": 24,
+      "weight": 900,
+      "lineHeight": 29,
+      "doc": "Practice-unlocked question count: rounded 24 black"
+    },
+    "type.derdBubble": {
+      "font": "rounded",
+      "size": 20,
+      "weight": 700,
+      "lineHeight": 25,
+      "scalesWith": "title3",
+      "doc": "Derd's speech bubble: rounded title3 bold"
+    },
+    "type.derdBubbleCompact": {
+      "font": "rounded",
+      "size": 16,
+      "weight": 700,
+      "lineHeight": 20,
+      "doc": "Derd's UIKit speech bubble (iOS DerdSpeechBubbleUIView): rounded 16 bold"
+    },
+    "type.targetCaption": {
+      "font": "rounded",
+      "size": 15,
+      "weight": 800,
+      "lineHeight": 19,
+      "doc": "Finish line TARGET caption: rounded 15 heavy"
+    },
+    "type.targetScore": {
+      "font": "rounded",
+      "size": 26,
+      "weight": 800,
+      "lineHeight": 31,
+      "doc": "Finish line target score: rounded 26 heavy"
+    },
+    "type.streakWeekLetter": {
+      "font": "rounded",
+      "size": 12,
+      "weight": 700,
+      "lineHeight": 15,
+      "doc": "Streak page weekday letter over its dot (iOS StreakWeekRow): rounded 12 bold"
+    },
+    "type.tabLabel": {
+      "font": "rounded",
+      "size": 10,
+      "weight": 600,
+      "lineHeight": 12,
+      "doc": "Tab bar label: rounded 10 semibold"
+    },
+    "type.toastMessage": {
+      "font": "text",
+      "size": 15,
+      "weight": 600,
+      "lineHeight": 19,
+      "doc": "Toast message: 15 semibold"
+    },
+    "type.toastSubtitle": {
+      "font": "text",
+      "size": 13,
+      "weight": 400,
+      "lineHeight": 16,
+      "doc": "Toast subtitle: 13 regular"
+    },
+    "type.notificationTitle": {
+      "font": "rounded",
+      "size": 17,
+      "weight": 800,
+      "lineHeight": 22,
+      "doc": "In-app notification title: rounded headline heavy"
+    },
+    "type.notificationMessage": {
+      "font": "rounded",
+      "size": 15,
+      "weight": 500,
+      "lineHeight": 20,
+      "doc": "In-app notification message: rounded subheadline medium"
+    },
+    "type.title": { "font": "rounded", "size": 17, "weight": 700, "lineHeight": 22, "scalesWith": "headline" },
+    "type.body": { "font": "text", "size": 15, "weight": 400, "lineHeight": 20, "scalesWith": "body" },
+    "type.chatBody": {
+      "font": "text",
+      "size": 17,
+      "weight": 400,
+      "lineHeight": 20.29,
+      "scalesWith": "body",
+      "doc": "Tutor chat bubble text: UIKit .body, 17 regular at its UILabel line height (iOS DerdBotChat.MessageRowView userLabel)"
+    },
+    "type.chatChip": {
+      "font": "text",
+      "size": 15,
+      "weight": 600,
+      "lineHeight": 18,
+      "scalesWith": "subhead",
+      "doc": "Tutor suggestion and widget choice chips: 15 semibold scaled with the subheadline style; line height is the UILabel's 17.9 rounded up, as ChipControl.size ceils it (iOS DerdBotChat.SuggestionChipsView)"
+    },
+    "type.widgetSlot": {
+      "font": "text",
+      "size": 17,
+      "weight": 700,
+      "lineHeight": 20.29,
+      "scalesWith": "body",
+      "doc": "A filled Tutor widget blank's word: 17 bold scaled with the body style (iOS DerdBotChat.WidgetSlotView)"
+    },
+    "type.widgetPill": {
+      "font": "text",
+      "size": 12,
+      "weight": 700,
+      "lineHeight": 14.32,
+      "scalesWith": "caption1",
+      "doc": "A Tutor widget's tag pill (CONTRAST, REMEMBER): 12 bold scaled with caption1, at its UILabel line height (iOS DerdBotChat.WidgetBodyView.makePill)"
+    },
+    "type.chatRowCaption": {
+      "font": "text",
+      "size": 11,
+      "weight": 700,
+      "lineHeight": 13.13,
+      "scalesWith": "caption2",
+      "doc": "The YOU / ANSWER caption in the Tutor's question card: 11 bold scaled with caption2, at its UILabel line height (iOS DerdBotChat.AnswerRowView)"
+    },
+    "type.chatRowValue": {
+      "font": "text",
+      "size": 15,
+      "weight": 600,
+      "lineHeight": 17.9,
+      "scalesWith": "subhead",
+      "doc": "The answer in a Tutor question card row: the subheadline style, semibold (15), at its line height (iOS DerdBotChat.AnswerRowView valueView)"
+    },
+    "type.caption": { "font": "text", "size": 12, "weight": 600, "lineHeight": 16, "scalesWith": "caption1" },
+    "type.buttonSubtitle": {
+      "font": "rounded",
+      "size": 11,
+      "weight": 700,
+      "lineHeight": 14,
+      "scalesWith": "headline",
+      "doc": "A depth button's subtitle under its title: rounded 11 bold (iOS RegularUIKitStyle subtitle)"
+    },
+    "type.buttonSmall": {
+      "font": "rounded",
+      "size": 13,
+      "weight": 700,
+      "lineHeight": 16,
+      "scalesWith": "headline",
+      "doc": "Small depth button titles (iOS DepthButtonStyle.small): rounded 13 bold"
+    },
+    "type.buttonHero": {
+      "font": "rounded",
+      "size": 20,
+      "weight": 700,
+      "lineHeight": 25,
+      "scalesWith": "headline",
+      "doc": "Hero depth button titles (iOS DepthButtonStyle.hero): rounded 20 bold"
+    },
+    "type.toastChipSubtitle": {
+      "font": "text",
+      "size": 11,
+      "weight": 400,
+      "lineHeight": 14,
+      "scalesWith": "caption1",
+      "doc": "Subtle toast subtitle: 11 regular, scaled like the caption"
+    }
+  },
+  "colors": {
+    "brand.rainbow.blue": { "light": "#24b2eb", "dark": "#24b2eb" },
+    "brand.rainbow.green": { "light": "#38c757", "dark": "#38c757" },
+    "brand.rainbow.indigo": { "light": "#5261f5", "dark": "#5261f5" },
+    "brand.rainbow.orange": { "light": "#ff8f2e", "dark": "#ff8f2e" },
+    "brand.rainbow.red": { "light": "#fa3857", "dark": "#fa3857" },
+    "brand.rainbow.violet": { "light": "#c44ceb", "dark": "#c44ceb" },
+    "brand.rainbow.yellow": { "light": "#f5c72e", "dark": "#f5c72e" },
+    "chat.sentBubble": {
+      "light": "#2a6bff",
+      "dark": "#2a6bff",
+      "doc": "The Tutor's sent message bubble: shared.button.primaryBackground (iOS MessageRowView). White text on it is 4.52:1 in both appearances; the old shared.accents.blue.base fill was 2.4:1"
+    },
+    "chat.sentText": {
+      "light": "#ffffff",
+      "dark": "#ffffff",
+      "doc": "Text on chat.sentBubble: shared.button.primaryForeground, 4.52:1 on it in both appearances"
+    },
+    "home.chipSurface": {
+      "light": "#f7f7f7",
+      "dark": "#333338",
+      "doc": "Top bar chip capsule: iOS surfaces.grouped in Light, surfaces.elevated in Dark (HomeLevels.TopBar)"
+    },
+    "home.coinLockedLedge": {
+      "light": "#b7b7b7",
+      "dark": "#242427",
+      "doc": "A grey level coin's ledge: surfaces.elevated 0.18 darker in Light; a dark grey in Dark, where that darkening reaches black"
+    },
+    "shared.accents.blue.base": { "light": "#1cb0f6", "dark": "#1cb0f6" },
+    "shared.accents.blue.deep": { "light": "#1453a3", "dark": "#1453a3" },
+    "shared.accents.blue.light": { "light": "#ddf4ff", "dark": "#ddf4ff" },
+    "shared.accents.blue.soft": { "light": "#bbf2ff", "dark": "#bbf2ff" },
+    "shared.accents.blue.strong": { "light": "#2b70c9", "dark": "#2b70c9" },
+    "shared.accents.green.base": { "light": "#22c55e", "dark": "#22c55e" },
+    "shared.accents.green.deep": { "light": "#15803d", "dark": "#15803d" },
+    "shared.accents.green.light": { "light": "#22c55e", "dark": "#22c55e" },
+    "shared.accents.green.soft": { "light": "#22c55e", "dark": "#22c55e" },
+    "shared.accents.green.strong": { "light": "#22c55e", "dark": "#22c55e" },
+    "shared.accents.lightning": { "light": "#6dfcf5", "dark": "#6dfcf5" },
+    "shared.accents.neutral.eel": { "light": "#4b4b4b", "dark": "#4b4b4b" },
+    "shared.accents.neutral.hare": { "light": "#afafaf", "dark": "#afafaf" },
+    "shared.accents.neutral.polar": { "light": "#f7f7f7", "dark": "#f7f7f7" },
+    "shared.accents.neutral.squid": { "light": "#ebe3e3", "dark": "#ebe3e3" },
+    "shared.accents.neutral.swan": { "light": "#e5e5e5", "dark": "#e5e5e5" },
+    "shared.accents.neutral.wolf": { "light": "#777777", "dark": "#777777" },
+    "shared.accents.orange.base": { "light": "#ff9600", "dark": "#ff9600" },
+    "shared.accents.orange.deep": { "light": "#cd7900", "dark": "#cd7900" },
+    "shared.accents.orange.light": { "light": "#ffce8e", "dark": "#ffce8e" },
+    "shared.accents.orange.soft": { "light": "#ffb100", "dark": "#ffb100" },
+    "shared.accents.orange.strong": { "light": "#e5a259", "dark": "#e5a259" },
+    "shared.accents.purple.base": { "light": "#9069cd", "dark": "#9069cd" },
+    "shared.accents.purple.deep": { "light": "#6f4ea1", "dark": "#6f4ea1" },
+    "shared.accents.purple.light": { "light": "#ffaade", "dark": "#ffaade" },
+    "shared.accents.purple.soft": { "light": "#ce82ff", "dark": "#ce82ff" },
+    "shared.accents.purple.strong": { "light": "#6f4ea1", "dark": "#6f4ea1" },
+    "shared.accents.red.base": { "light": "#ff7878", "dark": "#ff7878" },
+    "shared.accents.red.deep": { "light": "#ea2b2b", "dark": "#ea2b2b" },
+    "shared.accents.red.light": { "light": "#ffdfe0", "dark": "#ffdfe0" },
+    "shared.accents.red.soft": { "light": "#ffb2b2", "dark": "#ffb2b2" },
+    "shared.accents.red.strong": { "light": "#ff4b4b", "dark": "#ff4b4b" },
+    "shared.accents.yellow.base": { "light": "#ffc800", "dark": "#ffc800" },
+    "shared.accents.yellow.deep": { "light": "#e7a601", "dark": "#e7a601" },
+    "shared.accents.yellow.light": { "light": "#fff5d3", "dark": "#fff5d3" },
+    "shared.accents.yellow.soft": { "light": "#fbe56d", "dark": "#fbe56d" },
+    "shared.accents.yellow.strong": { "light": "#ffb100", "dark": "#ffb100" },
+    "shared.border.default": { "light": "#e5e5e5", "dark": "#84d8ff2e" },
+    "shared.border.strong": { "light": "#777777", "dark": "#afafaf" },
+    "shared.brand.primary": { "light": "#22c55e", "dark": "#1cb0f6" },
+    "shared.brand.secondary": { "light": "#22c55e", "dark": "#ce82ff" },
+    "shared.brand.signature": { "light": "#22c55e", "dark": "#ffc800" },
+    "shared.button.playBackground": { "light": "#2a6bff", "dark": "#2a6bff" },
+    "shared.button.primaryBackground": { "light": "#2a6bff", "dark": "#2a6bff" },
+    "shared.button.primaryDepth": { "light": "#1a4fcc", "dark": "#1a4fcc" },
+    "shared.button.primaryForeground": { "light": "#ffffff", "dark": "#ffffff" },
+    "shared.button.secondaryBackground": { "light": "#2a6bff", "dark": "#2a6bff" },
+    "shared.button.secondaryForeground": { "light": "#ffffff", "dark": "#ffffff" },
+    "shared.button.secondaryOutlineDepth": { "light": "#e5e5e5", "dark": "#303034" },
+    "shared.button.secondaryOutlineForeground": { "light": "#2a6bff", "dark": "#84d8ff" },
+    "shared.button.selectedBackground": { "light": "#1a4fcc", "dark": "#1a4fcc" },
+    "shared.progress.fill": { "light": "#1cb0f6", "dark": "#84d8ff" },
+    "shared.progress.track": { "light": "#e5e5e5", "dark": "#ffffff1f" },
+    "shared.selection.fill": { "light": "#ddf4ff", "dark": "#10283b" },
+    "shared.selection.stroke": { "light": "#bbf2ff", "dark": "#84d8ff" },
+    "shared.selection.tint": { "light": "#9069cd", "dark": "#ce82ff" },
+    "shared.shadow.default": { "light": "#4b4b4b1f", "dark": "#00000099" },
+    "shared.shadow.depth": { "light": "#e5e5e5", "dark": "#0e0e10" },
+    "shared.status.answer.correct": { "light": "#22c55e", "dark": "#22c55e" },
+    "shared.status.answer.incorrect": { "light": "#ff4b4b", "dark": "#ff4b4b" },
+    "shared.status.connection.offline": { "light": "#afafaf", "dark": "#777777" },
+    "shared.status.connection.online": { "light": "#1cb0f6", "dark": "#1cb0f6" },
+    "shared.status.feedback.error": { "light": "#ff4b4b", "dark": "#ff4b4b" },
+    "shared.status.feedback.errorBackground": { "light": "#ffdfe0", "dark": "#3d1a1d" },
+    "shared.status.feedback.success": { "light": "#22c55e", "dark": "#22c55e" },
+    "shared.status.feedback.successBackground": {
+      "light": "#dcfce7",
+      "dark": "#dcfce7",
+      "doc": "iOS Palette.green100 in both appearances: BrainblastUI.Theme.dark sets no successBackground, so it keeps the Feedback default (green950 #15301d is in the palette but unused)"
+    },
+    "shared.status.feedback.successMark": {
+      "light": "#0e9f6e",
+      "dark": "#0e9f6e",
+      "doc": "iOS Palette.green600: a green mark, icon or meaningful edge that reaches 3:1 on cards and grouped surfaces in Light and Dark; never text"
+    },
+    "shared.status.feedback.warning": { "light": "#ffc800", "dark": "#ffc800" },
+    "shared.surfaces.card": { "light": "#ffffff", "dark": "#29292b" },
+    "shared.surfaces.cardClear": { "light": "#ffffff00", "dark": "#29292b00" },
+    "shared.surfaces.display": { "light": "#ddf4ff47", "dark": "#212124" },
+    "shared.surfaces.elevated": { "light": "#e5e5e5", "dark": "#333338" },
+    "shared.surfaces.grouped": { "light": "#f7f7f7", "dark": "#1f1f21" },
+    "shared.surfaces.groupedClear": { "light": "#f7f7f700", "dark": "#1f1f2100" },
+    "shared.surfaces.page": { "light": "#ffffff", "dark": "#17171a" },
+    "shared.surfaces.pageClear": { "light": "#ffffff00", "dark": "#17171a00" },
+    "shared.surfaces.raised": { "light": "#ffffff", "dark": "#38383d" },
+    "shared.surfaces.scrim": { "light": "#000000", "dark": "#000000" },
+    "shared.text.inverse": { "light": "#ffffff", "dark": "#000000" },
+    "shared.text.link": { "light": "#1f6ed1", "dark": "#6f9bff" },
+    "shared.text.navy": { "light": "#17213a", "dark": "#f7f7f7" },
+    "shared.text.navyBlue": { "light": "#233d70", "dark": "#9fb8ec" },
+    "shared.text.overlay": { "light": "#ffffff", "dark": "#ffffff" },
+    "shared.text.primary": { "light": "#4b4b4b", "dark": "#f7f7f7" },
+    "shared.text.secondary": { "light": "#777777", "dark": "#e5e5e5" },
+    "shared.text.slate": { "light": "#46536a", "dark": "#aab5c4" },
+    "shared.text.strong": { "light": "#000000", "dark": "#ffffff" },
+    "shared.text.tertiary": { "light": "#afafaf", "dark": "#afafaf" },
+    "toast.chipSuccess": {
+      "light": "#e9f9ef",
+      "dark": "#284233",
+      "doc": "Subtle toast chip: surfaces.card under accents.green.base at 0.1 (Light) / 0.16 (Dark), as one opaque fill (iOS ToastStatusChipStyle)"
+    },
+    "toast.chipError": {
+      "light": "#fff2f2",
+      "dark": "#4b3637",
+      "doc": "Subtle toast chip: surfaces.card under accents.red.base at 0.1 / 0.16"
+    },
+    "toast.chipInfo": {
+      "light": "#e8f7fe",
+      "dark": "#273f4b",
+      "doc": "Subtle toast chip: surfaces.card under accents.blue.base at 0.1 / 0.16"
+    },
+    "toast.chipSuccessForeground": {
+      "light": "#15803d",
+      "dark": "#22c55e",
+      "doc": "Subtle toast icon: accents.green deep (Light) / soft (Dark)"
+    },
+    "toast.chipErrorForeground": {
+      "light": "#ea2b2b",
+      "dark": "#ffb2b2",
+      "doc": "Subtle toast icon: accents.red deep / soft"
+    },
+    "toast.chipInfoForeground": {
+      "light": "#1453a3",
+      "dark": "#bbf2ff",
+      "doc": "Subtle toast icon: accents.blue deep / soft"
+    },
+    "tabBar.selectionFill": {
+      "light": "#4b4b4b14",
+      "dark": "#f7f7f724",
+      "doc": "The tab bar's selection capsule: text.primary at 0.08 (Light) / 0.14 (Dark) (iOS TabBarUIKitStyle.selectionFill)"
+    },
+    "effects.bounceSheen": {
+      "light": "#ffffff",
+      "dark": "#ffffff59",
+      "doc": "The band of light a correct-answer bounce sweeps across a face (iOS Bounce sheen): full white in Light, toned to 35% in Dark so it doesn't glare over dark faces"
+    }
+  },
+  "radii": {
+    "radius.xs": { "value": 4, "doc": "Progress bars, tracks, and micro pills (pathUnlocked, practiceUnlocked)" },
+    "radius.sm": { "value": 8, "doc": "Countdown flip tiles, mini badges, and pill highlights (countdownTile, upNextCard, widgetCard)" },
+    "radius.compact": { "value": 10, "doc": "Small depth buttons, inline CTAs, answer rows, and widget slots (depthButton small, trialBanner, answerRow, widgetSlot)" },
+    "radius.chip": { "value": 12, "doc": "Selectable topic chips and segmented controls (practiceUnlocked)" },
+    "radius.button": { "value": 14, "doc": "Standard depth buttons, action faces, tabs, and inputs (depthButton, notificationBanner, tabButton, tutorComposer, upNextCard)" },
+    "radius.bubble": { "value": 15, "doc": "Floating gain/goal bubbles, popover action buttons, and toast chips (gainBubble, goalBank, levelPopover, toast)" },
+    "radius.card": { "value": 16, "doc": "Primary cards, answer options, banners, and stat cards (answerField, answerOption, getStartedCard, sectionBanner, statCard, trialBanner, widgetCard)" },
+    "radius.cardLarge": { "value": 18, "doc": "Hero buttons, chat bubbles, elevated cards, and chips (depthButton hero/card, chatBubble, currentLevelChip, thinkingDots, trialReminder)" },
+    "radius.popover": { "value": 20, "doc": "Floating level popovers (levelPopover)" },
+    "radius.banner": { "value": 24, "doc": "In-app notification banners, tab bar indicators, and reminder cards (notificationBanner, tabButton, trialReminder)" },
+    "radius.sheet": { "value": 28, "doc": "Celebration sheets and full-width toast capsules (pathUnlocked, practiceUnlocked, toast)" },
+    "radius.pill": { "value": 999, "doc": "Full capsule / pill corner radius" }
+  },
+  "spacing": {
+    "space.xxxs": { "value": 2, "doc": "Tight label stacks and hairline insets (notificationBanner, toast, tabButton, answerOption)" },
+    "space.xxs": { "value": 4, "doc": "Micro icon-to-label and pill gaps (statsChip, upNextCard, finishLineCard, trialBanner)" },
+    "space.tight": { "value": 6, "doc": "Compact row and column gaps in chips, rings, and stat stacks (heartsChip, dayRing, answerRow, statCard, sectionBanner, toast)" },
+    "space.xs": { "value": 8, "doc": "Standard compact gap and tight card padding (finishLineCard, getStartedCard, goalBank, sectionBanner, upNextCard, widgetCard)" },
+    "space.compact": { "value": 10, "doc": "Dense container padding and multi-row gaps (answerOption, chatBubble, getStartedCard, levelPopover, toast, tutorComposer, upNextCard)" },
+    "space.sm": { "value": 12, "doc": "Inline chip/action padding and row separation (heartsChip, notificationBanner, sectionBanner, toast, widgetSlot, answerOption)" },
+    "space.card": { "value": 14, "doc": "Default card, bubble, and medium button padding (chatBubble, depthButton, getStartedCard, levelPopover, notificationBanner, upNextCard, widgetCard)" },
+    "space.md": { "value": 16, "doc": "Standard surface padding and field insets (answerField, sectionBanner, goalBank, trialBanner, tutorComposer, widgetCard)" },
+    "space.button": { "value": 18, "doc": "Large depth button horizontal padding and roomy card insets (depthButton, finishLineCard, levelPopover, toast, upNextCard)" },
+    "space.lg": { "value": 20, "doc": "Generous card section padding (trialBanner, upNextCard)" },
+    "space.xl": { "value": 24, "doc": "Hero card content padding (upNextCard)" },
+    "space.xxl": { "value": 32, "doc": "Screen-level breathing room" }
+  },
+  "shadows": {
+    "shadow.subtle": { "color": "token:shared.shadow.default", "opacity": 0.18, "radius": 1, "offsetX": 0, "offsetY": 2, "doc": "Subtle badge elevation (answerOption crossBadge)" },
+    "shadow.input": { "color": "token:shared.shadow.default", "opacity": 0.18, "radius": 2, "offsetX": 0, "offsetY": 3, "doc": "Resting answer field elevation (answerField)" },
+    "shadow.chip": { "color": "token:shared.shadow.default", "opacity": 0.16, "radius": 6, "offsetX": 0, "offsetY": 3, "doc": "Top bar stat, icon, and hearts chips (heartsChip, iconChip, statsChip)" },
+    "shadow.badge": { "color": "token:shared.shadow.default", "opacity": 0.2, "radius": 6, "offsetX": 0, "offsetY": 3, "doc": "Floating goal badge elevation (goalBadge)" },
+    "shadow.depthButton": { "color": "token:shared.accents.neutral.eel alpha(0.1216)", "opacity": 1, "radius": 7, "offsetX": 0, "offsetY": 5, "doc": "Depth button drop shadow under the 3D ledge (depthButton, levelPopover, notificationBanner, upNextCard)" },
+    "shadow.chipActive": { "color": "token:shared.shadow.default", "opacity": 1, "radius": 7, "offsetX": 0, "offsetY": 5, "doc": "Elevated current-level chip shadow (currentLevelChip)" },
+    "shadow.card": { "color": "token:shared.surfaces.scrim", "opacity": 0.25, "radius": 8, "offsetX": 0, "offsetY": 4, "doc": "Mascot peek card elevation (derdPeek)" },
+    "shadow.popover": { "color": "token:shared.shadow.default", "opacity": 0.18, "radius": 10, "offsetX": 0, "offsetY": 4, "doc": "Level popover floating elevation (levelPopover)" },
+    "shadow.banner": { "color": "token:shared.shadow.default", "opacity": 1, "radius": 10, "offsetX": 0, "offsetY": 6, "doc": "In-app notification banner elevation (notificationBanner)" },
+    "shadow.toast": { "color": "token:shared.shadow.default", "opacity": 1, "radius": 12, "offsetX": 0, "offsetY": 6, "doc": "Floating toast capsule shadow (toast)" },
+    "shadow.tooltip": { "color": "token:shared.shadow.default", "opacity": 0.1, "radius": 12, "offsetX": 0, "offsetY": 6, "doc": "Subtle question timer hint tooltip shadow (questionTimer)" },
+    "shadow.floating": { "color": "token:shared.shadow.default", "opacity": 1, "radius": 20, "offsetX": 0, "offsetY": 10, "doc": "High floating card shadow (trialReminder)" },
+    "shadow.progressGlow": { "color": "token:shared.status.feedback.success", "opacity": 0.45, "radius": 3, "offsetX": 0, "offsetY": 1, "doc": "Success glow under filled progress capsules (levelProgressBar)" }
+  },
+  "motion": {
+    "motion.press": { "duration": 0.1, "easing": "easeOut", "doc": "Standard tactile depth button press & hover (depthButton, currentLevelChip, getStartedCard, levelPopover, notificationBanner)" },
+    "motion.release": { "duration": 0.18, "easing": "easeOut", "doc": "Standard depth button release rebound (depthButton, currentLevelChip, getStartedCard, levelPopover)" },
+    "motion.pressQuick": { "duration": 0.08, "easing": "easeOut", "doc": "Snappy card press down (upNextCard)" },
+    "motion.bannerPress": { "duration": 0.12, "easing": "easeOut", "doc": "Section banner press and release (sectionBanner)" },
+    "motion.bannerSwitch": { "duration": 0.16, "easing": "easeInOut", "doc": "Section banner state crossfade (sectionBanner)" },
+    "motion.tabPress": { "duration": 0.12, "easing": "easeInOut", "doc": "Level-end tab press and release (levelEndTab)" },
+    "motion.chipPress": { "duration": 0.08, "easing": "spring(1)", "doc": "Critically damped top-bar chip press (heartsChip, iconChip, statsChip)" },
+    "motion.chipRelease": { "duration": 0.16, "easing": "spring(0.72)", "doc": "Springy top-bar chip release (heartsChip, iconChip, statsChip)" },
+    "motion.ctaPress": { "duration": 0.1, "easing": "spring(1)", "doc": "Trial banner CTA press down (trialBanner)" },
+    "motion.ctaRelease": { "duration": 0.32, "easing": "spring(0.7)", "doc": "Trial banner CTA spring release (trialBanner)" },
+    "motion.cardPress": { "duration": 0.08, "easing": "spring(0.7)", "doc": "Interactive card spring press (getStartedCard)" },
+    "motion.cardRelease": { "duration": 0.25, "easing": "spring(0.7)", "doc": "Interactive card spring release (getStartedCard, upNextCard)" },
+    "motion.optionPress": { "duration": 0.18, "easing": "spring(0.85)", "doc": "Answer option tactile spring press/release (answerOption)" },
+    "motion.fieldFocus": { "duration": 0.25, "easing": "spring(0.85)", "doc": "Answer field focus activation spring (answerField)" },
+    "motion.tabSpringPress": { "duration": 0.1, "easing": "spring(0.72)", "doc": "Tab bar item press spring (tabButton)" },
+    "motion.tabSpringRelease": { "duration": 0.3, "easing": "spring(0.72)", "doc": "Tab bar item release spring (tabButton)" },
+    "motion.widgetChip": { "duration": 0.5, "easing": "springResponse(0.25, 0.7)", "doc": "Tutor widget suggestion chip spring (depthButton chip)" },
+    "motion.composer": { "duration": 0.25, "easing": "ease", "doc": "Tutor composer focus/listening border transition (tutorComposer)" }
+  }
+}

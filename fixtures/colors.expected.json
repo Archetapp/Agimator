@@ -1,0 +1,175 @@
+{
+  "tokens": {
+    "shared.status.answer.correct": [0.2, 0.8, 0.4, 1],
+    "shared.status.answer.incorrect": [0.95, 0.25, 0.3, 1],
+    "shared.border.default": [0.85, 0.86, 0.9, 1],
+    "shared.text.primary": [0.1, 0.1, 0.12, 0.9]
+  },
+  "timelines": {
+    "main": {
+      "samples": [
+        {
+          "frame": -5,
+          "values": { "fill.backgroundColor": [0.2, 0.8, 0.4, 1], "border.borderColor": [0.85, 0.86, 0.9, 1] }
+        },
+        {
+          "frame": 0,
+          "values": { "fill.backgroundColor": [0.2, 0.8, 0.4, 1], "border.borderColor": [0.85, 0.86, 0.9, 1] }
+        },
+        {
+          "frame": 0.25,
+          "values": {
+            "fill.backgroundColor": [0.200223, 0.799837, 0.39997, 1],
+            "border.borderColor": [0.83125, 0.841, 0.8805, 0.9975]
+          }
+        },
+        {
+          "frame": 1,
+          "values": {
+            "fill.backgroundColor": [0.203622, 0.797344, 0.399517, 1],
+            "border.borderColor": [0.775, 0.784, 0.822, 0.99]
+          }
+        },
+        {
+          "frame": 2,
+          "values": {
+            "fill.backgroundColor": [0.214792, 0.789153, 0.398028, 1],
+            "border.borderColor": [0.7, 0.708, 0.744, 0.98]
+          }
+        },
+        {
+          "frame": 3,
+          "values": {
+            "fill.backgroundColor": [0.233908, 0.775134, 0.395479, 1],
+            "border.borderColor": [0.625, 0.632, 0.666, 0.97]
+          }
+        },
+        {
+          "frame": 4,
+          "values": {
+            "fill.backgroundColor": [0.261245, 0.755087, 0.391834, 1],
+            "border.borderColor": [0.55, 0.556, 0.588, 0.96]
+          }
+        },
+        {
+          "frame": 5,
+          "values": {
+            "fill.backgroundColor": [0.296871, 0.728961, 0.387084, 1],
+            "border.borderColor": [0.475, 0.48, 0.51, 0.95]
+          }
+        },
+        {
+          "frame": 6,
+          "values": {
+            "fill.backgroundColor": [0.340547, 0.696932, 0.38126, 1],
+            "border.borderColor": [0.4, 0.404, 0.432, 0.94]
+          }
+        },
+        {
+          "frame": 7,
+          "values": {
+            "fill.backgroundColor": [0.391614, 0.659483, 0.374451, 1],
+            "border.borderColor": [0.325, 0.328, 0.354, 0.93]
+          }
+        },
+        {
+          "frame": 8,
+          "values": {
+            "fill.backgroundColor": [0.448913, 0.617464, 0.366812, 1],
+            "border.borderColor": [0.25, 0.252, 0.276, 0.92]
+          }
+        },
+        {
+          "frame": 9,
+          "values": {
+            "fill.backgroundColor": [0.510755, 0.572113, 0.358566, 1],
+            "border.borderColor": [0.175, 0.176, 0.198, 0.91]
+          }
+        },
+        {
+          "frame": 10,
+          "values": { "fill.backgroundColor": [0.575, 0.525, 0.35, 1], "border.borderColor": [0.1, 0.1, 0.12, 0.9] }
+        },
+        {
+          "frame": 10.25,
+          "values": {
+            "fill.backgroundColor": [0.591157, 0.513151, 0.347846, 1],
+            "border.borderColor": [0.1, 0.1, 0.12, 0.9]
+          }
+        },
+        {
+          "frame": 11,
+          "values": {
+            "fill.backgroundColor": [0.639245, 0.477887, 0.341434, 1],
+            "border.borderColor": [0.1, 0.1, 0.12, 0.9]
+          }
+        },
+        {
+          "frame": 12,
+          "values": {
+            "fill.backgroundColor": [0.701087, 0.432536, 0.333188, 1],
+            "border.borderColor": [0.1, 0.1, 0.12, 0.9]
+          }
+        },
+        {
+          "frame": 13,
+          "values": {
+            "fill.backgroundColor": [0.758386, 0.390517, 0.325549, 1],
+            "border.borderColor": [0.1, 0.1, 0.12, 0.9]
+          }
+        },
+        {
+          "frame": 14,
+          "values": {
+            "fill.backgroundColor": [0.809453, 0.353068, 0.31874, 1],
+            "border.borderColor": [0.1, 0.1, 0.12, 0.9]
+          }
+        },
+        {
+          "frame": 15,
+          "values": {
+            "fill.backgroundColor": [0.853129, 0.321039, 0.312916, 1],
+            "border.borderColor": [0.1, 0.1, 0.12, 0.9]
+          }
+        },
+        {
+          "frame": 16,
+          "values": {
+            "fill.backgroundColor": [0.888755, 0.294913, 0.308166, 1],
+            "border.borderColor": [0.1, 0.1, 0.12, 0.9]
+          }
+        },
+        {
+          "frame": 17,
+          "values": {
+            "fill.backgroundColor": [0.916092, 0.274866, 0.304521, 1],
+            "border.borderColor": [0.1, 0.1, 0.12, 0.9]
+          }
+        },
+        {
+          "frame": 18,
+          "values": {
+            "fill.backgroundColor": [0.935208, 0.260847, 0.301972, 1],
+            "border.borderColor": [0.1, 0.1, 0.12, 0.9]
+          }
+        },
+        {
+          "frame": 19,
+          "values": {
+            "fill.backgroundColor": [0.946378, 0.252656, 0.300483, 1],
+            "border.borderColor": [0.1, 0.1, 0.12, 0.9]
+          }
+        },
+        {
+          "frame": 20,
+          "values": { "fill.backgroundColor": [0.95, 0.25, 0.3, 1], "border.borderColor": [0.85, 0.86, 0.9, 1] }
+        },
+        {
+          "frame": 25,
+          "values": { "fill.backgroundColor": [0.95, 0.25, 0.3, 1], "border.borderColor": [0.85, 0.86, 0.9, 1] }
+        }
+      ],
+      "cues": []
+    }
+  }
+}

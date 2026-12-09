@@ -1,0 +1,512 @@
+#if canImport(UIKit)
+  import UIKit
+
+  /// One of the app's elements built from its file as real UIKit views
+  /// (spec/components.md): a `UIView` per part with its look on the layer, a
+  /// `UILabel` per text part, laid out by the reference layout with UIKit's
+  /// text engine. State changes run as Core Animation keyframes on the
+  /// render server.
+  @MainActor
+  public final class BBAComponentView: UIControl {
+    /// Turns a text style token path such as `type.button` into a font. Return a `UIFontMetrics`-scaled font to follow Dynamic Type.
+    public typealias FontResolver = (String) -> UIFont
+
+    public let document: BBADocument
+    /// The component the view draws.
+    public let component: BBAComponent
+    /// Turns tokens into colors. Set a new resolver when the theme changes; the looks follow at once.
+    public var resolveColor: BBAColorResolver {
+      didSet {
+        looksCache.removeAll()
+        refresh()
+      }
+    }
+    let resolveFont: FontResolver
+    let reduceMotion: Bool
+    var partViews: [String: UIView] = [:]
+    /// Each rect's and ellipse's solid: walls and shadow just below its face in the parent's layer, and its shade on top.
+    var solids: [String: SolidLayers] = [:]
+    /// Each path part's gradient (spec §3.1), over its fill and masked to its drawing.
+    var pathGradients: [String: (gradient: CAGradientLayer, mask: CAShapeLayer)] = [:]
+    /// Every layer a look can animate, found once, since parts never gain or lose layers after they are built.
+    var animatedLayers: [CALayer]?
+    /// The part a touch started on when it is a button of its own (spec §7), while the touch lasts.
+    var pressedPart: (name: String, event: String)?
+    var props: [String: BBAPropValue]
+    var inputs: [String: Bool] = ["pressed": false, "hovered": false, "focused": false]
+    var forced: String?
+    var eventHandlers: [String: [(Double?) -> Void]] = [:]
+    var focusRingLayer: CAShapeLayer?
+    /// The component timeline playing now (spec §7.1), and the frame a preview froze one at.
+    var playing: PlayingTimeline?
+    var frozen: (timeline: BBAComponentTimeline, frame: Double, params: [String: Double])?
+    private(set) var current: String
+    var shown: [String: BBALook]
+    private var running:
+      (
+        transition: (frames: Double, easing: BBAEasing), from: [String: BBALook],
+        to: [String: BBALook], start: CFTimeInterval
+      )?
+    private var layoutBounds: CGSize?
+    private var measuredSize: CGSize = .zero
+    /// Part frames as last put on the views, so a prop change that moves nothing skips a relayout.
+    private var appliedFrames: [String: BBAPartFrame] = [:]
+    /// Looks by props and state: a press flips between two states many times with the same props.
+    var looksCache: [BBALooksKey: [String: BBALook]] = [:]
+    /// Layouts by props and proposed size: hosts ask `sizeThatFits` and the intrinsic size on every pass.
+    var layoutCache: [BBALayoutKey: (size: CGSize, frames: [String: BBAPartFrame])] = [:]
+    /// The text and image fields last put on labels and image views.
+    var staticFields: [String: BBALook]?
+    /// Each part's look as last put on its layers at the current size, so a state change only
+    /// writes the parts it changes.
+    private var appliedLooks: [String: BBALook] = [:]
+    /// False until the first layout: looks are only put on layers that have their size, since
+    /// a host that builds a view and sets its props at once would otherwise draw it twice for nothing.
+    private var hasLaidOut = false
+    private let followsTheme: Bool
+    nonisolated(unsafe) private var appearanceObserver: NSObjectProtocol?
+
+    /// Called with the new state whenever it changes.
+    public var onStateChange: ((String) -> Void)?
+
+    /// Builds the views for `document`'s component. Without resolvers it uses the
+    /// document's bundle theme, following the light/dark trait or
+    /// `BBATheme.appearanceOverride`. Throws when the file has no component or a prop is wrong.
+    public init(
+      document: BBADocument, props: [String: BBAPropValue] = [:],
+      resolveColor: BBAColorResolver? = nil,
+      resolveFont: FontResolver? = nil,
+      reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled
+    ) throws {
+      guard let component = document.component else {
+        throw BBAComponentError(description: "\(document.name) is not a component")
+      }
+      self.document = document
+      self.component = component
+      let theme = document.theme
+      self.followsTheme = resolveColor == nil && theme != nil
+      let grey: BBAColorResolver = { _ in (0.5, 0.5, 0.5, 1) }
+      let themed: BBAColorResolver? = theme.map { $0.colorResolver(BBATheme.appearance()) }
+      let colors: BBAColorResolver = resolveColor ?? themed ?? grey
+      self.resolveColor = colors
+      self.resolveFont =
+        resolveFont ?? { style in theme?.font(style) ?? .preferredFont(forTextStyle: .body) }
+      self.reduceMotion = reduceMotion
+      self.props = try component.resolveProps(props)
+      current = component.state(props: self.props)
+      shown = try component.looks(props: self.props, state: current, resolveColor: colors, theme: theme)
+      super.init(frame: .zero)
+      buildViews()
+      applyStatic()
+      apply(shown)
+      setUpInput()
+      updateAccessibility()
+      if followsTheme {
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
+          (view: BBAComponentView, _: UITraitCollection) in
+          view.followTheme()
+        }
+        appearanceObserver = NotificationCenter.default.addObserver(
+          forName: BBATheme.appearanceDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+          MainActor.assumeIsolated { self?.followTheme() }
+        }
+      }
+      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
+        (view: BBAComponentView, _: UITraitCollection) in
+        view.textSizeChanged()
+      }
+    }
+
+    /// Recolors from the bundle theme for the appearance now in effect.
+    private func followTheme() {
+      guard let theme = document.theme else { return }
+      resolveColor = theme.colorResolver(BBATheme.appearance(for: traitCollection))
+    }
+
+    /// Fonts follow the text size, so text is set and measured again.
+    private func textSizeChanged() {
+      layoutCache.removeAll()
+      staticFields = nil
+      applyStatic()
+      layoutBounds = nil
+      invalidateIntrinsicContentSize()
+      setNeedsLayout()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    deinit {
+      if let appearanceObserver { NotificationCenter.default.removeObserver(appearanceObserver) }
+    }
+
+    /// The state on screen.
+    public var componentState: String { current }
+
+    /// The view that draws part `name`, for a host to put its own content in (a LaTeX answer, an
+    /// icon from the app): a subview sized to its bounds with flexible width and height moves,
+    /// fades, scales and flips with the part, and follows its size as the component lays out.
+    public func view(forPart name: String) -> UIView? { partViews[name] }
+
+    /// Calls `handler` for the event `name`, such as `tap`.
+    public func on(_ name: String, perform handler: @escaping () -> Void) {
+      eventHandlers[name, default: []].append { _ in handler() }
+    }
+
+    /// Calls `handler` with the cue's value for the event `name`, such as a timeline's `haptic` cue.
+    public func on(_ name: String, perform handler: @escaping (_ value: Double?) -> Void) {
+      eventHandlers[name, default: []].append(handler)
+    }
+
+    /// Changes props; layout and looks follow, and a state change eases. Props equal to the ones
+    /// shown change nothing, so a host that sends the same values on every update (a SwiftUI
+    /// re-render, a ticking timer) never re-lays out or re-bakes a playing timeline.
+    public func setProps(_ changes: [String: BBAPropValue]) throws {
+      let next = try component.resolveProps(props.merging(changes) { _, new in new })
+      guard next != props else { return }
+      let naturalWidth = hugsWidth ? layout(width: Self.unboundedWidth)?.size.width : nil
+      let anchors = Self.anchors(shown)
+      props = next
+      applyStatic()
+      updateAccessibility()
+      refresh()
+      if bounds.width <= 0
+        || naturalWidth != (hugsWidth ? layout(width: Self.unboundedWidth)?.size.width : nil)
+      {
+        invalidateIntrinsicContentSize()
+      }
+      let laidOut = layout(width: bounds.width, height: bounds.height)
+      if bounds.isEmpty || laidOut?.frames != appliedFrames || laidOut?.size != measuredSize
+        || Self.anchors(shown) != anchors
+      {
+        layoutBounds = nil
+        setNeedsLayout()
+      }
+    }
+
+    /// Shows a state regardless of input, for previews and screenshots; nil hands control back to the machine.
+    public func showState(_ state: String?) {
+      forced = state
+      refresh()
+    }
+
+    // MARK: - Layout
+
+    /// The theme's letter spacing for a text style, in points.
+    private func tracking(_ style: String) -> Double {
+      document.theme?.textStyles[style]?.tracking ?? 0
+    }
+
+    private func measureText(_ text: String, _ style: String, _ maxWidth: Double, _ hugLines: Bool)
+      -> (
+        width: Double, height: Double
+      )
+    {
+      let font = resolveFont(style)
+      let attributes: [NSAttributedString.Key: Any] = [.font: font, .kern: tracking(style)]
+      let line = (text as NSString).boundingRect(
+        with: CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude),
+        options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attributes, context: nil)
+      if Double(line.width) <= maxWidth || maxWidth <= 0 {
+        return (text.isEmpty ? 0 : Double(line.width), Double(max(line.height, font.lineHeight)))
+      }
+      let wrapped = (text as NSString).boundingRect(
+        with: CGSize(width: maxWidth, height: .greatestFiniteMagnitude),
+        options: [.usesLineFragmentOrigin, .usesFontLeading],
+        attributes: attributes, context: nil)
+      return (hugLines ? min(maxWidth, Double(wrapped.width)) : maxWidth, Double(wrapped.height))
+    }
+
+    /// Lays the component out in `width` and `height`. A height of 0 or less proposes no limit,
+    /// so a root that fills its height gets one only once the view has been given one.
+    private func layout(
+      width: CGFloat, height: CGFloat = 0
+    ) -> (size: CGSize, frames: [String: BBAPartFrame])? {
+      let key = BBALayoutKey(props: props, width: width, height: max(height, 0))
+      if let cached = layoutCache[key] { return cached }
+      let proposedHeight = height > 0 ? Double(height) : Self.unboundedHeight
+      guard
+        let result = try? component.layout(
+          props: props, proposed: (Double(width), proposedHeight), theme: document.theme, measure: measureText)
+      else {
+        return nil
+      }
+      let laidOut = (CGSize(width: result.size.width, height: result.size.height), result.frames)
+      if layoutCache.count >= 16 { layoutCache.removeAll(keepingCapacity: true) }
+      layoutCache[key] = laidOut
+      return laidOut
+    }
+
+    /// The width a hugging root is laid out at when nothing bounds it: wide enough for any one-line label.
+    private static let unboundedWidth: CGFloat = 100_000
+
+    /// The height proposed when the view has none yet, for measuring.
+    private static let unboundedHeight: Double = 100_000
+
+    /// True when the root hugs its content's width (the chip preset), so it has a natural width of its own.
+    private var hugsWidth: Bool { component.rootSize(props: props).width?.string == "hug" }
+
+    /// A width of 0 or less proposes no limit for a hugging root (as `UILabel` reads it), so a host
+    /// asking before layout gets the natural size rather than a truncated one.
+    public override func sizeThatFits(_ size: CGSize) -> CGSize {
+      let width = hugsWidth && size.width <= 0 ? Self.unboundedWidth : size.width
+      return layout(width: width)?.size ?? .zero
+    }
+
+    /// A hugging root reports its natural width, so Auto Layout and stack views give it room for
+    /// its whole label and narrow it only when they must.
+    public override var intrinsicContentSize: CGSize {
+      let natural = hugsWidth ? layout(width: Self.unboundedWidth)?.size : nil
+      let height =
+        bounds.width > 0 ? measuredSize.height : (natural ?? layout(width: 10_000)?.size)?.height
+      return CGSize(
+        width: natural?.width ?? UIView.noIntrinsicMetric,
+        height: height ?? UIView.noIntrinsicMetric)
+    }
+
+    public override func layoutSubviews() {
+      super.layoutSubviews()
+      guard bounds.size != layoutBounds,
+        let result = layout(width: bounds.width, height: bounds.height)
+      else { return }
+      layoutBounds = bounds.size
+      if result.size.height != measuredSize.height { invalidateIntrinsicContentSize() }
+      measuredSize = result.size
+      appliedFrames = result.frames
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      for (name, frame) in result.frames {
+        guard let view = partViews[name], let look = shown[name] else { continue }
+        let anchor = CGPoint(x: look["anchorX"]?.number ?? 0.5, y: look["anchorY"]?.number ?? 0.5)
+        view.layer.anchorPoint = anchor
+        view.bounds = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
+        view.layer.position = CGPoint(
+          x: frame.x + anchor.x * frame.width, y: frame.y + anchor.y * frame.height)
+        if let side = solids[name]?.side {
+          side.anchorPoint = anchor
+          side.bounds = view.bounds
+          side.position = view.layer.position
+        }
+      }
+      resizeTimelines()
+      hasLaidOut = true
+      appliedLooks.removeAll()
+      apply(settled)
+      CATransaction.commit()
+      if playing != nil { restartTimelineAnimations() }
+    }
+
+    // MARK: - Views and looks
+
+    private func buildViews() {
+      for part in component.parts {
+        let view: UIView
+        switch part.kind {
+        case .text: view = UILabel()
+        case .ellipse, .path: view = ShapeView()
+        case .group, .rect: view = UIView()
+        case .image: view = UIImageView()
+        }
+        view.isUserInteractionEnabled = false
+        view.accessibilityIdentifier = part.name
+        if let label = view as? UILabel { label.numberOfLines = 0 }
+        partViews[part.name] = view
+        let parent = part.parent.flatMap { partViews[$0] } ?? self
+        parent.addSubview(view)
+        if part.kind == .path {
+          let gradient = CAGradientLayer()
+          let mask = CAShapeLayer()
+          gradient.mask = mask
+          view.layer.addSublayer(gradient)
+          pathGradients[part.name] = (gradient, mask)
+        }
+        if part.kind.isSolid {
+          let solid = SolidLayers()
+          parent.layer.insertSublayer(solid.side, below: view.layer)
+          solids[part.name] = solid
+        }
+      }
+      for (name, solid) in solids {
+        partViews[name]?.layer.insertSublayer(solid.strokeWrap, at: 0)
+        partViews[name]?.layer.insertSublayer(solid.stroke, at: 0)
+        partViews[name]?.layer.insertSublayer(solid.gradient, at: 0)
+        partViews[name]?.layer.insertSublayer(solid.fill, at: 0)
+        partViews[name]?.layer.addSublayer(solid.shade)
+      }
+    }
+
+    /// Text, fonts and anchors, which states never change.
+    private func applyStatic() {
+      guard let looks = try? cachedLooks(current) else { return }
+      let fields = staticFieldsOf(looks)
+      guard fields != staticFields else { return }
+      staticFields = fields
+      for part in component.parts where part.kind == .text {
+        guard let label = partViews[part.name] as? UILabel, let look = looks[part.name] else {
+          continue
+        }
+        let style = look["style"]?.text ?? ""
+        let font = resolveFont(style)
+        label.font = font
+        let align = look["textAlign"]?.text
+        label.textAlignment = align == "center" ? .center : align == "end" ? .right : .left
+        let minScale = look["minScale"]?.number ?? 1
+        label.numberOfLines = minScale < 1 ? 1 : Int(look["maxLines"]?.number ?? 0)
+        label.lineBreakMode = label.numberOfLines > 0 ? .byTruncatingTail : .byWordWrapping
+        label.adjustsFontSizeToFitWidth = minScale < 1
+        label.minimumScaleFactor = CGFloat(min(max(minScale, 0.01), 1))
+        label.baselineAdjustment = .alignCenters
+        label.attributedText = NSAttributedString(
+          string: look["text"]?.text ?? "", attributes: [.font: font, .kern: tracking(style)])
+      }
+      for part in component.parts where part.kind == .image {
+        guard let view = partViews[part.name] as? UIImageView, let look = looks[part.name] else {
+          continue
+        }
+        view.image = BBAImages.cgImage(named: look["src"]?.text ?? "").map { UIImage(cgImage: $0) }
+        view.contentMode = look["fit"]?.text == "cover" ? .scaleAspectFill : .scaleAspectFit
+        view.clipsToBounds = look["fit"]?.text == "cover"
+      }
+    }
+
+    static func transform(_ look: BBALook) -> CATransform3D {
+      func value(_ field: String, _ fallback: Double) -> CGFloat {
+        CGFloat(look[field]?.number ?? fallback)
+      }
+      let scale = value("scale", 1)
+      var matrix = CATransform3DMakeScale(scale * value("scaleX", 1), scale * value("scaleY", 1), 1)
+      matrix = CATransform3DConcat(matrix, CATransform3DMakeRotation(value("rotate", 0), 0, 0, 1))
+      return CATransform3DConcat(
+        matrix, CATransform3DMakeTranslation(value("translateX", 0), value("translateY", 0), 0))
+    }
+
+    static func cgColor(_ value: BBALookValue?) -> CGColor? {
+      guard let parts = value?.vector, parts.count == 4 else { return nil }
+      return CGColor(srgbRed: parts[0], green: parts[1], blue: parts[2], alpha: parts[3])
+    }
+
+    /// Puts `looks` on the layers as model values, with no animation.
+    func apply(_ looks: [String: BBALook]) {
+      guard hasLaidOut else { return }
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      for part in component.parts {
+        guard let view = partViews[part.name], let look = looks[part.name],
+          appliedLooks[part.name] != look
+        else { continue }
+        appliedLooks[part.name] = look
+        for (layer, values) in layerValues(part, look) {
+          for (keyPath, value) in values { layer.setValue(value, forKeyPath: keyPath) }
+        }
+        if part.kind.isSolid {
+          applyClip(part, look, view.layer)
+        }
+        if part.kind == .rect {
+          let corners = look["cornerRadius"]?.vector ?? [0, 0, 0, 0]
+          var masked: CACornerMask = []
+          if corners[0] > 0 { masked.insert(.layerMinXMinYCorner) }
+          if corners[1] > 0 { masked.insert(.layerMaxXMinYCorner) }
+          if corners[2] > 0 { masked.insert(.layerMaxXMaxYCorner) }
+          if corners[3] > 0 { masked.insert(.layerMinXMaxYCorner) }
+          view.layer.maskedCorners = masked
+          view.layer.cornerCurve =
+            BBACorners.isContinuous(Self.cornerStyle(look)) ? .continuous : .circular
+        } else if part.kind == .text, let label = view as? UILabel,
+          let color = Self.cgColor(look["color"])
+        {
+          label.textColor = UIColor(cgColor: color)
+        }
+      }
+      CATransaction.commit()
+    }
+
+    /// The settled looks with a frozen timeline frame on top, if a preview froze one.
+    var settled: [String: BBALook] {
+      guard let frozen else { return shown }
+      return BBAComponentTimeline.apply(frozen.timeline.sample(atFrame: frozen.frame), to: shown)
+    }
+
+    // MARK: - States and transitions
+
+    func computeState() -> String {
+      forced ?? component.state(props: props, inputs: inputs)
+    }
+
+    /// Looks on screen now: the running transition sampled at this moment, or the settled looks.
+    private func onScreen() -> [String: BBALook] {
+      guard let running else { return shown }
+      let frame = (CACurrentMediaTime() - running.start) * document.fps
+      guard frame < running.transition.frames else { return running.to }
+      return BBAComponent.sample(
+        running.transition, from: running.from, to: running.to, frame: frame, fps: document.fps)
+    }
+
+    func refresh() {
+      let next = computeState()
+      guard let target = try? cachedLooks(next) else { return }
+      let previous = current
+      let from = onScreen()
+      current = next
+      if next != previous { onStateChange?(next) }
+      let transition =
+        next == previous || reduceMotion
+        ? continuingTransition()
+        : component.transition(from: previous, to: next, fps: document.fps, theme: document.theme)
+      shown = target
+      guard hasLaidOut else {
+        running = nil
+        return
+      }
+      removeAnimations(prefix: "bba.")
+      if playing != nil || frozen != nil {
+        running = nil
+        apply(settled)
+        if playing != nil { restartTimelineAnimations() }
+        return
+      }
+      apply(target)
+      guard let transition else {
+        running = nil
+        return
+      }
+      let start = CACurrentMediaTime()
+      running = (transition, from, target, start)
+      addAnimations(transition, from: from, to: target, begin: start)
+    }
+
+    /// The rest of a state transition still easing when the looks change within the same state
+    /// (another prop changed mid-press or mid-lift): it eases on from the look on screen to the
+    /// new target over the time it had left, rather than snapping to its end. Nil when none runs.
+    private func continuingTransition() -> (frames: Double, easing: BBAEasing)? {
+      guard !reduceMotion, let running else { return nil }
+      let elapsed = (CACurrentMediaTime() - running.start) * document.fps
+      let left = running.transition.frames - elapsed
+      return left > 1 ? (left, running.transition.easing) : nil
+    }
+
+    /// Bakes the transition into keyframes for every layer value that changes, at 120 Hz.
+    private func addAnimations(
+      _ transition: (frames: Double, easing: BBAEasing), from: [String: BBALook],
+      to: [String: BBALook], begin: CFTimeInterval
+    ) {
+      let changing = Set(to.keys.filter { from[$0] != to[$0] })
+      guard !changing.isEmpty else { return }
+      let from = from.filter { changing.contains($0.key) }
+      let to = to.filter { changing.contains($0.key) }
+      let duration = transition.frames / document.fps
+      let count = max(2, Int((duration * 120).rounded(.up)) + 1)
+      let samples = (0..<count).map { index in
+        BBAComponent.sample(
+          transition, from: from, to: to,
+          frame: transition.frames * Double(index) / Double(count - 1), fps: document.fps)
+      }
+      addKeyframes(samples, duration: duration, prefix: "bba.", begin: begin, parts: changing)
+    }
+
+    func emit(_ name: String, value: Double? = nil) {
+      for handler in eventHandlers[name] ?? [] { handler(value) }
+    }
+  }
+
+#endif

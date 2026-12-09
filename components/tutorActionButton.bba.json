@@ -1,0 +1,89 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "tutorActionButton",
+  "doc": "The flat square button beside the Tutor composer: a mic while the draft is empty, an up arrow to send a draft, a stop square while listening. The swap is instant and a press only darkens the glyph, as UIKit's custom button does. Source: iOS DerdBotChat.FullScreenChatViewController (actionButton) and +Layout refreshActionButton. The glyphs are drawn from circles, arcs and lines at the size and weight of the 18pt bold symbols iOS shows; SF Symbols are not traced (spec components.md §3).",
+  "fps": 60,
+  "component": {
+    "props": {
+      "mode": {
+        "type": "enum",
+        "values": ["mic", "send", "stop"],
+        "default": "mic",
+        "doc": "mic: nothing typed (also while a reply streams, since iOS can't send then). send: a draft to send. stop: listening, tap to stop and send"
+      },
+      "label": {
+        "type": "text",
+        "default": "Talk to Tutor",
+        "doc": "What VoiceOver reads: iOS says Talk to Tutor, Send, or Stop and send"
+      }
+    },
+    "events": { "tap": { "doc": "Talk, send, or stop and send, by mode" } },
+    "width": 44,
+    "height": 44,
+    "parts": {
+      "button": {
+        "type": "rect",
+        "cornerRadius": "token:radius.button",
+        "cornerStyle": "continuous",
+        "fill": "token:shared.button.primaryBackground",
+        "doc": "iOS UIButton(type: .custom), 44 x 44, layer radius 14 continuous, no ledge or shadow",
+        "children": {
+          "micGlyph": {
+            "type": "path",
+            "width": 20,
+            "height": 23.5,
+            "viewBox": [0, 0, 20, 23.5],
+            "d": "M6.58 4.92 A3.42 3.42 0 0 1 13.42 4.92 L13.42 11.13 A3.42 3.42 0 0 1 6.58 11.13 Z M2.54 9.64 A1.14 1.14 0 0 1 4.82 9.64 L4.82 11.4 A5.18 5.18 0 0 0 15.18 11.4 L15.18 9.64 A1.14 1.14 0 0 1 17.46 9.64 L17.46 11.4 A7.46 7.46 0 0 1 2.54 11.4 Z M8.92 18 L11.08 18 L11.08 20.5 L8.92 20.5 Z M5.685 19.75 L14.315 19.75 A1.115 1.115 0 0 1 14.315 21.98 L5.685 21.98 A1.115 1.115 0 0 1 5.685 19.75 Z",
+            "fill": "token:shared.button.primaryForeground",
+            "doc": "A microphone in the box of mic.fill at 18pt bold (20 x 23.5, centered as UIButton centers its image): a 6.84pt capsule head, a 2.28pt stand around it, a stem and a base"
+          },
+          "arrowGlyph": {
+            "type": "path",
+            "width": 18.5,
+            "height": 20,
+            "viewBox": [0, 0, 18.5, 20],
+            "d": "M9.25 17.19 L9.25 2.85 M3.31 8.79 L9.25 2.85 L15.19 8.79",
+            "stroke": "token:shared.button.primaryForeground",
+            "strokeWidth": 2.62,
+            "opacity": 0,
+            "doc": "An up arrow in the box of arrow.up at 18pt bold (18.5 x 20): a 2.62pt line with round caps and joins, its head at 45 degrees"
+          },
+          "stopBox": {
+            "type": "group",
+            "width": 19.5,
+            "height": 18.5,
+            "padding": [1.5, "token:space.xxxs", 1.5, "token:space.xxxs"],
+            "opacity": 0,
+            "doc": "The box of stop.fill at 18pt bold (19.5 x 18.5)",
+            "children": {
+              "stopGlyph": {
+                "type": "rect",
+                "cornerRadius": 2.3,
+                "cornerStyle": "continuous",
+                "fill": "token:shared.button.primaryForeground",
+                "doc": "A 15.5pt rounded square"
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": {
+      "mode": {
+        "send": { "micGlyph.opacity": 0, "arrowGlyph.opacity": 1 },
+        "stop": { "button.fill": "token:shared.accents.red.deep", "micGlyph.opacity": 0, "stopBox.opacity": 1 }
+      }
+    },
+    "states": {
+      "idle": {},
+      "pressed": {
+        "micGlyph.fill": "token:shared.button.primaryForeground brightness(-0.4667)",
+        "arrowGlyph.stroke": "token:shared.button.primaryForeground brightness(-0.4667)",
+        "stopGlyph.fill": "token:shared.button.primaryForeground brightness(-0.4667)"
+      }
+    },
+    "machine": [{ "when": { "pressed": true }, "state": "pressed" }, { "state": "idle" }],
+    "accessibility": { "role": "button", "label": "=label" }
+  }
+}

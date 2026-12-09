@@ -1,0 +1,724 @@
+{
+  "timelines": {
+    "main": {
+      "samples": [
+        {
+          "frame": -5,
+          "values": {
+            "uikit.scale": 0,
+            "uikitVelocity.scale": 0,
+            "uikitClamped.scale": 0,
+            "response.translateX": 0,
+            "critical.translateX": 0,
+            "overdamped.translateX": 0
+          }
+        },
+        {
+          "frame": 0,
+          "values": {
+            "uikit.scale": 0,
+            "uikitVelocity.scale": 0,
+            "uikitClamped.scale": 0,
+            "response.translateX": 0,
+            "critical.translateX": 0,
+            "overdamped.translateX": 0
+          }
+        },
+        {
+          "frame": 0.25,
+          "values": {
+            "uikit.scale": 0.001023,
+            "uikitVelocity.scale": 0.002638,
+            "uikitClamped.scale": 0.000474,
+            "response.translateX": 0.110722,
+            "critical.translateX": 0.359328,
+            "overdamped.translateX": 0.200757
+          }
+        },
+        {
+          "frame": 1,
+          "values": {
+            "uikit.scale": 0.015368,
+            "uikitVelocity.scale": 0.021238,
+            "uikitClamped.scale": 0.007131,
+            "response.translateX": 1.652794,
+            "critical.translateX": 4.844088,
+            "overdamped.translateX": 2.667076
+          }
+        },
+        {
+          "frame": 2,
+          "values": {
+            "uikit.scale": 0.056412,
+            "uikitVelocity.scale": 0.066686,
+            "uikitClamped.scale": 0.026289,
+            "response.translateX": 6.018141,
+            "critical.translateX": 15.515581,
+            "overdamped.translateX": 8.478237
+          }
+        },
+        {
+          "frame": 3,
+          "values": {
+            "uikit.scale": 0.116268,
+            "uikitVelocity.scale": 0.129674,
+            "uikitClamped.scale": 0.054564,
+            "response.translateX": 12.307573,
+            "critical.translateX": 28.159783,
+            "overdamped.translateX": 15.448558
+          }
+        },
+        {
+          "frame": 4,
+          "values": {
+            "uikit.scale": 0.189029,
+            "uikitVelocity.scale": 0.204481,
+            "uikitClamped.scale": 0.089561,
+            "response.translateX": 19.860875,
+            "critical.translateX": 40.687659,
+            "overdamped.translateX": 22.618312
+          }
+        },
+        {
+          "frame": 5,
+          "values": {
+            "uikit.scale": 0.269705,
+            "uikitVelocity.scale": 0.286297,
+            "uikitClamped.scale": 0.129322,
+            "response.translateX": 28.136198,
+            "critical.translateX": 52.069984,
+            "overdamped.translateX": 29.540507
+          }
+        },
+        {
+          "frame": 6,
+          "values": {
+            "uikit.scale": 0.354174,
+            "uikitVelocity.scale": 0.371165,
+            "uikitClamped.scale": 0.172253,
+            "response.translateX": 36.698805,
+            "critical.translateX": 61.894161,
+            "overdamped.translateX": 36.023031
+          }
+        },
+        {
+          "frame": 7,
+          "values": {
+            "uikit.scale": 0.439108,
+            "uikitVelocity.scale": 0.455909,
+            "uikitClamped.scale": 0.217069,
+            "response.translateX": 45.209129,
+            "critical.translateX": 70.090197,
+            "overdamped.translateX": 41.999047
+          }
+        },
+        {
+          "frame": 8,
+          "values": {
+            "uikit.scale": 0.521897,
+            "uikitVelocity.scale": 0.538054,
+            "uikitClamped.scale": 0.26274,
+            "response.translateX": 53.410685,
+            "critical.translateX": 76.764625,
+            "overdamped.translateX": 47.461997
+          }
+        },
+        {
+          "frame": 9,
+          "values": {
+            "uikit.scale": 0.600571,
+            "uikitVelocity.scale": 0.615749,
+            "uikitClamped.scale": 0.308454,
+            "response.translateX": 61.118252,
+            "critical.translateX": 82.102555,
+            "overdamped.translateX": 52.433111
+          }
+        },
+        {
+          "frame": 10,
+          "values": {
+            "uikit.scale": 0.673713,
+            "uikitVelocity.scale": 0.68768,
+            "uikitClamped.scale": 0.353574,
+            "response.translateX": 68.206643,
+            "critical.translateX": 86.312116,
+            "overdamped.translateX": 56.94529
+          }
+        },
+        {
+          "frame": 11,
+          "values": {
+            "uikit.scale": 0.740383,
+            "uikitVelocity.scale": 0.752993,
+            "uikitClamped.scale": 0.397614,
+            "response.translateX": 74.600262,
+            "critical.translateX": 89.594822,
+            "overdamped.translateX": 61.035201
+          }
+        },
+        {
+          "frame": 12,
+          "values": {
+            "uikit.scale": 0.800038,
+            "uikitVelocity.scale": 0.811217,
+            "uikitClamped.scale": 0.440208,
+            "response.translateX": 80.263605,
+            "critical.translateX": 92.131397,
+            "overdamped.translateX": 64.739496
+          }
+        },
+        {
+          "frame": 13,
+          "values": {
+            "uikit.scale": 0.852462,
+            "uikitVelocity.scale": 0.862195,
+            "uikitClamped.scale": 0.481091,
+            "response.translateX": 85.192768,
+            "critical.translateX": 94.076535,
+            "overdamped.translateX": 68.093093
+          }
+        },
+        {
+          "frame": 14,
+          "values": {
+            "uikit.scale": 0.897698,
+            "uikitVelocity.scale": 0.906018,
+            "uikitClamped.scale": 0.52008,
+            "response.translateX": 89.407988,
+            "critical.translateX": 95.558547,
+            "overdamped.translateX": 71.128467
+          }
+        },
+        {
+          "frame": 15,
+          "values": {
+            "uikit.scale": 0.935996,
+            "uikitVelocity.scale": 0.942966,
+            "uikitClamped.scale": 0.557058,
+            "response.translateX": 92.947222,
+            "critical.translateX": 96.681478,
+            "overdamped.translateX": 73.875451
+          }
+        },
+        {
+          "frame": 16,
+          "values": {
+            "uikit.scale": 0.967751,
+            "uikitVelocity.scale": 0.973464,
+            "uikitClamped.scale": 0.591961,
+            "response.translateX": 95.860692,
+            "critical.translateX": 97.528268,
+            "overdamped.translateX": 76.36126
+          }
+        },
+        {
+          "frame": 17,
+          "values": {
+            "uikit.scale": 0.993467,
+            "uikitVelocity.scale": 0.998031,
+            "uikitClamped.scale": 0.624769,
+            "response.translateX": 98.206358,
+            "critical.translateX": 98.164155,
+            "overdamped.translateX": 78.610632
+          }
+        },
+        {
+          "frame": 18,
+          "values": {
+            "uikit.scale": 1.013715,
+            "uikitVelocity.scale": 1.017248,
+            "uikitClamped.scale": 0.655492,
+            "response.translateX": 100.046229,
+            "critical.translateX": 98.639907,
+            "overdamped.translateX": 80.64601
+          }
+        },
+        {
+          "frame": 19,
+          "values": {
+            "uikit.scale": 1.029101,
+            "uikitVelocity.scale": 1.031725,
+            "uikitClamped.scale": 0.68417,
+            "response.translateX": 101.443436,
+            "critical.translateX": 98.994684,
+            "overdamped.translateX": 82.487729
+          }
+        },
+        {
+          "frame": 20,
+          "values": {
+            "uikit.scale": 1.04024,
+            "uikitVelocity.scale": 1.042079,
+            "uikitClamped.scale": 0.710859,
+            "response.translateX": 102.459962,
+            "critical.translateX": 99.258473,
+            "overdamped.translateX": 84.154203
+          }
+        },
+        {
+          "frame": 21,
+          "values": {
+            "uikit.scale": 1.04774,
+            "uikitVelocity.scale": 1.048912,
+            "uikitClamped.scale": 0.735633,
+            "response.translateX": 103.15496,
+            "critical.translateX": 99.454091,
+            "overdamped.translateX": 85.6621
+          }
+        },
+        {
+          "frame": 22,
+          "values": {
+            "uikit.scale": 1.05218,
+            "uikitVelocity.scale": 1.052797,
+            "uikitClamped.scale": 0.758573,
+            "response.translateX": 103.583565,
+            "critical.translateX": 99.59881,
+            "overdamped.translateX": 87.026508
+          }
+        },
+        {
+          "frame": 23,
+          "values": {
+            "uikit.scale": 1.054102,
+            "uikitVelocity.scale": 1.054268,
+            "uikitClamped.scale": 0.779769,
+            "response.translateX": 103.796108,
+            "critical.translateX": 99.705641,
+            "overdamped.translateX": 88.261079
+          }
+        },
+        {
+          "frame": 24,
+          "values": {
+            "uikit.scale": 1.054004,
+            "uikitVelocity.scale": 1.053814,
+            "uikitClamped.scale": 0.799315,
+            "response.translateX": 103.837682,
+            "critical.translateX": 99.784348,
+            "overdamped.translateX": 89.378168
+          }
+        },
+        {
+          "frame": 25,
+          "values": {
+            "uikit.scale": 1.052335,
+            "uikitVelocity.scale": 1.051872,
+            "uikitClamped.scale": 0.817307,
+            "response.translateX": 103.747972,
+            "critical.translateX": 99.842228,
+            "overdamped.translateX": 90.388953
+          }
+        },
+        {
+          "frame": 26,
+          "values": {
+            "uikit.scale": 1.049488,
+            "uikitVelocity.scale": 1.048826,
+            "uikitClamped.scale": 0.833839,
+            "response.translateX": 103.561296,
+            "critical.translateX": 99.884723,
+            "overdamped.translateX": 91.303552
+          }
+        },
+        {
+          "frame": 27,
+          "values": {
+            "uikit.scale": 1.045807,
+            "uikitVelocity.scale": 1.04501,
+            "uikitClamped.scale": 0.849007,
+            "response.translateX": 103.306808,
+            "critical.translateX": 99.915873,
+            "overdamped.translateX": 92.131116
+          }
+        },
+        {
+          "frame": 28,
+          "values": {
+            "uikit.scale": 1.041585,
+            "uikitVelocity.scale": 1.040706,
+            "uikitClamped.scale": 0.862904,
+            "response.translateX": 103.008813,
+            "critical.translateX": 99.938674,
+            "overdamped.translateX": 92.879929
+          }
+        },
+        {
+          "frame": 29,
+          "values": {
+            "uikit.scale": 1.037065,
+            "uikitVelocity.scale": 1.036148,
+            "uikitClamped.scale": 0.875619,
+            "response.translateX": 102.687165,
+            "critical.translateX": 99.955342,
+            "overdamped.translateX": 93.557483
+          }
+        },
+        {
+          "frame": 30,
+          "values": {
+            "uikit.scale": 1.032446,
+            "uikitVelocity.scale": 1.031526,
+            "uikitClamped.scale": 0.887238,
+            "response.translateX": 102.357703,
+            "critical.translateX": 99.967512,
+            "overdamped.translateX": 94.170561
+          }
+        },
+        {
+          "frame": 31,
+          "values": {
+            "uikit.scale": 1.027886,
+            "uikitVelocity.scale": 1.026992,
+            "uikitClamped.scale": 0.897844,
+            "response.translateX": 102.032717,
+            "critical.translateX": 99.976388,
+            "overdamped.translateX": 94.725297
+          }
+        },
+        {
+          "frame": 32,
+          "values": {
+            "uikit.scale": 1.023508,
+            "uikitVelocity.scale": 1.022659,
+            "uikitClamped.scale": 0.907514,
+            "response.translateX": 101.721405,
+            "critical.translateX": 99.982853,
+            "overdamped.translateX": 95.227244
+          }
+        },
+        {
+          "frame": 33,
+          "values": {
+            "uikit.scale": 1.019399,
+            "uikitVelocity.scale": 1.018611,
+            "uikitClamped.scale": 0.916321,
+            "response.translateX": 101.43033,
+            "critical.translateX": 99.987559,
+            "overdamped.translateX": 95.681425
+          }
+        },
+        {
+          "frame": 34,
+          "values": {
+            "uikit.scale": 1.015622,
+            "uikitVelocity.scale": 1.014905,
+            "uikitClamped.scale": 0.924336,
+            "response.translateX": 101.163841,
+            "critical.translateX": 99.99098,
+            "overdamped.translateX": 96.092386
+          }
+        },
+        {
+          "frame": 35,
+          "values": {
+            "uikit.scale": 1.012216,
+            "uikitVelocity.scale": 1.011575,
+            "uikitClamped.scale": 0.931622,
+            "response.translateX": 100.924465,
+            "critical.translateX": 99.993465,
+            "overdamped.translateX": 96.464239
+          }
+        },
+        {
+          "frame": 36,
+          "values": {
+            "uikit.scale": 1.009199,
+            "uikitVelocity.scale": 1.008637,
+            "uikitClamped.scale": 0.938241,
+            "response.translateX": 100.713269,
+            "critical.translateX": 99.995269,
+            "overdamped.translateX": 96.800706
+          }
+        },
+        {
+          "frame": 37,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 100.53017,
+            "critical.translateX": 99.996577,
+            "overdamped.translateX": 97.105155
+          }
+        },
+        {
+          "frame": 37.25,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 100.488689,
+            "critical.translateX": 99.996843,
+            "overdamped.translateX": 97.176628
+          }
+        },
+        {
+          "frame": 38,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 100.374219,
+            "critical.translateX": 99.997525,
+            "overdamped.translateX": 97.380632
+          }
+        },
+        {
+          "frame": 39,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 100.243835,
+            "critical.translateX": 99.998212,
+            "overdamped.translateX": 97.629894
+          }
+        },
+        {
+          "frame": 40,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 100.13701,
+            "critical.translateX": 99.998708,
+            "overdamped.translateX": 97.855436
+          }
+        },
+        {
+          "frame": 41,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 100.051471,
+            "critical.translateX": 99.999068,
+            "overdamped.translateX": 98.059515
+          }
+        },
+        {
+          "frame": 42,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.984817,
+            "critical.translateX": 99.999327,
+            "overdamped.translateX": 98.244174
+          }
+        },
+        {
+          "frame": 43,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.934626,
+            "critical.translateX": 99.999515,
+            "overdamped.translateX": 98.411261
+          }
+        },
+        {
+          "frame": 44,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.898538,
+            "critical.translateX": 99.99965,
+            "overdamped.translateX": 98.562447
+          }
+        },
+        {
+          "frame": 45,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.874311,
+            "critical.translateX": 99.999748,
+            "overdamped.translateX": 98.699246
+          }
+        },
+        {
+          "frame": 46,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.859867,
+            "critical.translateX": 99.999819,
+            "overdamped.translateX": 98.823028
+          }
+        },
+        {
+          "frame": 47,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.853317,
+            "critical.translateX": 99.999869,
+            "overdamped.translateX": 98.93503
+          }
+        },
+        {
+          "frame": 48,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.852974,
+            "critical.translateX": 99.999906,
+            "overdamped.translateX": 99.036374
+          }
+        },
+        {
+          "frame": 49,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.857361,
+            "critical.translateX": 99.999932,
+            "overdamped.translateX": 99.128073
+          }
+        },
+        {
+          "frame": 50,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.865205,
+            "critical.translateX": 99.999951,
+            "overdamped.translateX": 99.211047
+          }
+        },
+        {
+          "frame": 51,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.875429,
+            "critical.translateX": 99.999965,
+            "overdamped.translateX": 99.286125
+          }
+        },
+        {
+          "frame": 52,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.88714,
+            "critical.translateX": 99.999975,
+            "overdamped.translateX": 99.354058
+          }
+        },
+        {
+          "frame": 53,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.899609,
+            "critical.translateX": 99.999982,
+            "overdamped.translateX": 99.415527
+          }
+        },
+        {
+          "frame": 54,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.912262,
+            "critical.translateX": 99.999987,
+            "overdamped.translateX": 99.471146
+          }
+        },
+        {
+          "frame": 55,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.924655,
+            "critical.translateX": 99.999991,
+            "overdamped.translateX": 99.521472
+          }
+        },
+        {
+          "frame": 56,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.936457,
+            "critical.translateX": 99.999993,
+            "overdamped.translateX": 99.567009
+          }
+        },
+        {
+          "frame": 57,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.947438,
+            "critical.translateX": 99.999995,
+            "overdamped.translateX": 99.608213
+          }
+        },
+        {
+          "frame": 58,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.957447,
+            "critical.translateX": 99.999997,
+            "overdamped.translateX": 99.645496
+          }
+        },
+        {
+          "frame": 59,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 99.966401,
+            "critical.translateX": 99.999998,
+            "overdamped.translateX": 99.679231
+          }
+        },
+        {
+          "frame": 60,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 100,
+            "critical.translateX": 100,
+            "overdamped.translateX": 100
+          }
+        },
+        {
+          "frame": 65,
+          "values": {
+            "uikit.scale": 1,
+            "uikitVelocity.scale": 1,
+            "uikitClamped.scale": 1,
+            "response.translateX": 100,
+            "critical.translateX": 100,
+            "overdamped.translateX": 100
+          }
+        }
+      ],
+      "cues": []
+    }
+  }
+}

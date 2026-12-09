@@ -1,0 +1,25 @@
+{
+  "bba": 0,
+  "name": "expressions",
+  "doc": "The expression language: params, units, operators, functions, and expression key times.",
+  "fps": 60,
+  "params": { "unit": { "default": 2 }, "a": { "default": 2 }, "b": { "default": 3 } },
+  "targets": { "values": {}, "timed": {} },
+  "timelines": {
+    "main": {
+      "duration": "a*10",
+      "tracks": [
+        { "target": "values", "prop": "x-arithmetic", "keys": [[0, "=a*b+1"], [20, "-(a+b)/2"]] },
+        { "target": "values", "prop": "x-units", "keys": [[0, "10u"], [20, "45deg"]] },
+        { "target": "values", "prop": "x-minMax", "keys": [[0, "min(a,b)"], [20, "max(a,b)"]] },
+        { "target": "values", "prop": "x-clampPow", "keys": [[0, "clamp(5,0,a)"], [20, "pow(a,b)"]] },
+        { "target": "values", "prop": "x-roots", "keys": [[0, "sqrt(16)"], [20, "abs(-3)"]] },
+        { "target": "values", "prop": "x-trig", "keys": [[0, "cos(pi)"], [20, "sin(pi/2)"]] },
+        { "target": "values", "prop": "x-inverse", "keys": [[0, "acos(0.5)"], [20, "floor(2.7)"]] },
+        { "target": "values", "prop": "x-precedence", "keys": [[0, "2+3*4-6/3"], [20, "(2+3)*-4"]] },
+        { "target": "values", "prop": "x-scientific", "keys": [[0, "1.5e2"], [20, ".25"]] },
+        { "target": "timed", "prop": "opacity", "keys": [["a*2", 0], ["a*5", 1]] }
+      ]
+    }
+  }
+}

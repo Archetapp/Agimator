@@ -1,0 +1,26 @@
+{
+  "bba": 0,
+  "name": "stacking",
+  "doc": "Several tracks on one additive or multiplicative property combine: a thrown arc built from a straight fall plus a hump, and two scales multiplied.",
+  "fps": 60,
+  "params": { "fromX": { "default": -120 }, "fromY": { "default": 80 } },
+  "targets": { "ball": {} },
+  "timelines": {
+    "main": {
+      "duration": 44,
+      "tracks": [
+        { "target": "ball", "prop": "translateX", "keys": [[0, "fromX"], [44, 0]] },
+        { "target": "ball", "prop": "translateY", "keys": [[0, "fromY", "quadOut"], [44, 0]] },
+        {
+          "target": "ball",
+          "prop": "translateY",
+          "keys": [[0, 0, "quadOut"], [22, "(min(fromY,0)-110)/2", "quadIn"], [44, 0]]
+        },
+        { "target": "ball", "prop": "scale", "keys": [[0, 0.5, "easeOut"], [44, 1]] },
+        { "target": "ball", "prop": "scale", "keys": [[0, 1], [22, 1.2], [44, 1]] },
+        { "target": "ball", "prop": "opacity", "keys": [[0, 0.5]] },
+        { "target": "ball", "prop": "opacity", "keys": [[0, 0.5]] }
+      ]
+    }
+  }
+}

@@ -1,0 +1,389 @@
+import Foundation
+
+/// A resolved look field: a number, an RGBA color or four corner radii, or text.
+public enum BBALookValue: Sendable, Equatable {
+  case number(Double)
+  case vector([Double])
+  case text(String)
+
+  public var number: Double? {
+    if case .number(let value) = self { return value }
+    return nil
+  }
+
+  public var vector: [Double]? {
+    if case .vector(let value) = self { return value }
+    return nil
+  }
+
+  public var text: String? {
+    if case .text(let value) = self { return value }
+    return nil
+  }
+}
+
+/// One part's resolved look, by field.
+public typealias BBALook = [String: BBALookValue]
+
+/// A problem resolving a component: a wrong prop, a bad expression or token.
+public struct BBAComponentError: Error, Sendable, CustomStringConvertible {
+  public let description: String
+}
+
+extension BBAComponent {
+  static let numberFields: Set<String> = [
+    "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "strokeWidth",
+    "shadowOpacity",
+    "shadowRadius", "shadowOffsetX", "shadowOffsetY", "anchorX", "anchorY", "extrude", "tiltX",
+    "tiltY", "viewAngle", "perspective", "trim", "trimStart",
+  ]
+  static let colorFields: Set<String> = [
+    "fill", "stroke", "shadowColor", "color", "extrudeFill", "backFill",
+  ]
+  static let baseDefaults: BBALook = [
+    "translateX": .number(0), "translateY": .number(0), "scale": .number(1), "scaleX": .number(1),
+    "scaleY": .number(1),
+    "rotate": .number(0), "opacity": .number(1), "anchorX": .number(0.5), "anchorY": .number(0.5),
+  ]
+  static let rectDefaults: BBALook = [
+    "fill": .vector([0, 0, 0, 0]), "stroke": .vector([0, 0, 0, 0]), "strokeWidth": .number(0),
+    "cornerRadius": .vector([0, 0, 0, 0]), "shadowColor": .vector([0, 0, 0, 0]),
+    "shadowOpacity": .number(0),
+    "shadowRadius": .number(0), "shadowOffsetX": .number(0), "shadowOffsetY": .number(0),
+    "extrude": .number(0), "extrudeFill": .vector([0, 0, 0, 0]), "extrudeRest": .number(0),
+    "tiltX": .number(0), "tiltY": .number(0), "viewAngle": .number(Double.pi / 6),
+    "clip": .number(0), "trim": .number(1), "trimStart": .number(0), "gradient": .vector([]),
+  ]
+  static let pathDefaults: BBALook = [
+    "fill": .vector([0, 0, 0, 0]), "d": .text(""), "viewBox": .vector([0, 0, 0, 0]),
+    "stroke": .vector([0, 0, 0, 0]), "strokeWidth": .number(0), "trim": .number(1),
+    "trimStart": .number(0),
+  ]
+  static let imageDefaults: BBALook = ["src": .text(""), "fit": .text("contain")]
+
+  /// A path's `viewBox` as `[x, y, width, height]`; `[0, 0, 0, 0]` when missing.
+  static func viewBox(_ raw: JSONValue?) -> [Double] {
+    let values = raw?.array?.compactMap(\.number) ?? []
+    return values.count == 4 && raw?.array?.count == 4 ? values : [0, 0, 0, 0]
+  }
+
+  /// A rect's resting depth (spec §3.3): its `extrude` with variants but no state.
+  static func restingDepth(
+    _ fields: [String: JSONValue]?, _ scope: [String: Double], _ name: String,
+    theme: BBATheme? = nil
+  )
+    throws -> Double
+  {
+    guard let raw = fields?["extrude"] else { return 0 }
+    return max(0, try number(raw, scope, "\(name).extrude", theme: theme))
+  }
+
+  /// Every prop with the host's values over the file's defaults. Throws on a wrong type or unknown name.
+  public func resolveProps(_ given: [String: BBAPropValue] = [:]) throws -> [String: BBAPropValue] {
+    var resolved = Dictionary(uniqueKeysWithValues: props.map { ($0.name, $0.defaultValue) })
+    for (name, value) in given {
+      guard let prop = props.first(where: { $0.name == name }) else {
+        throw BBAComponentError(description: "No prop named \"\(name)\"")
+      }
+      let fits: Bool
+      switch (prop.kind, value) {
+      case (.text, .text), (.number, .number), (.bool, .bool): fits = true
+      case (.enumeration(let values), .text(let text)): fits = values.contains(text)
+      default: fits = false
+      }
+      guard fits else { throw BBAComponentError(description: "\"\(name)\" can't be \(value)") }
+      resolved[name] = value
+    }
+    return resolved
+  }
+
+  /// Number and bool props as an expression scope (bools are 1 and 0), plus `unit` = 1.
+  static func scope(_ props: [String: BBAPropValue]) -> [String: Double] {
+    var scope: [String: Double] = ["unit": 1]
+    for (name, value) in props {
+      switch value {
+      case .number(let number): scope[name] = number
+      case .bool(let flag): scope[name] = flag ? 1 : 0
+      case .text: break
+      }
+    }
+    return scope
+  }
+
+  func matches(
+    _ when: [(name: String, value: BBAPropValue)]?, _ props: [String: BBAPropValue],
+    _ inputs: [String: Bool]
+  ) -> Bool {
+    guard let when else { return true }
+    return when.allSatisfy { name, value in
+      if let prop = props[name] { return prop == value }
+      return BBAPropValue.bool(inputs[name] ?? false) == value
+    }
+  }
+
+  /// The state the machine picks for these props and inputs.
+  public func state(props: [String: BBAPropValue], inputs: [String: Bool] = [:]) -> String {
+    machine.first { matches($0.when, props, inputs) }?.state ?? stateNames.first ?? ""
+  }
+
+  /// True when `accessibility.disabledWhen` matches: no presses, no `tap`.
+  public func isDisabled(props: [String: BBAPropValue]) -> Bool {
+    guard let when = accessibility.disabledWhen else { return false }
+    return matches(when, props, [:])
+  }
+
+  /// The root's `width` and `height` after variants (spec §5): a variant's own `width` or `height` replaces the component's.
+  func rootSize(props: [String: BBAPropValue]) -> (width: JSONValue?, height: JSONValue?) {
+    var size = (width: width, height: height)
+    for prop in self.props {
+      guard let value = props[prop.name],
+        let entry = variants.first(where: { $0.prop == prop.name })?.values[value.displayText]
+      else { continue }
+      for (key, raw) in entry.fields {
+        if key == "width" { size.width = raw }
+        if key == "height" { size.height = raw }
+      }
+    }
+    return size
+  }
+
+  /// Every part's raw fields after the override layers (spec §5); with `state` nil, only base and variants.
+  func fields(props: [String: BBAPropValue], state: String?) -> [String: [String: JSONValue]] {
+    var fields: [String: [String: JSONValue]] = [:]
+    for part in parts {
+      fields[part.name] = Dictionary(
+        part.fields.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
+    }
+    func apply(_ overrides: [(key: String, value: JSONValue)]?) {
+      for (key, value) in overrides ?? [] {
+        guard let dot = key.firstIndex(of: ".") else { continue }
+        fields[String(key[..<dot]), default: [:]][String(key[key.index(after: dot)...])] = value
+      }
+    }
+    let entries =
+      props.isEmpty
+      ? []
+      : self.props.compactMap { prop -> Overrides? in
+        guard let value = props[prop.name],
+          let byValue = variants.first(where: { $0.prop == prop.name })?.values
+        else { return nil }
+        return byValue[value.displayText]
+      }
+    for entry in entries { apply(entry.fields) }
+    if let state {
+      apply(states[state])
+      for entry in entries { apply(entry.states[state]) }
+    }
+    return fields
+  }
+
+  static func number(
+    _ raw: JSONValue, _ scope: [String: Double], _ path: String, theme: BBATheme? = nil
+  ) throws -> Double {
+    switch raw {
+    case .number(let value): return value
+    case .string(let source):
+      if source.hasPrefix("token:") {
+        return theme?.scalar(String(source.dropFirst("token:".count))) ?? 0
+      }
+      return try BBAExpression.evaluate(source, scope: scope)
+    default: throw BBAComponentError(description: "\(path) needs a number")
+    }
+  }
+
+  static func color(_ raw: JSONValue, _ resolveColor: BBAColorResolver, _ path: String) throws
+    -> [Double]
+  {
+    guard let text = raw.string, let ref = BBAColorRef.parsed(text) else {
+      throw BBAComponentError(description: "\(path) needs a color token")
+    }
+    return ref.resolve(resolveColor)
+  }
+
+  /// A gradient (spec §3.1) as the flat look value every runtime shares:
+  /// `[radial, startX, startY, endX, endY]`, then `location, r, g, b, a` per color.
+  static func gradient(_ raw: JSONValue, _ resolveColor: BBAColorResolver, _ path: String) throws
+    -> [Double]
+  {
+    guard let object = raw.object, let colors = object["colors"]?.array, colors.count >= 2 else {
+      throw BBAComponentError(description: "\(path) needs two or more colors")
+    }
+    let locations = object["locations"]?.array?.compactMap(\.number)
+    let start = object["start"]?.array?.compactMap(\.number) ?? [0.5, 0]
+    let end = object["end"]?.array?.compactMap(\.number) ?? [0.5, 1]
+    guard start.count == 2, end.count == 2, locations == nil || locations?.count == colors.count
+    else {
+      throw BBAComponentError(description: "\(path) needs [x, y] points and one location per color")
+    }
+    var value = [object["radial"]?.bool == true ? 1 : 0, start[0], start[1], end[0], end[1]]
+    for (index, color) in colors.enumerated() {
+      value.append(locations?[index] ?? Double(index) / Double(colors.count - 1))
+      value += try Self.color(color, resolveColor, "\(path).colors[\(index)]")
+    }
+    return value
+  }
+
+  static func text(_ raw: JSONValue?, _ props: [String: BBAPropValue]) -> String {
+    guard let source = raw?.string else { return "" }
+    if source.hasPrefix("=") { return props[String(source.dropFirst())]?.displayText ?? "" }
+    return source
+  }
+
+  /// Every part's look for a state (spec §3.1), with defaults filled in.
+  public func looks(
+    props: [String: BBAPropValue], state: String, resolveColor: BBAColorResolver,
+    theme: BBATheme? = nil
+  )
+    throws -> [String: BBALook]
+  {
+    let scope = Self.scope(props)
+    var looks: [String: BBALook] = [:]
+    let resting = self.fields(props: props, state: nil)
+    for (name, fields) in self.fields(props: props, state: state) {
+      guard let part = part(name) else { continue }
+      var look = Self.baseDefaults
+      if part.kind.isSolid {
+        look.merge(Self.rectDefaults) { _, rect in rect }
+        look["extrudeRest"] = .number(try Self.restingDepth(resting[name], scope, name, theme: theme))
+      } else if part.kind == .path {
+        look.merge(Self.pathDefaults) { _, path in path }
+      } else if part.kind == .image {
+        look.merge(Self.imageDefaults) { _, image in image }
+      }
+      if let shadowRef = fields["shadow"]?.string, shadowRef.hasPrefix("token:") {
+        let token = String(shadowRef.dropFirst("token:".count))
+        if let preset = theme?.shadows[token] {
+          if preset.color.hasPrefix("#"), let hex = BBATheme.parseHex(preset.color) {
+            look["shadowColor"] = .vector(hex)
+          } else {
+            look["shadowColor"] = .vector(
+              try Self.color(.string(preset.color), resolveColor, "\(name).shadow"))
+          }
+          look["shadowOpacity"] = .number(preset.opacity)
+          look["shadowRadius"] = .number(preset.radius)
+          look["shadowOffsetX"] = .number(preset.offsetX)
+          look["shadowOffsetY"] = .number(preset.offsetY)
+        }
+      }
+      for (field, raw) in fields {
+        if field == "shadow" { continue }
+        let path = "\(name).\(field)"
+        if Self.numberFields.contains(field) {
+          look[field] = .number(try Self.number(raw, scope, path, theme: theme))
+        } else if Self.colorFields.contains(field) {
+          look[field] = .vector(try Self.color(raw, resolveColor, path))
+        } else if field == "cornerRadius" {
+          if let corners = raw.array {
+            look[field] = .vector(
+              try corners.enumerated().map { try Self.number($1, scope, "\(path)[\($0)]", theme: theme) })
+          } else {
+            look[field] = .vector(
+              Array(repeating: try Self.number(raw, scope, path, theme: theme), count: 4))
+          }
+        } else if field == "text" {
+          look[field] = .text(Self.text(raw, props))
+        } else if field == "style", let style = raw.string {
+          look[field] = .text(String(style.dropFirst("token:".count)))
+        } else if field == "clip" {
+          look[field] = .number(raw.bool == true ? 1 : 0)
+        } else if field == "lit" {
+          look[field] = .number(raw.bool == false ? 0 : 1)
+        } else if field == "d" {
+          look[field] = .text(raw.string ?? "")
+        } else if field == "viewBox" {
+          look[field] = .vector(Self.viewBox(raw))
+        } else if field == "gradient" {
+          look[field] = .vector(try Self.gradient(raw, resolveColor, path))
+        } else if field == "src" {
+          look[field] = .text(Self.text(raw, props))
+        } else if field == "fit" {
+          look[field] = .text(raw.string ?? "contain")
+        } else if field == "maxLines" {
+          look[field] = .number(try Self.number(raw, scope, path, theme: theme))
+        } else if field == "textAlign" {
+          look[field] = .text(raw.string ?? "start")
+        } else if field == "strokeAlign" {
+          look[field] = .text(raw.string ?? "inside")
+        } else if field == "cornerStyle" {
+          look[field] = .text(raw.string ?? "circular")
+        } else if field == "hugLines" {
+          look[field] = .number(raw.bool == true ? 1 : 0)
+        } else if field == "minScale" {
+          look[field] = .number(try Self.number(raw, scope, path, theme: theme))
+        }
+      }
+      looks[name] = look
+    }
+    return looks
+  }
+
+  /// The transition for a state change, or nil when the change is instant.
+  public func transition(from: String, to: String, fps: Double, theme: BBATheme? = nil) -> (
+    frames: Double, easing: BBAEasing
+  )? {
+    guard from != to else { return nil }
+    guard
+      let entry = transitions.first(where: {
+        [from, "*"].contains($0.from) && [to, "*"].contains($0.to)
+      })
+    else { return nil }
+    let preset: BBATheme.MotionToken? = entry.motion.flatMap { ref in
+      guard ref.hasPrefix("token:") else { return nil }
+      return theme?.motion[String(ref.dropFirst("token:".count))]
+    }
+    let frames: Double
+    if let duration = entry.duration {
+      guard let parsed = try? Self.number(duration, ["unit": 1, "fps": fps], "transition duration", theme: theme)
+      else { return nil }
+      frames = parsed
+    } else if let preset {
+      frames = preset.duration * fps
+    } else {
+      return nil
+    }
+    guard frames > 0, let easing = try? BBAEasing(parsing: entry.easing ?? preset?.easing) else {
+      return nil
+    }
+    return (frames, easing)
+  }
+
+  /// Looks part way through a transition: numbers and colors eased from `from` to `to`; the rest take `to`.
+  public static func blend(_ from: [String: BBALook], _ to: [String: BBALook], progress: Double)
+    -> [String: BBALook]
+  {
+    var blended: [String: BBALook] = [:]
+    blended.reserveCapacity(to.count)
+    for (name, target) in to {
+      let start = from[name] ?? target
+      if start == target {
+        blended[name] = target
+        continue
+      }
+      var look: BBALook = [:]
+      look.reserveCapacity(target.count)
+      for (field, value) in target {
+        switch (start[field], value) {
+        case (.number(let was)?, .number(let now)):
+          look[field] = .number(was + (now - was) * progress)
+        case (.vector(let was)?, .vector(let now)) where was.count == now.count:
+          look[field] = .vector(zip(was, now).map { $0 + ($1 - $0) * progress })
+        default:
+          look[field] = value
+        }
+      }
+      blended[name] = look
+    }
+    return blended
+  }
+
+  /// Looks `frame` frames into a transition from `from` to `to`.
+  public static func sample(
+    _ transition: (frames: Double, easing: BBAEasing), from: [String: BBALook],
+    to: [String: BBALook], frame: Double, fps: Double
+  ) -> [String: BBALook] {
+    let linear = min(max(frame / transition.frames, 0), 1)
+    return blend(
+      from, to,
+      progress: transition.easing.progress(linear, segmentSeconds: transition.frames / fps))
+  }
+}

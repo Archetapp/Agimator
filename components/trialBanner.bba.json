@@ -1,0 +1,480 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "trialBanner",
+  "doc": "The Home upgrade banner in every state: the levels left to try with the call to action as text (FREE TRIAL, or UNLOCK NOW with no trial on offer) and the whole card as the button; the trial's days left with the day meter, the trial ended, and an announcement (the host's SF Symbol in badgeSlot), each with a small inline button; and once the free levels are played, a lock card or the SAT flip clock (the host's countdownTile components in countdownTiles) over a full-width button. Source: iOS HomeLevels.TrialBannerView (+Placement), TestCountdownView and UpgradeBanner.Brainblast+UIKit, +TextCallToAction, +Countdown. Badges are solid tiles with a white glyph, and the subtitle and text call to action use text.slate and text.link, the approved pairs in docs/design/color-pairs.md (iOS cuts the glyph out of an accent badge and uses text.secondary and button.primaryBackground). The levels-left card dims to 0.7 at once while pressed (iOS touchesBegan); the other kinds press only their button, which sends cta.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "title": { "type": "text", "default": "Try 3 levels" },
+      "subtitle": { "type": "text", "default": "Then unlock your full path" },
+      "cta": { "type": "text", "default": "FREE TRIAL" },
+      "kind": {
+        "type": "enum",
+        "values": ["freeLevels", "daysLeft", "ended", "announcement", "levelsUsed", "countdown"],
+        "default": "freeLevels",
+        "doc": "freeLevels: blue play badge, text call to action, card tap; daysLeft: orange clock and the day meter; ended: red lock; announcement: blue badge with the host's symbol (these three with a small button); levelsUsed: red lock over a full-width button; countdown: the SAT flip clock under the title over a full-width button"
+      },
+      "meterTotal": { "type": "number", "default": 3, "doc": "daysLeft: the trial's days, 1 to 7" },
+      "meterFilled": { "type": "number", "default": 2, "doc": "daysLeft: the days left" }
+    },
+    "width": "fill",
+    "height": "hug",
+    "parts": {
+      "card": {
+        "type": "rect",
+        "height": "hug",
+        "cornerRadius": "token:radius.card",
+        "clip": true,
+        "fill": "token:shared.surfaces.card",
+        "stroke": "token:shared.border.default",
+        "strokeWidth": 1.5,
+        "padding": ["token:space.card", "token:space.md", "token:space.card", "token:space.sm"],
+        "stack": "column",
+        "children": {
+          "row": {
+            "type": "group",
+            "stack": "row",
+            "height": "hug",
+            "minHeight": 26,
+            "children": {
+              "badgeBox": {
+                "type": "group",
+                "width": "hug",
+                "height": "hug",
+                "padding": [0, "token:space.compact", 0, 0],
+                "children": {
+                  "badge": {
+                    "type": "ellipse",
+                    "width": 32,
+                    "height": 32,
+                    "fill": "token:shared.button.primaryBackground",
+                    "children": {
+                      "badgeIcon": {
+                        "type": "path",
+                        "width": 14,
+                        "height": 14,
+                        "viewBox": [0, 0, 24, 24],
+                        "d": "M8 5.4 C8 4.4 9.1 3.8 9.9 4.4 L19.3 11 C20 11.5 20 12.5 19.3 13 L9.9 19.6 C9.1 20.2 8 19.6 8 18.6 Z",
+                        "fill": "token:shared.button.primaryForeground"
+                      },
+                      "badgeSlot": {
+                        "type": "group",
+                        "width": 14,
+                        "height": 14,
+                        "doc": "The announcement's SF Symbol, which the host adds tinted button.primaryForeground"
+                      }
+                    }
+                  }
+                }
+              },
+              "copy": {
+                "type": "group",
+                "stack": "column",
+                "height": "hug",
+                "children": {
+                  "titleText": {
+                    "type": "text",
+                    "text": "=title",
+                    "style": "token:type.trialTitle",
+                    "color": "token:shared.text.primary",
+                    "alignX": "start",
+                    "maxLines": 1
+                  },
+                  "subtitleBox": {
+                    "type": "group",
+                    "height": "hug",
+                    "padding": [3, 0, 0, 0],
+                    "children": {
+                      "subtitleText": {
+                        "type": "text",
+                        "text": "=subtitle",
+                        "style": "token:type.trialSubtitle",
+                        "color": "token:shared.text.slate",
+                        "alignX": "start",
+                        "maxLines": 1,
+                        "doc": "text.slate, not the iOS text.secondary, which is 4.48:1 on the card (color-pairs.md)"
+                      }
+                    }
+                  },
+                  "meterBox": {
+                    "type": "group",
+                    "height": 0,
+                    "opacity": 0,
+                    "padding": [3, 0, 0, 0],
+                    "children": {
+                      "meter": {
+                        "type": "group",
+                        "stack": "row",
+                        "width": "hug",
+                        "height": 6,
+                        "alignX": "start",
+                        "doc": "The trial's days: meterTotal segments, the first meterFilled orange; up to 7, narrowing so the meter stays as wide as three 28pt segments (UpgradeBannerUIKitStyle.Layout.meterMaximumWidth)",
+                        "children": {
+                          "segmentBox0": {
+                            "type": "group",
+                            "width": "step(1, meterTotal) * (min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1))) + 4)",
+                            "height": 6,
+                            "opacity": "step(1, meterTotal)",
+                            "children": {
+                              "segment0": {
+                                "type": "rect",
+                                "width": "min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1)))",
+                                "height": 6,
+                                "alignX": "start",
+                                "cornerRadius": 3,
+                                "fill": "token:shared.border.default",
+                                "children": {
+                                  "segmentFill0": {
+                                    "type": "rect",
+                                    "cornerRadius": 3,
+                                    "fill": "token:shared.accents.orange.deep",
+                                    "opacity": "step(1, meterFilled)"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "segmentBox1": {
+                            "type": "group",
+                            "width": "step(2, meterTotal) * (min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1))) + 4)",
+                            "height": 6,
+                            "opacity": "step(2, meterTotal)",
+                            "children": {
+                              "segment1": {
+                                "type": "rect",
+                                "width": "min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1)))",
+                                "height": 6,
+                                "alignX": "start",
+                                "cornerRadius": 3,
+                                "fill": "token:shared.border.default",
+                                "children": {
+                                  "segmentFill1": {
+                                    "type": "rect",
+                                    "cornerRadius": 3,
+                                    "fill": "token:shared.accents.orange.deep",
+                                    "opacity": "step(2, meterFilled)"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "segmentBox2": {
+                            "type": "group",
+                            "width": "step(3, meterTotal) * (min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1))) + 4)",
+                            "height": 6,
+                            "opacity": "step(3, meterTotal)",
+                            "children": {
+                              "segment2": {
+                                "type": "rect",
+                                "width": "min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1)))",
+                                "height": 6,
+                                "alignX": "start",
+                                "cornerRadius": 3,
+                                "fill": "token:shared.border.default",
+                                "children": {
+                                  "segmentFill2": {
+                                    "type": "rect",
+                                    "cornerRadius": 3,
+                                    "fill": "token:shared.accents.orange.deep",
+                                    "opacity": "step(3, meterFilled)"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "segmentBox3": {
+                            "type": "group",
+                            "width": "step(4, meterTotal) * (min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1))) + 4)",
+                            "height": 6,
+                            "opacity": "step(4, meterTotal)",
+                            "children": {
+                              "segment3": {
+                                "type": "rect",
+                                "width": "min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1)))",
+                                "height": 6,
+                                "alignX": "start",
+                                "cornerRadius": 3,
+                                "fill": "token:shared.border.default",
+                                "children": {
+                                  "segmentFill3": {
+                                    "type": "rect",
+                                    "cornerRadius": 3,
+                                    "fill": "token:shared.accents.orange.deep",
+                                    "opacity": "step(4, meterFilled)"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "segmentBox4": {
+                            "type": "group",
+                            "width": "step(5, meterTotal) * (min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1))) + 4)",
+                            "height": 6,
+                            "opacity": "step(5, meterTotal)",
+                            "children": {
+                              "segment4": {
+                                "type": "rect",
+                                "width": "min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1)))",
+                                "height": 6,
+                                "alignX": "start",
+                                "cornerRadius": 3,
+                                "fill": "token:shared.border.default",
+                                "children": {
+                                  "segmentFill4": {
+                                    "type": "rect",
+                                    "cornerRadius": 3,
+                                    "fill": "token:shared.accents.orange.deep",
+                                    "opacity": "step(5, meterFilled)"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "segmentBox5": {
+                            "type": "group",
+                            "width": "step(6, meterTotal) * (min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1))) + 4)",
+                            "height": 6,
+                            "opacity": "step(6, meterTotal)",
+                            "children": {
+                              "segment5": {
+                                "type": "rect",
+                                "width": "min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1)))",
+                                "height": 6,
+                                "alignX": "start",
+                                "cornerRadius": 3,
+                                "fill": "token:shared.border.default",
+                                "children": {
+                                  "segmentFill5": {
+                                    "type": "rect",
+                                    "cornerRadius": 3,
+                                    "fill": "token:shared.accents.orange.deep",
+                                    "opacity": "step(6, meterFilled)"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "segmentBox6": {
+                            "type": "group",
+                            "width": "step(7, meterTotal) * (min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1))) + 4)",
+                            "height": 6,
+                            "opacity": "step(7, meterTotal)",
+                            "children": {
+                              "segment6": {
+                                "type": "rect",
+                                "width": "min(28, floor((92 - 4 * (max(meterTotal, 1) - 1)) / max(meterTotal, 1)))",
+                                "height": 6,
+                                "alignX": "start",
+                                "cornerRadius": 3,
+                                "fill": "token:shared.border.default",
+                                "children": {
+                                  "segmentFill6": {
+                                    "type": "rect",
+                                    "cornerRadius": 3,
+                                    "fill": "token:shared.accents.orange.deep",
+                                    "opacity": "step(7, meterFilled)"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "tilesBox": {
+                    "type": "group",
+                    "height": 0,
+                    "opacity": 0,
+                    "padding": ["token:space.xxs", 0, 0, 0],
+                    "children": {
+                      "countdownTiles": {
+                        "type": "group",
+                        "width": 178,
+                        "height": 45,
+                        "alignX": "start",
+                        "doc": "The DAYS, HRS, MIN and SEC countdownTile components, which the host lays in a row 6pt apart (CountdownLayout.tileSpacing)"
+                      }
+                    }
+                  }
+                }
+              },
+              "ctaTextBox": {
+                "type": "group",
+                "width": "hug",
+                "height": "hug",
+                "padding": [0, 0, 0, "token:space.compact"],
+                "children": {
+                  "ctaText": {
+                    "type": "text",
+                    "text": "=cta",
+                    "style": "token:type.trialCta",
+                    "color": "token:shared.text.link",
+                    "doc": "text.link, the approved tappable-text color, for the iOS button.primaryBackground"
+                  }
+                }
+              },
+              "ctaButtonBox": {
+                "type": "group",
+                "width": 0,
+                "height": "hug",
+                "opacity": 0,
+                "padding": [0, 0, 0, "token:space.compact"],
+                "children": {
+                  "ctaButton": {
+                    "type": "rect",
+                    "width": "hug",
+                    "height": 30,
+                    "opacity": 0,
+                    "translateY": 2,
+                    "cornerRadius": "token:radius.compact",
+                    "padding": [0, "token:space.card", 0, "token:space.card"],
+                    "fill": "token:shared.button.primaryBackground",
+                    "extrude": 4,
+                    "extrudeFill": "token:shared.button.primaryDepth",
+                    "tap": "cta",
+                    "doc": "The small inline depth button (FeatureBoardActionButton small: 34pt with its 4pt ledge, radius 10), its face centered on the card",
+                    "children": {
+                      "ctaLabel": {
+                        "type": "text",
+                        "text": "=cta",
+                        "style": "token:type.smallButton",
+                        "color": "token:shared.button.primaryForeground"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "stackedBox": {
+            "type": "group",
+            "height": 0,
+            "opacity": 0,
+            "padding": ["token:space.sm", 0, 0, 0],
+            "children": {
+              "stackedButton": {
+                "type": "rect",
+                "height": 42,
+                "opacity": 0,
+                "cornerRadius": "token:radius.button",
+                "padding": [0, "token:space.lg", 0, "token:space.lg"],
+                "fill": "token:shared.button.primaryBackground",
+                "extrude": 6,
+                "extrudeFill": "token:shared.button.primaryDepth",
+                "tap": "cta",
+                "doc": "The full-width depth button under the copy (FeatureBoardActionButton compact: 48pt with its 6pt ledge, radius 14)",
+                "children": {
+                  "stackedLabel": {
+                    "type": "text",
+                    "text": "=cta",
+                    "style": "token:type.button",
+                    "color": "token:shared.button.primaryForeground",
+                    "maxLines": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": {
+      "kind": {
+        "daysLeft": {
+          "badge.fill": "token:shared.accents.orange.deep",
+          "badgeIcon.d": "M2 12 A10 10 0 1 0 22 12 A10 10 0 1 0 2 12 Z M13.3 12.0 A1.3 1.3 0 0 1 10.7 12.0 L10.7 6.2 A1.3 1.3 0 0 1 13.3 6.2 Z M11.349 13.125 A1.3 1.3 0 0 1 12.651 10.875 L16.451 13.075 A1.3 1.3 0 0 1 15.149 15.325 Z",
+          "ctaTextBox.width": 0,
+          "ctaTextBox.opacity": 0,
+          "ctaButtonBox.width": "hug",
+          "ctaButtonBox.opacity": 1,
+          "ctaButton.opacity": 1,
+          "card.padding": ["token:space.xs", "token:space.compact", "token:space.xs", "token:space.sm"],
+          "row.minHeight": 38,
+          "subtitleBox.height": 0,
+          "subtitleBox.opacity": 0,
+          "meterBox.height": "hug",
+          "meterBox.opacity": 1
+        },
+        "ended": {
+          "badge.fill": "token:shared.accents.red.deep",
+          "badgeIcon.d": "M 7.357 22.000 L 16.643 22.000 C 18.172 22.000 18.958 21.200 18.958 19.537 L 18.958 12.462 C 18.958 10.814 18.172 10.018 16.643 10.018 L 7.357 10.018 C 5.823 10.018 5.042 10.814 5.042 12.462 L 5.042 19.537 C 5.042 21.200 5.823 22.000 7.357 22.000 Z M 6.919 10.937 L 9.182 10.937 L 9.182 7.736 C 9.182 5.811 10.430 4.682 11.998 4.682 C 13.556 4.682 14.828 5.811 14.828 7.736 L 14.828 10.937 L 17.086 10.937 L 17.086 7.855 C 17.086 4.458 14.789 2.500 11.998 2.500 C 9.211 2.500 6.919 4.458 6.919 7.855 Z",
+          "ctaTextBox.width": 0,
+          "ctaTextBox.opacity": 0,
+          "ctaButtonBox.width": "hug",
+          "ctaButtonBox.opacity": 1,
+          "ctaButton.opacity": 1,
+          "card.padding": ["token:space.xs", "token:space.compact", "token:space.xs", "token:space.sm"],
+          "row.minHeight": 38
+        },
+        "announcement": {
+          "badge.fill": "token:shared.accents.blue.strong",
+          "badgeIcon.opacity": 0,
+          "ctaTextBox.width": 0,
+          "ctaTextBox.opacity": 0,
+          "ctaButtonBox.width": "hug",
+          "ctaButtonBox.opacity": 1,
+          "ctaButton.opacity": 1,
+          "card.padding": ["token:space.xs", "token:space.compact", "token:space.xs", "token:space.sm"],
+          "row.minHeight": 38
+        },
+        "levelsUsed": {
+          "badge.fill": "token:shared.accents.red.deep",
+          "badgeIcon.d": "M 7.357 22.000 L 16.643 22.000 C 18.172 22.000 18.958 21.200 18.958 19.537 L 18.958 12.462 C 18.958 10.814 18.172 10.018 16.643 10.018 L 7.357 10.018 C 5.823 10.018 5.042 10.814 5.042 12.462 L 5.042 19.537 C 5.042 21.200 5.823 22.000 7.357 22.000 Z M 6.919 10.937 L 9.182 10.937 L 9.182 7.736 C 9.182 5.811 10.430 4.682 11.998 4.682 C 13.556 4.682 14.828 5.811 14.828 7.736 L 14.828 10.937 L 17.086 10.937 L 17.086 7.855 C 17.086 4.458 14.789 2.500 11.998 2.500 C 9.211 2.500 6.919 4.458 6.919 7.855 Z",
+          "ctaTextBox.width": 0,
+          "ctaTextBox.opacity": 0,
+          "card.padding": ["token:space.sm", "token:space.sm", "token:space.sm", "token:space.sm"],
+          "row.minHeight": 0,
+          "stackedBox.height": "hug",
+          "stackedBox.opacity": 1,
+          "stackedButton.opacity": 1
+        },
+        "countdown": {
+          "badgeBox.width": 0,
+          "badgeBox.opacity": 0,
+          "subtitleBox.height": 0,
+          "subtitleBox.opacity": 0,
+          "tilesBox.height": "hug",
+          "tilesBox.opacity": 1,
+          "ctaTextBox.width": 0,
+          "ctaTextBox.opacity": 0,
+          "card.padding": ["token:space.sm", "token:space.sm", "token:space.sm", "token:space.sm"],
+          "row.minHeight": 0,
+          "stackedBox.height": "hug",
+          "stackedBox.opacity": 1,
+          "stackedButton.opacity": 1
+        }
+      }
+    },
+    "states": {
+      "idle": {},
+      "pressed": { "card.opacity": 0.7 },
+      "ctaPressed": { "ctaButton.extrude": 0, "stackedButton.extrude": 0 }
+    },
+    "machine": [
+      { "when": { "ctaPressed": true }, "state": "ctaPressed" },
+      { "when": { "pressed": true, "kind": "freeLevels" }, "state": "pressed" },
+      { "state": "idle" }
+    ],
+    "transitions": [
+      { "to": "ctaPressed", "motion": "token:motion.ctaPress" },
+      { "from": "ctaPressed", "motion": "token:motion.ctaRelease" }
+    ],
+    "events": {
+      "tap": { "doc": "The card was tapped; only the freeLevels card acts on it" },
+      "cta": { "doc": "The inline or full-width button was tapped" }
+    },
+    "accessibility": { "role": "button", "label": "=title" },
+    "timelines": {
+      "bob": {
+        "doc": "The banner bobs up 3pt and back, 1.1s each way, forever.",
+        "duration": 132,
+        "loop": true,
+        "tracks": [
+          { "part": "card", "field": "translateY", "keys": [[0, 0, "easeInOut"], [66, -3, "easeInOut"], [132, 0]] }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "currentLevelChip",
+  "doc": "The floating chip that scrolls back to the current level: the secondary depth button's look (depthButton role secondary) as a 56pt square with an up or down arrow, on a 4pt ledge. It presses and releases on the depth button's timing and drops its shadow while pressed. The whole chip fades as one layer in a chip group, so the ledge never shows through the face. Placement: iOS HomeLevelsViewController+CurrentLevelChip.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "direction": {
+        "type": "enum",
+        "values": ["up", "down"],
+        "default": "up",
+        "doc": "Which way the current level is"
+      },
+      "tint": {
+        "type": "enum",
+        "values": ["brand", "selection", "blue", "green", "purple", "orange", "red"],
+        "default": "brand",
+        "doc": "The arrow's color: the current section's tint family (iOS HomeLevels.SectionTint, by hue, as upNextCard and sectionBanner take it), each 3:1 or more on surfaces.card in Light and Dark; selection when the section's tint can't be read; brand when there is no section (brand.primary)"
+      }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "chip": {
+        "type": "group",
+        "width": "hug",
+        "height": "hug",
+        "children": {
+          "face": {
+            "type": "rect",
+            "width": 56,
+            "height": 56,
+            "cornerRadius": "token:radius.cardLarge",
+            "fill": "token:shared.surfaces.card",
+            "strokeAlign": "center",
+            "extrude": 4,
+            "shadow": "token:shadow.chipActive",
+            "children": {
+              "arrow": {
+                "type": "path",
+                "width": 22,
+                "height": 22,
+                "viewBox": [0, 0, 24, 24],
+                "d": "M13.8 20.0 L13.8 4.6 A1.8 1.8 0 0 0 10.2 4.6 L10.2 20.0 A1.8 1.8 0 0 0 13.8 20.0 Z M6.473 12.473 L13.273 5.673 A1.8 1.8 0 0 0 10.727 3.127 L3.927 9.927 A1.8 1.8 0 0 0 6.473 12.473 Z M10.727 5.673 L17.527 12.473 A1.8 1.8 0 0 0 20.073 9.927 L13.273 3.127 A1.8 1.8 0 0 0 10.727 5.673 Z",
+                "fill": "token:shared.brand.primary",
+                "doc": "brand.primary until a section tint is set"
+              }
+            },
+            "stroke": "token:shared.border.default",
+            "strokeWidth": 1.5,
+            "extrudeFill": "token:shared.border.default"
+          }
+        }
+      }
+    },
+    "variants": {
+      "direction": {
+        "down": {
+          "arrow.d": "M10.2 4.0 L10.2 19.4 A1.8 1.8 0 0 0 13.8 19.4 L13.8 4.0 A1.8 1.8 0 0 0 10.2 4.0 Z M3.927 14.073 L10.727 20.873 A1.8 1.8 0 0 0 13.273 18.327 L6.473 11.527 A1.8 1.8 0 0 0 3.927 14.073 Z M13.273 20.873 L20.073 14.073 A1.8 1.8 0 0 0 17.527 11.527 L10.727 18.327 A1.8 1.8 0 0 0 13.273 20.873 Z"
+        }
+      },
+      "tint": {
+        "selection": { "arrow.fill": "token:shared.selection.tint" },
+        "blue": { "arrow.fill": "token:shared.text.link" },
+        "green": { "arrow.fill": "token:shared.accents.green.deep brightness(0.08)" },
+        "purple": { "arrow.fill": "token:shared.accents.purple.base" },
+        "orange": { "arrow.fill": "token:shared.accents.orange.deep" },
+        "red": { "arrow.fill": "token:shared.accents.red.deep" }
+      }
+    },
+    "events": { "tap": {} },
+    "accessibility": { "role": "button", "label": "Current level" },
+    "timelines": {
+      "show": {
+        "doc": "The chip fades in over 0.2s, easing in and out (UIView.animate's default curve).",
+        "duration": 12,
+        "tracks": [{ "field": "opacity", "keys": [[0, 0, "easeInOut"], [12, 1]], "part": "chip" }]
+      },
+      "hide": {
+        "doc": "The chip fades out over 0.2s, easing in and out, and stays hidden.",
+        "duration": 12,
+        "tracks": [{ "field": "opacity", "keys": [[0, 1, "easeInOut"], [12, 0]], "part": "chip" }],
+        "hold": true
+      }
+    },
+    "states": {
+      "idle": {},
+      "pressed": { "face.extrude": 0, "face.shadowOpacity": 0, "face.shadowRadius": 0, "face.shadowOffsetY": 0 },
+      "hovered": { "face.extrude": 6 }
+    },
+    "machine": [
+      { "when": { "pressed": true }, "state": "pressed" },
+      { "when": { "hovered": true }, "state": "hovered" },
+      { "state": "idle" }
+    ],
+    "transitions": [
+      { "to": "pressed", "motion": "token:motion.press" },
+      { "from": "pressed", "motion": "token:motion.release" },
+      { "to": "hovered", "motion": "token:motion.press" },
+      { "from": "hovered", "motion": "token:motion.press" }
+    ]
+  }
+}

@@ -1,0 +1,310 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "dayRing",
+  "doc": "One day of the Home week strip: the weekday over the day's goal ring (one green ring, the easy, medium and hard goals summed, in the outer slot) with the date inside, the green check disk once the day's goal is closed, and the selected day's backdrop. Source: iOS HomeLevels.RingDay.makeRings, RingDayView, DayRingsView and RingWeekStrip.Brainblast+UIKit.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "day": { "type": "text", "default": "M" },
+      "date": { "type": "text", "default": "27" },
+      "when": { "type": "enum", "values": ["today", "past", "future"], "default": "today" },
+      "progress": { "type": "number", "default": 0.6, "doc": "The day's questions done over its goal, 0 to 1" },
+      "showRing": {
+        "type": "bool",
+        "default": true,
+        "doc": "False for a day with no goal ring (iOS shows none on future days without one)"
+      },
+      "closed": { "type": "bool", "default": false, "doc": "The day's goal is closed" },
+      "selected": { "type": "bool", "default": false },
+      "onSpotlight": {
+        "type": "bool",
+        "default": false,
+        "doc": "The day sits on the strip's own gray spotlight (the host draws it): the coin's open face takes its color, without the selected backdrop (iOS sitsOnSpotlight)"
+      }
+    },
+    "width": 52,
+    "height": 76,
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "button", "label": "=date" },
+    "parts": {
+      "selection": {
+        "type": "rect",
+        "cornerRadius": "token:radius.button",
+        "fill": "token:shared.surfaces.elevated",
+        "opacity": 0,
+        "doc": "The selected day's backdrop"
+      },
+      "column": {
+        "type": "group",
+        "stack": "column",
+        "gap": "token:space.tight",
+        "height": "hug",
+        "children": {
+          "dayLabel": {
+            "type": "text",
+            "text": "=day",
+            "style": "token:type.dayLabel",
+            "color": "token:shared.text.primary"
+          },
+          "rings": {
+            "type": "group",
+            "width": 35,
+            "height": 35,
+            "children": {
+              "coin": {
+                "type": "ellipse",
+                "width": 35,
+                "height": 35,
+                "fill": "token:shared.surfaces.page",
+                "backFill": "token:shared.accents.green.base",
+                "viewAngle": 0.02,
+                "extrude": 0.1,
+                "extrudeFill": "token:shared.accents.green.deep",
+                "doc": "The rings as a coin seen head on, 5pt thick: the page color in front, green behind; its rim shows only while it flips",
+                "children": {
+                  "track": {
+                    "type": "ellipse",
+                    "width": 35,
+                    "height": 35,
+                    "stroke": "token:shared.accents.green.base alpha(0.2)",
+                    "strokeWidth": 4
+                  },
+                  "ring": {
+                    "type": "ellipse",
+                    "width": 35,
+                    "height": 35,
+                    "stroke": "token:shared.accents.green.base",
+                    "strokeWidth": 4,
+                    "trim": "progress"
+                  },
+                  "date": {
+                    "type": "text",
+                    "text": "=date",
+                    "style": "token:type.dayDate",
+                    "color": "token:shared.text.primary"
+                  },
+                  "closedDisk": {
+                    "type": "ellipse",
+                    "fill": "token:shared.accents.green.base",
+                    "opacity": 0,
+                    "doc": "A closed day: the green disk with a white check (closedDayFill)",
+                    "children": {
+                      "closedCheck": {
+                        "type": "path",
+                        "width": 15,
+                        "height": 15,
+                        "viewBox": [0, 0, 24, 24],
+                        "d": "M3.503 14.297 L8.103 18.897 A2.4 2.4 0 0 0 11.497 15.503 L6.897 10.903 A2.4 2.4 0 0 0 3.503 14.297 Z M11.63 18.753 L20.63 8.153 A2.4 2.4 0 0 0 16.97 5.047 L7.97 15.647 A2.4 2.4 0 0 0 11.63 18.753 Z",
+                        "fill": "token:shared.text.overlay"
+                      }
+                    }
+                  }
+                }
+              },
+              "burst": {
+                "type": "ellipse",
+                "stroke": "token:shared.accents.green.base",
+                "strokeWidth": 4,
+                "opacity": 0,
+                "outset": 2,
+                "doc": "Its 4pt stroke is centered on the circle like iOS's ring.lineWidth (outset 2)."
+              },
+              "spark0": {
+                "type": "ellipse",
+                "width": 4,
+                "height": 4,
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              },
+              "spark1": {
+                "type": "ellipse",
+                "width": 4,
+                "height": 4,
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              },
+              "spark2": {
+                "type": "ellipse",
+                "width": 4,
+                "height": 4,
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              },
+              "spark3": {
+                "type": "ellipse",
+                "width": 4,
+                "height": 4,
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              },
+              "spark4": {
+                "type": "ellipse",
+                "width": 4,
+                "height": 4,
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              },
+              "spark5": {
+                "type": "ellipse",
+                "width": 4,
+                "height": 4,
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              },
+              "spark6": {
+                "type": "ellipse",
+                "width": 4,
+                "height": 4,
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              },
+              "spark7": {
+                "type": "ellipse",
+                "width": 4,
+                "height": 4,
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": {
+      "when": {
+        "past": { "dayLabel.color": "token:shared.text.secondary", "date.color": "token:shared.text.secondary" },
+        "future": {
+          "dayLabel.color": "token:shared.text.tertiary",
+          "date.color": "token:shared.text.tertiary",
+          "track.stroke": "token:shared.accents.green.base alpha(0.15)"
+        }
+      },
+      "showRing": { "false": { "ring.opacity": 0, "track.opacity": 0 } },
+      "closed": { "true": { "closedDisk.opacity": 1, "date.opacity": 0 } },
+      "selected": { "true": { "selection.opacity": 1, "coin.fill": "token:shared.surfaces.elevated" } },
+      "onSpotlight": { "true": { "coin.fill": "token:shared.surfaces.elevated" } }
+    },
+    "states": { "idle": { "coin.extrude": 0 } },
+    "timelines": {
+      "close": {
+        "doc": "Today's goal closes, 1:1 with iOS HomeLevels.DayRingsView+GoalClosed: the ring sweeps shut, crouch and hop, flip one and a half turns as a coin onto the green check side and land with a burst and 8 sparks. The host plays it 0.35s + 87 frames after the last level and then sets closed. The back of the coin is plain green here: iOS draws the check on it, and the format draws no children on a turned-away face.",
+        "duration": 84,
+        "tracks": [
+          {
+            "part": "ring",
+            "field": "trim",
+            "keys": [[0, "progress", "easeInOut"], [18, 1]],
+            "doc": "The ring sweeps shut"
+          },
+          {
+            "part": "coin",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [18, 1, "easeInOut"],
+              [24, 1.1, "easeInOut"],
+              [27, 0.92, "easeInOut"],
+              [40, 1, "easeInOut"],
+              [58, 1, "easeInOut"],
+              [63, 1.14, "easeInOut"],
+              [70, 0.96, "easeInOut"],
+              [78, 1]
+            ]
+          },
+          {
+            "part": "coin",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [18, 1, "easeInOut"],
+              [24, 0.86, "easeInOut"],
+              [27, 1.1, "easeInOut"],
+              [40, 1, "easeInOut"],
+              [58, 1, "easeInOut"],
+              [63, 0.84, "easeInOut"],
+              [70, 1.04, "easeInOut"],
+              [78, 1]
+            ]
+          },
+          {
+            "part": "coin",
+            "field": "translateY",
+            "keys": [
+              [0, 0, "easeInOut"],
+              [18, 0, "easeOut"],
+              [24, 2, "easeOut"],
+              [27, -3, "easeOut"],
+              [40, -13, "easeIn"],
+              [58, 0, "easeOut"],
+              [63, 2, "easeInOut"],
+              [70, 0, "easeInOut"],
+              [78, 0]
+            ]
+          },
+          {
+            "part": "coin",
+            "field": "tiltX",
+            "keys": [
+              [0, 0, "hold"],
+              [27, 0, "easeInOut"],
+              [50, "-3 * pi - 0.14", "easeInOut"],
+              [55, "-3 * pi", "hold"],
+              [56, 0]
+            ]
+          },
+          { "part": "coin", "field": "extrude", "keys": [[0, 0, "hold"], [27, 0.1, "hold"], [56, 0]] },
+          {
+            "part": "closedDisk",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [55.5, 0], [56, 1, "hold"], [84, 1]],
+            "doc": "Lands on the closed side; the host then sets closed"
+          },
+          {
+            "part": "closedCheck",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [56, 1, "easeInOut"], [63, 1.25, "easeInOut"], [78, 1]]
+          },
+          { "part": "date", "field": "opacity", "keys": [[0, 1, "hold"], [56, 0, "hold"], [84, 0]] },
+          { "part": "burst", "field": "scale", "keys": [[58, 1, "easeOut"], [84, 1.45]] },
+          { "part": "burst", "field": "opacity", "keys": [[0, 0, "hold"], [58, 0.9, "easeOut"], [84, 0]] },
+          { "part": "burst", "field": "strokeWidth", "keys": [[58, 4, "easeOut"], [84, 1]] },
+          { "part": "spark0", "field": "translateX", "keys": [[58, 0, "easeOut"], [84, 26.330567]] },
+          { "part": "spark0", "field": "translateY", "keys": [[58, 0, "easeOut"], [84, 10.906478]] },
+          { "part": "spark0", "field": "scale", "keys": [[58, 1.2, "easeOut"], [84, 0.3]] },
+          { "part": "spark0", "field": "opacity", "keys": [[0, 0, "hold"], [58, 1, "easeOut"], [84, 0]] },
+          { "part": "spark1", "field": "translateX", "keys": [[58, 0, "easeOut"], [84, 10.906478]] },
+          { "part": "spark1", "field": "translateY", "keys": [[58, 0, "easeOut"], [84, 26.330567]] },
+          { "part": "spark1", "field": "scale", "keys": [[58, 1.2, "easeOut"], [84, 0.3]] },
+          { "part": "spark1", "field": "opacity", "keys": [[0, 0, "hold"], [58, 1, "easeOut"], [84, 0]] },
+          { "part": "spark2", "field": "translateX", "keys": [[58, 0, "easeOut"], [84, -10.906478]] },
+          { "part": "spark2", "field": "translateY", "keys": [[58, 0, "easeOut"], [84, 26.330567]] },
+          { "part": "spark2", "field": "scale", "keys": [[58, 1.2, "easeOut"], [84, 0.3]] },
+          { "part": "spark2", "field": "opacity", "keys": [[0, 0, "hold"], [58, 1, "easeOut"], [84, 0]] },
+          { "part": "spark3", "field": "translateX", "keys": [[58, 0, "easeOut"], [84, -26.330567]] },
+          { "part": "spark3", "field": "translateY", "keys": [[58, 0, "easeOut"], [84, 10.906478]] },
+          { "part": "spark3", "field": "scale", "keys": [[58, 1.2, "easeOut"], [84, 0.3]] },
+          { "part": "spark3", "field": "opacity", "keys": [[0, 0, "hold"], [58, 1, "easeOut"], [84, 0]] },
+          { "part": "spark4", "field": "translateX", "keys": [[58, 0, "easeOut"], [84, -26.330567]] },
+          { "part": "spark4", "field": "translateY", "keys": [[58, 0, "easeOut"], [84, -10.906478]] },
+          { "part": "spark4", "field": "scale", "keys": [[58, 1.2, "easeOut"], [84, 0.3]] },
+          { "part": "spark4", "field": "opacity", "keys": [[0, 0, "hold"], [58, 1, "easeOut"], [84, 0]] },
+          { "part": "spark5", "field": "translateX", "keys": [[58, 0, "easeOut"], [84, -10.906478]] },
+          { "part": "spark5", "field": "translateY", "keys": [[58, 0, "easeOut"], [84, -26.330567]] },
+          { "part": "spark5", "field": "scale", "keys": [[58, 1.2, "easeOut"], [84, 0.3]] },
+          { "part": "spark5", "field": "opacity", "keys": [[0, 0, "hold"], [58, 1, "easeOut"], [84, 0]] },
+          { "part": "spark6", "field": "translateX", "keys": [[58, 0, "easeOut"], [84, 10.906478]] },
+          { "part": "spark6", "field": "translateY", "keys": [[58, 0, "easeOut"], [84, -26.330567]] },
+          { "part": "spark6", "field": "scale", "keys": [[58, 1.2, "easeOut"], [84, 0.3]] },
+          { "part": "spark6", "field": "opacity", "keys": [[0, 0, "hold"], [58, 1, "easeOut"], [84, 0]] },
+          { "part": "spark7", "field": "translateX", "keys": [[58, 0, "easeOut"], [84, 26.330567]] },
+          { "part": "spark7", "field": "translateY", "keys": [[58, 0, "easeOut"], [84, -10.906478]] },
+          { "part": "spark7", "field": "scale", "keys": [[58, 1.2, "easeOut"], [84, 0.3]] },
+          { "part": "spark7", "field": "opacity", "keys": [[0, 0, "hold"], [58, 1, "easeOut"], [84, 0]] }
+        ],
+        "cues": [{ "at": 58, "emit": "haptic.milestone", "value": 0.7 }],
+        "with": { "closed": true }
+      }
+    }
+  }
+}

@@ -1,0 +1,454 @@
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
+import { checkDocument, sampleTrack, tryPrepareTimeline, type Timeline } from "../../web/src/index.js";
+import { isObject, type Json, type JsonObject, type WorkspaceDocument } from "../core/index.js";
+import { ComponentTimelinePanel, componentTimelines } from "./ComponentTimeline.js";
+import { formatValue, parseValue } from "./fields.js";
+import { Icon } from "./icons.js";
+import { openMenu, openPalette, run, select, update, useStudio, type MenuItem } from "./store.js";
+
+const EASINGS = ["linear", "easeIn", "easeOut", "easeInOut", "quadOut", "spring(0.55)", "spring(0.8)", "hold"];
+const SPEEDS = [0.25, 0.5, 1, 2];
+
+function round(value: unknown): Json {
+  if (typeof value === "number") return Math.round(value * 1000) / 1000;
+  if (Array.isArray(value)) return value.map(round);
+  return value as Json;
+}
+
+/** Drags along a lane: reports the frame under the pointer while moving, then once on release. */
+export function dragFrames(
+  event: ReactPointerEvent,
+  toFrame: (x: number) => number,
+  onMove: (frame: number) => void,
+  onDone: (frame: number, moved: boolean) => void,
+): void {
+  event.preventDefault();
+  event.stopPropagation();
+  const startX = event.clientX;
+  let latest = toFrame(event.clientX);
+  const move = (moveEvent: PointerEvent) => {
+    latest = toFrame(moveEvent.clientX);
+    onMove(latest);
+  };
+  const up = (upEvent: PointerEvent) => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    onDone(latest, Math.abs(upEvent.clientX - startX) > 2);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+}
+
+function startResizeBottom(event: ReactPointerEvent, startHeight: number): void {
+  event.preventDefault();
+  const startY = event.clientY;
+  const move = (e: PointerEvent) => {
+    const next = Math.max(150, Math.min(Math.round(window.innerHeight * 0.55), startHeight + (startY - e.clientY)));
+    update({ bottomHeight: next });
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+}
+
+function AnimationTimeline({ document }: { document: WorkspaceDocument }): ReactElement {
+  const { selection, frame, scene3dStage } = useStudio();
+  const lane = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(600);
+  const [dragging, setDragging] = useState<{ kind: "key" | "cue"; track: number; index: number; frame: number } | null>(null);
+  useEffect(() => {
+    if (!lane.current) return;
+    const observer = new ResizeObserver(() => setWidth(lane.current?.clientWidth ?? 600));
+    observer.observe(lane.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const timelines = (document.raw.timelines ?? {}) as Record<string, JsonObject>;
+  const name = selection.timeline ?? Object.keys(timelines)[0] ?? "main";
+  const raw = timelines[name];
+  const { doc } = checkDocument(document.raw);
+  const prepared: Timeline | undefined = doc ? tryPrepareTimeline(doc, name).timeline : undefined;
+  const duration = Math.max(prepared?.duration ?? (typeof raw?.duration === "number" ? raw.duration : 60), 1);
+  const fps = Number(document.raw.fps ?? 60);
+  const x = (at: number) => 14 + (at / duration) * (width - 28);
+  const toFrame = (clientX: number) => {
+    const box = lane.current!.getBoundingClientRect();
+    return Math.max(0, Math.min(duration, Math.round(((clientX - box.left - 14) / Math.max(1, width - 28)) * duration)));
+  };
+
+  const scrubTo = (at: number) => {
+    if (isObject(document.raw.scene3d) && scene3dStage.mode === "pose") {
+      const sc = document.raw.scene3d;
+      const actions = isObject(sc.actions) ? (sc.actions as Record<string, JsonObject>) : {};
+      const matchedAction = Object.entries(actions).find(([, a]) => a.timeline === name)?.[0];
+      if (matchedAction) {
+        update({ frame: at, scene3dStage: { ...scene3dStage, mode: "action", action: matchedAction } });
+        return;
+      }
+      const states = isObject(sc.states) ? Object.keys(sc.states) : [];
+      const from = scene3dStage.fromState ?? states[0] ?? null;
+      const to = scene3dStage.toState ?? states[1] ?? states[0] ?? null;
+      update({ frame: at, scene3dStage: { ...scene3dStage, mode: "transition", fromState: from, toState: to } });
+      return;
+    }
+    update({ frame: at });
+  };
+
+  const base = { doc: document.name, timeline: name };
+  if (!raw) return <div className="note" style={{ padding: 14 }}>No timeline named {name}.</div>;
+  const tracks = (raw.tracks ?? []) as JsonObject[];
+  const cues = (raw.cues ?? []) as JsonObject[];
+  const nodes = isObject(document.raw.nodes) ? Object.entries(document.raw.nodes as Record<string, JsonObject>) : [];
+  const emitters = nodes.filter(([, node]) => isObject(node) && node.type === "emitter");
+
+  const step = duration > 160 ? 25 : duration > 90 ? 15 : duration > 45 ? 10 : 5;
+  const keyMenu = (track: number, key: number): MenuItem[] => [
+    { label: "Easing", items: EASINGS.map((easing) => ({ label: easing, run: () => void run("key.setEase", { ...base, track, key, easing: easing === "linear" ? "" : easing }) })) },
+    { label: "Delete key", shortcut: "⌫", danger: true, run: () => void run("key.delete", { ...base, track, key }).then(() => select({ key: null })) },
+  ];
+
+  return (
+    <div className="tracks">
+      <div className="track-row ruler">
+        <div className="lab">
+          <b>{name}</b>
+          <span className="muted" style={{ marginLeft: "auto", fontFamily: "var(--s-mono)", fontSize: 10 }}>
+            {+duration.toFixed(1)}f · {(duration / fps).toFixed(2)}s
+          </span>
+        </div>
+        <div className="lane" ref={lane} onPointerDown={(event) => dragFrames(event, toFrame, scrubTo, scrubTo)}>
+          {Array.from({ length: Math.floor(duration / step) + 1 }, (_, index) => index * step).map((at) => (
+            <span key={at} className="tick" style={{ left: x(at) }}>
+              {at}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Show particle emitters directly on the timeline so emitter-driven animations are immediately visible & clickable! */}
+      {emitters.map(([nodeName, node]) => {
+        const count = typeof node.count === "number" ? node.count : 0;
+        const shape = isObject(node.shape) ? String(node.shape.type ?? "shape") : "particle";
+        const on = selection.node === nodeName;
+        return (
+          <div className="track-row" key={`em-${nodeName}`}>
+            <div
+              className={`lab${on ? " on" : ""}`}
+              onClick={() => select({ node: nodeName, track: null, key: null, cue: null })}
+            >
+              <Icon name="emitter" size={12} />
+              <b>{nodeName}</b>
+              <span className="muted" style={{ marginLeft: "auto", fontSize: 10 }}>
+                {count} {shape}s
+              </span>
+            </div>
+            <div className="lane">
+              <div
+                className={`emitter-bar${on ? " on" : ""}`}
+                style={{ left: x(0), width: Math.max(24, x(duration) - x(0)) }}
+                title={`Click to edit ${nodeName} emitter (${count} particles)`}
+                onClick={() => select({ node: nodeName, track: null, key: null, cue: null })}
+              >
+                {nodeName} · {count} {shape}s · click to edit
+              </div>
+            </div>
+          </div>
+        );
+      })}
+
+      {tracks.map((track, trackIndex) => {
+        const preparedTrack = prepared?.tracks[trackIndex];
+        const frames = (track.keys as Json[][]).map((key, keyIndex) =>
+          dragging?.kind === "key" && dragging.track === trackIndex && dragging.index === keyIndex
+            ? dragging.frame
+            : (preparedTrack?.keys[keyIndex]?.frame ?? (typeof key[0] === "number" ? key[0] : 0)),
+        );
+        return (
+          <div className="track-row" key={trackIndex}>
+            <div
+              className={`lab${selection.track === trackIndex && selection.key === null ? " on" : ""}`}
+              onClick={() => select({ node: null, track: trackIndex, key: null, cue: null })}
+              onContextMenu={(event) =>
+                openMenu(event, [{ label: "Delete track", danger: true, run: () => void run("track.remove", { ...base, track: trackIndex }).then(() => select({ track: null, key: null })) }])
+              }
+            >
+              <span className="muted">{String(track.target)}</span>
+              <b>{String(track.prop)}</b>
+            </div>
+            <div
+              className="lane"
+              onDoubleClick={(event) => {
+                const at = toFrame(event.clientX);
+                const value = preparedTrack && prepared ? round(sampleTrack(preparedTrack, at, prepared.fps)) : (track.keys as Json[][])[0]![1]!;
+                void run("key.add", { ...base, track: trackIndex, at, value }).then((outcome) => outcome && select({ node: null, track: trackIndex, key: outcome.result as number }));
+              }}
+            >
+              {frames.slice(0, -1).map((at, index) =>
+                ((track.keys as Json[][])[index]![2] ?? "") !== "hold" ? (
+                  <span key={`s${index}`} className="span" style={{ left: x(at), width: Math.max(0, x(frames[index + 1]!) - x(at)) }} />
+                ) : null,
+              )}
+              {frames.map((at, keyIndex) => (
+                <span
+                  key={keyIndex}
+                  className={`key${selection.track === trackIndex && selection.key === keyIndex ? " on" : ""}`}
+                  style={{ left: x(at) }}
+                  title={`${formatValue((track.keys as Json[][])[keyIndex]![1])} at f${at}${(track.keys as Json[][])[keyIndex]![2] ? ` (${String((track.keys as Json[][])[keyIndex]![2])})` : ""}`}
+                  onContextMenu={(event) => openMenu(event, keyMenu(trackIndex, keyIndex))}
+                  onPointerDown={(event) => {
+                    select({ node: null, track: trackIndex, key: keyIndex, cue: null });
+                    dragFrames(
+                      event,
+                      toFrame,
+                      (next) => {
+                        setDragging({ kind: "key", track: trackIndex, index: keyIndex, frame: next });
+                        const cloned = structuredClone(document.raw) as JsonObject;
+                        const tls = cloned.timelines as Record<string, JsonObject>;
+                        const tr = (tls[name]!.tracks as JsonObject[])[trackIndex]!;
+                        const nextKeys = (tr.keys as Json[][]).map((k) => [...k]);
+                        nextKeys[keyIndex]![0] = next;
+                        const sorted = nextKeys
+                          .map((key, idx) => ({
+                            key,
+                            at: typeof key[0] === "number" ? key[0] : (prepared?.tracks[trackIndex]?.keys[idx]?.frame ?? 0),
+                          }))
+                          .sort((a, b) => a.at - b.at);
+                        tr.keys = sorted.map((entry) => entry.key);
+                        update({ draft: { doc: document.name, raw: cloned } });
+                      },
+                      (next, moved) => {
+                        setDragging(null);
+                        if (!moved) {
+                          update({ draft: null });
+                          return;
+                        }
+                        void run("key.move", { ...base, track: trackIndex, key: keyIndex, at: next }).then((outcome) => {
+                          if (outcome) select({ key: outcome.result as number });
+                          else update({ draft: null });
+                        });
+                      },
+                    );
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+
+      <div className="track-row">
+        <div className="lab">
+          <Icon name="sparkles" size={11} />
+          <span className="muted">cues</span>
+        </div>
+        <div className="lane" onDoubleClick={(event) => openPalette("cue.add", { ...base, at: toFrame(event.clientX) })}>
+          {cues.map((cue, index) => {
+            const at = dragging?.kind === "cue" && dragging.index === index ? dragging.frame : (prepared?.cues.find((item) => item.order === index)?.frame ?? (typeof cue.at === "number" ? cue.at : 0));
+            return (
+              <span
+                key={index}
+                className={`cue${selection.cue === index ? " on" : ""}`}
+                style={{ left: x(at) }}
+                title={`${String(cue.emit)} at f${at}`}
+                onContextMenu={(event) =>
+                  openMenu(event, [{ label: "Delete cue", danger: true, run: () => void run("cue.delete", { ...base, cue: index }).then(() => select({ cue: null })) }])
+                }
+                onPointerDown={(event) => {
+                  select({ node: null, cue: index, track: null, key: null });
+                  dragFrames(
+                    event,
+                    toFrame,
+                    (next) => setDragging({ kind: "cue", track: -1, index, frame: next }),
+                    (next, moved) => {
+                      setDragging(null);
+                      if (moved) void run("cue.move", { ...base, cue: index, at: next });
+                    },
+                  );
+                }}
+              >
+                {String(cue.emit)}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+      <div className="playhead" style={{ left: 216 + x(frame) }} />
+    </div>
+  );
+}
+
+function stateMenu(doc: string, state: string): MenuItem[] {
+  return [
+    { label: "Rename…", run: () => openPalette("component.renameState", { doc, state }) },
+    { label: "Duplicate…", run: () => openPalette("component.addState", { doc, copyFrom: state }) },
+    { label: "Delete", danger: true, run: () => void run("component.removeState", { doc, state }).then(() => select({ state: null })) },
+  ];
+}
+
+function StatesPanel({ document }: { document: WorkspaceDocument }): ReactElement {
+  const { selection } = useStudio();
+  const component = document.raw.component as JsonObject;
+  const statesObj = isObject(component.states) ? (component.states as Record<string, JsonObject>) : {};
+  const states = Object.keys(statesObj);
+  const transitions = (Array.isArray(component.transitions) ? component.transitions : []) as JsonObject[];
+  const commit = (index: number, field: "duration" | "easing", text: string) =>
+    void run("component.setTransition", { doc: document.name, index, [field]: field === "duration" ? parseValue(text) : text });
+
+  return (
+    <div className="states-panel">
+      <div className="state-card-strip">
+        <button className={`state-pill${selection.state === null ? " on" : ""}`} onClick={() => select({ state: null })}>
+          Live (Machine)
+        </button>
+        {states.map((state) => {
+          const count = isObject(statesObj[state]) ? Object.keys(statesObj[state]!).length : 0;
+          return (
+            <button
+              key={state}
+              className={`state-pill${selection.state === state ? " on" : ""}`}
+              onClick={() => select({ state })}
+              onContextMenu={(event) => openMenu(event, stateMenu(document.name, state))}
+            >
+              <span>{state}</span>
+              <span className="count">{count}</span>
+            </button>
+          );
+        })}
+        <button className="chip" onClick={() => openPalette("component.addState", { doc: document.name })}>
+          + State
+        </button>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div className="head">
+          <span>Transitions ({transitions.length})</span>
+          <span className="head-actions">
+            <button onClick={() => openPalette("component.addTransition", { doc: document.name, duration: "0.15 * fps", easing: "easeOut" })}>
+              + Transition
+            </button>
+          </span>
+        </div>
+        {transitions.length === 0 ? (
+          <div className="note">No transitions yet — state changes snap immediately.</div>
+        ) : (
+          transitions.map((entry, index) => (
+            <div key={index} className="transition-row">
+              <span className="code-pill" style={{ textAlign: "center" }}>
+                {String(entry.from ?? "any")}
+              </span>
+              <span className="muted" style={{ textAlign: "center" }}>
+                →
+              </span>
+              <span className="code-pill" style={{ textAlign: "center" }}>
+                {String(entry.to ?? "any")}
+              </span>
+              <input
+                defaultValue={formatValue(entry.duration)}
+                key={`d${JSON.stringify(entry.duration)}`}
+                title="Duration in frames or expression"
+                onBlur={(event) => commit(index, "duration", event.target.value)}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                }}
+              />
+              <input
+                defaultValue={String(entry.easing ?? "")}
+                key={`e${String(entry.easing)}`}
+                placeholder="linear"
+                title="Easing curve (easeOut, spring(0.6), cubic(…))"
+                onBlur={(event) => commit(index, "easing", event.target.value)}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                }}
+              />
+              <button
+                className="icon-button"
+                style={{ width: 24, height: 24 }}
+                title="Remove transition"
+                onClick={() => void run("component.removeTransition", { doc: document.name, index })}
+              >
+                <Icon name="trash" size={12} />
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The resizable bottom panel: an animation's timeline (tracks + emitters + cues) or a component's states and transitions. */
+export function Bottom(): ReactElement | null {
+  const { documents, selection, area, bottomHeight, playbackSpeed, frame } = useStudio();
+  const document = selection.doc ? documents[selection.doc] : undefined;
+  if (area === "theme") return null;
+  if (!document) return <section className="bottom" style={{ height: 140 }} />;
+
+  const isCompTimeline = area === "animations" && document.kind === "component";
+  const isComponent = document.kind === "component" && !isCompTimeline;
+  const timeline = isCompTimeline
+    ? (selection.timeline ?? Object.keys(componentTimelines(document))[0])
+    : (selection.timeline ?? Object.keys((document.raw.timelines as JsonObject | undefined) ?? {})[0] ?? "main");
+
+  return (
+    <section className="bottom" style={{ height: bottomHeight }}>
+      <div className="bottom-resize" title="Drag to resize panel" onPointerDown={(e) => startResizeBottom(e, bottomHeight)} />
+      <div className="bottom-head">
+        <Icon name={isComponent ? "state" : "timeline"} size={14} />
+        <b>{isComponent ? "States & Transitions" : "Timeline"}</b>
+        <span className="hint">
+          {isComponent
+            ? "Pick a state to edit overrides. Right-click a state to rename or duplicate."
+            : "Scrub ruler · Drag keys · Double-click a track to insert key"}
+        </span>
+        <span className="spacer" />
+        {!isComponent ? (
+          <>
+            <span className="seg small" title="Playback speed">
+              {SPEEDS.map((spd) => (
+                <button key={spd} className={playbackSpeed === spd ? "on" : ""} onClick={() => update({ playbackSpeed: spd })}>
+                  {spd}×
+                </button>
+              ))}
+            </span>
+            {timeline ? (
+              <>
+                <button
+                  className="chip"
+                  onClick={() => openPalette(isCompTimeline ? "component.addCue" : "cue.add", { doc: document.name, timeline, at: Math.round(frame) })}
+                >
+                  + Cue
+                </button>
+                <button
+                  className="chip"
+                  onClick={() => openPalette(isCompTimeline ? "component.addTrack" : "track.add", { doc: document.name, timeline })}
+                >
+                  + Track
+                </button>
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+
+      {isCompTimeline ? (
+        timeline ? (
+          <ComponentTimelinePanel document={document} name={timeline} />
+        ) : (
+          <div className="note" style={{ padding: 16 }}>
+            No timelines yet.
+          </div>
+        )
+      ) : isComponent ? (
+        <StatesPanel document={document} />
+      ) : (
+        <AnimationTimeline document={document} />
+      )}
+    </section>
+  );
+}

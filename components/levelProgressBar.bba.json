@@ -1,0 +1,4084 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "levelProgressBar",
+  "doc": "The in-game level progress bar: one capsule per question (up to 20, 5pt apart), green when answered right and red when wrong, or one continuous bar for longer levels. Source: iOS HomeLevelsGame.LevelProgressBar. The track's top shade and the fill's gloss are the iOS gradients: white 38% to clear to 18% dark, top to bottom.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "total": {
+        "type": "enum",
+        "values": [
+          "one",
+          "two",
+          "three",
+          "four",
+          "five",
+          "six",
+          "seven",
+          "eight",
+          "nine",
+          "ten",
+          "eleven",
+          "twelve",
+          "thirteen",
+          "fourteen",
+          "fifteen",
+          "sixteen",
+          "seventeen",
+          "eighteen",
+          "nineteen",
+          "twenty"
+        ],
+        "default": "five",
+        "doc": "Segments in the level, one to twenty (repair and challenge slots included)"
+      },
+      "mode": {
+        "type": "enum",
+        "values": ["segmented", "continuous"],
+        "default": "segmented",
+        "doc": "continuous for levels of more than 10 questions, and for segmented runs past twenty"
+      },
+      "fraction": { "type": "number", "default": 0.4, "doc": "The continuous bar's fill" },
+      "q1": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q2": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q3": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q4": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q5": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q6": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q7": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q8": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q9": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q10": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q11": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q12": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q13": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q14": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q15": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q16": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q17": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q18": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q19": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "q20": { "type": "enum", "values": ["empty", "right", "wrong"], "default": "empty" },
+      "empty": { "type": "bool", "default": false, "doc": "No questions: draws nothing" }
+    },
+    "width": "fill",
+    "height": 44,
+    "parts": {
+      "segments": {
+        "type": "group",
+        "stack": "row",
+        "height": 10,
+        "children": {
+          "seg1": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 0],
+            "children": {
+              "capsule1": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill1": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg2": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule2": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill2": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg3": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule3": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill3": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg4": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule4": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill4": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg5": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule5": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill5": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg6": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule6": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill6": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg7": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule7": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill7": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg8": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule8": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill8": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg9": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule9": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill9": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg10": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule10": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill10": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg11": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule11": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill11": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg12": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule12": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill12": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg13": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule13": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill13": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg14": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule14": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill14": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg15": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule15": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill15": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg16": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule16": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill16": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg17": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule17": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill17": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg18": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule18": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill18": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg19": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule19": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill19": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          },
+          "seg20": {
+            "type": "group",
+            "height": 10,
+            "padding": [0, 0, 0, 5],
+            "children": {
+              "capsule20": {
+                "type": "rect",
+                "height": 10,
+                "cornerRadius": 5,
+                "fill": "token:shared.border.default alpha(0.28)",
+                "stroke": "token:shared.text.primary alpha(0.06)",
+                "strokeWidth": 0.5,
+                "children": {
+                  "fill20": {
+                    "type": "rect",
+                    "cornerRadius": 5,
+                    "fill": "token:shared.status.feedback.success",
+                    "opacity": 0,
+                    "shadow": "token:shadow.progressGlow",
+                    "anchorX": 0,
+                    "gradient": {
+                      "colors": [
+                        "token:shared.text.overlay alpha(0.38)",
+                        "token:shared.text.overlay alpha(0)",
+                        "token:shared.text.primary alpha(0)",
+                        "token:shared.text.primary alpha(0.18)"
+                      ],
+                      "locations": [0, 0.5, 0.5, 1]
+                    }
+                  }
+                },
+                "gradient": {
+                  "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+                  "end": [0.5, 0.5]
+                },
+                "anchorX": 0
+              }
+            }
+          }
+        }
+      },
+      "continuous": {
+        "type": "rect",
+        "height": 10,
+        "cornerRadius": 5,
+        "opacity": 0,
+        "fill": "token:shared.border.default alpha(0.28)",
+        "stroke": "token:shared.text.primary alpha(0.06)",
+        "strokeWidth": 0.5,
+        "children": {
+          "continuousFill": {
+            "type": "rect",
+            "cornerRadius": 5,
+            "anchorX": 0,
+            "scaleX": "fraction",
+            "fill": "token:shared.status.feedback.success",
+            "shadow": "token:shadow.progressGlow",
+            "gradient": {
+              "colors": [
+                "token:shared.text.overlay alpha(0.38)",
+                "token:shared.text.overlay alpha(0)",
+                "token:shared.text.primary alpha(0)",
+                "token:shared.text.primary alpha(0.18)"
+              ],
+              "locations": [0, 0.5, 0.5, 1]
+            }
+          }
+        },
+        "gradient": {
+          "colors": ["token:shared.text.primary alpha(0.14)", "token:shared.text.primary alpha(0)"],
+          "end": [0.5, 0.5]
+        }
+      }
+    },
+    "variants": {
+      "total": {
+        "one": {
+          "seg2.width": 0,
+          "seg3.width": 0,
+          "seg4.width": 0,
+          "seg5.width": 0,
+          "seg6.width": 0,
+          "seg7.width": 0,
+          "seg8.width": 0,
+          "seg9.width": 0,
+          "seg10.width": 0,
+          "seg11.width": 0,
+          "seg12.width": 0,
+          "seg13.width": 0,
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg2.opacity": 0,
+          "seg3.opacity": 0,
+          "seg4.opacity": 0,
+          "seg5.opacity": 0,
+          "seg6.opacity": 0,
+          "seg7.opacity": 0,
+          "seg8.opacity": 0,
+          "seg9.opacity": 0,
+          "seg10.opacity": 0,
+          "seg11.opacity": 0,
+          "seg12.opacity": 0,
+          "seg13.opacity": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 0, 0, 0]
+        },
+        "two": {
+          "seg3.width": 0,
+          "seg4.width": 0,
+          "seg5.width": 0,
+          "seg6.width": 0,
+          "seg7.width": 0,
+          "seg8.width": 0,
+          "seg9.width": 0,
+          "seg10.width": 0,
+          "seg11.width": 0,
+          "seg12.width": 0,
+          "seg13.width": 0,
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg3.opacity": 0,
+          "seg4.opacity": 0,
+          "seg5.opacity": 0,
+          "seg6.opacity": 0,
+          "seg7.opacity": 0,
+          "seg8.opacity": 0,
+          "seg9.opacity": 0,
+          "seg10.opacity": 0,
+          "seg11.opacity": 0,
+          "seg12.opacity": 0,
+          "seg13.opacity": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 2.5, 0, 0],
+          "seg2.padding": [0, 0, 0, 2.5]
+        },
+        "three": {
+          "seg4.width": 0,
+          "seg5.width": 0,
+          "seg6.width": 0,
+          "seg7.width": 0,
+          "seg8.width": 0,
+          "seg9.width": 0,
+          "seg10.width": 0,
+          "seg11.width": 0,
+          "seg12.width": 0,
+          "seg13.width": 0,
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg4.opacity": 0,
+          "seg5.opacity": 0,
+          "seg6.opacity": 0,
+          "seg7.opacity": 0,
+          "seg8.opacity": 0,
+          "seg9.opacity": 0,
+          "seg10.opacity": 0,
+          "seg11.opacity": 0,
+          "seg12.opacity": 0,
+          "seg13.opacity": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 3.3333, 0, 0],
+          "seg2.padding": [0, 1.6667, 0, 1.6667],
+          "seg3.padding": [0, 0, 0, 3.3333]
+        },
+        "four": {
+          "seg5.width": 0,
+          "seg6.width": 0,
+          "seg7.width": 0,
+          "seg8.width": 0,
+          "seg9.width": 0,
+          "seg10.width": 0,
+          "seg11.width": 0,
+          "seg12.width": 0,
+          "seg13.width": 0,
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg5.opacity": 0,
+          "seg6.opacity": 0,
+          "seg7.opacity": 0,
+          "seg8.opacity": 0,
+          "seg9.opacity": 0,
+          "seg10.opacity": 0,
+          "seg11.opacity": 0,
+          "seg12.opacity": 0,
+          "seg13.opacity": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 3.75, 0, 0],
+          "seg2.padding": [0, 2.5, 0, 1.25],
+          "seg3.padding": [0, 1.25, 0, 2.5],
+          "seg4.padding": [0, 0, 0, 3.75]
+        },
+        "five": {
+          "seg6.width": 0,
+          "seg7.width": 0,
+          "seg8.width": 0,
+          "seg9.width": 0,
+          "seg10.width": 0,
+          "seg11.width": 0,
+          "seg12.width": 0,
+          "seg13.width": 0,
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg6.opacity": 0,
+          "seg7.opacity": 0,
+          "seg8.opacity": 0,
+          "seg9.opacity": 0,
+          "seg10.opacity": 0,
+          "seg11.opacity": 0,
+          "seg12.opacity": 0,
+          "seg13.opacity": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4, 0, 0],
+          "seg2.padding": [0, 3, 0, 1],
+          "seg3.padding": [0, 2, 0, 2],
+          "seg4.padding": [0, 1, 0, 3],
+          "seg5.padding": [0, 0, 0, 4]
+        },
+        "six": {
+          "seg7.width": 0,
+          "seg8.width": 0,
+          "seg9.width": 0,
+          "seg10.width": 0,
+          "seg11.width": 0,
+          "seg12.width": 0,
+          "seg13.width": 0,
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg7.opacity": 0,
+          "seg8.opacity": 0,
+          "seg9.opacity": 0,
+          "seg10.opacity": 0,
+          "seg11.opacity": 0,
+          "seg12.opacity": 0,
+          "seg13.opacity": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.1667, 0, 0],
+          "seg2.padding": [0, 3.3333, 0, 0.8333],
+          "seg3.padding": [0, 2.5, 0, 1.6667],
+          "seg4.padding": [0, 1.6667, 0, 2.5],
+          "seg5.padding": [0, 0.8333, 0, 3.3333],
+          "seg6.padding": [0, 0, 0, 4.1667]
+        },
+        "seven": {
+          "seg8.width": 0,
+          "seg9.width": 0,
+          "seg10.width": 0,
+          "seg11.width": 0,
+          "seg12.width": 0,
+          "seg13.width": 0,
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg8.opacity": 0,
+          "seg9.opacity": 0,
+          "seg10.opacity": 0,
+          "seg11.opacity": 0,
+          "seg12.opacity": 0,
+          "seg13.opacity": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.2857, 0, 0],
+          "seg2.padding": [0, 3.5714, 0, 0.7143],
+          "seg3.padding": [0, 2.8571, 0, 1.4286],
+          "seg4.padding": [0, 2.1429, 0, 2.1429],
+          "seg5.padding": [0, 1.4286, 0, 2.8571],
+          "seg6.padding": [0, 0.7143, 0, 3.5714],
+          "seg7.padding": [0, 0, 0, 4.2857]
+        },
+        "eight": {
+          "seg9.width": 0,
+          "seg10.width": 0,
+          "seg11.width": 0,
+          "seg12.width": 0,
+          "seg13.width": 0,
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg9.opacity": 0,
+          "seg10.opacity": 0,
+          "seg11.opacity": 0,
+          "seg12.opacity": 0,
+          "seg13.opacity": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.375, 0, 0],
+          "seg2.padding": [0, 3.75, 0, 0.625],
+          "seg3.padding": [0, 3.125, 0, 1.25],
+          "seg4.padding": [0, 2.5, 0, 1.875],
+          "seg5.padding": [0, 1.875, 0, 2.5],
+          "seg6.padding": [0, 1.25, 0, 3.125],
+          "seg7.padding": [0, 0.625, 0, 3.75],
+          "seg8.padding": [0, 0, 0, 4.375]
+        },
+        "nine": {
+          "seg10.width": 0,
+          "seg11.width": 0,
+          "seg12.width": 0,
+          "seg13.width": 0,
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg10.opacity": 0,
+          "seg11.opacity": 0,
+          "seg12.opacity": 0,
+          "seg13.opacity": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.4444, 0, 0],
+          "seg2.padding": [0, 3.8889, 0, 0.5556],
+          "seg3.padding": [0, 3.3333, 0, 1.1111],
+          "seg4.padding": [0, 2.7778, 0, 1.6667],
+          "seg5.padding": [0, 2.2222, 0, 2.2222],
+          "seg6.padding": [0, 1.6667, 0, 2.7778],
+          "seg7.padding": [0, 1.1111, 0, 3.3333],
+          "seg8.padding": [0, 0.5556, 0, 3.8889],
+          "seg9.padding": [0, 0, 0, 4.4444]
+        },
+        "ten": {
+          "seg11.width": 0,
+          "seg12.width": 0,
+          "seg13.width": 0,
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg11.opacity": 0,
+          "seg12.opacity": 0,
+          "seg13.opacity": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.5, 0, 0],
+          "seg2.padding": [0, 4, 0, 0.5],
+          "seg3.padding": [0, 3.5, 0, 1],
+          "seg4.padding": [0, 3, 0, 1.5],
+          "seg5.padding": [0, 2.5, 0, 2],
+          "seg6.padding": [0, 2, 0, 2.5],
+          "seg7.padding": [0, 1.5, 0, 3],
+          "seg8.padding": [0, 1, 0, 3.5],
+          "seg9.padding": [0, 0.5, 0, 4],
+          "seg10.padding": [0, 0, 0, 4.5]
+        },
+        "eleven": {
+          "seg12.width": 0,
+          "seg13.width": 0,
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg12.opacity": 0,
+          "seg13.opacity": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.5455, 0, 0],
+          "seg2.padding": [0, 4.0909, 0, 0.4545],
+          "seg3.padding": [0, 3.6364, 0, 0.9091],
+          "seg4.padding": [0, 3.1818, 0, 1.3636],
+          "seg5.padding": [0, 2.7273, 0, 1.8182],
+          "seg6.padding": [0, 2.2727, 0, 2.2727],
+          "seg7.padding": [0, 1.8182, 0, 2.7273],
+          "seg8.padding": [0, 1.3636, 0, 3.1818],
+          "seg9.padding": [0, 0.9091, 0, 3.6364],
+          "seg10.padding": [0, 0.4545, 0, 4.0909],
+          "seg11.padding": [0, 0, 0, 4.5455]
+        },
+        "twelve": {
+          "seg13.width": 0,
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg13.opacity": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.5833, 0, 0],
+          "seg2.padding": [0, 4.1667, 0, 0.4167],
+          "seg3.padding": [0, 3.75, 0, 0.8333],
+          "seg4.padding": [0, 3.3333, 0, 1.25],
+          "seg5.padding": [0, 2.9167, 0, 1.6667],
+          "seg6.padding": [0, 2.5, 0, 2.0833],
+          "seg7.padding": [0, 2.0833, 0, 2.5],
+          "seg8.padding": [0, 1.6667, 0, 2.9167],
+          "seg9.padding": [0, 1.25, 0, 3.3333],
+          "seg10.padding": [0, 0.8333, 0, 3.75],
+          "seg11.padding": [0, 0.4167, 0, 4.1667],
+          "seg12.padding": [0, 0, 0, 4.5833]
+        },
+        "thirteen": {
+          "seg14.width": 0,
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg14.opacity": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.6154, 0, 0],
+          "seg2.padding": [0, 4.2308, 0, 0.3846],
+          "seg3.padding": [0, 3.8462, 0, 0.7692],
+          "seg4.padding": [0, 3.4615, 0, 1.1538],
+          "seg5.padding": [0, 3.0769, 0, 1.5385],
+          "seg6.padding": [0, 2.6923, 0, 1.9231],
+          "seg7.padding": [0, 2.3077, 0, 2.3077],
+          "seg8.padding": [0, 1.9231, 0, 2.6923],
+          "seg9.padding": [0, 1.5385, 0, 3.0769],
+          "seg10.padding": [0, 1.1538, 0, 3.4615],
+          "seg11.padding": [0, 0.7692, 0, 3.8462],
+          "seg12.padding": [0, 0.3846, 0, 4.2308],
+          "seg13.padding": [0, 0, 0, 4.6154]
+        },
+        "fourteen": {
+          "seg15.width": 0,
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg15.opacity": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.6429, 0, 0],
+          "seg2.padding": [0, 4.2857, 0, 0.3571],
+          "seg3.padding": [0, 3.9286, 0, 0.7143],
+          "seg4.padding": [0, 3.5714, 0, 1.0714],
+          "seg5.padding": [0, 3.2143, 0, 1.4286],
+          "seg6.padding": [0, 2.8571, 0, 1.7857],
+          "seg7.padding": [0, 2.5, 0, 2.1429],
+          "seg8.padding": [0, 2.1429, 0, 2.5],
+          "seg9.padding": [0, 1.7857, 0, 2.8571],
+          "seg10.padding": [0, 1.4286, 0, 3.2143],
+          "seg11.padding": [0, 1.0714, 0, 3.5714],
+          "seg12.padding": [0, 0.7143, 0, 3.9286],
+          "seg13.padding": [0, 0.3571, 0, 4.2857],
+          "seg14.padding": [0, 0, 0, 4.6429]
+        },
+        "fifteen": {
+          "seg16.width": 0,
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg16.opacity": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.6667, 0, 0],
+          "seg2.padding": [0, 4.3333, 0, 0.3333],
+          "seg3.padding": [0, 4, 0, 0.6667],
+          "seg4.padding": [0, 3.6667, 0, 1],
+          "seg5.padding": [0, 3.3333, 0, 1.3333],
+          "seg6.padding": [0, 3, 0, 1.6667],
+          "seg7.padding": [0, 2.6667, 0, 2],
+          "seg8.padding": [0, 2.3333, 0, 2.3333],
+          "seg9.padding": [0, 2, 0, 2.6667],
+          "seg10.padding": [0, 1.6667, 0, 3],
+          "seg11.padding": [0, 1.3333, 0, 3.3333],
+          "seg12.padding": [0, 1, 0, 3.6667],
+          "seg13.padding": [0, 0.6667, 0, 4],
+          "seg14.padding": [0, 0.3333, 0, 4.3333],
+          "seg15.padding": [0, 0, 0, 4.6667]
+        },
+        "sixteen": {
+          "seg17.width": 0,
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg17.opacity": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.6875, 0, 0],
+          "seg2.padding": [0, 4.375, 0, 0.3125],
+          "seg3.padding": [0, 4.0625, 0, 0.625],
+          "seg4.padding": [0, 3.75, 0, 0.9375],
+          "seg5.padding": [0, 3.4375, 0, 1.25],
+          "seg6.padding": [0, 3.125, 0, 1.5625],
+          "seg7.padding": [0, 2.8125, 0, 1.875],
+          "seg8.padding": [0, 2.5, 0, 2.1875],
+          "seg9.padding": [0, 2.1875, 0, 2.5],
+          "seg10.padding": [0, 1.875, 0, 2.8125],
+          "seg11.padding": [0, 1.5625, 0, 3.125],
+          "seg12.padding": [0, 1.25, 0, 3.4375],
+          "seg13.padding": [0, 0.9375, 0, 3.75],
+          "seg14.padding": [0, 0.625, 0, 4.0625],
+          "seg15.padding": [0, 0.3125, 0, 4.375],
+          "seg16.padding": [0, 0, 0, 4.6875]
+        },
+        "seventeen": {
+          "seg18.width": 0,
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg18.opacity": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.7059, 0, 0],
+          "seg2.padding": [0, 4.4118, 0, 0.2941],
+          "seg3.padding": [0, 4.1176, 0, 0.5882],
+          "seg4.padding": [0, 3.8235, 0, 0.8824],
+          "seg5.padding": [0, 3.5294, 0, 1.1765],
+          "seg6.padding": [0, 3.2353, 0, 1.4706],
+          "seg7.padding": [0, 2.9412, 0, 1.7647],
+          "seg8.padding": [0, 2.6471, 0, 2.0588],
+          "seg9.padding": [0, 2.3529, 0, 2.3529],
+          "seg10.padding": [0, 2.0588, 0, 2.6471],
+          "seg11.padding": [0, 1.7647, 0, 2.9412],
+          "seg12.padding": [0, 1.4706, 0, 3.2353],
+          "seg13.padding": [0, 1.1765, 0, 3.5294],
+          "seg14.padding": [0, 0.8824, 0, 3.8235],
+          "seg15.padding": [0, 0.5882, 0, 4.1176],
+          "seg16.padding": [0, 0.2941, 0, 4.4118],
+          "seg17.padding": [0, 0, 0, 4.7059]
+        },
+        "eighteen": {
+          "seg19.width": 0,
+          "seg20.width": 0,
+          "seg19.opacity": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.7222, 0, 0],
+          "seg2.padding": [0, 4.4444, 0, 0.2778],
+          "seg3.padding": [0, 4.1667, 0, 0.5556],
+          "seg4.padding": [0, 3.8889, 0, 0.8333],
+          "seg5.padding": [0, 3.6111, 0, 1.1111],
+          "seg6.padding": [0, 3.3333, 0, 1.3889],
+          "seg7.padding": [0, 3.0556, 0, 1.6667],
+          "seg8.padding": [0, 2.7778, 0, 1.9444],
+          "seg9.padding": [0, 2.5, 0, 2.2222],
+          "seg10.padding": [0, 2.2222, 0, 2.5],
+          "seg11.padding": [0, 1.9444, 0, 2.7778],
+          "seg12.padding": [0, 1.6667, 0, 3.0556],
+          "seg13.padding": [0, 1.3889, 0, 3.3333],
+          "seg14.padding": [0, 1.1111, 0, 3.6111],
+          "seg15.padding": [0, 0.8333, 0, 3.8889],
+          "seg16.padding": [0, 0.5556, 0, 4.1667],
+          "seg17.padding": [0, 0.2778, 0, 4.4444],
+          "seg18.padding": [0, 0, 0, 4.7222]
+        },
+        "nineteen": {
+          "seg20.width": 0,
+          "seg20.opacity": 0,
+          "seg1.padding": [0, 4.7368, 0, 0],
+          "seg2.padding": [0, 4.4737, 0, 0.2632],
+          "seg3.padding": [0, 4.2105, 0, 0.5263],
+          "seg4.padding": [0, 3.9474, 0, 0.7895],
+          "seg5.padding": [0, 3.6842, 0, 1.0526],
+          "seg6.padding": [0, 3.4211, 0, 1.3158],
+          "seg7.padding": [0, 3.1579, 0, 1.5789],
+          "seg8.padding": [0, 2.8947, 0, 1.8421],
+          "seg9.padding": [0, 2.6316, 0, 2.1053],
+          "seg10.padding": [0, 2.3684, 0, 2.3684],
+          "seg11.padding": [0, 2.1053, 0, 2.6316],
+          "seg12.padding": [0, 1.8421, 0, 2.8947],
+          "seg13.padding": [0, 1.5789, 0, 3.1579],
+          "seg14.padding": [0, 1.3158, 0, 3.4211],
+          "seg15.padding": [0, 1.0526, 0, 3.6842],
+          "seg16.padding": [0, 0.7895, 0, 3.9474],
+          "seg17.padding": [0, 0.5263, 0, 4.2105],
+          "seg18.padding": [0, 0.2632, 0, 4.4737],
+          "seg19.padding": [0, 0, 0, 4.7368]
+        },
+        "twenty": {
+          "seg1.padding": [0, 4.75, 0, 0],
+          "seg2.padding": [0, 4.5, 0, 0.25],
+          "seg3.padding": [0, 4.25, 0, 0.5],
+          "seg4.padding": [0, 4, 0, 0.75],
+          "seg5.padding": [0, 3.75, 0, 1],
+          "seg6.padding": [0, 3.5, 0, 1.25],
+          "seg7.padding": [0, 3.25, 0, 1.5],
+          "seg8.padding": [0, 3, 0, 1.75],
+          "seg9.padding": [0, 2.75, 0, 2],
+          "seg10.padding": [0, 2.5, 0, 2.25],
+          "seg11.padding": [0, 2.25, 0, 2.5],
+          "seg12.padding": [0, 2, 0, 2.75],
+          "seg13.padding": [0, 1.75, 0, 3],
+          "seg14.padding": [0, 1.5, 0, 3.25],
+          "seg15.padding": [0, 1.25, 0, 3.5],
+          "seg16.padding": [0, 1, 0, 3.75],
+          "seg17.padding": [0, 0.75, 0, 4],
+          "seg18.padding": [0, 0.5, 0, 4.25],
+          "seg19.padding": [0, 0.25, 0, 4.5],
+          "seg20.padding": [0, 0, 0, 4.75]
+        }
+      },
+      "mode": { "continuous": { "segments.opacity": 0, "continuous.opacity": 1 } },
+      "q1": {
+        "right": { "fill1.opacity": 1 },
+        "wrong": {
+          "fill1.opacity": 1,
+          "fill1.fill": "token:shared.status.feedback.error",
+          "fill1.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q2": {
+        "right": { "fill2.opacity": 1 },
+        "wrong": {
+          "fill2.opacity": 1,
+          "fill2.fill": "token:shared.status.feedback.error",
+          "fill2.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q3": {
+        "right": { "fill3.opacity": 1 },
+        "wrong": {
+          "fill3.opacity": 1,
+          "fill3.fill": "token:shared.status.feedback.error",
+          "fill3.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q4": {
+        "right": { "fill4.opacity": 1 },
+        "wrong": {
+          "fill4.opacity": 1,
+          "fill4.fill": "token:shared.status.feedback.error",
+          "fill4.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q5": {
+        "right": { "fill5.opacity": 1 },
+        "wrong": {
+          "fill5.opacity": 1,
+          "fill5.fill": "token:shared.status.feedback.error",
+          "fill5.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q6": {
+        "right": { "fill6.opacity": 1 },
+        "wrong": {
+          "fill6.opacity": 1,
+          "fill6.fill": "token:shared.status.feedback.error",
+          "fill6.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q7": {
+        "right": { "fill7.opacity": 1 },
+        "wrong": {
+          "fill7.opacity": 1,
+          "fill7.fill": "token:shared.status.feedback.error",
+          "fill7.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q8": {
+        "right": { "fill8.opacity": 1 },
+        "wrong": {
+          "fill8.opacity": 1,
+          "fill8.fill": "token:shared.status.feedback.error",
+          "fill8.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q9": {
+        "right": { "fill9.opacity": 1 },
+        "wrong": {
+          "fill9.opacity": 1,
+          "fill9.fill": "token:shared.status.feedback.error",
+          "fill9.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q10": {
+        "right": { "fill10.opacity": 1 },
+        "wrong": {
+          "fill10.opacity": 1,
+          "fill10.fill": "token:shared.status.feedback.error",
+          "fill10.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q11": {
+        "right": { "fill11.opacity": 1 },
+        "wrong": {
+          "fill11.opacity": 1,
+          "fill11.fill": "token:shared.status.feedback.error",
+          "fill11.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q12": {
+        "right": { "fill12.opacity": 1 },
+        "wrong": {
+          "fill12.opacity": 1,
+          "fill12.fill": "token:shared.status.feedback.error",
+          "fill12.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q13": {
+        "right": { "fill13.opacity": 1 },
+        "wrong": {
+          "fill13.opacity": 1,
+          "fill13.fill": "token:shared.status.feedback.error",
+          "fill13.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q14": {
+        "right": { "fill14.opacity": 1 },
+        "wrong": {
+          "fill14.opacity": 1,
+          "fill14.fill": "token:shared.status.feedback.error",
+          "fill14.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q15": {
+        "right": { "fill15.opacity": 1 },
+        "wrong": {
+          "fill15.opacity": 1,
+          "fill15.fill": "token:shared.status.feedback.error",
+          "fill15.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q16": {
+        "right": { "fill16.opacity": 1 },
+        "wrong": {
+          "fill16.opacity": 1,
+          "fill16.fill": "token:shared.status.feedback.error",
+          "fill16.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q17": {
+        "right": { "fill17.opacity": 1 },
+        "wrong": {
+          "fill17.opacity": 1,
+          "fill17.fill": "token:shared.status.feedback.error",
+          "fill17.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q18": {
+        "right": { "fill18.opacity": 1 },
+        "wrong": {
+          "fill18.opacity": 1,
+          "fill18.fill": "token:shared.status.feedback.error",
+          "fill18.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q19": {
+        "right": { "fill19.opacity": 1 },
+        "wrong": {
+          "fill19.opacity": 1,
+          "fill19.fill": "token:shared.status.feedback.error",
+          "fill19.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "q20": {
+        "right": { "fill20.opacity": 1 },
+        "wrong": {
+          "fill20.opacity": 1,
+          "fill20.fill": "token:shared.status.feedback.error",
+          "fill20.shadowColor": "token:shared.status.feedback.error"
+        }
+      },
+      "empty": { "true": { "segments.opacity": 0, "continuous.opacity": 0 } }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "Level progress" },
+    "timelines": {
+      "advance": {
+        "with": { "mode": "continuous", "fraction": 0.6 },
+        "doc": "The continuous bar fills to its new fraction on a spring (0.55, damping 0.72) (HomeLevelsGame.LevelProgressBar).",
+        "duration": 50,
+        "params": { "from": { "default": 0, "doc": "The fraction before" } },
+        "tracks": [
+          {
+            "part": "continuousFill",
+            "field": "scaleX",
+            "keys": [[0, "from / max(fraction, 0.001)", "springResponse(0.55, 0.72)"], [50, 1]]
+          }
+        ]
+      },
+      "fill1": {
+        "with": { "total": "five", "q1": "right" },
+        "doc": "Question 1 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q1 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill1", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill1", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill2": {
+        "with": { "total": "five", "q1": "right", "q2": "right" },
+        "doc": "Question 2 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q2 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill2", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill2", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill3": {
+        "with": { "total": "five", "q1": "right", "q2": "right", "q3": "right" },
+        "doc": "Question 3 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q3 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill3", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill3", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill4": {
+        "with": { "total": "five", "q1": "right", "q2": "right", "q3": "right", "q4": "right" },
+        "doc": "Question 4 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q4 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill4", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill4", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill5": {
+        "with": { "total": "five", "q1": "right", "q2": "right", "q3": "right", "q4": "right", "q5": "right" },
+        "doc": "Question 5 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q5 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill5", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill5", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill6": {
+        "with": {
+          "total": "ten",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right"
+        },
+        "doc": "Question 6 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q6 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill6", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill6", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill7": {
+        "with": {
+          "total": "ten",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right"
+        },
+        "doc": "Question 7 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q7 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill7", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill7", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill8": {
+        "with": {
+          "total": "ten",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right"
+        },
+        "doc": "Question 8 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q8 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill8", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill8", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill9": {
+        "with": {
+          "total": "ten",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right",
+          "q9": "right"
+        },
+        "doc": "Question 9 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q9 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill9", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill9", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill10": {
+        "with": {
+          "total": "ten",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right",
+          "q9": "right",
+          "q10": "right"
+        },
+        "doc": "Question 10 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q10 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill10", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill10", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill11": {
+        "with": {
+          "total": "eleven",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right",
+          "q9": "right",
+          "q10": "right",
+          "q11": "right"
+        },
+        "doc": "Question 11 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q11 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill11", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill11", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill12": {
+        "with": {
+          "total": "twelve",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right",
+          "q9": "right",
+          "q10": "right",
+          "q11": "right",
+          "q12": "right"
+        },
+        "doc": "Question 12 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q12 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill12", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill12", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill13": {
+        "with": {
+          "total": "thirteen",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right",
+          "q9": "right",
+          "q10": "right",
+          "q11": "right",
+          "q12": "right",
+          "q13": "right"
+        },
+        "doc": "Question 13 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q13 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill13", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill13", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill14": {
+        "with": {
+          "total": "fourteen",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right",
+          "q9": "right",
+          "q10": "right",
+          "q11": "right",
+          "q12": "right",
+          "q13": "right",
+          "q14": "right"
+        },
+        "doc": "Question 14 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q14 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill14", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill14", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill15": {
+        "with": {
+          "total": "fifteen",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right",
+          "q9": "right",
+          "q10": "right",
+          "q11": "right",
+          "q12": "right",
+          "q13": "right",
+          "q14": "right",
+          "q15": "right"
+        },
+        "doc": "Question 15 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q15 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill15", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill15", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill16": {
+        "with": {
+          "total": "sixteen",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right",
+          "q9": "right",
+          "q10": "right",
+          "q11": "right",
+          "q12": "right",
+          "q13": "right",
+          "q14": "right",
+          "q15": "right",
+          "q16": "right"
+        },
+        "doc": "Question 16 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q16 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill16", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill16", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill17": {
+        "with": {
+          "total": "seventeen",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right",
+          "q9": "right",
+          "q10": "right",
+          "q11": "right",
+          "q12": "right",
+          "q13": "right",
+          "q14": "right",
+          "q15": "right",
+          "q16": "right",
+          "q17": "right"
+        },
+        "doc": "Question 17 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q17 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill17", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill17", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill18": {
+        "with": {
+          "total": "eighteen",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right",
+          "q9": "right",
+          "q10": "right",
+          "q11": "right",
+          "q12": "right",
+          "q13": "right",
+          "q14": "right",
+          "q15": "right",
+          "q16": "right",
+          "q17": "right",
+          "q18": "right"
+        },
+        "doc": "Question 18 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q18 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill18", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill18", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill19": {
+        "with": {
+          "total": "nineteen",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right",
+          "q9": "right",
+          "q10": "right",
+          "q11": "right",
+          "q12": "right",
+          "q13": "right",
+          "q14": "right",
+          "q15": "right",
+          "q16": "right",
+          "q17": "right",
+          "q18": "right",
+          "q19": "right"
+        },
+        "doc": "Question 19 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q19 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill19", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill19", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "fill20": {
+        "with": {
+          "total": "twenty",
+          "q1": "right",
+          "q2": "right",
+          "q3": "right",
+          "q4": "right",
+          "q5": "right",
+          "q6": "right",
+          "q7": "right",
+          "q8": "right",
+          "q9": "right",
+          "q10": "right",
+          "q11": "right",
+          "q12": "right",
+          "q13": "right",
+          "q14": "right",
+          "q15": "right",
+          "q16": "right",
+          "q17": "right",
+          "q18": "right",
+          "q19": "right",
+          "q20": "right"
+        },
+        "doc": "Question 20 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q20 first.",
+        "duration": 50,
+        "tracks": [
+          { "part": "fill20", "field": "scaleX", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] },
+          { "part": "fill20", "field": "opacity", "keys": [[0, 0, "springResponse(0.55, 0.72)"], [50, 1]] }
+        ]
+      },
+      "repair2": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 1 to 2: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to two first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "two", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 0 * 5) / 1) / ((width - 1 * 5) / 2)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule2", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule2", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair3": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 2 to 3: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to three first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "three", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 1 * 5) / 2) / ((width - 2 * 5) / 3)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 1 * 5) / 2 - (width - 2 * 5) / 3)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 1 * 5) / 2) / ((width - 2 * 5) / 3)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule3", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule3", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair4": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 3 to 4: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to four first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "four", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 2 * 5) / 3) / ((width - 3 * 5) / 4)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 2 * 5) / 3 - (width - 3 * 5) / 4)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 2 * 5) / 3) / ((width - 3 * 5) / 4)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 2 * 5) / 3 - (width - 3 * 5) / 4)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 2 * 5) / 3) / ((width - 3 * 5) / 4)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule4", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule4", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair5": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 4 to 5: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to five first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "five", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 3 * 5) / 4) / ((width - 4 * 5) / 5)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 3 * 5) / 4 - (width - 4 * 5) / 5)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 3 * 5) / 4) / ((width - 4 * 5) / 5)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 3 * 5) / 4 - (width - 4 * 5) / 5)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 3 * 5) / 4) / ((width - 4 * 5) / 5)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 3 * 5) / 4 - (width - 4 * 5) / 5)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 3 * 5) / 4) / ((width - 4 * 5) / 5)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule5", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule5", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair6": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 5 to 6: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to six first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "six", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 4 * 5) / 5) / ((width - 5 * 5) / 6)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 4 * 5) / 5 - (width - 5 * 5) / 6)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 4 * 5) / 5) / ((width - 5 * 5) / 6)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 4 * 5) / 5 - (width - 5 * 5) / 6)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 4 * 5) / 5) / ((width - 5 * 5) / 6)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 4 * 5) / 5 - (width - 5 * 5) / 6)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 4 * 5) / 5) / ((width - 5 * 5) / 6)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 4 * 5) / 5 - (width - 5 * 5) / 6)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 4 * 5) / 5) / ((width - 5 * 5) / 6)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule6", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule6", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair7": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 6 to 7: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to seven first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "seven", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 5 * 5) / 6) / ((width - 6 * 5) / 7)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 5 * 5) / 6 - (width - 6 * 5) / 7)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 5 * 5) / 6) / ((width - 6 * 5) / 7)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 5 * 5) / 6 - (width - 6 * 5) / 7)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 5 * 5) / 6) / ((width - 6 * 5) / 7)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 5 * 5) / 6 - (width - 6 * 5) / 7)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 5 * 5) / 6) / ((width - 6 * 5) / 7)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 5 * 5) / 6 - (width - 6 * 5) / 7)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 5 * 5) / 6) / ((width - 6 * 5) / 7)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 5 * 5) / 6 - (width - 6 * 5) / 7)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 5 * 5) / 6) / ((width - 6 * 5) / 7)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule7", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule7", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair8": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 7 to 8: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to eight first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "eight", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 6 * 5) / 7) / ((width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 6 * 5) / 7 - (width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 6 * 5) / 7) / ((width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 6 * 5) / 7 - (width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 6 * 5) / 7) / ((width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 6 * 5) / 7 - (width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 6 * 5) / 7) / ((width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 6 * 5) / 7 - (width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 6 * 5) / 7) / ((width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 6 * 5) / 7 - (width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 6 * 5) / 7) / ((width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 6 * 5) / 7 - (width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 6 * 5) / 7) / ((width - 7 * 5) / 8)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule8", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule8", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair9": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 8 to 9: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to nine first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "nine", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 7 * 5) / 8) / ((width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 7 * 5) / 8 - (width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 7 * 5) / 8) / ((width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 7 * 5) / 8 - (width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 7 * 5) / 8) / ((width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 7 * 5) / 8 - (width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 7 * 5) / 8) / ((width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 7 * 5) / 8 - (width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 7 * 5) / 8) / ((width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 7 * 5) / 8 - (width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 7 * 5) / 8) / ((width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 7 * 5) / 8 - (width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 7 * 5) / 8) / ((width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule8",
+            "field": "translateX",
+            "keys": [[0, "7 * ((width - 7 * 5) / 8 - (width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule8",
+            "field": "scaleX",
+            "keys": [[0, "((width - 7 * 5) / 8) / ((width - 8 * 5) / 9)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule9", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule9", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair10": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 9 to 10: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to ten first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "ten", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 8 * 5) / 9) / ((width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 8 * 5) / 9 - (width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 8 * 5) / 9) / ((width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 8 * 5) / 9 - (width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 8 * 5) / 9) / ((width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 8 * 5) / 9 - (width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 8 * 5) / 9) / ((width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 8 * 5) / 9 - (width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 8 * 5) / 9) / ((width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 8 * 5) / 9 - (width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 8 * 5) / 9) / ((width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 8 * 5) / 9 - (width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 8 * 5) / 9) / ((width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule8",
+            "field": "translateX",
+            "keys": [[0, "7 * ((width - 8 * 5) / 9 - (width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule8",
+            "field": "scaleX",
+            "keys": [[0, "((width - 8 * 5) / 9) / ((width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule9",
+            "field": "translateX",
+            "keys": [[0, "8 * ((width - 8 * 5) / 9 - (width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule9",
+            "field": "scaleX",
+            "keys": [[0, "((width - 8 * 5) / 9) / ((width - 9 * 5) / 10)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule10", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule10", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair11": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 10 to 11: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to eleven first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "eleven", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 9 * 5) / 10) / ((width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 9 * 5) / 10 - (width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 9 * 5) / 10) / ((width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 9 * 5) / 10 - (width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 9 * 5) / 10) / ((width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 9 * 5) / 10 - (width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 9 * 5) / 10) / ((width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 9 * 5) / 10 - (width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 9 * 5) / 10) / ((width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 9 * 5) / 10 - (width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 9 * 5) / 10) / ((width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 9 * 5) / 10 - (width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 9 * 5) / 10) / ((width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule8",
+            "field": "translateX",
+            "keys": [[0, "7 * ((width - 9 * 5) / 10 - (width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule8",
+            "field": "scaleX",
+            "keys": [[0, "((width - 9 * 5) / 10) / ((width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule9",
+            "field": "translateX",
+            "keys": [[0, "8 * ((width - 9 * 5) / 10 - (width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule9",
+            "field": "scaleX",
+            "keys": [[0, "((width - 9 * 5) / 10) / ((width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule10",
+            "field": "translateX",
+            "keys": [[0, "9 * ((width - 9 * 5) / 10 - (width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule10",
+            "field": "scaleX",
+            "keys": [[0, "((width - 9 * 5) / 10) / ((width - 10 * 5) / 11)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule11", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule11", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair12": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 11 to 12: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to twelve first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "twelve", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 10 * 5) / 11) / ((width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 10 * 5) / 11 - (width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 10 * 5) / 11) / ((width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 10 * 5) / 11 - (width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 10 * 5) / 11) / ((width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 10 * 5) / 11 - (width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 10 * 5) / 11) / ((width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 10 * 5) / 11 - (width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 10 * 5) / 11) / ((width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 10 * 5) / 11 - (width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 10 * 5) / 11) / ((width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 10 * 5) / 11 - (width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 10 * 5) / 11) / ((width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule8",
+            "field": "translateX",
+            "keys": [[0, "7 * ((width - 10 * 5) / 11 - (width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule8",
+            "field": "scaleX",
+            "keys": [[0, "((width - 10 * 5) / 11) / ((width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule9",
+            "field": "translateX",
+            "keys": [[0, "8 * ((width - 10 * 5) / 11 - (width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule9",
+            "field": "scaleX",
+            "keys": [[0, "((width - 10 * 5) / 11) / ((width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule10",
+            "field": "translateX",
+            "keys": [[0, "9 * ((width - 10 * 5) / 11 - (width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule10",
+            "field": "scaleX",
+            "keys": [[0, "((width - 10 * 5) / 11) / ((width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule11",
+            "field": "translateX",
+            "keys": [[0, "10 * ((width - 10 * 5) / 11 - (width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule11",
+            "field": "scaleX",
+            "keys": [[0, "((width - 10 * 5) / 11) / ((width - 11 * 5) / 12)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule12", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule12", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair13": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 12 to 13: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to thirteen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "thirteen", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 11 * 5) / 12) / ((width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 11 * 5) / 12 - (width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 11 * 5) / 12) / ((width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 11 * 5) / 12 - (width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 11 * 5) / 12) / ((width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 11 * 5) / 12 - (width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 11 * 5) / 12) / ((width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 11 * 5) / 12 - (width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 11 * 5) / 12) / ((width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 11 * 5) / 12 - (width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 11 * 5) / 12) / ((width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 11 * 5) / 12 - (width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 11 * 5) / 12) / ((width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule8",
+            "field": "translateX",
+            "keys": [[0, "7 * ((width - 11 * 5) / 12 - (width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule8",
+            "field": "scaleX",
+            "keys": [[0, "((width - 11 * 5) / 12) / ((width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule9",
+            "field": "translateX",
+            "keys": [[0, "8 * ((width - 11 * 5) / 12 - (width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule9",
+            "field": "scaleX",
+            "keys": [[0, "((width - 11 * 5) / 12) / ((width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule10",
+            "field": "translateX",
+            "keys": [[0, "9 * ((width - 11 * 5) / 12 - (width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule10",
+            "field": "scaleX",
+            "keys": [[0, "((width - 11 * 5) / 12) / ((width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule11",
+            "field": "translateX",
+            "keys": [[0, "10 * ((width - 11 * 5) / 12 - (width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule11",
+            "field": "scaleX",
+            "keys": [[0, "((width - 11 * 5) / 12) / ((width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule12",
+            "field": "translateX",
+            "keys": [[0, "11 * ((width - 11 * 5) / 12 - (width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule12",
+            "field": "scaleX",
+            "keys": [[0, "((width - 11 * 5) / 12) / ((width - 12 * 5) / 13)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule13", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule13", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair14": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 13 to 14: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to fourteen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "fourteen", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 12 * 5) / 13 - (width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 12 * 5) / 13 - (width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 12 * 5) / 13 - (width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 12 * 5) / 13 - (width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 12 * 5) / 13 - (width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 12 * 5) / 13 - (width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule8",
+            "field": "translateX",
+            "keys": [[0, "7 * ((width - 12 * 5) / 13 - (width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule8",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule9",
+            "field": "translateX",
+            "keys": [[0, "8 * ((width - 12 * 5) / 13 - (width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule9",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule10",
+            "field": "translateX",
+            "keys": [[0, "9 * ((width - 12 * 5) / 13 - (width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule10",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule11",
+            "field": "translateX",
+            "keys": [[0, "10 * ((width - 12 * 5) / 13 - (width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule11",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule12",
+            "field": "translateX",
+            "keys": [[0, "11 * ((width - 12 * 5) / 13 - (width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule12",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule13",
+            "field": "translateX",
+            "keys": [[0, "12 * ((width - 12 * 5) / 13 - (width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule13",
+            "field": "scaleX",
+            "keys": [[0, "((width - 12 * 5) / 13) / ((width - 13 * 5) / 14)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule14", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule14", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair15": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 14 to 15: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to fifteen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "fifteen", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule8",
+            "field": "translateX",
+            "keys": [[0, "7 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule8",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule9",
+            "field": "translateX",
+            "keys": [[0, "8 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule9",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule10",
+            "field": "translateX",
+            "keys": [[0, "9 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule10",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule11",
+            "field": "translateX",
+            "keys": [[0, "10 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule11",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule12",
+            "field": "translateX",
+            "keys": [[0, "11 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule12",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule13",
+            "field": "translateX",
+            "keys": [[0, "12 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule13",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule14",
+            "field": "translateX",
+            "keys": [[0, "13 * ((width - 13 * 5) / 14 - (width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule14",
+            "field": "scaleX",
+            "keys": [[0, "((width - 13 * 5) / 14) / ((width - 14 * 5) / 15)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule15", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule15", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair16": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 15 to 16: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to sixteen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "sixteen", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule8",
+            "field": "translateX",
+            "keys": [[0, "7 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule8",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule9",
+            "field": "translateX",
+            "keys": [[0, "8 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule9",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule10",
+            "field": "translateX",
+            "keys": [[0, "9 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule10",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule11",
+            "field": "translateX",
+            "keys": [[0, "10 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule11",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule12",
+            "field": "translateX",
+            "keys": [[0, "11 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule12",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule13",
+            "field": "translateX",
+            "keys": [[0, "12 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule13",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule14",
+            "field": "translateX",
+            "keys": [[0, "13 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule14",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule15",
+            "field": "translateX",
+            "keys": [[0, "14 * ((width - 14 * 5) / 15 - (width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule15",
+            "field": "scaleX",
+            "keys": [[0, "((width - 14 * 5) / 15) / ((width - 15 * 5) / 16)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule16", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule16", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair17": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 16 to 17: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to seventeen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "seventeen", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule8",
+            "field": "translateX",
+            "keys": [[0, "7 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule8",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule9",
+            "field": "translateX",
+            "keys": [[0, "8 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule9",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule10",
+            "field": "translateX",
+            "keys": [[0, "9 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule10",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule11",
+            "field": "translateX",
+            "keys": [[0, "10 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule11",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule12",
+            "field": "translateX",
+            "keys": [[0, "11 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule12",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule13",
+            "field": "translateX",
+            "keys": [[0, "12 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule13",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule14",
+            "field": "translateX",
+            "keys": [[0, "13 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule14",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule15",
+            "field": "translateX",
+            "keys": [[0, "14 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule15",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule16",
+            "field": "translateX",
+            "keys": [[0, "15 * ((width - 15 * 5) / 16 - (width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule16",
+            "field": "scaleX",
+            "keys": [[0, "((width - 15 * 5) / 16) / ((width - 16 * 5) / 17)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule17", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule17", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair18": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 17 to 18: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to eighteen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "eighteen", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule8",
+            "field": "translateX",
+            "keys": [[0, "7 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule8",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule9",
+            "field": "translateX",
+            "keys": [[0, "8 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule9",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule10",
+            "field": "translateX",
+            "keys": [[0, "9 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule10",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule11",
+            "field": "translateX",
+            "keys": [[0, "10 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule11",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule12",
+            "field": "translateX",
+            "keys": [[0, "11 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule12",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule13",
+            "field": "translateX",
+            "keys": [[0, "12 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule13",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule14",
+            "field": "translateX",
+            "keys": [[0, "13 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule14",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule15",
+            "field": "translateX",
+            "keys": [[0, "14 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule15",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule16",
+            "field": "translateX",
+            "keys": [[0, "15 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule16",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule17",
+            "field": "translateX",
+            "keys": [[0, "16 * ((width - 16 * 5) / 17 - (width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule17",
+            "field": "scaleX",
+            "keys": [[0, "((width - 16 * 5) / 17) / ((width - 17 * 5) / 18)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule18", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule18", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair19": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 18 to 19: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to nineteen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "nineteen", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule8",
+            "field": "translateX",
+            "keys": [[0, "7 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule8",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule9",
+            "field": "translateX",
+            "keys": [[0, "8 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule9",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule10",
+            "field": "translateX",
+            "keys": [[0, "9 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule10",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule11",
+            "field": "translateX",
+            "keys": [[0, "10 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule11",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule12",
+            "field": "translateX",
+            "keys": [[0, "11 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule12",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule13",
+            "field": "translateX",
+            "keys": [[0, "12 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule13",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule14",
+            "field": "translateX",
+            "keys": [[0, "13 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule14",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule15",
+            "field": "translateX",
+            "keys": [[0, "14 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule15",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule16",
+            "field": "translateX",
+            "keys": [[0, "15 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule16",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule17",
+            "field": "translateX",
+            "keys": [[0, "16 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule17",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule18",
+            "field": "translateX",
+            "keys": [[0, "17 * ((width - 17 * 5) / 18 - (width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule18",
+            "field": "scaleX",
+            "keys": [[0, "((width - 17 * 5) / 18) / ((width - 18 * 5) / 19)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule19", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule19", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      },
+      "repair20": {
+        "doc": "A segment is added mid-run (the lesson repair slot), 19 to 20: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to twenty first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.",
+        "duration": 54,
+        "with": { "total": "twenty", "mode": "segmented" },
+        "tracks": [
+          {
+            "part": "capsule1",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule2",
+            "field": "translateX",
+            "keys": [[0, "1 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule2",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule3",
+            "field": "translateX",
+            "keys": [[0, "2 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule3",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule4",
+            "field": "translateX",
+            "keys": [[0, "3 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule4",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule5",
+            "field": "translateX",
+            "keys": [[0, "4 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule5",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule6",
+            "field": "translateX",
+            "keys": [[0, "5 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule6",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule7",
+            "field": "translateX",
+            "keys": [[0, "6 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule7",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule8",
+            "field": "translateX",
+            "keys": [[0, "7 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule8",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule9",
+            "field": "translateX",
+            "keys": [[0, "8 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule9",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule10",
+            "field": "translateX",
+            "keys": [[0, "9 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule10",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule11",
+            "field": "translateX",
+            "keys": [[0, "10 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule11",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule12",
+            "field": "translateX",
+            "keys": [[0, "11 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule12",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule13",
+            "field": "translateX",
+            "keys": [[0, "12 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule13",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule14",
+            "field": "translateX",
+            "keys": [[0, "13 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule14",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule15",
+            "field": "translateX",
+            "keys": [[0, "14 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule15",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule16",
+            "field": "translateX",
+            "keys": [[0, "15 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule16",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule17",
+            "field": "translateX",
+            "keys": [[0, "16 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule17",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule18",
+            "field": "translateX",
+            "keys": [[0, "17 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule18",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          {
+            "part": "capsule19",
+            "field": "translateX",
+            "keys": [[0, "18 * ((width - 18 * 5) / 19 - (width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 0]]
+          },
+          {
+            "part": "capsule19",
+            "field": "scaleX",
+            "keys": [[0, "((width - 18 * 5) / 19) / ((width - 19 * 5) / 20)", "springResponse(0.5, 0.62)"], [54, 1]]
+          },
+          { "part": "capsule20", "field": "scale", "keys": [[0, 0.1, "springResponse(0.5, 0.62)"], [54, 1]] },
+          { "part": "capsule20", "field": "opacity", "keys": [[0, 0, "springResponse(0.5, 0.62)"], [54, 1]] }
+        ]
+      }
+    }
+  }
+}

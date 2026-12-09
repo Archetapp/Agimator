@@ -1,0 +1,204 @@
+{
+  "timelines": {
+    "main": {
+      "samples": [
+        { "frame": -5, "values": { "multi.translateY": 0, "jump.opacity": 0, "single.scale": 1.25, "late.rotate": 0 } },
+        { "frame": 0, "values": { "multi.translateY": 0, "jump.opacity": 0, "single.scale": 1.25, "late.rotate": 0 } },
+        {
+          "frame": 0.25,
+          "values": { "multi.translateY": -2.754236, "jump.opacity": 0.025, "single.scale": 1.25, "late.rotate": 0 }
+        },
+        {
+          "frame": 1,
+          "values": { "multi.translateY": -10.413613, "jump.opacity": 0.1, "single.scale": 1.25, "late.rotate": 0 }
+        },
+        {
+          "frame": 2,
+          "values": { "multi.translateY": -19.533963, "jump.opacity": 0.2, "single.scale": 1.25, "late.rotate": 0 }
+        },
+        {
+          "frame": 3,
+          "values": { "multi.translateY": -27.385727, "jump.opacity": 0.3, "single.scale": 1.25, "late.rotate": 0 }
+        },
+        {
+          "frame": 4,
+          "values": { "multi.translateY": -33.753446, "jump.opacity": 0.4, "single.scale": 1.25, "late.rotate": 0 }
+        },
+        {
+          "frame": 5,
+          "values": { "multi.translateY": -38.220069, "jump.opacity": 0.5, "single.scale": 1.25, "late.rotate": 0 }
+        },
+        {
+          "frame": 6,
+          "values": { "multi.translateY": -40, "jump.opacity": 0.6, "single.scale": 1.25, "late.rotate": 0 }
+        },
+        {
+          "frame": 6.25,
+          "values": { "multi.translateY": -39.874616, "jump.opacity": 0.625, "single.scale": 1.25, "late.rotate": 0 }
+        },
+        {
+          "frame": 7,
+          "values": { "multi.translateY": -38.220069, "jump.opacity": 0.7, "single.scale": 1.25, "late.rotate": 0 }
+        },
+        {
+          "frame": 8,
+          "values": { "multi.translateY": -33.753446, "jump.opacity": 0.8, "single.scale": 1.25, "late.rotate": 0 }
+        },
+        {
+          "frame": 8.25,
+          "values": {
+            "multi.translateY": -32.319122,
+            "jump.opacity": 0.825,
+            "single.scale": 1.25,
+            "late.rotate": 0.005879
+          }
+        },
+        {
+          "frame": 9,
+          "values": {
+            "multi.translateY": -27.385727,
+            "jump.opacity": 0.9,
+            "single.scale": 1.25,
+            "late.rotate": 0.097748
+          }
+        },
+        {
+          "frame": 10,
+          "values": {
+            "multi.translateY": -19.533963,
+            "jump.opacity": 0.2,
+            "single.scale": 1.25,
+            "late.rotate": 0.405774
+          }
+        },
+        {
+          "frame": 10.25,
+          "values": {
+            "multi.translateY": -17.368082,
+            "jump.opacity": 0.21,
+            "single.scale": 1.25,
+            "late.rotate": 0.516297
+          }
+        },
+        {
+          "frame": 11,
+          "values": {
+            "multi.translateY": -10.413613,
+            "jump.opacity": 0.24,
+            "single.scale": 1.25,
+            "late.rotate": 0.919767
+          }
+        },
+        {
+          "frame": 12,
+          "values": { "multi.translateY": 0, "jump.opacity": 0.28, "single.scale": 1.25, "late.rotate": 1.570796 }
+        },
+        {
+          "frame": 12.25,
+          "values": {
+            "multi.translateY": -1.021334,
+            "jump.opacity": 0.29,
+            "single.scale": 1.25,
+            "late.rotate": 1.739642
+          }
+        },
+        {
+          "frame": 13,
+          "values": {
+            "multi.translateY": -3.781381,
+            "jump.opacity": 0.32,
+            "single.scale": 1.25,
+            "late.rotate": 2.221826
+          }
+        },
+        {
+          "frame": 14,
+          "values": {
+            "multi.translateY": -6.846432,
+            "jump.opacity": 0.36,
+            "single.scale": 1.25,
+            "late.rotate": 2.735819
+          }
+        },
+        {
+          "frame": 15,
+          "values": {
+            "multi.translateY": -9.065353,
+            "jump.opacity": 0.4,
+            "single.scale": 1.25,
+            "late.rotate": 3.043845
+          }
+        },
+        {
+          "frame": 16,
+          "values": { "multi.translateY": -10, "jump.opacity": 0.44, "single.scale": 1.25, "late.rotate": 3.141593 }
+        },
+        {
+          "frame": 16.25,
+          "values": {
+            "multi.translateY": -9.930978,
+            "jump.opacity": 0.45,
+            "single.scale": 1.25,
+            "late.rotate": 3.141593
+          }
+        },
+        {
+          "frame": 17,
+          "values": {
+            "multi.translateY": -9.065353,
+            "jump.opacity": 0.48,
+            "single.scale": 1.25,
+            "late.rotate": 3.141593
+          }
+        },
+        {
+          "frame": 18,
+          "values": {
+            "multi.translateY": -6.846432,
+            "jump.opacity": 0.52,
+            "single.scale": 1.25,
+            "late.rotate": 3.141593
+          }
+        },
+        {
+          "frame": 19,
+          "values": {
+            "multi.translateY": -3.781381,
+            "jump.opacity": 0.56,
+            "single.scale": 1.25,
+            "late.rotate": 3.141593
+          }
+        },
+        {
+          "frame": 20,
+          "values": { "multi.translateY": 0, "jump.opacity": 0.6, "single.scale": 1.25, "late.rotate": 3.141593 }
+        },
+        {
+          "frame": 20.25,
+          "values": { "multi.translateY": 0, "jump.opacity": 0.6, "single.scale": 1.25, "late.rotate": 3.141593 }
+        },
+        {
+          "frame": 21,
+          "values": { "multi.translateY": 0, "jump.opacity": 0.6, "single.scale": 1.25, "late.rotate": 3.141593 }
+        },
+        {
+          "frame": 22,
+          "values": { "multi.translateY": 0, "jump.opacity": 0.6, "single.scale": 1.25, "late.rotate": 3.141593 }
+        },
+        {
+          "frame": 23,
+          "values": { "multi.translateY": 0, "jump.opacity": 0.6, "single.scale": 1.25, "late.rotate": 3.141593 }
+        },
+        {
+          "frame": 24,
+          "values": { "multi.translateY": 0, "jump.opacity": 0.6, "single.scale": 1.25, "late.rotate": 3.141593 }
+        },
+        {
+          "frame": 29,
+          "values": { "multi.translateY": 0, "jump.opacity": 0.6, "single.scale": 1.25, "late.rotate": 3.141593 }
+        }
+      ],
+      "cues": []
+    }
+  }
+}

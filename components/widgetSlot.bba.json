@@ -1,0 +1,127 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "widgetSlot",
+  "doc": "A blank in a Tutor widget sentence (Build it, the transition card): dashed and empty, a placed word in blue, or the checked word in green or red, with the wrong check's shake. Source: iOS DerdBotChat.WidgetSlotView and WidgetBodyView.shake. iOS rounds its corners continuously; these are circular.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "word": {
+        "type": "text",
+        "default": "However",
+        "doc": "The placed word. It is not drawn while empty, so an empty blank can carry \"Blank\" for VoiceOver as iOS reads it."
+      },
+      "status": {
+        "type": "enum",
+        "values": ["empty", "filled", "right", "wrong"],
+        "default": "empty",
+        "doc": "iOS WidgetSlotView.Fill: empty is the dashed 64 x 36 blank; filled a placed word in blue; right and wrong the checked word in green or red. Colors swap at once, as on iOS."
+      }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "body": {
+        "type": "group",
+        "width": "hug",
+        "height": "hug",
+        "doc": "The whole blank, which the shake moves",
+        "children": {
+          "slot": {
+            "type": "rect",
+            "width": "hug",
+            "height": 36,
+            "minWidth": 64,
+            "padding": [0, "token:space.sm", 0, "token:space.sm"],
+            "cornerRadius": "token:radius.compact",
+            "cornerStyle": "continuous",
+            "fill": "token:shared.surfaces.grouped",
+            "stroke": "token:shared.border.default",
+            "strokeWidth": 0,
+            "strokeAlign": "inside",
+            "doc": "The blank: 64 x 36 while empty, the word plus 12 a side once filled, radius 10, a 2pt border inside its edge once filled",
+            "children": {
+              "word": {
+                "type": "text",
+                "text": "=word",
+                "style": "token:type.widgetSlot",
+                "color": "token:shared.text.primary",
+                "textAlign": "center",
+                "maxLines": 1,
+                "width": 0,
+                "opacity": 0
+              }
+            }
+          },
+          "dash": {
+            "type": "path",
+            "width": 64,
+            "height": 36,
+            "viewBox": [0, 0, 64, 36],
+            "d": "M14.758 2 L19.758 2 L19.758 0 L14.758 0 L14.758 2 Z M23.758 2 L28.758 2 L28.758 0 L23.758 0 L23.758 2 Z M32.758 2 L37.758 2 L37.758 0 L32.758 0 L32.758 2 Z M41.758 2 L46.758 2 L46.758 0 L41.758 0 L41.758 2 Z M50.832 2.002 C53.242 2.012 54.476 2.078 55.622 2.284 L55.976 0.316 C54.684 0.083 53.361 0.012 50.84 0.002 L50.832 2.002 Z M58.842 3.618 C60.003 4.477 60.889 5.661 61.386 7.025 C61.39 7.042 61.39 7.042 61.408 7.099 L63.321 6.516 C63.3 6.449 63.3 6.449 63.279 6.382 C62.634 4.607 61.508 3.103 60.032 2.01 L58.842 3.618 Z M61.953 10.757 C61.993 11.677 62 12.49 62 14.758 L62 15.763 L64 15.763 L64 14.758 C64 12.458 63.993 11.632 63.952 10.672 L61.953 10.757 Z M62 19.763 L62 21.242 C62 23.222 61.995 23.952 61.97 24.787 L63.969 24.847 C63.995 23.985 64 23.244 64 21.242 L64 19.763 L62 19.763 Z M61.523 28.494 C61.478 28.667 61.427 28.841 61.372 29.015 C60.938 30.206 60.172 31.291 59.171 32.124 L60.45 33.661 C61.723 32.602 62.696 31.223 63.265 29.659 C63.344 29.413 63.403 29.209 63.457 29.004 L61.523 28.494 Z M56.037 33.634 C54.861 33.89 53.612 33.978 51.282 33.995 L51.297 35.995 C53.756 35.977 55.118 35.881 56.464 35.587 L56.037 33.634 Z M47.232 34 L42.232 34 L42.232 36 L47.232 36 L47.232 34 Z M38.232 34 L33.232 34 L33.232 36 L38.232 36 L38.232 34 Z M29.232 34 L24.232 34 L24.232 36 L29.232 36 L29.232 34 Z M20.232 34 L15.232 34 L15.232 36 L20.232 36 L20.232 34 Z M11.208 33.97 C9.361 33.914 8.186 33.752 6.985 33.372 C6.913 33.345 6.802 33.302 6.691 33.255 L5.917 35.099 C6.057 35.158 6.199 35.213 6.341 35.265 C7.782 35.722 9.131 35.908 11.147 35.969 L11.208 33.97 Z M3.873 31.168 C3.332 30.516 2.905 29.775 2.614 28.975 C2.435 28.406 2.3 27.805 2.207 27.142 L0.227 27.421 C0.335 28.192 0.494 28.901 0.721 29.618 C1.105 30.676 1.647 31.618 2.335 32.446 L3.873 31.168 Z M2.004 23.278 C2.001 22.761 2 22.324 2 21.242 L2 18.227 L0 18.227 L0 21.242 C0 22.329 0.001 22.769 0.005 23.292 L2.004 23.278 Z M2 14.174 C2.001 11.522 2.031 10.391 2.153 9.286 L0.166 9.066 C0.032 10.27 0.001 11.445 0 14.173 L2 14.174 Z M3.141 5.888 C3.877 4.6 4.986 3.562 6.322 2.912 L5.447 1.114 C3.749 1.939 2.34 3.258 1.405 4.895 L3.141 5.888 Z M9.835 2.102 C10.918 2.015 11.88 2 14.758 2 L14.758 0 C11.82 0 10.834 0.016 9.676 0.108 L9.835 2.102 Z",
+            "fill": "token:shared.border.default",
+            "doc": "The empty blank's dashed outline: iOS strokes a 62 x 34 rounded rect (radius 9, 1pt in) 2pt wide with dashes [5, 4] and butt caps from a CAShapeLayer; this is that stroke's exact outline, computed by Core Graphics from UIBezierPath(roundedRect:cornerRadius:), filled. The empty blank never resizes, so a drawn outline is exact."
+          }
+        }
+      }
+    },
+    "variants": {
+      "status": {
+        "filled": {
+          "word.width": "hug",
+          "word.opacity": 1,
+          "dash.opacity": 0,
+          "slot.fill": "token:shared.selection.fill",
+          "slot.stroke": "token:shared.button.primaryBackground",
+          "slot.strokeWidth": 2
+        },
+        "right": {
+          "word.width": "hug",
+          "word.opacity": 1,
+          "dash.opacity": 0,
+          "slot.fill": "token:shared.status.feedback.successBackground",
+          "slot.stroke": "token:shared.status.feedback.successMark",
+          "slot.strokeWidth": 2,
+          "word.color": "token:shared.accents.green.deep"
+        },
+        "wrong": {
+          "word.width": "hug",
+          "word.opacity": 1,
+          "dash.opacity": 0,
+          "slot.fill": "token:shared.status.feedback.errorBackground",
+          "slot.stroke": "token:shared.accents.red.deep",
+          "slot.strokeWidth": 2,
+          "word.color": "token:shared.text.primary"
+        }
+      }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "when": { "pressed": true }, "state": "idle" }, { "state": "idle" }],
+    "events": {
+      "tap": {
+        "doc": "A filled blank tapped: Build it returns its word to the tiles. The transition widget's blank ignores taps."
+      }
+    },
+    "accessibility": { "role": "button", "label": "=word" },
+    "timelines": {
+      "shake": {
+        "doc": "A wrong check, 1:1 with iOS DerdBotChat.WidgetBodyView.shake: x offsets 0, -8, 7, -5, 3, 0 evenly over 0.32s, linear. Build it shakes every slot at once after setting status wrong, then clears them 0.6s later. Skip it under Reduce Motion as iOS does; the host plays the error haptic.",
+        "duration": 19.2,
+        "tracks": [
+          {
+            "part": "body",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "linear"],
+              [3.84, -8, "linear"],
+              [7.68, 7, "linear"],
+              [11.52, -5, "linear"],
+              [15.36, 3, "linear"],
+              [19.2, 0]
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

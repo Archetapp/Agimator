@@ -1,0 +1,290 @@
+package com.brainblast.animator
+
+import kotlin.math.abs
+
+/** A prop value the host passes to a component. Enum values are [Text]. */
+sealed class PropValue {
+    data class Text(val value: String) : PropValue()
+    data class Number(val value: Double) : PropValue()
+    data class Bool(val value: Boolean) : PropValue()
+
+    /** The value as JavaScript's `String()` would write it, for `"=name"` text. */
+    val displayText: String
+        get() = when (this) {
+            is Text -> value
+            is Bool -> value.toString()
+            is Number -> if (value == Math.rint(value) && abs(value) < 1e15) value.toLong().toString() else value.toString()
+        }
+}
+
+/** One of the app's elements, as written in a file's `component` block. See `spec/components.md`. */
+class Component internal constructor(
+    val props: List<Prop>,
+    /** Every part, parents before children, in file order. */
+    val parts: List<Part>,
+    /** The root's own children. */
+    val rootParts: List<String>,
+    val stateNames: List<String>,
+    val machine: List<MachineEntry>,
+    val events: List<String>,
+    val accessibility: Accessibility,
+    internal val width: Json?,
+    internal val height: Json?,
+    internal val variants: List<Pair<String, Map<String, Overrides>>>,
+    internal val states: Map<String, List<Pair<String, Json>>>,
+    internal val transitions: List<Transition>,
+    internal val timelines: List<Pair<String, RawTimeline>> = emptyList(),
+) {
+    /** The names of the component's own timelines (spec §7.1), in file order. */
+    val timelineNames: List<String> get() = timelines.map { it.first }
+
+    /** A timeline as written; [ComponentTimeline.prepare] resolves it. */
+    internal data class RawTimeline(val duration: Json, val params: List<Pair<String, Double>>, val tracks: List<RawTrack>, val cues: List<RawCue>, val loop: Boolean = false, val hold: Boolean = false)
+
+    internal data class RawTrack(val part: String, val field: String, val keys: List<Triple<Json, Json, String?>>)
+
+    internal data class RawCue(val at: Json, val emit: String, val value: Double?)
+
+    /** A typed input from the host. */
+    data class Prop(val name: String, val kind: Kind, val defaultValue: PropValue, val doc: String?) {
+        sealed class Kind {
+            data object Text : Kind()
+            data object Number : Kind()
+            data object Bool : Kind()
+            data class Enumeration(val values: List<String>) : Kind()
+        }
+    }
+
+    /** A part in the tree with its own fields in file order. */
+    data class Part(val name: String, val kind: Kind, val parent: String?, val children: List<String>, internal val fields: List<Pair<String, Json>>) {
+        /** The event this part sends when it is tapped on its own (spec §7), if it is a button inside the component. */
+        val tap: String? get() = fields.firstOrNull { it.first == "tap" }?.second?.str
+
+        enum class Kind {
+            Group, Rect, Ellipse, Path, Text, Image;
+
+            /** Rects and ellipses are solids: filled, stroked, shadowed, extruded and tilted (spec §3.3, §3.4). */
+            val isSolid: Boolean get() = this == Rect || this == Ellipse
+        }
+    }
+
+    /** A machine entry: the state shown when every `when` value matches. */
+    data class MachineEntry(val `when`: List<Pair<String, PropValue>>?, val state: String)
+
+    /** The keyboard focus ring drawn around one part. */
+    data class FocusRing(val part: String, val color: String, val width: Double, val offset: Double)
+
+    /** Role, label, when it is disabled, and its focus ring. */
+    data class Accessibility(val role: String, val label: String?, val disabledWhen: List<Pair<String, PropValue>>?, val focusRing: FocusRing?)
+
+    internal data class Overrides(val fields: List<Pair<String, Json>>, val states: Map<String, List<Pair<String, Json>>>)
+
+    internal data class Transition(val from: String, val to: String, val duration: Json?, val easing: String?, val motion: String? = null)
+
+    private val partIndex = parts.withIndex().associate { it.value.name to it.index }
+
+    /** The part named [name]. */
+    fun part(name: String): Part? = partIndex[name]?.let { parts[it] }
+
+    companion object {
+        /** Inputs the runtime tracks. */
+        val inputs: Set<String> = setOf("pressed", "hovered", "focused")
+
+        private fun whenMap(json: Json?): List<Pair<String, PropValue>>? = json?.obj?.entries?.mapNotNull { (name, value) ->
+            when (value) {
+                is Json.Bool -> name to PropValue.Bool(value.value)
+                is Json.Num -> name to PropValue.Number(value.value)
+                is Json.Str -> name to PropValue.Text(value.value)
+                else -> null
+            }
+        }
+
+        /** Reads a `component` block. Deeper checks belong to `bba validate`; this reports what would stop a runtime. */
+        internal fun load(json: Json, issues: MutableList<Issue>): Component? {
+            fun fail(path: String, message: String) {
+                issues += Issue(path, message)
+            }
+            val root = json.obj ?: return null.also { fail("component", "Must be an object") }
+            val before = issues.size
+            val props = mutableListOf<Prop>()
+            for ((name, value) in root["props"]?.obj?.entries ?: emptyList()) {
+                val prop = value.obj
+                val kind = when (prop?.get("type")?.str) {
+                    "text" -> Prop.Kind.Text
+                    "number" -> Prop.Kind.Number
+                    "bool" -> Prop.Kind.Bool
+                    "enum" -> Prop.Kind.Enumeration(prop["values"]?.arr?.mapNotNull { it.str } ?: emptyList())
+                    else -> null
+                }
+                if (prop == null || kind == null) {
+                    fail("component.props.$name", "Needs a \"type\": text, number, bool or enum")
+                    continue
+                }
+                val fallback = when (kind) {
+                    Prop.Kind.Text -> PropValue.Text(prop["default"]?.str ?: "")
+                    Prop.Kind.Number -> PropValue.Number(prop["default"]?.num ?: 0.0)
+                    Prop.Kind.Bool -> PropValue.Bool((prop["default"] as? Json.Bool)?.value ?: false)
+                    is Prop.Kind.Enumeration -> PropValue.Text(prop["default"]?.str ?: kind.values.firstOrNull() ?: "")
+                }
+                props += Prop(name, kind, fallback, prop["doc"]?.str)
+            }
+
+            val parts = mutableListOf<Part>()
+            fun visit(children: Json?, parent: String?, path: String): List<String> {
+                val entries = children?.obj?.entries ?: return emptyList<String>().also { fail(path, "Must be an object of parts") }
+                val names = mutableListOf<String>()
+                for ((name, value) in entries) {
+                    val body = value.obj
+                    val kind = when (body?.get("type")?.str) {
+                        "group" -> Part.Kind.Group
+                        "rect" -> Part.Kind.Rect
+                        "ellipse" -> Part.Kind.Ellipse
+                        "path" -> Part.Kind.Path
+                        "text" -> Part.Kind.Text
+                        "image" -> Part.Kind.Image
+                        else -> null
+                    }
+                    if (body == null || kind == null) {
+                        fail("$path.$name", "Needs a \"type\": group, rect, ellipse, path, text or image")
+                        continue
+                    }
+                    val index = parts.size
+                    val fields = body.entries.filter { it.first != "children" && it.first != "type" }
+                    parts += Part(name, kind, parent, emptyList(), fields)
+                    val childNames = if (body["children"] == null) emptyList() else visit(body["children"], name, "$path.$name.children")
+                    parts[index] = Part(name, kind, parent, childNames, fields)
+                    names += name
+                }
+                return names
+            }
+            val rootParts = visit(root["parts"], null, "component.parts")
+            val partNames = parts.map { it.name }.toSet()
+
+            fun overrideFields(json: Json?, path: String, isVariant: Boolean = false): List<Pair<String, Json>> {
+                val entries = json?.obj?.entries?.filter { it.first != "states" } ?: emptyList()
+                for ((key, _) in entries) {
+                    if (key == "width" || key == "height") {
+                        if (!isVariant) fail("$path.$key", "States can't change the root's $key; use a variant")
+                        continue
+                    }
+                    val part = key.substringBefore(".")
+                    if (!key.contains('.') || part !in partNames) fail("$path.$key", "No part named \"$part\"")
+                }
+                return entries
+            }
+            val stateEntries = root["states"]?.obj?.entries ?: emptyList()
+            if (stateEntries.isEmpty()) fail("component.states", "Needs at least one state")
+            val states = stateEntries.associate { (name, value) -> name to overrideFields(value, "component.states.$name") }
+
+            val variants = (root["variants"]?.obj?.entries ?: emptyList()).map { (prop, byValue) ->
+                prop to (byValue.obj?.entries ?: emptyList()).associate { (value, entry) ->
+                    val path = "component.variants.$prop.$value"
+                    val stateOverrides = (entry.obj?.get("states")?.obj?.entries ?: emptyList()).associate { (state, overrides) ->
+                        state to overrideFields(overrides, "$path.states.$state")
+                    }
+                    value to Overrides(overrideFields(entry, path, isVariant = true), stateOverrides)
+                }
+            }
+
+            val machine = mutableListOf<MachineEntry>()
+            root["machine"]?.arr?.forEachIndexed { index, entry ->
+                val state = entry.obj?.get("state")?.str
+                if (state == null || state !in states) fail("component.machine[$index]", "Needs a known \"state\"")
+                else machine += MachineEntry(whenMap(entry.obj?.get("when")), state)
+            }
+            if (machine.isEmpty()) fail("component.machine", "Needs at least one entry")
+
+            val transitions = mutableListOf<Transition>()
+            root["transitions"]?.arr?.forEachIndexed { index, entry ->
+                val body = entry.obj
+                if (body == null) {
+                    fail("component.transitions[$index]", "Must be an object")
+                    return@forEachIndexed
+                }
+                val motion = body["motion"]?.str
+                val duration = body["duration"]
+                if (motion == null && (duration == null || !duration.isScalar)) {
+                    fail("component.transitions[$index].duration", "Needs a duration in frames or a motion token")
+                    return@forEachIndexed
+                }
+                body["easing"]?.str?.let { easing ->
+                    try {
+                        Easing.parse(easing)
+                    } catch (error: EasingException) {
+                        fail("component.transitions[$index].easing", error.message ?: "Bad easing")
+                    }
+                }
+                transitions += Transition(body["from"]?.str ?: "*", body["to"]?.str ?: "*", duration, body["easing"]?.str, motion)
+            }
+
+            val access = root["accessibility"]?.obj
+            val ring = access?.get("focusRing")?.obj?.let { ring ->
+                val part = ring["part"]?.str
+                val color = ring["color"]?.str
+                val width = ring["width"]?.num
+                val offset = ring["offset"]?.num
+                if (part != null && color != null && width != null && offset != null) FocusRing(part, color, width, offset) else null
+            }
+            val accessibility = Accessibility(access?.get("role")?.str ?: "none", access?.get("label")?.str, whenMap(access?.get("disabledWhen")), ring)
+
+            val timelines = loadTimelines(root["timelines"], partNames, ::fail)
+
+            if (issues.size != before) return null
+            return Component(
+                props, parts, rootParts, stateEntries.map { it.first }, machine,
+                root["events"]?.obj?.keys ?: emptyList(), accessibility, root["width"], root["height"], variants, states, transitions,
+                timelines,
+            )
+        }
+
+        /** Reads `component.timelines`: tracks on known parts with `[frame, value, easing?]` keys, and cues. */
+        private fun loadTimelines(json: Json?, partNames: Set<String>, fail: (String, String) -> Unit): List<Pair<String, RawTimeline>> {
+            val timelines = mutableListOf<Pair<String, RawTimeline>>()
+            for ((name, value) in json?.obj?.entries ?: emptyList()) {
+                val path = "component.timelines.$name"
+                val body = value.obj
+                val duration = body?.get("duration")
+                if (body == null || duration == null || !duration.isScalar) {
+                    fail("$path.duration", "Needs a duration in frames")
+                    continue
+                }
+                val params = (body["params"]?.obj?.entries ?: emptyList()).map { (param, spec) -> param to (spec.obj?.get("default")?.num ?: 0.0) }
+                val tracks = mutableListOf<RawTrack>()
+                body["tracks"]?.arr?.forEachIndexed { index, track ->
+                    val part = track.obj?.get("part")?.str
+                    val field = track.obj?.get("field")?.str
+                    if (part == null || part !in partNames || field == null) {
+                        fail("$path.tracks[$index]", "Needs a known \"part\" and a \"field\"")
+                        return@forEachIndexed
+                    }
+                    val keys = mutableListOf<Triple<Json, Json, String?>>()
+                    track.obj?.get("keys")?.arr?.forEachIndexed { keyIndex, key ->
+                        val items = key.arr
+                        if (items == null || items.size < 2) {
+                            fail("$path.tracks[$index].keys[$keyIndex]", "Must be [frame, value, easing?]")
+                            return@forEachIndexed
+                        }
+                        val easing = items.getOrNull(2)?.str
+                        try {
+                            Easing.parse(easing)
+                        } catch (error: EasingException) {
+                            fail("$path.tracks[$index].keys[$keyIndex][2]", error.message ?: "Bad easing")
+                        }
+                        keys += Triple(items[0], items[1], easing)
+                    }
+                    if (keys.isEmpty()) fail("$path.tracks[$index].keys", "Needs at least one key")
+                    tracks += RawTrack(part, field, keys)
+                }
+                val cues = mutableListOf<RawCue>()
+                body["cues"]?.arr?.forEachIndexed { index, cue ->
+                    val at = cue.obj?.get("at")
+                    val emit = cue.obj?.get("emit")?.str
+                    if (at == null || emit == null) fail("$path.cues[$index]", "Needs \"at\" and \"emit\"")
+                    else cues += RawCue(at, emit, cue.obj?.get("value")?.num)
+                }
+                timelines += name to RawTimeline(duration, params, tracks, cues, (body["loop"] as? Json.Bool)?.value ?: false, (body["hold"] as? Json.Bool)?.value ?: false)
+            }
+            return timelines
+        }
+    }
+}

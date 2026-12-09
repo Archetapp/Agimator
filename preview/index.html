@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BrainblastAnimator Preview</title>
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./stages/stages.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand">BrainblastAnimator <span class="muted">preview · format v0</span></div>
+      <label>Animation <select id="animation"></select></label>
+      <label id="timelineLabel">Timeline <select id="timeline"></select></label>
+    </header>
+
+    <main class="layout">
+      <section id="componentColumn" class="stage-column" hidden>
+        <div id="componentStage" class="component-stage" aria-label="Component stage"></div>
+        <output id="componentReadout" class="component-readout"></output>
+        <div id="componentControls" class="params component-controls"></div>
+      </section>
+      <section id="animationColumn" class="stage-column">
+        <div id="stage" class="stage" aria-label="Animation stage"></div>
+        <div class="haptics" aria-live="off"><span id="haptic" class="haptic">haptic</span><span id="lastCue" class="muted"></span></div>
+        <div class="transport">
+          <button id="play" type="button">Play</button>
+          <button id="restart" type="button">Restart</button>
+          <div class="scrub">
+            <div id="cueMarks" class="cue-marks"></div>
+            <input id="scrubber" type="range" min="0" max="1" step="0.01" value="0" aria-label="Playhead" />
+          </div>
+          <output id="frame" class="frame">0 / 0</output>
+        </div>
+        <div class="options">
+          <label>Speed
+            <select id="speed">
+              <option value="0.1">0.1×</option>
+              <option value="0.25">0.25×</option>
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+            </select>
+          </label>
+          <label>Driver
+            <select id="driver">
+              <option value="waapi" selected>Web Animations</option>
+              <option value="reference">Reference (main thread)</option>
+            </select>
+          </label>
+          <label><input id="loop" type="checkbox" checked /> Loop</label>
+          <label><input id="reduceMotion" type="checkbox" /> Reduce Motion</label>
+        </div>
+        <div id="params" class="params"></div>
+      </section>
+
+      <section class="side-column">
+        <div id="animationPanels">
+          <h2>Tracks</h2>
+          <div id="tracks" class="tracks"></div>
+          <h2>Cues</h2>
+          <ol id="cueLog" class="cue-log"></ol>
+        </div>
+        <h2>Source <span id="size" class="muted"></span></h2>
+        <pre id="source" class="source"></pre>
+      </section>
+    </main>
+    <p id="error" class="error" hidden></p>
+    <script type="module" src="./build/main.js"></script>
+  </body>
+</html>

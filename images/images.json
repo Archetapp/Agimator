@@ -1,0 +1,45 @@
+{
+  "doc": "Every image an image part can draw, by name: images/<name>.png. PNG only (convert HEIC), scaled to 3x the size a part draws it at, then compressed with pngquant --quality 75-95. Codegen copies them into each package.",
+  "images": {
+    "brainblastAppIcon": {
+      "source": "iOS BrainblastAdmin Assets PushPreviewAppIcon (the app icon as push previews draw it)",
+      "drawnAt": 38
+    },
+    "derdExplainTalk": {
+      "source": "iOS BrainblastImages derds/Derd-Explaining2 - Talk (DerdOverlay.CharacterImage)",
+      "drawnAt": 293
+    },
+    "derdExplaining": {
+      "source": "iOS BrainblastImages derds/Derd-Explaining2 (DerdOverlay.CharacterImage)",
+      "drawnAt": 293
+    },
+    "derdWaveFlipped1": {
+      "source": "iOS BrainblastImages derds/Derd-Wave-Flipped1 (DerdOverlay.CharacterImage)",
+      "drawnAt": 293
+    },
+    "derdWaveFlipped1Smile": {
+      "source": "iOS BrainblastImages derds/Derd-Wave-Flipped1-Smile (DerdOverlay.CharacterImage)",
+      "drawnAt": 293
+    },
+    "derdWaveFlipped2": {
+      "source": "iOS BrainblastImages derds/Derd-Wave-Flipped2 (DerdOverlay.CharacterImage)",
+      "drawnAt": 293
+    },
+    "derdWaveFlipped2Smile": {
+      "source": "iOS BrainblastImages derds/Derd-Wave-Flipped2-Smile (DerdOverlay.CharacterImage)",
+      "drawnAt": 293
+    },
+    "derdWaveTalk": {
+      "source": "iOS BrainblastImages derds/Derd-Wave-Talk (DerdOverlay.CharacterImage)",
+      "drawnAt": 293
+    },
+    "flame": {
+      "source": "iOS BrainblastImages Home/Icon-Flame (Image.brainblast(.iconFlame)), 500px: the largest the source has",
+      "drawnAt": 250
+    },
+    "flameGrey": {
+      "source": "flame, desaturated (iOS draws it with .saturation(0)), for the unlit flame",
+      "drawnAt": 250
+    }
+  }
+}

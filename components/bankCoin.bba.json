@@ -1,0 +1,119 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "bankCoin",
+  "doc": "The level end bank coin: a 42pt solid coin with a 5pt rim, posed every frame by the host as it rises off its question tab, tumbles to the goal ring and lies flat (tilt and turn), with the flat tab circle it starts under, the face swap from the tab color to the ring color, and the ring-colored glow while it flies. At tilt acos(64/84) it rests tipped back like the path coin; at 0 it faces the viewer. Source: iOS HomeLevelsGame.BankCoinView, BankCoinFlight+Pose and LevelEndBank.Brainblast+UIKit.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "number": { "type": "text", "default": "3" },
+      "ring": {
+        "type": "enum",
+        "values": ["easy", "medium", "hard"],
+        "default": "easy",
+        "doc": "The ring it banks into: its face once turned and its rim always"
+      },
+      "outcome": {
+        "type": "enum",
+        "values": ["none", "right", "wrong"],
+        "default": "none",
+        "doc": "The face the coin shows before it turns: right (including fixed) or wrong; none shows the ring's face. Its back always shows the ring's face"
+      },
+      "tilt": {
+        "type": "number",
+        "default": 0.7044,
+        "doc": "Radians the coin's top is tipped away from facing the viewer (iOS setRotation x): 0 faces the viewer, acos(64/84) is the resting tilt, and it tumbles past pi to show its back"
+      },
+      "turn": {
+        "type": "number",
+        "default": 0,
+        "doc": "Radians the coin turns side to side (iOS setRotation y), positive turning its right side away"
+      },
+      "tabAlpha": {
+        "type": "number",
+        "default": 0,
+        "doc": "The flat question-tab circle the coin starts under, 0 to 1"
+      },
+      "tabRight": {
+        "type": "bool",
+        "default": true,
+        "doc": "The tab circle in the correct color (right or fixed), else the incorrect color"
+      },
+      "glowing": { "type": "bool", "default": false, "doc": "The soft ring-colored glow while the coin moves" }
+    },
+    "width": 64,
+    "height": 64,
+    "parts": {
+      "coin": {
+        "type": "ellipse",
+        "width": 42,
+        "height": 32,
+        "viewAngle": "acos(64 / 84)",
+        "extrude": 5,
+        "fill": "token:shared.accents.green.base",
+        "extrudeFill": "token:shared.accents.green.deep",
+        "doc": "Tipped back acos(64/84) at rest with a 5pt rim (7.7pt deep in 3D); its face centered in the 64pt box",
+        "children": {
+          "coinNumber": {
+            "type": "text",
+            "text": "=number",
+            "style": "token:type.tabNumber",
+            "color": "token:shared.text.overlay"
+          }
+        },
+        "tiltX": "tilt - acos(64 / 84)",
+        "tiltY": "turn",
+        "translateY": 2.5,
+        "backFill": "token:shared.accents.green.base",
+        "shadowColor": "token:shared.accents.green.base",
+        "shadowRadius": 12,
+        "shadowOpacity": "glowing * 0.6",
+        "lit": false
+      },
+      "tab": {
+        "type": "ellipse",
+        "width": 38,
+        "height": 38,
+        "fill": "token:shared.status.answer.correct",
+        "opacity": "tabAlpha",
+        "doc": "The flat question-tab circle the coin starts under (iOS tabFace), above the coin",
+        "children": {
+          "tabNumber": {
+            "type": "text",
+            "text": "=number",
+            "style": "token:type.tabNumber",
+            "color": "token:shared.text.overlay"
+          }
+        }
+      }
+    },
+    "variants": {
+      "ring": {
+        "medium": {
+          "coin.fill": "token:shared.accents.orange.base",
+          "coin.extrudeFill": "token:shared.accents.orange.deep",
+          "coin.backFill": "token:shared.accents.orange.base",
+          "coin.shadowColor": "token:shared.accents.orange.base"
+        },
+        "hard": {
+          "coin.fill": "token:shared.accents.red.strong",
+          "coin.extrudeFill": "token:shared.accents.red.deep",
+          "coin.backFill": "token:shared.accents.red.strong",
+          "coin.shadowColor": "token:shared.accents.red.strong"
+        },
+        "easy": {
+          "coin.backFill": "token:shared.accents.green.base",
+          "coin.shadowColor": "token:shared.accents.green.base"
+        }
+      },
+      "outcome": {
+        "right": { "coin.fill": "token:shared.status.answer.correct" },
+        "wrong": { "coin.fill": "token:shared.status.answer.incorrect" }
+      },
+      "tabRight": { "false": { "tab.fill": "token:shared.status.answer.incorrect" } }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "=number" }
+  }
+}

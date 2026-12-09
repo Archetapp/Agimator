@@ -1,0 +1,614 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "toast",
+  "doc": "A toast. Standard: a capsule card with the success, error or info disc, the message and an optional subtitle (iOS ToastView, Toast.Brainblast). Subtle: the small status chip the For You reprojection shows, a tinted capsule with the status glyph and a one-line message that grows out of a glyph bubble (iOS ToastLiquidStatusView and ToastStatusChipStyle). The chip draws the opaque surface iOS falls back to under Reduce Transparency, card under the status tint, in place of iOS 26 Liquid Glass.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "message": { "type": "text", "default": "Saved to your plan" },
+      "subtitle": { "type": "text", "default": "" },
+      "hasSubtitle": { "type": "bool", "default": false },
+      "kind": { "type": "enum", "values": ["success", "error", "info"], "default": "success" },
+      "prominence": {
+        "type": "enum",
+        "values": ["standard", "subtle"],
+        "default": "standard",
+        "doc": "subtle is the compact status chip (BrainblastToast.Prominence)"
+      }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "capsule": {
+        "type": "rect",
+        "width": "hug",
+        "height": "hug",
+        "cornerRadius": "token:radius.sheet",
+        "padding": ["token:space.sm", "token:space.button", "token:space.sm", "token:space.button"],
+        "fill": "token:shared.surfaces.card",
+        "stroke": "token:shared.border.default alpha(0.2)",
+        "strokeWidth": 1,
+        "shadow": "token:shadow.toast",
+        "stack": "row",
+        "gap": "token:space.sm",
+        "children": {
+          "disc": {
+            "type": "ellipse",
+            "width": 32,
+            "height": 32,
+            "fill": "token:shared.status.feedback.success",
+            "children": {
+              "discIcon": {
+                "type": "path",
+                "width": 14,
+                "height": 14,
+                "viewBox": [0, 0, 24, 24],
+                "d": "M3.932 14.102 L8.432 18.502 A2.1 2.1 0 0 0 11.368 15.498 L6.868 11.098 A2.1 2.1 0 0 0 3.932 14.102 Z M11.484 18.378 L20.184 8.378 A2.1 2.1 0 0 0 17.016 5.622 L8.316 15.622 A2.1 2.1 0 0 0 11.484 18.378 Z",
+                "fill": "token:shared.text.overlay"
+              }
+            }
+          },
+          "texts": {
+            "type": "group",
+            "stack": "column",
+            "gap": "token:space.xxxs",
+            "width": "hug",
+            "height": "hug",
+            "children": {
+              "messageText": {
+                "type": "text",
+                "text": "=message",
+                "style": "token:type.toastMessage",
+                "color": "token:shared.text.primary",
+                "alignX": "start"
+              },
+              "subtitleText": {
+                "type": "text",
+                "text": "=subtitle",
+                "style": "token:type.toastSubtitle",
+                "color": "token:shared.text.primary alpha(0.7)",
+                "alignX": "start",
+                "height": 0,
+                "opacity": 0
+              }
+            }
+          }
+        }
+      },
+      "chip": {
+        "type": "group",
+        "width": "hug",
+        "height": "hug",
+        "doc": "The subtle chip, sized by chipSizer like iOS's hidden expanded content",
+        "children": {
+          "chipSizer": {
+            "type": "group",
+            "stack": "row",
+            "gap": "token:space.tight",
+            "padding": ["token:space.tight", "token:space.compact", "token:space.tight", "token:space.compact"],
+            "width": "hug",
+            "height": "hug",
+            "minHeight": 30,
+            "opacity": 0,
+            "children": {
+              "sizerIcon": { "type": "group", "width": 14, "height": 14 },
+              "sizerTexts": {
+                "type": "group",
+                "stack": "column",
+                "gap": "token:space.xxxs",
+                "width": "hug",
+                "height": "hug",
+                "children": {
+                  "sizerMessage": {
+                    "type": "text",
+                    "text": "=message",
+                    "style": "token:type.caption",
+                    "color": "token:shared.text.primary",
+                    "alignX": "start",
+                    "maxLines": 1
+                  },
+                  "sizerSubtitle": {
+                    "type": "text",
+                    "text": "=subtitle",
+                    "style": "token:type.toastChipSubtitle",
+                    "color": "token:shared.text.primary",
+                    "alignX": "start",
+                    "maxLines": 2,
+                    "height": 0
+                  }
+                }
+              }
+            }
+          },
+          "leftCap": {
+            "type": "rect",
+            "width": 30,
+            "alignX": "start",
+            "cornerRadius": "token:radius.bubble",
+            "fill": "token:toast.chipSuccess"
+          },
+          "rightCap": {
+            "type": "rect",
+            "width": 30,
+            "alignX": "end",
+            "cornerRadius": "token:radius.bubble",
+            "fill": "token:toast.chipSuccess"
+          },
+          "middleArea": {
+            "type": "group",
+            "padding": [0, 15, 0, 15],
+            "children": {
+              "middle": {
+                "type": "rect",
+                "fill": "token:toast.chipSuccess",
+                "doc": "The chip between its caps' centers; it narrows to nothing while the caps meet in the middle as the glyph bubble"
+              }
+            }
+          },
+          "clipBox": {
+            "type": "rect",
+            "cornerRadius": "token:radius.bubble",
+            "clip": true,
+            "doc": "The capsule outline that clips the message, like iOS's Capsule clip; it narrows with the chip",
+            "children": {
+              "chipLabel": {
+                "type": "group",
+                "padding": ["token:space.tight", "token:space.compact", "token:space.tight", 30],
+                "doc": "Counter-scaled against middle, so the message keeps its size and place while the clip grows",
+                "children": {
+                  "chipTexts": {
+                    "type": "group",
+                    "stack": "column",
+                    "gap": "token:space.xxxs",
+                    "width": "hug",
+                    "height": "hug",
+                    "alignX": "start",
+                    "anchorX": 0,
+                    "children": {
+                      "chipMessage": {
+                        "type": "text",
+                        "text": "=message",
+                        "style": "token:type.caption",
+                        "color": "token:shared.text.primary",
+                        "alignX": "start",
+                        "maxLines": 1
+                      },
+                      "chipSubtitle": {
+                        "type": "text",
+                        "text": "=subtitle",
+                        "style": "token:type.toastChipSubtitle",
+                        "color": "token:shared.text.primary",
+                        "alignX": "start",
+                        "maxLines": 2,
+                        "height": 0,
+                        "opacity": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "chipIcon": {
+            "type": "path",
+            "width": 13,
+            "height": 13,
+            "alignX": "start",
+            "translateX": 10.5,
+            "viewBox": [0, 0, 24, 24],
+            "d": "M3.932 14.102 L8.432 18.502 A2.1 2.1 0 0 0 11.368 15.498 L6.868 11.098 A2.1 2.1 0 0 0 3.932 14.102 Z M11.484 18.378 L20.184 8.378 A2.1 2.1 0 0 0 17.016 5.622 L8.316 15.622 A2.1 2.1 0 0 0 11.484 18.378 Z",
+            "fill": "token:toast.chipSuccessForeground"
+          }
+        }
+      }
+    },
+    "variants": {
+      "kind": {
+        "error": {
+          "disc.fill": "token:shared.status.feedback.error",
+          "discIcon.d": "M4.586 7.414 L16.586 19.414 A2.0 2.0 0 0 0 19.414 16.586 L7.414 4.586 A2.0 2.0 0 0 0 4.586 7.414 Z M16.586 4.586 L4.586 16.586 A2.0 2.0 0 0 0 7.414 19.414 L19.414 7.414 A2.0 2.0 0 0 0 16.586 4.586 Z",
+          "leftCap.fill": "token:toast.chipError",
+          "rightCap.fill": "token:toast.chipError",
+          "middle.fill": "token:toast.chipError",
+          "chipIcon.fill": "token:toast.chipErrorForeground",
+          "chipIcon.d": "M4.586 7.414 L16.586 19.414 A2.0 2.0 0 0 0 19.414 16.586 L7.414 4.586 A2.0 2.0 0 0 0 4.586 7.414 Z M16.586 4.586 L4.586 16.586 A2.0 2.0 0 0 0 7.414 19.414 L19.414 7.414 A2.0 2.0 0 0 0 16.586 4.586 Z"
+        },
+        "info": {
+          "disc.fill": "token:shared.brand.primary",
+          "discIcon.d": "M10.1 5.6 A1.9 1.9 0 1 0 13.9 5.6 A1.9 1.9 0 1 0 10.1 5.6 Z M10.1 10.4 L10.1 19.4 A1.9 1.9 0 0 0 13.9 19.4 L13.9 10.4 A1.9 1.9 0 0 0 10.1 10.4 Z",
+          "leftCap.fill": "token:toast.chipInfo",
+          "rightCap.fill": "token:toast.chipInfo",
+          "middle.fill": "token:toast.chipInfo",
+          "chipIcon.fill": "token:toast.chipInfoForeground",
+          "chipIcon.d": "M10.1 5.6 A1.9 1.9 0 1 0 13.9 5.6 A1.9 1.9 0 1 0 10.1 5.6 Z M10.1 10.4 L10.1 19.4 A1.9 1.9 0 0 0 13.9 19.4 L13.9 10.4 A1.9 1.9 0 0 0 10.1 10.4 Z"
+        }
+      },
+      "hasSubtitle": {
+        "true": {
+          "subtitleText.height": "hug",
+          "subtitleText.opacity": 1,
+          "sizerSubtitle.height": "hug",
+          "chipSubtitle.height": "hug",
+          "chipSubtitle.opacity": 1
+        }
+      },
+      "prominence": {
+        "standard": { "chip.width": 0, "chip.height": 0, "chip.opacity": 0 },
+        "subtle": { "capsule.width": 0, "capsule.height": 0, "capsule.padding": 0, "capsule.opacity": 0 }
+      }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "=message" },
+    "timelines": {
+      "show": {
+        "doc": "The toast slides down from above the screen's top (its 62pt of top padding plus its height) and fades in, on a spring (0.45, 0.85) (ToastPresenter, move(edge: .top) with opacity).",
+        "duration": 36,
+        "tracks": [
+          {
+            "part": "capsule",
+            "field": "translateY",
+            "keys": [[0, "-(height + 62)", "springResponse(0.45, 0.85)"], [36, 0]]
+          },
+          { "part": "capsule", "field": "opacity", "keys": [[0, 0, "springResponse(0.45, 0.85)"], [36, 1]] }
+        ]
+      },
+      "hide": {
+        "doc": "The toast slides back up and fades on the same spring (0.45, 0.85); iOS hides its window 0.22s in, so it vanishes there and stays gone (ToastPresenter).",
+        "duration": 13.2,
+        "tracks": [
+          {
+            "part": "capsule",
+            "field": "translateY",
+            "keys": [
+              [0, "-(height + 62) * 0.0", "linear"],
+              [2, "-(height + 62) * 0.0832", "linear"],
+              [4, "-(height + 62) * 0.2557", "linear"],
+              [6, "-(height + 62) * 0.4433", "linear"],
+              [8, "-(height + 62) * 0.6102", "linear"],
+              [10, "-(height + 62) * 0.7432", "linear"],
+              [12, "-(height + 62) * 0.8412", "linear"],
+              [13.2, "-(height + 62) * 0.8851"]
+            ]
+          },
+          {
+            "part": "capsule",
+            "field": "opacity",
+            "keys": [
+              [0, 1, "linear"],
+              [2, 0.9168, "linear"],
+              [4, 0.7443, "linear"],
+              [6, 0.5567, "linear"],
+              [8, 0.3898, "linear"],
+              [10, 0.2568, "linear"],
+              [12, 0.1588, "linear"],
+              [13.2, 0.1149],
+              [13.2, 0]
+            ]
+          }
+        ],
+        "hold": true
+      },
+      "showSubtle": {
+        "doc": "The subtle chip emerges and grows: it drops 30pt (18pt source inset + 12pt gap) and fades in as a glyph bubble on iOS's interpolatingSpring(stiffness 250, damping 24); 0.3s in the capsule widens to the message on spring(duration 0.5, bounce 0.28) while the glyph slides to the leading edge, and 0.12s after that the message rises 4pt, grows from 0.94 at its leading edge and fades in on spring(duration 0.32, bounce 0.24) (ToastPresenter.animateStatusEntrance, ToastMotion).",
+        "duration": 60,
+        "tracks": [
+          {
+            "part": "leftCap",
+            "field": "translateX",
+            "keys": [
+              [0, "(width - 30) / 2 * 1.0", "hold"],
+              [18, "(width - 30) / 2 * 1.0"],
+              [20, "(width - 30) / 2 * 0.9285"],
+              [22, "(width - 30) / 2 * 0.7689"],
+              [24, "(width - 30) / 2 * 0.5817"],
+              [26, "(width - 30) / 2 * 0.4038"],
+              [28, "(width - 30) / 2 * 0.254"],
+              [30, "(width - 30) / 2 * 0.1391"],
+              [32, "(width - 30) / 2 * 0.0582"],
+              [34, "(width - 30) / 2 * 0.0063"],
+              [36, "(width - 30) / 2 * -0.0228"],
+              [38, "(width - 30) / 2 * -0.0358"],
+              [40, "(width - 30) / 2 * -0.0383"],
+              [42, "(width - 30) / 2 * -0.0347"],
+              [44, "(width - 30) / 2 * -0.0282"],
+              [46, "(width - 30) / 2 * -0.021"],
+              [48, "(width - 30) / 2 * -0.0143"],
+              [50, "(width - 30) / 2 * -0.0088"],
+              [52, "(width - 30) / 2 * -0.0046"],
+              [54, "(width - 30) / 2 * -0.0018"],
+              [56, "(width - 30) / 2 * 0.0"],
+              [58, "(width - 30) / 2 * 0.001"],
+              [60, "(width - 30) / 2 * 0.0"]
+            ]
+          },
+          {
+            "part": "rightCap",
+            "field": "translateX",
+            "keys": [
+              [0, "-(width - 30) / 2 * 1.0", "hold"],
+              [18, "-(width - 30) / 2 * 1.0"],
+              [20, "-(width - 30) / 2 * 0.9285"],
+              [22, "-(width - 30) / 2 * 0.7689"],
+              [24, "-(width - 30) / 2 * 0.5817"],
+              [26, "-(width - 30) / 2 * 0.4038"],
+              [28, "-(width - 30) / 2 * 0.254"],
+              [30, "-(width - 30) / 2 * 0.1391"],
+              [32, "-(width - 30) / 2 * 0.0582"],
+              [34, "-(width - 30) / 2 * 0.0063"],
+              [36, "-(width - 30) / 2 * -0.0228"],
+              [38, "-(width - 30) / 2 * -0.0358"],
+              [40, "-(width - 30) / 2 * -0.0383"],
+              [42, "-(width - 30) / 2 * -0.0347"],
+              [44, "-(width - 30) / 2 * -0.0282"],
+              [46, "-(width - 30) / 2 * -0.021"],
+              [48, "-(width - 30) / 2 * -0.0143"],
+              [50, "-(width - 30) / 2 * -0.0088"],
+              [52, "-(width - 30) / 2 * -0.0046"],
+              [54, "-(width - 30) / 2 * -0.0018"],
+              [56, "-(width - 30) / 2 * 0.0"],
+              [58, "-(width - 30) / 2 * 0.001"],
+              [60, "-(width - 30) / 2 * 0.0"]
+            ]
+          },
+          {
+            "part": "clipBox",
+            "field": "scaleX",
+            "keys": [
+              [0, "(30 + (width - 30) * 0.0) / width", "hold"],
+              [18, "(30 + (width - 30) * 0.0) / width"],
+              [20, "(30 + (width - 30) * 0.0715) / width"],
+              [22, "(30 + (width - 30) * 0.2311) / width"],
+              [24, "(30 + (width - 30) * 0.4183) / width"],
+              [26, "(30 + (width - 30) * 0.5962) / width"],
+              [28, "(30 + (width - 30) * 0.746) / width"],
+              [30, "(30 + (width - 30) * 0.8609) / width"],
+              [32, "(30 + (width - 30) * 0.9418) / width"],
+              [34, "(30 + (width - 30) * 0.9937) / width"],
+              [36, "(30 + (width - 30) * 1.0228) / width"],
+              [38, "(30 + (width - 30) * 1.0358) / width"],
+              [40, "(30 + (width - 30) * 1.0383) / width"],
+              [42, "(30 + (width - 30) * 1.0347) / width"],
+              [44, "(30 + (width - 30) * 1.0282) / width"],
+              [46, "(30 + (width - 30) * 1.021) / width"],
+              [48, "(30 + (width - 30) * 1.0143) / width"],
+              [50, "(30 + (width - 30) * 1.0088) / width"],
+              [52, "(30 + (width - 30) * 1.0046) / width"],
+              [54, "(30 + (width - 30) * 1.0018) / width"],
+              [56, "(30 + (width - 30) * 1.0) / width"],
+              [58, "(30 + (width - 30) * 0.999) / width"],
+              [60, "(30 + (width - 30) * 1.0) / width"]
+            ]
+          },
+          {
+            "part": "chipLabel",
+            "field": "scaleX",
+            "keys": [
+              [0, "width / (30 + (width - 30) * 0.0)", "hold"],
+              [18, "width / (30 + (width - 30) * 0.0)"],
+              [20, "width / (30 + (width - 30) * 0.0715)"],
+              [22, "width / (30 + (width - 30) * 0.2311)"],
+              [24, "width / (30 + (width - 30) * 0.4183)"],
+              [26, "width / (30 + (width - 30) * 0.5962)"],
+              [28, "width / (30 + (width - 30) * 0.746)"],
+              [30, "width / (30 + (width - 30) * 0.8609)"],
+              [32, "width / (30 + (width - 30) * 0.9418)"],
+              [34, "width / (30 + (width - 30) * 0.9937)"],
+              [36, "width / (30 + (width - 30) * 1.0228)"],
+              [38, "width / (30 + (width - 30) * 1.0358)"],
+              [40, "width / (30 + (width - 30) * 1.0383)"],
+              [42, "width / (30 + (width - 30) * 1.0347)"],
+              [44, "width / (30 + (width - 30) * 1.0282)"],
+              [46, "width / (30 + (width - 30) * 1.021)"],
+              [48, "width / (30 + (width - 30) * 1.0143)"],
+              [50, "width / (30 + (width - 30) * 1.0088)"],
+              [52, "width / (30 + (width - 30) * 1.0046)"],
+              [54, "width / (30 + (width - 30) * 1.0018)"],
+              [56, "width / (30 + (width - 30) * 1.0)"],
+              [58, "width / (30 + (width - 30) * 0.999)"],
+              [60, "width / (30 + (width - 30) * 1.0)"]
+            ]
+          },
+          {
+            "part": "chipIcon",
+            "field": "translateX",
+            "keys": [
+              [0, "(width / 2 - 17) * 1.0", "hold"],
+              [18, "(width / 2 - 17) * 1.0"],
+              [20, "(width / 2 - 17) * 0.9285"],
+              [22, "(width / 2 - 17) * 0.7689"],
+              [24, "(width / 2 - 17) * 0.5817"],
+              [26, "(width / 2 - 17) * 0.4038"],
+              [28, "(width / 2 - 17) * 0.254"],
+              [30, "(width / 2 - 17) * 0.1391"],
+              [32, "(width / 2 - 17) * 0.0582"],
+              [34, "(width / 2 - 17) * 0.0063"],
+              [36, "(width / 2 - 17) * -0.0228"],
+              [38, "(width / 2 - 17) * -0.0358"],
+              [40, "(width / 2 - 17) * -0.0383"],
+              [42, "(width / 2 - 17) * -0.0347"],
+              [44, "(width / 2 - 17) * -0.0282"],
+              [46, "(width / 2 - 17) * -0.021"],
+              [48, "(width / 2 - 17) * -0.0143"],
+              [50, "(width / 2 - 17) * -0.0088"],
+              [52, "(width / 2 - 17) * -0.0046"],
+              [54, "(width / 2 - 17) * -0.0018"],
+              [56, "(width / 2 - 17) * 0.0"],
+              [58, "(width / 2 - 17) * 0.001"],
+              [60, "(width / 2 - 17) * 0.0"]
+            ]
+          },
+          { "part": "chip", "field": "translateY", "keys": [[0, -30, "springResponse(0.3974, 0.7589)"], [60, 0]] },
+          { "part": "chip", "field": "opacity", "keys": [[0, 0, "springResponse(0.3974, 0.7589)"], [60, 1]] },
+          {
+            "part": "chipTexts",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [25.2, 0, "springResponse(0.32, 0.76)"], [60, 1]]
+          },
+          {
+            "part": "chipTexts",
+            "field": "scale",
+            "keys": [[0, 0.94, "hold"], [25.2, 0.94, "springResponse(0.32, 0.76)"], [60, 1]]
+          },
+          {
+            "part": "chipTexts",
+            "field": "translateY",
+            "keys": [[0, 4, "hold"], [25.2, 4, "springResponse(0.32, 0.76)"], [60, 0]]
+          },
+          {
+            "part": "middle",
+            "field": "scaleX",
+            "keys": [
+              [0, 0, "hold"],
+              [18, 0],
+              [20, 0.0715],
+              [22, 0.2311],
+              [24, 0.4183],
+              [26, 0.5962],
+              [28, 0.746],
+              [30, 0.8609],
+              [32, 0.9418],
+              [34, 0.9937],
+              [36, 1.0228],
+              [38, 1.0358],
+              [40, 1.0383],
+              [42, 1.0347],
+              [44, 1.0282],
+              [46, 1.021],
+              [48, 1.0143],
+              [50, 1.0088],
+              [52, 1.0046],
+              [54, 1.0018],
+              [56, 1],
+              [58, 0.999],
+              [60, 1]
+            ]
+          }
+        ],
+        "with": { "prominence": "subtle" }
+      },
+      "hideSubtle": {
+        "doc": "The subtle chip folds away: the message fades, sinks 4pt and shrinks to 0.94 (easeIn 0.1s), the capsule closes on the glyph on spring(duration 0.28, bounce 0.12), then at 0.38s the bubble rises 30pt and fades (easeInOut 0.32s) and stays gone (ToastPresenter.hide, ToastMotion).",
+        "duration": 42,
+        "tracks": [
+          {
+            "part": "leftCap",
+            "field": "translateX",
+            "keys": [
+              [0, "(width - 30) / 2 * 0.0", "hold"],
+              [6, "(width - 30) / 2 * 0.0"],
+              [8, "(width - 30) / 2 * 0.1809"],
+              [10, "(width - 30) / 2 * 0.4728"],
+              [12, "(width - 30) / 2 * 0.7078"],
+              [14, "(width - 30) / 2 * 0.8576"],
+              [16, "(width - 30) / 2 * 0.9401"],
+              [18, "(width - 30) / 2 * 0.98"],
+              [20, "(width - 30) / 2 * 0.9967"],
+              [22, "(width - 30) / 2 * 1.0021"],
+              [22.8, "(width - 30) / 2 * 1.0"],
+              [42, "(width - 30) / 2 * 1.0"]
+            ]
+          },
+          {
+            "part": "rightCap",
+            "field": "translateX",
+            "keys": [
+              [0, "-(width - 30) / 2 * 0.0", "hold"],
+              [6, "-(width - 30) / 2 * 0.0"],
+              [8, "-(width - 30) / 2 * 0.1809"],
+              [10, "-(width - 30) / 2 * 0.4728"],
+              [12, "-(width - 30) / 2 * 0.7078"],
+              [14, "-(width - 30) / 2 * 0.8576"],
+              [16, "-(width - 30) / 2 * 0.9401"],
+              [18, "-(width - 30) / 2 * 0.98"],
+              [20, "-(width - 30) / 2 * 0.9967"],
+              [22, "-(width - 30) / 2 * 1.0021"],
+              [22.8, "-(width - 30) / 2 * 1.0"],
+              [42, "-(width - 30) / 2 * 1.0"]
+            ]
+          },
+          {
+            "part": "clipBox",
+            "field": "scaleX",
+            "keys": [
+              [0, "(30 + (width - 30) * 1.0) / width", "hold"],
+              [6, "(30 + (width - 30) * 1.0) / width"],
+              [8, "(30 + (width - 30) * 0.8191) / width"],
+              [10, "(30 + (width - 30) * 0.5272) / width"],
+              [12, "(30 + (width - 30) * 0.2922) / width"],
+              [14, "(30 + (width - 30) * 0.1424) / width"],
+              [16, "(30 + (width - 30) * 0.0599) / width"],
+              [18, "(30 + (width - 30) * 0.02) / width"],
+              [20, "(30 + (width - 30) * 0.0033) / width"],
+              [22, "(30 + (width - 30) * -0.0021) / width"],
+              [22.8, "(30 + (width - 30) * 0.0) / width"],
+              [42, "(30 + (width - 30) * 0.0) / width"]
+            ]
+          },
+          {
+            "part": "chipLabel",
+            "field": "scaleX",
+            "keys": [
+              [0, "width / (30 + (width - 30) * 1.0)", "hold"],
+              [6, "width / (30 + (width - 30) * 1.0)"],
+              [8, "width / (30 + (width - 30) * 0.8191)"],
+              [10, "width / (30 + (width - 30) * 0.5272)"],
+              [12, "width / (30 + (width - 30) * 0.2922)"],
+              [14, "width / (30 + (width - 30) * 0.1424)"],
+              [16, "width / (30 + (width - 30) * 0.0599)"],
+              [18, "width / (30 + (width - 30) * 0.02)"],
+              [20, "width / (30 + (width - 30) * 0.0033)"],
+              [22, "width / (30 + (width - 30) * -0.0021)"],
+              [22.8, "width / (30 + (width - 30) * 0.0)"],
+              [42, "width / (30 + (width - 30) * 0.0)"]
+            ]
+          },
+          {
+            "part": "chipIcon",
+            "field": "translateX",
+            "keys": [
+              [0, "(width / 2 - 17) * 0.0", "hold"],
+              [6, "(width / 2 - 17) * 0.0"],
+              [8, "(width / 2 - 17) * 0.1809"],
+              [10, "(width / 2 - 17) * 0.4728"],
+              [12, "(width / 2 - 17) * 0.7078"],
+              [14, "(width / 2 - 17) * 0.8576"],
+              [16, "(width / 2 - 17) * 0.9401"],
+              [18, "(width / 2 - 17) * 0.98"],
+              [20, "(width / 2 - 17) * 0.9967"],
+              [22, "(width / 2 - 17) * 1.0021"],
+              [22.8, "(width / 2 - 17) * 1.0"],
+              [42, "(width / 2 - 17) * 1.0"]
+            ]
+          },
+          { "part": "chipTexts", "field": "opacity", "keys": [[0, 1, "easeIn"], [6, 0]] },
+          { "part": "chipTexts", "field": "scale", "keys": [[0, 1, "easeIn"], [6, 0.94]] },
+          { "part": "chipTexts", "field": "translateY", "keys": [[0, 0, "easeIn"], [6, 4]] },
+          { "part": "chip", "field": "translateY", "keys": [[0, 0, "hold"], [22.8, 0, "easeInOut"], [42, -30]] },
+          { "part": "chip", "field": "opacity", "keys": [[0, 1, "hold"], [22.8, 1, "easeInOut"], [42, 0]] },
+          {
+            "part": "middle",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "hold"],
+              [6, 1],
+              [8, 0.8191],
+              [10, 0.5272],
+              [12, 0.2922],
+              [14, 0.1424],
+              [16, 0.0599],
+              [18, 0.02],
+              [20, 0.0033],
+              [22, -0.0021],
+              [22.8, 0],
+              [42, 0]
+            ]
+          }
+        ],
+        "hold": true,
+        "with": { "prominence": "subtle" }
+      }
+    }
+  }
+}

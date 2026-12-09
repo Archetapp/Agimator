@@ -1,0 +1,36 @@
+{
+  "bba": 0,
+  "name": "strokes",
+  "doc": "A strokes node held through drawings in the stroke encoding (one stroke, two strokes, empty), and a random sequence over three timelines.",
+  "fps": 49,
+  "params": { "orderSeed": { "default": 3 } },
+  "nodes": {
+    "bolt": {
+      "type": "strokes",
+      "x": 42,
+      "y": 37,
+      "width": 84,
+      "height": 74,
+      "fill": "token:shared.accents.lightning",
+      "widthScale": 1.5
+    }
+  },
+  "timelines": {
+    "first": {
+      "duration": 10,
+      "tracks": [
+        {
+          "target": "bolt",
+          "prop": "strokes",
+          "keys": [[0, "100,200,50 300,400,70"], [3, "120,210,60|500,500,40 600,550,20 700,520,10"], [6, ""]]
+        }
+      ]
+    },
+    "second": {
+      "duration": 4,
+      "tracks": [{ "target": "bolt", "prop": "strokes", "keys": [[0, "-50,1100,80 1050,-20,30"], [2, ""]] }]
+    },
+    "third": { "duration": 2, "tracks": [{ "target": "bolt", "prop": "strokes", "keys": [[0, ""]] }] }
+  },
+  "sequences": { "shuffle": { "random": ["first", "second", "third"], "seed": "orderSeed * 7" } }
+}

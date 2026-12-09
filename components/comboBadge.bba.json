@@ -1,0 +1,455 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "comboBadge",
+  "doc": "The combo under the progress bar: Combo and xN in green, no background. Source: iOS GameProgressCombo.Badge.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "count": { "type": "text", "default": "×3" },
+      "burst": {
+        "type": "bool",
+        "default": false,
+        "doc": "Counts of 5 or more: a mini confetti puff behind the text when it shows"
+      }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "badge": {
+        "type": "group",
+        "width": "hug",
+        "height": "hug",
+        "doc": "The badge as iOS inserts it: the text and, for big combos, the confetti, moving and fading together",
+        "children": {
+          "confetti": {
+            "type": "group",
+            "opacity": "0.55 * burst",
+            "doc": "iOS MiniContentView: 30 seeded pieces from the center, 11 to 28pt out, scaled 0.28 and at 0.55 opacity",
+            "children": {
+              "bit0": {
+                "type": "rect",
+                "width": 1.218,
+                "height": 0.816,
+                "fill": "token:shared.status.feedback.success",
+                "opacity": 0,
+                "cornerRadius": 0
+              },
+              "bit1": {
+                "type": "path",
+                "width": 1.605,
+                "height": 1.311,
+                "viewBox": [0, 0, 10, 10],
+                "d": "M5 0 L10 10 L0 10 Z",
+                "fill": "token:shared.status.feedback.success alpha(0.8)",
+                "opacity": 0
+              },
+              "bit2": {
+                "type": "path",
+                "width": 1.326,
+                "height": 1.111,
+                "viewBox": [0, 0, 10, 10],
+                "d": "M5 0 L10 10 L0 10 Z",
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              },
+              "bit3": {
+                "type": "rect",
+                "width": 1.37,
+                "height": 0.471,
+                "fill": "token:shared.status.feedback.success brightness(0.08)",
+                "opacity": 0,
+                "cornerRadius": 0
+              },
+              "bit4": {
+                "type": "rect",
+                "width": 1.166,
+                "height": 0.409,
+                "fill": "token:shared.status.feedback.success brightness(-0.12)",
+                "opacity": 0,
+                "cornerRadius": 0
+              },
+              "bit5": {
+                "type": "ellipse",
+                "width": 2.086,
+                "height": 2.086,
+                "fill": "token:shared.accents.green.base saturation(-0.15)",
+                "opacity": 0
+              },
+              "bit6": {
+                "type": "ellipse",
+                "width": 2.104,
+                "height": 2.104,
+                "fill": "token:shared.status.feedback.success",
+                "opacity": 0
+              },
+              "bit7": {
+                "type": "rect",
+                "width": 1.124,
+                "height": 0.474,
+                "fill": "token:shared.status.feedback.success alpha(0.8)",
+                "opacity": 0,
+                "cornerRadius": 0
+              },
+              "bit8": {
+                "type": "ellipse",
+                "width": 1.438,
+                "height": 1.438,
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              },
+              "bit9": {
+                "type": "ellipse",
+                "width": 1.838,
+                "height": 1.838,
+                "fill": "token:shared.status.feedback.success brightness(0.08)",
+                "opacity": 0
+              },
+              "bit10": {
+                "type": "path",
+                "width": 1.226,
+                "height": 0.606,
+                "viewBox": [0, 0, 10, 10],
+                "d": "M5 0 L10 10 L0 10 Z",
+                "fill": "token:shared.status.feedback.success brightness(-0.12)",
+                "opacity": 0
+              },
+              "bit11": {
+                "type": "path",
+                "width": 2.026,
+                "height": 1.154,
+                "viewBox": [0, 0, 10, 10],
+                "d": "M5 0 L10 10 L0 10 Z",
+                "fill": "token:shared.accents.green.base saturation(-0.15)",
+                "opacity": 0
+              },
+              "bit12": {
+                "type": "path",
+                "width": 1.774,
+                "height": 0.828,
+                "viewBox": [0, 0, 10, 10],
+                "d": "M5 0 L10 10 L0 10 Z",
+                "fill": "token:shared.status.feedback.success",
+                "opacity": 0
+              },
+              "bit13": {
+                "type": "ellipse",
+                "width": 1.616,
+                "height": 1.616,
+                "fill": "token:shared.status.feedback.success alpha(0.8)",
+                "opacity": 0
+              },
+              "bit14": {
+                "type": "path",
+                "width": 1.715,
+                "height": 1.568,
+                "viewBox": [0, 0, 10, 10],
+                "d": "M5 0 L10 10 L0 10 Z",
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              },
+              "bit15": {
+                "type": "ellipse",
+                "width": 1.543,
+                "height": 1.543,
+                "fill": "token:shared.status.feedback.success brightness(0.08)",
+                "opacity": 0
+              },
+              "bit16": {
+                "type": "path",
+                "width": 1.213,
+                "height": 1.115,
+                "viewBox": [0, 0, 10, 10],
+                "d": "M5 0 L10 10 L0 10 Z",
+                "fill": "token:shared.status.feedback.success brightness(-0.12)",
+                "opacity": 0
+              },
+              "bit17": {
+                "type": "rect",
+                "width": 1.83,
+                "height": 0.683,
+                "fill": "token:shared.accents.green.base saturation(-0.15)",
+                "opacity": 0,
+                "cornerRadius": 0
+              },
+              "bit18": {
+                "type": "rect",
+                "width": 2.094,
+                "height": 1.303,
+                "fill": "token:shared.status.feedback.success",
+                "opacity": 0,
+                "cornerRadius": 0
+              },
+              "bit19": {
+                "type": "rect",
+                "width": 1.514,
+                "height": 0.489,
+                "fill": "token:shared.status.feedback.success alpha(0.8)",
+                "opacity": 0,
+                "cornerRadius": 0
+              },
+              "bit20": {
+                "type": "ellipse",
+                "width": 1.798,
+                "height": 1.798,
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              },
+              "bit21": {
+                "type": "ellipse",
+                "width": 2.014,
+                "height": 2.014,
+                "fill": "token:shared.status.feedback.success brightness(0.08)",
+                "opacity": 0
+              },
+              "bit22": {
+                "type": "ellipse",
+                "width": 1.653,
+                "height": 1.653,
+                "fill": "token:shared.status.feedback.success brightness(-0.12)",
+                "opacity": 0
+              },
+              "bit23": {
+                "type": "ellipse",
+                "width": 1.423,
+                "height": 1.423,
+                "fill": "token:shared.accents.green.base saturation(-0.15)",
+                "opacity": 0
+              },
+              "bit24": {
+                "type": "ellipse",
+                "width": 1.893,
+                "height": 1.893,
+                "fill": "token:shared.status.feedback.success",
+                "opacity": 0
+              },
+              "bit25": {
+                "type": "rect",
+                "width": 1.912,
+                "height": 1.193,
+                "fill": "token:shared.status.feedback.success alpha(0.8)",
+                "opacity": 0,
+                "cornerRadius": 0
+              },
+              "bit26": {
+                "type": "path",
+                "width": 1.403,
+                "height": 1.38,
+                "viewBox": [0, 0, 10, 10],
+                "d": "M5 0 L10 10 L0 10 Z",
+                "fill": "token:shared.accents.green.base",
+                "opacity": 0
+              },
+              "bit27": {
+                "type": "rect",
+                "width": 1.918,
+                "height": 1.501,
+                "fill": "token:shared.status.feedback.success brightness(0.08)",
+                "opacity": 0,
+                "cornerRadius": 0
+              },
+              "bit28": {
+                "type": "ellipse",
+                "width": 1.581,
+                "height": 1.581,
+                "fill": "token:shared.status.feedback.success brightness(-0.12)",
+                "opacity": 0
+              },
+              "bit29": {
+                "type": "ellipse",
+                "width": 1.632,
+                "height": 1.632,
+                "fill": "token:shared.accents.green.base saturation(-0.15)",
+                "opacity": 0
+              }
+            }
+          },
+          "row": {
+            "type": "group",
+            "stack": "row",
+            "gap": 3,
+            "width": "hug",
+            "height": 16,
+            "children": {
+              "word": {
+                "type": "text",
+                "text": "Combo",
+                "style": "token:type.combo",
+                "color": "token:shared.status.feedback.success"
+              },
+              "countText": {
+                "type": "text",
+                "text": "=count",
+                "style": "token:type.combo",
+                "color": "token:shared.status.feedback.success"
+              }
+            }
+          }
+        }
+      }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "=count" },
+    "timelines": {
+      "show": {
+        "doc": "The combo appears (xN, N of 2 or more): it comes in from above at 0.7 on a spring (0.28, 0.72). The host hides it after 2s. With burst, 30 confetti bits fly out from the center as it lands: each waits at the center for up to 0.08s, then eases out 11 to 28pt over 0.5 to 1s, spinning and fading (iOS ConfettiAnimation mini, seeded here; its RGB greens are the theme greens answerConfettiGreen uses).",
+        "duration": 62,
+        "tracks": [
+          { "part": "badge", "field": "scale", "keys": [[0, 0.7, "springResponse(0.28, 0.72)"], [30, 1]] },
+          { "part": "badge", "field": "translateY", "keys": [[0, -16.6, "springResponse(0.28, 0.72)"], [30, 0]] },
+          { "part": "badge", "field": "opacity", "keys": [[0, 0, "springResponse(0.28, 0.72)"], [30, 1]] },
+          { "part": "bit0", "field": "opacity", "keys": [[0, 1, "hold"], [1.86, 1, "easeOut"], [52.33, 0]] },
+          { "part": "bit0", "field": "translateX", "keys": [[0, 0, "hold"], [1.86, 0, "easeOut"], [52.33, 10.03]] },
+          { "part": "bit0", "field": "translateY", "keys": [[0, 0, "hold"], [1.86, 0, "easeOut"], [52.33, 9.445]] },
+          { "part": "bit0", "field": "rotate", "keys": [[0, 0, "hold"], [1.86, 0, "easeOut"], [52.33, -3.5088]] },
+          { "part": "bit1", "field": "opacity", "keys": [[0, 1, "hold"], [1.9, 1, "easeOut"], [32.23, 0]] },
+          { "part": "bit1", "field": "translateX", "keys": [[0, 0, "hold"], [1.9, 0, "easeOut"], [32.23, 11.203]] },
+          { "part": "bit1", "field": "translateY", "keys": [[0, 0, "hold"], [1.9, 0, "easeOut"], [32.23, 23.873]] },
+          { "part": "bit1", "field": "rotate", "keys": [[0, 0, "hold"], [1.9, 0, "easeOut"], [32.23, -5.216]] },
+          { "part": "bit2", "field": "opacity", "keys": [[0, 1, "hold"], [0.43, 1, "easeOut"], [39.24, 0]] },
+          { "part": "bit2", "field": "translateX", "keys": [[0, 0, "hold"], [0.43, 0, "easeOut"], [39.24, 18.742]] },
+          { "part": "bit2", "field": "translateY", "keys": [[0, 0, "hold"], [0.43, 0, "easeOut"], [39.24, 5.2]] },
+          { "part": "bit2", "field": "rotate", "keys": [[0, 0, "hold"], [0.43, 0, "easeOut"], [39.24, -2.4549]] },
+          { "part": "bit3", "field": "opacity", "keys": [[0, 1, "hold"], [2.55, 1, "easeOut"], [61.19, 0]] },
+          { "part": "bit3", "field": "translateX", "keys": [[0, 0, "hold"], [2.55, 0, "easeOut"], [61.19, -26.737]] },
+          { "part": "bit3", "field": "translateY", "keys": [[0, 0, "hold"], [2.55, 0, "easeOut"], [61.19, 5.421]] },
+          { "part": "bit3", "field": "rotate", "keys": [[0, 0, "hold"], [2.55, 0, "easeOut"], [61.19, -2.2182]] },
+          { "part": "bit4", "field": "opacity", "keys": [[0, 1, "hold"], [4.37, 1, "easeOut"], [59.63, 0]] },
+          { "part": "bit4", "field": "translateX", "keys": [[0, 0, "hold"], [4.37, 0, "easeOut"], [59.63, -9.414]] },
+          { "part": "bit4", "field": "translateY", "keys": [[0, 0, "hold"], [4.37, 0, "easeOut"], [59.63, -6.425]] },
+          { "part": "bit4", "field": "rotate", "keys": [[0, 0, "hold"], [4.37, 0, "easeOut"], [59.63, -3.8173]] },
+          { "part": "bit5", "field": "opacity", "keys": [[0, 1, "hold"], [4.35, 1, "easeOut"], [52.11, 0]] },
+          { "part": "bit5", "field": "translateX", "keys": [[0, 0, "hold"], [4.35, 0, "easeOut"], [52.11, -20.257]] },
+          { "part": "bit5", "field": "translateY", "keys": [[0, 0, "hold"], [4.35, 0, "easeOut"], [52.11, -0.322]] },
+          { "part": "bit5", "field": "rotate", "keys": [[0, 0, "hold"], [4.35, 0, "easeOut"], [52.11, 4.1264]] },
+          { "part": "bit6", "field": "opacity", "keys": [[0, 1, "hold"], [2.27, 1, "easeOut"], [53.76, 0]] },
+          { "part": "bit6", "field": "translateX", "keys": [[0, 0, "hold"], [2.27, 0, "easeOut"], [53.76, -26.307]] },
+          { "part": "bit6", "field": "translateY", "keys": [[0, 0, "hold"], [2.27, 0, "easeOut"], [53.76, 1.474]] },
+          { "part": "bit6", "field": "rotate", "keys": [[0, 0, "hold"], [2.27, 0, "easeOut"], [53.76, -0.4931]] },
+          { "part": "bit7", "field": "opacity", "keys": [[0, 1, "hold"], [3.2, 1, "easeOut"], [54.05, 0]] },
+          { "part": "bit7", "field": "translateX", "keys": [[0, 0, "hold"], [3.2, 0, "easeOut"], [54.05, 10.697]] },
+          { "part": "bit7", "field": "translateY", "keys": [[0, 0, "hold"], [3.2, 0, "easeOut"], [54.05, -9.787]] },
+          { "part": "bit7", "field": "rotate", "keys": [[0, 0, "hold"], [3.2, 0, "easeOut"], [54.05, 3.8136]] },
+          { "part": "bit8", "field": "opacity", "keys": [[0, 1, "hold"], [0.51, 1, "easeOut"], [32.85, 0]] },
+          { "part": "bit8", "field": "translateX", "keys": [[0, 0, "hold"], [0.51, 0, "easeOut"], [32.85, -11.158]] },
+          { "part": "bit8", "field": "translateY", "keys": [[0, 0, "hold"], [0.51, 0, "easeOut"], [32.85, -18.191]] },
+          { "part": "bit8", "field": "rotate", "keys": [[0, 0, "hold"], [0.51, 0, "easeOut"], [32.85, 1.5275]] },
+          { "part": "bit9", "field": "opacity", "keys": [[0, 1, "hold"], [1.18, 1, "easeOut"], [44.09, 0]] },
+          { "part": "bit9", "field": "translateX", "keys": [[0, 0, "hold"], [1.18, 0, "easeOut"], [44.09, -2.993]] },
+          { "part": "bit9", "field": "translateY", "keys": [[0, 0, "hold"], [1.18, 0, "easeOut"], [44.09, 18.917]] },
+          { "part": "bit9", "field": "rotate", "keys": [[0, 0, "hold"], [1.18, 0, "easeOut"], [44.09, 4.0291]] },
+          { "part": "bit10", "field": "opacity", "keys": [[0, 1, "hold"], [1.65, 1, "easeOut"], [40.55, 0]] },
+          { "part": "bit10", "field": "translateX", "keys": [[0, 0, "hold"], [1.65, 0, "easeOut"], [40.55, 16.469]] },
+          { "part": "bit10", "field": "translateY", "keys": [[0, 0, "hold"], [1.65, 0, "easeOut"], [40.55, -7.368]] },
+          { "part": "bit10", "field": "rotate", "keys": [[0, 0, "hold"], [1.65, 0, "easeOut"], [40.55, 4.4581]] },
+          { "part": "bit11", "field": "opacity", "keys": [[0, 1, "hold"], [2.72, 1, "easeOut"], [36.07, 0]] },
+          { "part": "bit11", "field": "translateX", "keys": [[0, 0, "hold"], [2.72, 0, "easeOut"], [36.07, -19.136]] },
+          { "part": "bit11", "field": "translateY", "keys": [[0, 0, "hold"], [2.72, 0, "easeOut"], [36.07, 13.418]] },
+          { "part": "bit11", "field": "rotate", "keys": [[0, 0, "hold"], [2.72, 0, "easeOut"], [36.07, -4.2981]] },
+          { "part": "bit12", "field": "opacity", "keys": [[0, 1, "hold"], [0.42, 1, "easeOut"], [53.15, 0]] },
+          { "part": "bit12", "field": "translateX", "keys": [[0, 0, "hold"], [0.42, 0, "easeOut"], [53.15, 3.478]] },
+          { "part": "bit12", "field": "translateY", "keys": [[0, 0, "hold"], [0.42, 0, "easeOut"], [53.15, 13.893]] },
+          { "part": "bit12", "field": "rotate", "keys": [[0, 0, "hold"], [0.42, 0, "easeOut"], [53.15, 0.8924]] },
+          { "part": "bit13", "field": "opacity", "keys": [[0, 1, "hold"], [0.37, 1, "easeOut"], [35.33, 0]] },
+          { "part": "bit13", "field": "translateX", "keys": [[0, 0, "hold"], [0.37, 0, "easeOut"], [35.33, 14.071]] },
+          { "part": "bit13", "field": "translateY", "keys": [[0, 0, "hold"], [0.37, 0, "easeOut"], [35.33, 4.295]] },
+          { "part": "bit13", "field": "rotate", "keys": [[0, 0, "hold"], [0.37, 0, "easeOut"], [35.33, 5.6507]] },
+          { "part": "bit14", "field": "opacity", "keys": [[0, 1, "hold"], [3.41, 1, "easeOut"], [39.82, 0]] },
+          { "part": "bit14", "field": "translateX", "keys": [[0, 0, "hold"], [3.41, 0, "easeOut"], [39.82, -18.245]] },
+          { "part": "bit14", "field": "translateY", "keys": [[0, 0, "hold"], [3.41, 0, "easeOut"], [39.82, 18.195]] },
+          { "part": "bit14", "field": "rotate", "keys": [[0, 0, "hold"], [3.41, 0, "easeOut"], [39.82, -3.0086]] },
+          { "part": "bit15", "field": "opacity", "keys": [[0, 1, "hold"], [2.27, 1, "easeOut"], [34.65, 0]] },
+          { "part": "bit15", "field": "translateX", "keys": [[0, 0, "hold"], [2.27, 0, "easeOut"], [34.65, -2.095]] },
+          { "part": "bit15", "field": "translateY", "keys": [[0, 0, "hold"], [2.27, 0, "easeOut"], [34.65, 13.495]] },
+          { "part": "bit15", "field": "rotate", "keys": [[0, 0, "hold"], [2.27, 0, "easeOut"], [34.65, 3.1873]] },
+          { "part": "bit16", "field": "opacity", "keys": [[0, 1, "hold"], [2.25, 1, "easeOut"], [43.31, 0]] },
+          { "part": "bit16", "field": "translateX", "keys": [[0, 0, "hold"], [2.25, 0, "easeOut"], [43.31, -10.768]] },
+          { "part": "bit16", "field": "translateY", "keys": [[0, 0, "hold"], [2.25, 0, "easeOut"], [43.31, 11.827]] },
+          { "part": "bit16", "field": "rotate", "keys": [[0, 0, "hold"], [2.25, 0, "easeOut"], [43.31, -5.5789]] },
+          { "part": "bit17", "field": "opacity", "keys": [[0, 1, "hold"], [4.58, 1, "easeOut"], [49.59, 0]] },
+          { "part": "bit17", "field": "translateX", "keys": [[0, 0, "hold"], [4.58, 0, "easeOut"], [49.59, 16.458]] },
+          { "part": "bit17", "field": "translateY", "keys": [[0, 0, "hold"], [4.58, 0, "easeOut"], [49.59, -10.646]] },
+          { "part": "bit17", "field": "rotate", "keys": [[0, 0, "hold"], [4.58, 0, "easeOut"], [49.59, -3.5376]] },
+          { "part": "bit18", "field": "opacity", "keys": [[0, 1, "hold"], [2.97, 1, "easeOut"], [42.71, 0]] },
+          { "part": "bit18", "field": "translateX", "keys": [[0, 0, "hold"], [2.97, 0, "easeOut"], [42.71, -7.715]] },
+          { "part": "bit18", "field": "translateY", "keys": [[0, 0, "hold"], [2.97, 0, "easeOut"], [42.71, 14.803]] },
+          { "part": "bit18", "field": "rotate", "keys": [[0, 0, "hold"], [2.97, 0, "easeOut"], [42.71, -4.256]] },
+          { "part": "bit19", "field": "opacity", "keys": [[0, 1, "hold"], [3.47, 1, "easeOut"], [45.68, 0]] },
+          { "part": "bit19", "field": "translateX", "keys": [[0, 0, "hold"], [3.47, 0, "easeOut"], [45.68, -3.916]] },
+          { "part": "bit19", "field": "translateY", "keys": [[0, 0, "hold"], [3.47, 0, "easeOut"], [45.68, 19.714]] },
+          { "part": "bit19", "field": "rotate", "keys": [[0, 0, "hold"], [3.47, 0, "easeOut"], [45.68, -0.411]] },
+          { "part": "bit20", "field": "opacity", "keys": [[0, 1, "hold"], [3.48, 1, "easeOut"], [50.65, 0]] },
+          { "part": "bit20", "field": "translateX", "keys": [[0, 0, "hold"], [3.48, 0, "easeOut"], [50.65, -2.924]] },
+          { "part": "bit20", "field": "translateY", "keys": [[0, 0, "hold"], [3.48, 0, "easeOut"], [50.65, 17.027]] },
+          { "part": "bit20", "field": "rotate", "keys": [[0, 0, "hold"], [3.48, 0, "easeOut"], [50.65, -0.2659]] },
+          { "part": "bit21", "field": "opacity", "keys": [[0, 1, "hold"], [4.21, 1, "easeOut"], [53.63, 0]] },
+          { "part": "bit21", "field": "translateX", "keys": [[0, 0, "hold"], [4.21, 0, "easeOut"], [53.63, -13.202]] },
+          { "part": "bit21", "field": "translateY", "keys": [[0, 0, "hold"], [4.21, 0, "easeOut"], [53.63, -9.176]] },
+          { "part": "bit21", "field": "rotate", "keys": [[0, 0, "hold"], [4.21, 0, "easeOut"], [53.63, 4.378]] },
+          { "part": "bit22", "field": "opacity", "keys": [[0, 1, "hold"], [3.18, 1, "easeOut"], [51.19, 0]] },
+          { "part": "bit22", "field": "translateX", "keys": [[0, 0, "hold"], [3.18, 0, "easeOut"], [51.19, 26.814]] },
+          { "part": "bit22", "field": "translateY", "keys": [[0, 0, "hold"], [3.18, 0, "easeOut"], [51.19, 2.627]] },
+          { "part": "bit22", "field": "rotate", "keys": [[0, 0, "hold"], [3.18, 0, "easeOut"], [51.19, -5.1777]] },
+          { "part": "bit23", "field": "opacity", "keys": [[0, 1, "hold"], [3.8, 1, "easeOut"], [54.93, 0]] },
+          { "part": "bit23", "field": "translateX", "keys": [[0, 0, "hold"], [3.8, 0, "easeOut"], [54.93, -7.98]] },
+          { "part": "bit23", "field": "translateY", "keys": [[0, 0, "hold"], [3.8, 0, "easeOut"], [54.93, -17.922]] },
+          { "part": "bit23", "field": "rotate", "keys": [[0, 0, "hold"], [3.8, 0, "easeOut"], [54.93, -4.6619]] },
+          { "part": "bit24", "field": "opacity", "keys": [[0, 1, "hold"], [3.91, 1, "easeOut"], [49.04, 0]] },
+          { "part": "bit24", "field": "translateX", "keys": [[0, 0, "hold"], [3.91, 0, "easeOut"], [49.04, -1.505]] },
+          { "part": "bit24", "field": "translateY", "keys": [[0, 0, "hold"], [3.91, 0, "easeOut"], [49.04, -17.666]] },
+          { "part": "bit24", "field": "rotate", "keys": [[0, 0, "hold"], [3.91, 0, "easeOut"], [49.04, -4.1096]] },
+          { "part": "bit25", "field": "opacity", "keys": [[0, 1, "hold"], [1.27, 1, "easeOut"], [57.44, 0]] },
+          { "part": "bit25", "field": "translateX", "keys": [[0, 0, "hold"], [1.27, 0, "easeOut"], [57.44, -4.384]] },
+          { "part": "bit25", "field": "translateY", "keys": [[0, 0, "hold"], [1.27, 0, "easeOut"], [57.44, 19.797]] },
+          { "part": "bit25", "field": "rotate", "keys": [[0, 0, "hold"], [1.27, 0, "easeOut"], [57.44, -1.6246]] },
+          { "part": "bit26", "field": "opacity", "keys": [[0, 1, "hold"], [2.68, 1, "easeOut"], [38.39, 0]] },
+          { "part": "bit26", "field": "translateX", "keys": [[0, 0, "hold"], [2.68, 0, "easeOut"], [38.39, 11.068]] },
+          { "part": "bit26", "field": "translateY", "keys": [[0, 0, "hold"], [2.68, 0, "easeOut"], [38.39, -11.124]] },
+          { "part": "bit26", "field": "rotate", "keys": [[0, 0, "hold"], [2.68, 0, "easeOut"], [38.39, -3.2707]] },
+          { "part": "bit27", "field": "opacity", "keys": [[0, 1, "hold"], [0.44, 1, "easeOut"], [55.18, 0]] },
+          { "part": "bit27", "field": "translateX", "keys": [[0, 0, "hold"], [0.44, 0, "easeOut"], [55.18, 1.185]] },
+          { "part": "bit27", "field": "translateY", "keys": [[0, 0, "hold"], [0.44, 0, "easeOut"], [55.18, 13.922]] },
+          { "part": "bit27", "field": "rotate", "keys": [[0, 0, "hold"], [0.44, 0, "easeOut"], [55.18, -5.661]] },
+          { "part": "bit28", "field": "opacity", "keys": [[0, 1, "hold"], [1.48, 1, "easeOut"], [40.3, 0]] },
+          { "part": "bit28", "field": "translateX", "keys": [[0, 0, "hold"], [1.48, 0, "easeOut"], [40.3, -2.255]] },
+          { "part": "bit28", "field": "translateY", "keys": [[0, 0, "hold"], [1.48, 0, "easeOut"], [40.3, -16.107]] },
+          { "part": "bit28", "field": "rotate", "keys": [[0, 0, "hold"], [1.48, 0, "easeOut"], [40.3, -0.4016]] },
+          { "part": "bit29", "field": "opacity", "keys": [[0, 1, "hold"], [4.55, 1, "easeOut"], [36.46, 0]] },
+          { "part": "bit29", "field": "translateX", "keys": [[0, 0, "hold"], [4.55, 0, "easeOut"], [36.46, -1.198]] },
+          { "part": "bit29", "field": "translateY", "keys": [[0, 0, "hold"], [4.55, 0, "easeOut"], [36.46, 25.114]] },
+          { "part": "bit29", "field": "rotate", "keys": [[0, 0, "hold"], [4.55, 0, "easeOut"], [36.46, -0.4738]] }
+        ],
+        "with": { "burst": true }
+      },
+      "wiggle": {
+        "doc": "The combo grows: it wiggles by min((N - 1) x 1.4, 12) degrees: -a, a, -0.55a, 0.35a, 0, 0.07s each.",
+        "duration": 21,
+        "params": { "count": { "default": 3, "doc": "The combo now" } },
+        "tracks": [
+          {
+            "part": "row",
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeInOut"],
+              [4.2, "-min((count - 1) * 1.4, 12) * pi / 180", "easeInOut"],
+              [8.4, "min((count - 1) * 1.4, 12) * pi / 180", "easeInOut"],
+              [12.6, "-0.55 * min((count - 1) * 1.4, 12) * pi / 180", "easeInOut"],
+              [16.8, "0.35 * min((count - 1) * 1.4, 12) * pi / 180", "easeInOut"],
+              [21, 0]
+            ]
+          }
+        ]
+      },
+      "hide": {
+        "doc": "The combo leaves: up out of its slot and fading on the same spring (0.28, 0.72), and stays gone (GameProgressCombo removal). iOS hides it 2s after it shows, or at once when an answer is wrong.",
+        "duration": 30,
+        "hold": true,
+        "tracks": [
+          { "part": "badge", "field": "translateY", "keys": [[0, 0, "springResponse(0.28, 0.72)"], [30, -10]] },
+          { "part": "badge", "field": "opacity", "keys": [[0, 1, "springResponse(0.28, 0.72)"], [30, 0]] }
+        ]
+      }
+    }
+  }
+}

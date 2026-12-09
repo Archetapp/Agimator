@@ -1,0 +1,41 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "rowOffer",
+  "doc": "A row offers each child that doesn't fill it the width the earlier ones and the gaps leave: the caption takes its width, then the value wraps in what is left (UIKit's caption-then-value rows).",
+  "fps": 60,
+  "component": {
+    "props": { "value": { "type": "text", "default": "Therefore," } },
+    "width": "hug",
+    "parts": {
+      "row": {
+        "type": "rect",
+        "width": "hug",
+        "height": "hug",
+        "maxWidth": "fill",
+        "padding": [3, 8, 3, 8],
+        "stack": "row",
+        "gap": 6,
+        "fill": "token:shared.surfaces.card",
+        "children": {
+          "caption": {
+            "type": "text",
+            "text": "YOU",
+            "style": "token:type.caption",
+            "color": "token:shared.text.primary"
+          },
+          "value": {
+            "type": "text",
+            "text": "=value",
+            "style": "token:type.caption",
+            "color": "token:shared.text.primary",
+            "hugLines": true
+          },
+          "spacer": { "type": "rect", "width": "fill", "height": 4, "fill": "token:shared.surfaces.card" }
+        }
+      }
+    },
+    "states": { "only": {} },
+    "machine": [{ "state": "only" }]
+  }
+}

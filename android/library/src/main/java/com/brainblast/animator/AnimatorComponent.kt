@@ -1,0 +1,661 @@
+package com.brainblast.animator
+
+import android.os.Build
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** Turns a text style token path such as `type.button` into a Compose text style. */
+typealias TextStyleResolver = (String) -> TextStyle
+
+private fun Look.num(field: String, fallback: Double) = (this[field] as? LookValue.Num)?.value ?: fallback
+
+private fun Look.color(field: String): Color? = (this[field] as? LookValue.Vec)?.parts?.takeIf { it.size == 4 }?.let { animatorColor(it) }
+
+/**
+ * One of the app's elements built from its file as Compose UI
+ * (spec/components.md): a `Box` per part laid out by the reference layout
+ * with Compose's text engine, looks read in the draw phase so a transition
+ * never recomposes, and presses, hover, focus, keys and TalkBack driving
+ * the state machine. [forcedState] holds a state for previews; [timelines]
+ * plays the component's own timelines, whose cues arrive through [onEvent]
+ * and, with their value, [onCue].
+ */
+@Composable
+fun AnimatorComponent(
+    document: Document,
+    props: Map<String, PropValue>,
+    resolveColor: ColorResolver? = null,
+    resolveTextStyle: TextStyleResolver? = null,
+    modifier: Modifier = Modifier,
+    forcedState: String? = null,
+    reduceMotion: Boolean = AnimatorPlayer.systemReduceMotion(LocalContext.current),
+    onStateChange: (String) -> Unit = {},
+    onEvent: (String) -> Unit = {},
+    timelines: ComponentTimelineController? = null,
+    onCue: (String, Double?) -> Unit = { _, _ -> },
+    slots: Map<String, @Composable () -> Unit> = emptyMap(),
+) {
+    val component = document.component ?: throw ComponentException("${document.name} is not a component")
+    val theme = document.theme
+    val appearance = AnimatorTheme.appearance()
+    val colors = resolveColor ?: remember(theme, appearance) { theme?.colorResolver(appearance) ?: Preparer.placeholderColor }
+    val textStyles: TextStyleResolver = resolveTextStyle ?: remember(theme) { { token -> theme?.composeTextStyle(token) ?: TextStyle.Default } }
+    val resolved = remember(component, props) { ComponentResolver.resolveProps(component, props) }
+    val disabled = ComponentResolver.isDisabled(component, resolved)
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    var pressed by remember { mutableStateOf(false) }
+    var pressedPart by remember { mutableStateOf<String?>(null) }
+    var heldPart by remember { mutableStateOf<String?>(null) }
+    val readsPressed = remember(component) { component.machine.any { entry -> entry.`when`?.any { it.first == "pressed" } == true } }
+    val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val partPress = heldPart?.let { component.part(it)?.tap }?.let { mapOf("${it}Pressed" to true) } ?: emptyMap()
+    val state = forcedState ?: ComponentResolver.state(component, resolved, mapOf("pressed" to pressed, "hovered" to hovered, "focused" to focused) + partPress)
+    val target = remember(component, resolved, state, colors, theme) { ComponentResolver.looks(component, resolved, state, colors, theme) }
+    val shown = remember(component) { mutableStateOf(target) }
+    val previous = remember(component) { mutableStateOf(state) }
+    val emit by rememberUpdatedState(onEvent)
+    val cue by rememberUpdatedState(onCue)
+    val stateChanged by rememberUpdatedState(onStateChange)
+    val overlay = remember(component) { mutableStateOf<Map<String, Map<String, Double>>?>(null) }
+    val displayed = remember(component) { derivedStateOf { overlay.value?.let { ComponentTimeline.apply(it, shown.value) } ?: shown.value } }
+    val request = timelines?.request
+    val laidOutSize = remember(component) { mutableStateOf(0.0 to 0.0) }
+
+    LaunchedEffect(request, resolved) {
+        val asked = request ?: run {
+            overlay.value = null
+            return@LaunchedEffect
+        }
+        fun prepared(size: Pair<Double, Double>) = ComponentTimeline.prepare(component, resolved, asked.name, document.fps, asked.params, size)
+        var timeline = prepared(laidOutSize.value)
+        asked.frozenAt?.let { frame ->
+            snapshotFlow { laidOutSize.value }.collect { size -> overlay.value = prepared(size).let { it.sample(frame.coerceIn(0.0, it.duration)) } }
+            return@LaunchedEffect
+        }
+        overlay.value = null
+        var preparedSize = laidOutSize.value
+        fun fire(cues: List<Cue>) = cues.forEach {
+            emit(it.emit)
+            cue(it.emit, it.value)
+        }
+        if (reduceMotion) {
+            fire(timeline.cues(-1.0, timeline.duration))
+            if (timeline.hold) timelines?.held(asked, timeline.duration) else timelines?.finished(asked)
+            return@LaunchedEffect
+        }
+        var start = withFrameNanos { it }
+        var last = -1.0
+        while (true) {
+            val now = withFrameNanos { it }
+            var frame = minOf(timeline.duration, (now - start) / 1e9 * timeline.fps)
+            if (timeline.loop && frame >= timeline.duration && timeline.duration > 0) {
+                val wrapped = ((now - start) / 1e9 * timeline.fps) % timeline.duration
+                fire(timeline.cues(last, timeline.duration))
+                last = -1.0
+                start = now - (wrapped / timeline.fps * 1e9).toLong()
+                frame = wrapped
+            }
+            if (laidOutSize.value != preparedSize) {
+                preparedSize = laidOutSize.value
+                timeline = prepared(preparedSize)
+            }
+            overlay.value = if (frame >= timeline.duration && !timeline.hold) null else timeline.sample(frame)
+            fire(timeline.cues(last, frame))
+            last = frame
+            if (frame >= timeline.duration) break
+        }
+        if (timeline.hold) timelines?.held(asked, timeline.duration) else timelines?.finished(asked)
+    }
+
+    LaunchedEffect(state, target) {
+        val from = shown.value
+        val transition = if (reduceMotion) null else ComponentResolver.transition(component, previous.value, state, document.fps, theme)
+        if (previous.value != state) stateChanged(state)
+        previous.value = state
+        if (transition == null) {
+            shown.value = target
+            return@LaunchedEffect
+        }
+        val start = withFrameNanos { it }
+        while (true) {
+            val frame = (withFrameNanos { it } - start) / 1e9 * document.fps
+            shown.value = ComponentResolver.sample(transition, from, target, frame, document.fps)
+            if (frame >= transition.frames) break
+        }
+    }
+
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier) {
+        val proposedWidth = ComponentLayoutEngine.proposedWidth(component, resolved, constraints.hasBoundedWidth, maxWidth.value.toDouble())
+        val layout = remember(component, resolved, proposedWidth, density, textStyles, theme) {
+            ComponentLayoutEngine.layout(component, resolved, proposedWidth, 100_000.0, theme) { text, style, maxWidth, hugLines ->
+                val px = with(density) { maxWidth.dp.roundToPx() }
+                val single = measurer.measure(text, textStyles(style), softWrap = false)
+                val wraps = single.size.width > px && px > 0
+                val result = if (!wraps) single else measurer.measure(text, textStyles(style), constraints = Constraints(maxWidth = px))
+                val widthPx = if (wraps && hugLines) (0 until result.lineCount).maxOf { result.getLineRight(it) - result.getLineLeft(it) } else result.size.width.toFloat()
+                with(density) { (if (text.isEmpty()) 0.0 else widthPx.toDp().value.toDouble()) to result.size.height.toDp().value.toDouble() }
+            }
+        }
+        SideEffect { laidOutSize.value = layout.width to layout.height }
+        val ring = component.accessibility.focusRing
+        Box(
+            Modifier
+                .requiredSize(layout.width.dp, layout.height.dp)
+                .hoverable(interaction, enabled = !disabled)
+                .focusable(enabled = component.accessibility.role == "button" && !disabled, interactionSource = interaction)
+                .onKeyEvent { event ->
+                    if (disabled || (event.key != Key.Enter && event.key != Key.Spacebar)) return@onKeyEvent false
+                    when (event.type) {
+                        KeyEventType.KeyDown -> pressed = true
+                        KeyEventType.KeyUp -> if (pressed) {
+                            pressed = false
+                            emit("tap")
+                        }
+                    }
+                    true
+                }
+                .pointerInput(disabled, layout) {
+                    if (disabled) return@pointerInput
+                    val pixelsPerPoint = this.density.toDouble()
+                    fun tapPartAt(offset: androidx.compose.ui.geometry.Offset): Component.Part? {
+                        val x = offset.x.toDouble() / pixelsPerPoint
+                        val y = offset.y.toDouble() / pixelsPerPoint
+                        for (part in component.parts) {
+                            if (part.tap == null) continue
+                            if (shown.value[part.name]?.num("opacity", 1.0)?.let { it <= 0.01 } == true) continue
+                            val frame = layout.frames[part.name] ?: continue
+                            var left = frame.x
+                            var top = frame.y
+                            var parent = part.parent
+                            while (parent != null) {
+                                val box = layout.frames[parent] ?: break
+                                left += box.x
+                                top += box.y
+                                parent = component.part(parent)?.parent
+                            }
+                            if (x >= left && x <= left + frame.width && y >= top && y <= top + frame.height) return part
+                        }
+                        return null
+                    }
+                    detectTapGestures(
+                        onPress = { offset ->
+                            pressedPart = tapPartAt(offset)?.name
+                            if (pressedPart != null) {
+                                heldPart = pressedPart
+                                tryAwaitRelease()
+                                heldPart = null
+                                return@detectTapGestures
+                            }
+                            if (!readsPressed) return@detectTapGestures
+                            pressed = true
+                            tryAwaitRelease()
+                            pressed = false
+                        },
+                        onTap = { offset ->
+                            val part = pressedPart
+                            pressedPart = null
+                            if (part == null) {
+                                if (readsPressed) emit("tap")
+                            } else tapPartAt(offset)?.takeIf { it.name == part }?.tap?.let { emit(it) }
+                        },
+                    )
+                }
+                .semantics {
+                    when (component.accessibility.role) {
+                        "button" -> role = Role.Button
+                        "image" -> role = Role.Image
+                    }
+                    component.accessibility.label?.let { label ->
+                        contentDescription = if (label.startsWith("=")) resolved[label.substring(1)]?.displayText ?: "" else label
+                    }
+                    if (disabled) disabled()
+                    onClick {
+                        if (!disabled) emit("tap")
+                        !disabled
+                    }
+                },
+        ) {
+            for (name in component.rootParts) {
+                ComponentPart(component, name, layout, displayed, textStyles, ring.takeIf { focused && keyboard && it?.part != null }, colors, slots)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComponentPart(
+    component: Component,
+    name: String,
+    layout: ComponentLayout,
+    shown: State<Map<String, Look>>,
+    resolveTextStyle: TextStyleResolver,
+    ring: Component.FocusRing?,
+    resolveColor: ColorResolver,
+    slots: Map<String, @Composable () -> Unit>,
+) {
+    val part = component.part(name) ?: return
+    val frame = layout.frames[name] ?: return
+    Box(
+        Modifier
+            .offset(frame.x.dp, frame.y.dp)
+            .wrapContentSize(Alignment.TopStart, unbounded = true)
+            .requiredSize(frame.width.dp, frame.height.dp)
+            .graphicsLayer {
+                val look = shown.value[name] ?: return@graphicsLayer
+                val scale = look.num("scale", 1.0)
+                translationX = look.num("translateX", 0.0).toFloat() * density
+                translationY = look.num("translateY", 0.0).toFloat() * density
+                rotationZ = Math.toDegrees(look.num("rotate", 0.0)).toFloat()
+                scaleX = (scale * look.num("scaleX", 1.0)).toFloat()
+                scaleY = (scale * look.num("scaleY", 1.0)).toFloat()
+                alpha = look.num("opacity", 1.0).toFloat().coerceIn(0f, 1f)
+                transformOrigin = TransformOrigin(look.num("anchorX", 0.5).toFloat(), look.num("anchorY", 0.5).toFloat())
+            }
+            .drawWithContent {
+                val look = shown.value[name] ?: return@drawWithContent drawContent()
+                val focused = ring != null && ring.part == name
+                if (part.kind == Component.Part.Kind.Path) drawPathPart(look)
+                if (part.kind == Component.Part.Kind.Image) drawImagePart(look)
+                if (!part.kind.isSolid) {
+                    if (focused) drawFocusRing(look, ring!!, resolveColor, oval = false)
+                    return@drawWithContent drawContent()
+                }
+                val oval = part.kind == Component.Part.Kind.Ellipse
+                val solid = solidOf(look, oval)
+                val pivotX = look.num("anchorX", 0.5).toFloat() * size.width
+                val pivotY = look.num("anchorY", 0.5).toFloat() * size.height
+                drawSolid(look, solid, pivotX, pivotY)
+                if (!solid.facing) return@drawWithContent
+                val tilt = tiltMatrix(solid, density)
+                withTransform({
+                    translate(pivotX, pivotY)
+                    transform(tilt)
+                    translate(-pivotX, -pivotY)
+                }) {
+                    drawFace(look, oval)
+                    val face = facePath(look, oval)
+                    val square = !oval && ((look["cornerRadius"] as? LookValue.Vec)?.parts ?: emptyList()).all { it == 0.0 }
+                    when {
+                        look.num("clip", 0.0) == 0.0 -> this@drawWithContent.drawContent()
+                        square -> clipRect { this@drawWithContent.drawContent() }
+                        else -> clipPath(face) { this@drawWithContent.drawContent() }
+                    }
+                    shadeColor(solid.faceShade)?.let { drawPath(face, it) }
+                    if (focused) drawFocusRing(look, ring!!, resolveColor, oval)
+                }
+            },
+    ) {
+        if (part.kind == Component.Part.Kind.Text) {
+            val look = shown.value[name]
+            BasicText(
+                text = (look?.get("text") as? LookValue.Txt)?.value ?: "",
+                style = resolveTextStyle((look?.get("style") as? LookValue.Txt)?.value ?: "").copy(
+                    textAlign = when ((look?.get("textAlign") as? LookValue.Txt)?.value) {
+                        "center" -> androidx.compose.ui.text.style.TextAlign.Center
+                        "end" -> androidx.compose.ui.text.style.TextAlign.Right
+                        else -> androidx.compose.ui.text.style.TextAlign.Left
+                    },
+                ),
+                color = { shown.value[name]?.color("color") ?: Color.Unspecified },
+                maxLines = (look?.get("maxLines") as? LookValue.Num)?.value?.toInt()?.takeIf { it > 0 } ?: Int.MAX_VALUE,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+        slots[name]?.invoke()
+        for (child in part.children) ComponentPart(component, child, layout, shown, resolveTextStyle, ring, resolveColor, slots)
+    }
+}
+
+private fun DrawScope.roundRect(look: Look, inset: Float = 0f): RoundRect {
+    val corners = (look["cornerRadius"] as? LookValue.Vec)?.parts ?: listOf(0.0, 0.0, 0.0, 0.0)
+    fun corner(index: Int) = CornerRadius(max(0f, corners[index].toFloat() * density - inset))
+    return RoundRect(inset, inset, size.width - inset, size.height - inset, corner(0), corner(1), corner(2), corner(3))
+}
+
+private fun DrawScope.solidOf(look: Look, oval: Boolean): SolidGeometry = SolidGeometry.of(
+    size.width / density.toDouble(), size.height / density.toDouble(),
+    (look["cornerRadius"] as? LookValue.Vec)?.parts ?: listOf(0.0, 0.0, 0.0, 0.0),
+    look.num("anchorX", 0.5), look.num("anchorY", 0.5),
+    look.num("extrude", 0.0), look.num("extrudeRest", 0.0), look.num("tiltX", 0.0), look.num("tiltY", 0.0),
+    look.num("viewAngle", SolidGeometry.VIEW_ELEVATION), oval, look.num("perspective", 0.0), look.num("lit", 1.0) != 0.0,
+    if (oval) "circular" else cornerStyle(look),
+)
+
+/** A rect's `cornerStyle` (spec §3.7). */
+private fun cornerStyle(look: Look): String = (look["cornerStyle"] as? LookValue.Txt)?.value ?: "circular"
+
+/** A continuous-cornered rect's outline in pixels, inset by [inset] with its radii shrunk to match (spec §3.7). */
+private fun DrawScope.continuousOutline(look: Look, inset: Float, closed: Boolean = true): Path = Path().apply {
+    val corners = ((look["cornerRadius"] as? LookValue.Vec)?.parts ?: listOf(0.0, 0.0, 0.0, 0.0)).map { max(0.0, it - inset / density.toDouble()) }
+    val d = inset / density.toDouble()
+    val outline = Corners.outline(d, d, size.width / density - 2 * d, size.height / density - 2 * d, corners, cornerStyle(look))
+    fun px(value: Double) = value.toFloat() * density
+    for (segment in outline) {
+        val v = segment.values
+        when (segment.op) {
+            'M' -> moveTo(px(v[0]), px(v[1]))
+            'L' -> lineTo(px(v[0]), px(v[1]))
+            'C' -> cubicTo(px(v[0]), px(v[1]), px(v[2]), px(v[3]), px(v[4]), px(v[5]))
+            'Z' -> if (closed) close()
+        }
+    }
+}
+
+/** A rect's or ellipse's outline in its own box, for its fill, clip and shade. */
+private fun DrawScope.facePath(look: Look, oval: Boolean, inset: Float = 0f): Path = if (!oval && Corners.isContinuous(cornerStyle(look))) continuousOutline(look, inset) else Path().apply {
+    if (oval) addOval(androidx.compose.ui.geometry.Rect(inset, inset, size.width - inset, size.height - inset)) else addRoundRect(roundRect(look, inset))
+}
+
+/** A color lit by [shade] (spec §3.5): darker multiplies RGB; lighter mixes toward white by `(shade − 1) · 0.6`. */
+private fun shaded(color: Color, shade: Double): Color {
+    fun light(value: Float) = if (shade <= 1) (value * shade).toFloat() else (value + (1 - value) * minOf(1.0, (shade - 1) * 0.6)).toFloat()
+    return color.copy(red = light(color.red), green = light(color.green), blue = light(color.blue))
+}
+
+/** The overlay that shades a face and its children: black for darker, white for lighter, none at rest. */
+private fun shadeColor(shade: Double): Color? = when {
+    kotlin.math.abs(shade - 1) < 1e-4 -> null
+    shade < 1 -> Color.Black.copy(alpha = (1 - shade).toFloat())
+    else -> Color.White.copy(alpha = minOf(1.0, (shade - 1) * 0.6).toFloat())
+}
+
+private fun DrawScope.polygon(points: List<Pair<Double, Double>>, pivotX: Float, pivotY: Float): Path = Path().apply {
+    points.forEachIndexed { index, (x, y) ->
+        val px = x.toFloat() * density + pivotX
+        val py = y.toFloat() * density + pivotY
+        if (index == 0) moveTo(px, py) else lineTo(px, py)
+    }
+    close()
+}
+
+/** A path part (spec §3.1): its drawing fitted inside its box, filled. */
+private fun DrawScope.drawPathPart(look: Look) {
+    val viewBox = (look["viewBox"] as? LookValue.Vec)?.parts ?: return
+    val (scale, tx, ty) = PathData.fit(viewBox, size.width.toDouble(), size.height.toDouble())
+    fun x(value: Double) = (tx + value * scale).toFloat()
+    fun y(value: Double) = (ty + value * scale).toFloat()
+    val path = Path()
+    for (command in PathData.parse((look["d"] as? LookValue.Txt)?.value ?: "").commands) {
+        when (command) {
+            is PathData.Command.Move -> path.moveTo(x(command.x), y(command.y))
+            is PathData.Command.Line -> path.lineTo(x(command.x), y(command.y))
+            is PathData.Command.Cubic -> path.cubicTo(x(command.x1), y(command.y1), x(command.x2), y(command.y2), x(command.x), y(command.y))
+            PathData.Command.Close -> path.close()
+        }
+    }
+    look.color("fill")?.let { drawPath(path, it) }
+    drawPathStroke(look, path)
+    drawGradient(look, path)
+}
+
+/** A path's stroke (spec §3.1): centered with round caps and joins, `strokeWidth` points wide, from `trimStart` to `trim` of its length. */
+private fun DrawScope.drawPathStroke(look: Look, path: Path) {
+    val width = look.num("strokeWidth", 0.0)
+    val start = look.num("trimStart", 0.0).coerceIn(0.0, 1.0)
+    val end = look.num("trim", 1.0).coerceIn(0.0, 1.0)
+    val color = look.color("stroke") ?: return
+    if (width <= 0.0 || end <= start) return
+    val stroke = Stroke(width = (width * density).toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    if (start <= 0.0 && end >= 1.0) {
+        drawPath(path, color, style = stroke)
+        return
+    }
+    val measure = PathMeasure()
+    measure.setPath(path, false)
+    val length = measure.length
+    val piece = Path()
+    measure.getSegment((start * length).toFloat(), (end * length).toFloat(), piece, true)
+    drawPath(piece, color, style = stroke)
+}
+
+/** An image part (spec §3.6): its registered image centered in its box, fitted whole (`contain`) or filling it, clipped (`cover`). */
+private fun DrawScope.drawImagePart(look: Look) {
+    val image = AnimatorImages.image((look["src"] as? LookValue.Txt)?.value ?: "") ?: return
+    if (image.width <= 0 || image.height <= 0 || size.width <= 0f || size.height <= 0f) return
+    val cover = (look["fit"] as? LookValue.Txt)?.value == "cover"
+    val scale = if (cover) maxOf(size.width / image.width, size.height / image.height) else minOf(size.width / image.width, size.height / image.height)
+    val width = image.width * scale
+    val height = image.height * scale
+    val offset = androidx.compose.ui.unit.IntOffset(((size.width - width) / 2).roundToInt(), ((size.height - height) / 2).roundToInt())
+    val drawn = androidx.compose.ui.unit.IntSize(width.roundToInt(), height.roundToInt())
+    clipRect { drawImage(image, dstOffset = offset, dstSize = drawn, filterQuality = androidx.compose.ui.graphics.FilterQuality.High) }
+}
+
+/** The face's tilt and sink about its anchor, in pixels: x' = a·x + c·y + tx, y' = b·x + d·y + ty. */
+private fun tiltMatrix(solid: SolidGeometry, density: Float) = Matrix().apply {
+    this[0, 0] = solid.a.toFloat()
+    this[0, 1] = solid.b.toFloat()
+    this[1, 0] = solid.c.toFloat()
+    this[1, 1] = solid.d.toFloat()
+    this[3, 0] = solid.tx.toFloat() * density
+    this[3, 1] = solid.ty.toFloat() * density
+    this[0, 3] = (solid.px / density).toFloat()
+    this[1, 3] = (solid.py / density).toFloat()
+}
+
+/**
+ * A rect's or ellipse's solid (spec §3.3 to §3.5): the shadow cast by its
+ * whole outline, then its walls, each strip lit by its own direction, then
+ * the back when the face turns away, all under the face. The outline already
+ * holds the tilt.
+ */
+private fun DrawScope.drawSolid(look: Look, solid: SolidGeometry, pivotX: Float, pivotY: Float) {
+    val outline = polygon(solid.outline, pivotX, pivotY)
+    val shadowOpacity = look.num("shadowOpacity", 0.0)
+    val shadowColor = look.color("shadowColor")
+    if (shadowOpacity > 0 && shadowColor != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val sigma = look.num("shadowRadius", 0.0) / 2 * density
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.TRANSPARENT
+            setShadowLayer(
+                max(0.01, (sigma - 0.5) / 0.57735).toFloat(),
+                look.num("shadowOffsetX", 0.0).toFloat() * density,
+                look.num("shadowOffsetY", 0.0).toFloat() * density,
+                shadowColor.copy(alpha = shadowColor.alpha * shadowOpacity.toFloat()).toArgb(),
+            )
+        }
+        drawIntoCanvas { canvas -> canvas.nativeCanvas.drawPath(outline.asAndroidPath(), paint) }
+    }
+    val wall = look.color("extrudeFill")
+    if (look.num("extrude", 0.0) > 0 && wall != null) {
+        drawPath(outline, wall)
+        val seam = Stroke(0.6f * density, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        for (strip in solid.walls) {
+            val path = polygon(strip.points, pivotX, pivotY)
+            val color = shaded(wall, strip.shade)
+            drawPath(path, color)
+            drawPath(path, color, style = seam)
+        }
+    }
+    val fill = look.color("backFill") ?: look.color("fill")
+    val back = solid.back
+    if (back != null && fill != null) {
+        val path = polygon(back.points, pivotX, pivotY)
+        drawPath(path, shaded(fill, back.shade))
+        drawPath(path, shaded(fill, back.shade), style = Stroke(0.6f * density))
+    }
+}
+
+private fun DrawScope.drawFace(look: Look, oval: Boolean) {
+    look.color("fill")?.let { drawPath(facePath(look, oval), it) }
+    drawGradient(look, facePath(look, oval))
+    val strokeWidth = look.num("strokeWidth", 0.0).toFloat() * density
+    val stroke = look.color("stroke")
+    if (strokeWidth <= 0 || stroke == null) return
+    val from = look.num("trimStart", 0.0)
+    val length = (look.num("trim", 1.0) - from).coerceIn(0.0, 1.0).toFloat()
+    val start = (((from % 1.0) + 1.0) % 1.0).toFloat()
+    val trimmed = length < 1f || start > 0f
+    if (!oval && !trimmed) return drawPath(facePath(look, oval, strokeInset(look, strokeWidth)), stroke, style = Stroke(strokeWidth))
+    if (length <= 0f) return
+    val outline = strokeOutline(look, oval, strokeWidth)
+    val style = Stroke(strokeWidth, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+    if (!trimmed) return drawPath(outline, stroke, style = style)
+    val measure = androidx.compose.ui.graphics.PathMeasure().apply { setPath(outline, false) }
+    val total = measure.length
+    val piece = Path()
+    measure.getSegment(start * total, minOf(1f, start + length) * total, piece, true)
+    if (start + length > 1f) measure.getSegment(0f, (start + length - 1f) * total, piece, false)
+    drawPath(piece, stroke, style = style)
+}
+
+/**
+ * A face's or path's gradient (spec §3.1) over its fill, inside [face]. A
+ * linear one runs from its start to its end point in the box's unit space, as
+ * `CAGradientLayer` draws it; a radial one is an ellipse centered on the start
+ * whose radii reach the end.
+ */
+private fun DrawScope.drawGradient(look: Look, face: Path) {
+    val gradient = (look["gradient"] as? LookValue.Vec)?.parts?.takeIf { it.size >= 15 } ?: return
+    val stops = (5 until gradient.size - 4 step 5)
+        .map { gradient[it].toFloat() to animatorColor(gradient.subList(it + 1, it + 5)) }
+        .toTypedArray()
+    val width = size.width
+    val height = size.height
+    val (sx, sy, ex, ey) = gradient.subList(1, 5).map { it.toFloat() }
+    val start = androidx.compose.ui.geometry.Offset(sx * width, sy * height)
+    if (gradient[0] == 1.0) {
+        val rx = abs(ex - sx) * width
+        val ry = abs(ey - sy) * height
+        if (rx <= 0f || ry <= 0f) return
+        val squash = ry / rx
+        clipPath(face) {
+            withTransform({ scale(1f, squash, start) }) {
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.radialGradient(*stops, center = start, radius = rx),
+                    topLeft = androidx.compose.ui.geometry.Offset(0f, start.y - start.y / squash),
+                    size = androidx.compose.ui.geometry.Size(width, height / squash),
+                )
+            }
+        }
+        return
+    }
+    val dx = ex - sx
+    val dy = ey - sy
+    val span = dx * dx + dy * dy
+    if (span <= 0f || width <= 0f || height <= 0f) return
+    val gx = dx / width / span
+    val gy = dy / height / span
+    val reach = gx * gx + gy * gy
+    val end = androidx.compose.ui.geometry.Offset(start.x + gx / reach, start.y + gy / reach)
+    drawPath(face, androidx.compose.ui.graphics.Brush.linearGradient(*stops, start = start, end = end))
+}
+
+/** How far inside the edge a stroke's center line runs: half its width, or none when `strokeAlign` is `center`. */
+private fun strokeInset(look: Look, width: Float): Float =
+    if ((look["strokeAlign"] as? LookValue.Txt)?.value == "center") 0f else width / 2
+
+/** The outline a stroke follows, inset by [strokeInset], from 12 o'clock clockwise (spec §3.1). */
+private fun DrawScope.strokeOutline(look: Look, oval: Boolean, width: Float): Path =
+    if (!oval && Corners.isContinuous(cornerStyle(look))) continuousOutline(look, strokeInset(look, width), closed = false) else roundStrokeOutline(look, oval, width)
+
+private fun DrawScope.roundStrokeOutline(look: Look, oval: Boolean, width: Float): Path = Path().apply {
+    val inset = strokeInset(look, width)
+    val x0 = inset
+    val y0 = inset
+    val x1 = size.width - inset
+    val y1 = size.height - inset
+    val cx = size.width / 2
+    if (oval) {
+        val box = androidx.compose.ui.geometry.Rect(x0, y0, x1, y1)
+        arcTo(box, -90f, 180f, true)
+        arcTo(box, 90f, 180f, false)
+        return@apply
+    }
+    val corners = (look["cornerRadius"] as? LookValue.Vec)?.parts ?: listOf(0.0, 0.0, 0.0, 0.0)
+    val r = maxOf(0f, minOf((corners.maxOrNull() ?: 0.0).toFloat() * density - inset, (x1 - x0) / 2, (y1 - y0) / 2))
+    fun corner(left: Float, top: Float) = androidx.compose.ui.geometry.Rect(left, top, left + 2 * r, top + 2 * r)
+    moveTo(cx, y0)
+    lineTo(x1 - r, y0)
+    arcTo(corner(x1 - 2 * r, y0), -90f, 90f, false)
+    lineTo(x1, y1 - r)
+    arcTo(corner(x1 - 2 * r, y1 - 2 * r), 0f, 90f, false)
+    lineTo(x0 + r, y1)
+    arcTo(corner(x0, y1 - 2 * r), 90f, 90f, false)
+    lineTo(x0, y0 + r)
+    arcTo(corner(x0, y0), 180f, 90f, false)
+    lineTo(cx, y0)
+}
+
+private fun DrawScope.drawFocusRing(look: Look, ring: Component.FocusRing, resolveColor: ColorResolver, oval: Boolean) {
+    val width = ring.width.toFloat() * density
+    val outset = (ring.offset.toFloat() + ring.width.toFloat() / 2) * density
+    val corners = (look["cornerRadius"] as? LookValue.Vec)?.parts ?: listOf(0.0, 0.0, 0.0, 0.0)
+    fun corner(index: Int) = CornerRadius(corners[index].toFloat() * density + outset)
+    val path = Path().apply {
+        if (oval) addOval(androidx.compose.ui.geometry.Rect(-outset, -outset, size.width + outset, size.height + outset))
+        else addRoundRect(RoundRect(-outset, -outset, size.width + outset, size.height + outset, corner(0), corner(1), corner(2), corner(3)))
+    }
+    drawPath(path, animatorColor(resolveColor(ring.color.removePrefix("token:"))), style = Stroke(width))
+}

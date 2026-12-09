@@ -1,0 +1,125 @@
+import { createInterface } from "node:readline";
+import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Json } from "../../studio/core/index.js";
+import { AgentBackend } from "./mcp-backend.js";
+import { INSTRUCTIONS, TOOLS } from "./mcp-tools.js";
+import { closeRenderer } from "./render-frame.js";
+
+interface Message {
+  jsonrpc: "2.0";
+  id?: number | string;
+  method?: string;
+  params?: Record<string, unknown>;
+}
+
+const SUPPORTED_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+
+function reply(id: number | string, result: unknown): void {
+  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`);
+}
+
+function fail(id: number | string, code: number, message: string): void {
+  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } })}\n`);
+}
+
+async function handle(message: Message, backend: AgentBackend, root: string, version: string): Promise<void> {
+  if (message.id === undefined) return;
+  const { id, method, params = {} } = message;
+  switch (method) {
+    case "initialize": {
+      const requested = String(params.protocolVersion ?? "");
+      return reply(id, {
+        protocolVersion: SUPPORTED_VERSIONS.includes(requested) ? requested : SUPPORTED_VERSIONS[0],
+        capabilities: { tools: {} },
+        serverInfo: { name: "agimator", version },
+        instructions: INSTRUCTIONS,
+      });
+    }
+    case "ping":
+      return reply(id, {});
+    case "tools/list":
+      return reply(id, { tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+    case "tools/call": {
+      const tool = TOOLS.find((candidate) => candidate.name === params.name);
+      if (!tool) return fail(id, -32602, `Unknown tool ${String(params.name)}`);
+      try {
+        return reply(id, await tool.call((params.arguments ?? {}) as Record<string, Json>, backend, root));
+      } catch (error) {
+        return reply(id, { content: [{ type: "text", text: `Failed: ${(error as Error).message}` }], isError: true });
+      }
+    }
+    default:
+      return fail(id, -32601, `Method not found: ${String(method)}`);
+  }
+}
+
+/**
+ * `bba mcp`: a Model Context Protocol server on stdin and stdout (one JSON
+ * message per line). Agents get the same commands as the editor, plus
+ * describe, render_frame, validation and fixtures. Logs go to stderr.
+ */
+export function startMcp(root: string): void {
+  const backend = new AgentBackend(root);
+  const version = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string }).version;
+  const lines = createInterface({ input: process.stdin });
+  let queue = Promise.resolve();
+  lines.on("line", (line) => {
+    if (!line.trim()) return;
+    let message: Message;
+    try {
+      message = JSON.parse(line) as Message;
+    } catch {
+      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } })}\n`);
+      return;
+    }
+    queue = queue.then(() => handle(message, backend, root, version)).catch((error: unknown) => console.error(error));
+  });
+  lines.on("close", () => {
+    void queue.then(() => closeRenderer()).then(() => process.exit(0));
+  });
+  console.error("Agimator MCP server ready on stdio");
+}
+
+/**
+ * Calls one MCP tool from the command line, for sessions without the MCP
+ * server connected: `bba mcp --call render_frame '{"doc":"levelButton"}'`.
+ * Text goes to stdout; each image is saved as a PNG (to `--out`, numbered
+ * when there are several, else a temporary file) and its path printed.
+ * `bba mcp --list` prints every tool with its description.
+ */
+export async function callMcpTool(root: string, args: string[]): Promise<number> {
+  if (args[0] === "--list") {
+    for (const tool of TOOLS) console.log(`${tool.name}\n  ${tool.description}\n  args: ${JSON.stringify(tool.inputSchema)}\n`);
+    return 0;
+  }
+  const [name, json = "{}", ...rest] = args;
+  const tool = TOOLS.find((candidate) => candidate.name === name);
+  if (!tool) {
+    console.error(`No tool named "${String(name)}". Tools: ${TOOLS.map((candidate) => candidate.name).join(", ")}`);
+    return 1;
+  }
+  let input: Record<string, Json>;
+  try {
+    input = JSON.parse(json) as Record<string, Json>;
+  } catch (error) {
+    console.error(`Arguments must be JSON: ${(error as Error).message}`);
+    return 1;
+  }
+  const outIndex = rest.indexOf("--out");
+  const out = outIndex >= 0 ? rest[outIndex + 1] : undefined;
+  const result = (await tool.call(input, new AgentBackend(root), root)) as { content: Array<{ type: string; text?: string; data?: string }>; isError?: boolean };
+  let images = 0;
+  for (const item of result.content) {
+    if (item.type === "text") console.log(item.text);
+    if (item.type === "image" && item.data) {
+      images += 1;
+      const path = out ? (images > 1 ? out.replace(/(\.png)?$/, `-${images}.png`) : out) : join(tmpdir(), `bba-${name}-${Date.now()}-${images}.png`);
+      writeFileSync(path, Buffer.from(item.data, "base64"));
+      console.log(`image: ${path}`);
+    }
+  }
+  await closeRenderer();
+  return result.isError ? 1 : 0;
+}

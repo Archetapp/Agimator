@@ -1,0 +1,1310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brainblast.com/schemas/bba/0.json",
+  "title": "Agimator (.agim) document, version 0",
+  "description": "One declarative 2D/3D animation or component, written once, played on Apple (Swift), Web, and Android. Full rules: spec/format.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "fps"
+  ],
+  "anyOf": [
+    { "required": ["agim"] },
+    { "required": ["bba"] }
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "agim": {
+      "const": 0,
+      "description": "Agimator format version."
+    },
+    "bba": {
+      "const": 0,
+      "description": "Legacy BrainblastAnimator format version."
+    },
+    "name": {
+      "$ref": "#/$defs/identifier",
+      "description": "camelCase name hosts load the animation by."
+    },
+    "doc": {
+      "type": "string"
+    },
+    "fps": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Frame rate for every time in the file.",
+      "default": 60
+    },
+    "params": {
+      "type": "object",
+      "description": "Numbers the host can pass at play time. `unit` always exists and scales the `u` suffix.",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier",
+        "not": {
+          "enum": [
+            "pi",
+            "min",
+            "max",
+            "clamp",
+            "abs",
+            "sqrt",
+            "pow",
+            "floor",
+            "sin",
+            "cos",
+            "acos",
+            "random",
+            "mix",
+            "step",
+            "rand",
+            "t",
+            "i",
+            "seed"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "default"
+        ],
+        "properties": {
+          "default": {
+            "type": "number"
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "doc": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "targets": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Host views, layers or scene nodes the timelines animate.",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "doc": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "timelines": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/timeline"
+      }
+    },
+    "reduceMotion": {
+      "description": "What to do when Reduce Motion is on. Default: skipToEnd.",
+      "oneOf": [
+        {
+          "enum": [
+            "skip",
+            "skipToEnd"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "timeline"
+          ],
+          "properties": {
+            "timeline": {
+              "$ref": "#/$defs/identifier"
+            }
+          }
+        }
+      ]
+    },
+    "nodes": {
+      "type": "object",
+      "description": "Shapes and particle emitters the runtime draws in the host's scene container. See spec/format.md \u00a710.",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/shapeNode"
+          },
+          {
+            "$ref": "#/$defs/emitter"
+          },
+          {
+            "$ref": "#/$defs/strokesNode"
+          }
+        ]
+      }
+    },
+    "sequences": {
+      "type": "object",
+      "description": "Timelines played back to back in seeded random order. See spec/format.md \u00a711.",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "random",
+          "seed"
+        ],
+        "properties": {
+          "random": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/identifier"
+            }
+          },
+          "seed": {
+            "$ref": "#/$defs/scalar"
+          },
+          "doc": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "scene3d": {
+      "$ref": "#/$defs/scene3d"
+    },
+    "component": {
+      "type": "object",
+      "description": "One of the app's elements: props, parts, layout, variants, states, machine, transitions. Rules: spec/components.md.",
+      "required": [
+        "parts",
+        "states",
+        "machine"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "width": {
+          "$ref": "#/$defs/componentSizing"
+        },
+        "height": {
+          "$ref": "#/$defs/componentSizing"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "text",
+                  "number",
+                  "bool",
+                  "enum"
+                ]
+              },
+              "default": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/identifier"
+                }
+              },
+              "doc": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "parts": {
+          "$ref": "#/$defs/componentParts"
+        },
+        "variants": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          }
+        },
+        "states": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "machine": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "when": {
+                "type": "object"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "anyOf": [
+              { "required": ["duration"] },
+              { "required": ["motion"] }
+            ],
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "duration": {
+                "type": [
+                  "number",
+                  "string"
+                ]
+              },
+              "easing": {
+                "type": "string"
+              },
+              "motion": {
+                "type": "string",
+                "pattern": "^token:[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*)+$"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "events": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "doc": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "accessibility": {
+          "type": "object",
+          "properties": {
+            "role": {
+              "enum": [
+                "button",
+                "image",
+                "header",
+                "none"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "disabledWhen": {
+              "type": "object"
+            },
+            "focusRing": {
+              "type": "object",
+              "required": [
+                "part",
+                "color",
+                "width",
+                "offset"
+              ],
+              "properties": {
+                "part": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "width": {
+                  "type": "number"
+                },
+                "offset": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-z][A-Za-z0-9]*$"
+    },
+    "time": {
+      "description": "Frames, as a number or an expression such as \"44*0.13\".",
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "scalar": {
+      "description": "A number or expression: \"-170u\", \"45deg\", \"2*pi*flips\".",
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "value": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/scalar"
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/scalar"
+          }
+        }
+      ]
+    },
+    "easing": {
+      "description": "linear, hold, ease, easeIn, easeOut, easeInOut, quadIn, quadOut, cubic(x1,y1,x2,y2), spring(damping[,velocity]) or springResponse(response,dampingFraction).",
+      "type": "string",
+      "anyOf": [
+        {
+          "enum": [
+            "ease",
+            "easeIn",
+            "easeInOut",
+            "easeOut",
+            "hold",
+            "linear",
+            "quadIn",
+            "quadOut"
+          ]
+        },
+        {
+          "pattern": "^\\s*(cubic|spring|springResponse)\\s*\\(.*\\)\\s*$"
+        }
+      ]
+    },
+    "key": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/time"
+        },
+        {
+          "$ref": "#/$defs/value"
+        },
+        {
+          "$ref": "#/$defs/easing"
+        }
+      ]
+    },
+    "property": {
+      "anyOf": [
+        {
+          "enum": [
+            "translateX",
+            "translateY",
+            "scale",
+            "scaleX",
+            "scaleY",
+            "rotate",
+            "rotateX",
+            "rotateY",
+            "opacity",
+            "anchorX",
+            "anchorY",
+            "cornerRadius",
+            "borderWidth",
+            "shadowOpacity",
+            "shadowRadius",
+            "backgroundColor",
+            "borderColor",
+            "shadowColor",
+            "zIndex",
+            "strokes"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^x-[a-z][A-Za-z0-9]*$",
+          "description": "A custom property the host interprets."
+        }
+      ]
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target",
+        "prop",
+        "keys"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/identifier"
+        },
+        "prop": {
+          "$ref": "#/$defs/property"
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        },
+        "doc": {
+          "type": "string"
+        }
+      }
+    },
+    "cue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "emit"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "emit": {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*)*$"
+        },
+        "value": {
+          "$ref": "#/$defs/scalar"
+        },
+        "doc": {
+          "type": "string"
+        }
+      }
+    },
+    "timeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "duration"
+      ],
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "duration": {
+          "$ref": "#/$defs/time"
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/track"
+          }
+        },
+        "cues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cue"
+          }
+        }
+      }
+    },
+    "token": {
+      "type": "string",
+      "pattern": "^token:[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*)+$"
+    },
+    "shapeNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "width",
+        "height",
+        "fill"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "rect",
+            "ellipse"
+          ]
+        },
+        "x": {
+          "$ref": "#/$defs/scalar"
+        },
+        "y": {
+          "$ref": "#/$defs/scalar"
+        },
+        "width": {
+          "$ref": "#/$defs/scalar"
+        },
+        "height": {
+          "$ref": "#/$defs/scalar"
+        },
+        "cornerRadius": {
+          "$ref": "#/$defs/scalar"
+        },
+        "fill": {
+          "$ref": "#/$defs/color"
+        },
+        "doc": {
+          "type": "string"
+        }
+      }
+    },
+    "emitter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "count",
+        "seed",
+        "life",
+        "shape",
+        "props"
+      ],
+      "properties": {
+        "type": {
+          "const": "emitter"
+        },
+        "count": {
+          "$ref": "#/$defs/scalar"
+        },
+        "seed": {
+          "$ref": "#/$defs/scalar"
+        },
+        "start": {
+          "$ref": "#/$defs/scalar"
+        },
+        "life": {
+          "$ref": "#/$defs/scalar"
+        },
+        "let": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/scalar"
+          }
+        },
+        "shape": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "width",
+            "height",
+            "fill"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "rect",
+                "ellipse"
+              ]
+            },
+            "width": {
+              "$ref": "#/$defs/scalar"
+            },
+            "height": {
+              "$ref": "#/$defs/scalar"
+            },
+            "cornerRadius": {
+              "$ref": "#/$defs/scalar"
+            },
+            "fill": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/color"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/color"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "props": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "translateX",
+              "translateY",
+              "rotate",
+              "scale",
+              "scaleX",
+              "scaleY",
+              "opacity",
+              "zIndex"
+            ]
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/scalar"
+          }
+        },
+        "doc": {
+          "type": "string"
+        }
+      }
+    },
+    "strokesNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "width",
+        "height",
+        "fill"
+      ],
+      "properties": {
+        "type": {
+          "const": "strokes"
+        },
+        "x": {
+          "$ref": "#/$defs/scalar"
+        },
+        "y": {
+          "$ref": "#/$defs/scalar"
+        },
+        "width": {
+          "$ref": "#/$defs/scalar"
+        },
+        "height": {
+          "$ref": "#/$defs/scalar"
+        },
+        "fill": {
+          "$ref": "#/$defs/color"
+        },
+        "widthScale": {
+          "$ref": "#/$defs/scalar"
+        },
+        "doc": {
+          "type": "string"
+        }
+      }
+    },
+    "componentSizing": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "fill",
+            "hug"
+          ]
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "componentParts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "group",
+              "rect",
+              "ellipse",
+              "path",
+              "text"
+            ]
+          },
+          "children": {
+            "$ref": "#/$defs/componentParts"
+          }
+        }
+      }
+    },
+    "color": {
+      "type": "string",
+      "description": "A theme color token, optionally followed by brightness(x), saturation(x) or alpha(x)",
+      "pattern": "^token:[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*)+(\\s+(brightness|saturation|alpha)\\(-?\\d+(\\.\\d+)?\\))*$"
+    },
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "$ref": "#/$defs/scalar"
+      }
+    },
+    "scene3dColor": {
+      "type": "string",
+      "description": "Hex color (#RRGGBB or #RRGGBBAA), theme token (token:...), or host slot (slot:...)"
+    },
+    "scene3dNode": {
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/identifier"
+        },
+        "type": {
+          "enum": [
+            "group",
+            "box",
+            "roundedBoard",
+            "plane",
+            "cylinder",
+            "sphere",
+            "torus",
+            "lathe",
+            "extrude",
+            "tube",
+            "sparkle",
+            "mesh",
+            "peelingSheet"
+          ]
+        },
+        "doc": {
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation": {
+          "$ref": "#/$defs/vec3"
+        },
+        "scale": {
+          "$ref": "#/$defs/vec3"
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "blendTrack": {
+          "type": "string"
+        },
+        "liftTrack": {
+          "type": "string"
+        },
+        "width": {
+          "$ref": "#/$defs/scalar"
+        },
+        "height": {
+          "$ref": "#/$defs/scalar"
+        },
+        "depth": {
+          "$ref": "#/$defs/scalar"
+        },
+        "radius": {
+          "$ref": "#/$defs/scalar"
+        },
+        "tubeRadius": {
+          "$ref": "#/$defs/scalar"
+        },
+        "spineRadius": {
+          "$ref": "#/$defs/scalar"
+        },
+        "outerRadius": {
+          "$ref": "#/$defs/scalar"
+        },
+        "chamferRadius": {
+          "$ref": "#/$defs/scalar"
+        },
+        "segments": {
+          "$ref": "#/$defs/scalar"
+        },
+        "tubeSegments": {
+          "$ref": "#/$defs/scalar"
+        },
+        "flatShading": {
+          "type": "boolean"
+        },
+        "profile": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/$defs/scalar"
+            }
+          }
+        },
+        "points": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/$defs/scalar"
+            }
+          }
+        },
+        "d": {
+          "type": "string"
+        },
+        "path": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/vec3"
+          }
+        },
+        "closed": {
+          "type": "boolean"
+        },
+        "size": {
+          "$ref": "#/$defs/scalar"
+        },
+        "phase": {
+          "$ref": "#/$defs/scalar"
+        },
+        "speed": {
+          "$ref": "#/$defs/scalar"
+        },
+        "vertices": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "$ref": "#/$defs/vec3"
+          }
+        },
+        "faces": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "cols": {
+          "$ref": "#/$defs/scalar"
+        },
+        "rows": {
+          "$ref": "#/$defs/scalar"
+        },
+        "maxAngle": {
+          "$ref": "#/$defs/scalar"
+        },
+        "curlBoost": {
+          "$ref": "#/$defs/scalar"
+        },
+        "peel": {
+          "$ref": "#/$defs/scalar"
+        },
+        "arch": {
+          "$ref": "#/$defs/scalar"
+        },
+        "curl": {
+          "$ref": "#/$defs/scalar"
+        },
+        "cornerCurl": {
+          "$ref": "#/$defs/scalar"
+        },
+        "materials": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scene3dNode"
+          }
+        }
+      }
+    },
+    "scene3d": {
+      "type": "object",
+      "description": "Self-contained 3D scene graph, PBR materials, states, constraints, interactions, and shared-element flight. Rules: spec/scene3d.md.",
+      "required": [
+        "nodes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "let": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/scalar"
+          }
+        },
+        "environment": {
+          "enum": [
+            "studio",
+            "warmJewelry",
+            "dramaticDark",
+            "softPastel"
+          ]
+        },
+        "camera": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fov": {
+              "$ref": "#/$defs/scalar"
+            },
+            "near": {
+              "$ref": "#/$defs/scalar"
+            },
+            "far": {
+              "$ref": "#/$defs/scalar"
+            },
+            "position": {
+              "$ref": "#/$defs/vec3"
+            },
+            "lookAt": {
+              "$ref": "#/$defs/vec3"
+            }
+          }
+        },
+        "lights": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "directional",
+                  "ambient"
+                ]
+              },
+              "intensity": {
+                "$ref": "#/$defs/scalar"
+              },
+              "color": {
+                "$ref": "#/$defs/scene3dColor"
+              },
+              "rotation": {
+                "$ref": "#/$defs/vec3"
+              },
+              "doc": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "materials": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "color": {
+                "$ref": "#/$defs/scene3dColor"
+              },
+              "texture": {
+                "type": "string"
+              },
+              "roughness": {
+                "$ref": "#/$defs/scalar"
+              },
+              "metalness": {
+                "$ref": "#/$defs/scalar"
+              },
+              "emissive": {
+                "$ref": "#/$defs/scene3dColor"
+              },
+              "emissiveIntensity": {
+                "$ref": "#/$defs/scalar"
+              },
+              "opacity": {
+                "$ref": "#/$defs/scalar"
+              },
+              "clearcoat": {
+                "$ref": "#/$defs/scalar"
+              },
+              "iridescence": {
+                "$ref": "#/$defs/scalar"
+              },
+              "wrap": {
+                "enum": [
+                  "clamp",
+                  "repeat"
+                ]
+              },
+              "doubleSided": {
+                "type": "boolean"
+              },
+              "doc": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/scene3dNode"
+          }
+        },
+        "initialState": {
+          "$ref": "#/$defs/identifier"
+        },
+        "states": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "doc": {
+                "type": "string"
+              },
+              "nodes": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "translateX": { "$ref": "#/$defs/scalar" },
+                    "translateY": { "$ref": "#/$defs/scalar" },
+                    "translateZ": { "$ref": "#/$defs/scalar" },
+                    "rotateX": { "$ref": "#/$defs/scalar" },
+                    "rotateY": { "$ref": "#/$defs/scalar" },
+                    "rotateZ": { "$ref": "#/$defs/scalar" },
+                    "scaleX": { "$ref": "#/$defs/scalar" },
+                    "scaleY": { "$ref": "#/$defs/scalar" },
+                    "scaleZ": { "$ref": "#/$defs/scalar" },
+                    "peel": { "$ref": "#/$defs/scalar" },
+                    "arch": { "$ref": "#/$defs/scalar" },
+                    "curl": { "$ref": "#/$defs/scalar" },
+                    "cornerCurl": { "$ref": "#/$defs/scalar" },
+                    "visible": { "type": "boolean" }
+                  }
+                }
+              },
+              "camera": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "position": { "$ref": "#/$defs/vec3" },
+                  "lookAt": { "$ref": "#/$defs/vec3" },
+                  "fov": { "$ref": "#/$defs/scalar" }
+                }
+              }
+            }
+          }
+        },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to",
+              "timeline"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "from": { "type": "string" },
+              "to": { "type": "string" },
+              "timeline": { "$ref": "#/$defs/identifier" },
+              "target": { "$ref": "#/$defs/identifier" },
+              "doc": { "type": "string" }
+            }
+          }
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "actions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "timeline"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "timeline": { "$ref": "#/$defs/identifier" },
+              "sheetNode": { "$ref": "#/$defs/identifier" },
+              "target": { "$ref": "#/$defs/identifier" },
+              "progressProp": { "type": "string" },
+              "forward": { "type": "boolean" },
+              "rockNode": { "$ref": "#/$defs/identifier" },
+              "rockXProp": { "type": "string" },
+              "rockYProp": { "type": "string" },
+              "requireState": { "$ref": "#/$defs/identifier" },
+              "doc": { "type": "string" }
+            }
+          }
+        },
+        "idle": {
+          "type": "object",
+          "required": [
+            "timeline"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "timeline": { "$ref": "#/$defs/identifier" },
+            "speed": { "$ref": "#/$defs/scalar" },
+            "whenState": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/identifier" }
+            },
+            "doc": { "type": "string" }
+          }
+        },
+        "interaction": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "orbit": {
+              "type": "object",
+              "required": [
+                "target"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "target": { "$ref": "#/$defs/identifier" },
+                "yawSensitivity": { "$ref": "#/$defs/scalar" },
+                "pitchSensitivity": { "$ref": "#/$defs/scalar" },
+                "minPitch": { "$ref": "#/$defs/scalar" },
+                "maxPitch": { "$ref": "#/$defs/scalar" },
+                "maxOrbitPitch": { "$ref": "#/$defs/scalar" }
+              }
+            },
+            "tap": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "whenState": {
+                    "type": "array",
+                    "items": { "type": "string" }
+                  },
+                  "minX": { "type": "number" },
+                  "maxX": { "type": "number" },
+                  "transitionTo": { "$ref": "#/$defs/identifier" },
+                  "action": { "$ref": "#/$defs/identifier" },
+                  "emit": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "flight": {
+          "type": "object",
+          "required": [
+            "timeline"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "timeline": { "$ref": "#/$defs/identifier" },
+            "target": { "$ref": "#/$defs/identifier" },
+            "progressProp": { "type": "string" },
+            "baseStageSize": { "type": "number" },
+            "stageWidthScale": { "type": "number" },
+            "stageHeightScale": { "type": "number" },
+            "openDelayMs": { "type": "number" }
+          }
+        },
+        "shadow": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "opacity": { "$ref": "#/$defs/scalar" },
+            "radius": { "$ref": "#/$defs/scalar" },
+            "offsetY": { "$ref": "#/$defs/scalar" },
+            "liftScale": { "$ref": "#/$defs/scalar" }
+          }
+        }
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "timelines"
+      ]
+    },
+    {
+      "required": [
+        "component"
+      ]
+    },
+    {
+      "required": [
+        "scene3d"
+      ]
+    }
+  ]
+}

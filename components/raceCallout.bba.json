@@ -1,0 +1,218 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "raceCallout",
+  "doc": "The race level callout: +N CORRECT in green over FAST in orange, each outlined in the page color. Source: iOS RaceCallout.Brainblast.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "correct": { "type": "text", "default": "+3 CORRECT" },
+      "fast": { "type": "bool", "default": true, "doc": "Shows the FAST line" },
+      "fastText": { "type": "text", "default": "FAST 🔥" }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "column": {
+        "type": "group",
+        "stack": "column",
+        "gap": -2,
+        "width": "hug",
+        "height": "hug",
+        "children": {
+          "correctLine": {
+            "type": "group",
+            "width": "hug",
+            "height": "hug",
+            "doc": "Eight copies in the page color around the text make its 3pt outline",
+            "children": {
+              "correctOutline0": {
+                "type": "text",
+                "text": "=correct",
+                "style": "token:type.raceCorrect",
+                "color": "token:shared.surfaces.page",
+                "translateX": 3,
+                "translateY": 0
+              },
+              "correctOutline1": {
+                "type": "text",
+                "text": "=correct",
+                "style": "token:type.raceCorrect",
+                "color": "token:shared.surfaces.page",
+                "translateX": 2.121,
+                "translateY": 2.121
+              },
+              "correctOutline2": {
+                "type": "text",
+                "text": "=correct",
+                "style": "token:type.raceCorrect",
+                "color": "token:shared.surfaces.page",
+                "translateX": 0,
+                "translateY": 3
+              },
+              "correctOutline3": {
+                "type": "text",
+                "text": "=correct",
+                "style": "token:type.raceCorrect",
+                "color": "token:shared.surfaces.page",
+                "translateX": -2.121,
+                "translateY": 2.121
+              },
+              "correctOutline4": {
+                "type": "text",
+                "text": "=correct",
+                "style": "token:type.raceCorrect",
+                "color": "token:shared.surfaces.page",
+                "translateX": -3,
+                "translateY": 0
+              },
+              "correctOutline5": {
+                "type": "text",
+                "text": "=correct",
+                "style": "token:type.raceCorrect",
+                "color": "token:shared.surfaces.page",
+                "translateX": -2.121,
+                "translateY": -2.121
+              },
+              "correctOutline6": {
+                "type": "text",
+                "text": "=correct",
+                "style": "token:type.raceCorrect",
+                "color": "token:shared.surfaces.page",
+                "translateX": 0,
+                "translateY": -3
+              },
+              "correctOutline7": {
+                "type": "text",
+                "text": "=correct",
+                "style": "token:type.raceCorrect",
+                "color": "token:shared.surfaces.page",
+                "translateX": 2.121,
+                "translateY": -2.121
+              },
+              "correctText": {
+                "type": "text",
+                "text": "=correct",
+                "style": "token:type.raceCorrect",
+                "color": "token:shared.status.feedback.success"
+              }
+            }
+          },
+          "fastLine": {
+            "type": "group",
+            "width": "hug",
+            "height": "hug",
+            "doc": "Eight copies in the page color around the text make its 2.5pt outline",
+            "children": {
+              "fastOutline0": {
+                "type": "text",
+                "text": "=fastText",
+                "style": "token:type.raceFast",
+                "color": "token:shared.surfaces.page",
+                "translateX": 2.5,
+                "translateY": 0
+              },
+              "fastOutline1": {
+                "type": "text",
+                "text": "=fastText",
+                "style": "token:type.raceFast",
+                "color": "token:shared.surfaces.page",
+                "translateX": 1.768,
+                "translateY": 1.768
+              },
+              "fastOutline2": {
+                "type": "text",
+                "text": "=fastText",
+                "style": "token:type.raceFast",
+                "color": "token:shared.surfaces.page",
+                "translateX": 0,
+                "translateY": 2.5
+              },
+              "fastOutline3": {
+                "type": "text",
+                "text": "=fastText",
+                "style": "token:type.raceFast",
+                "color": "token:shared.surfaces.page",
+                "translateX": -1.768,
+                "translateY": 1.768
+              },
+              "fastOutline4": {
+                "type": "text",
+                "text": "=fastText",
+                "style": "token:type.raceFast",
+                "color": "token:shared.surfaces.page",
+                "translateX": -2.5,
+                "translateY": 0
+              },
+              "fastOutline5": {
+                "type": "text",
+                "text": "=fastText",
+                "style": "token:type.raceFast",
+                "color": "token:shared.surfaces.page",
+                "translateX": -1.768,
+                "translateY": -1.768
+              },
+              "fastOutline6": {
+                "type": "text",
+                "text": "=fastText",
+                "style": "token:type.raceFast",
+                "color": "token:shared.surfaces.page",
+                "translateX": 0,
+                "translateY": -2.5
+              },
+              "fastOutline7": {
+                "type": "text",
+                "text": "=fastText",
+                "style": "token:type.raceFast",
+                "color": "token:shared.surfaces.page",
+                "translateX": 1.768,
+                "translateY": -1.768
+              },
+              "fastText": {
+                "type": "text",
+                "text": "=fastText",
+                "style": "token:type.raceFast",
+                "color": "token:shared.accents.orange.base"
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": { "fast": { "false": { "fastLine.opacity": 0, "fastLine.height": 0 } } },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "=correct" },
+    "timelines": {
+      "show": {
+        "doc": "A race level answer: +N CORRECT slams in from 1.9 on a spring (0.2, 0.52); FAST follows 0.14s later from 1.6, tipped -10 degrees and 28pt left (spring 0.22, 0.5) with a rigid haptic; 0.76s after it appears it leaves in 0.22s to 0.94, 22pt up, and stays gone (RaceCallout.Brainblast). The rigid haptic cue fires either way: skip it when fast is off.",
+        "duration": 58.8,
+        "tracks": [
+          { "part": "correctLine", "field": "scale", "keys": [[0, 1.9, "springResponse(0.2, 0.52)"], [30, 1]] },
+          { "part": "correctLine", "field": "opacity", "keys": [[0, 0, "easeOut"], [4, 1]] },
+          {
+            "part": "fastLine",
+            "field": "scale",
+            "keys": [[0, 1.6, "hold"], [8.4, 1.6, "springResponse(0.22, 0.5)"], [38, 1]]
+          },
+          {
+            "part": "fastLine",
+            "field": "rotate",
+            "keys": [[0, -0.174533, "hold"], [8.4, -0.174533, "springResponse(0.22, 0.5)"], [38, 0]]
+          },
+          {
+            "part": "fastLine",
+            "field": "translateX",
+            "keys": [[0, -28, "hold"], [8.4, -28, "springResponse(0.22, 0.5)"], [38, 0]]
+          },
+          { "part": "fastLine", "field": "opacity", "keys": [[0, 0, "hold"], [8.4, 0, "easeOut"], [12, "fast"]] },
+          { "part": "column", "field": "scale", "keys": [[0, 1, "hold"], [45.6, 1, "easeIn"], [58.8, 0.94]] },
+          { "part": "column", "field": "translateY", "keys": [[0, 0, "hold"], [45.6, 0, "easeIn"], [58.8, -22]] },
+          { "part": "column", "field": "opacity", "keys": [[0, 1, "hold"], [45.6, 1, "easeIn"], [58.8, 0]] }
+        ],
+        "cues": [{ "at": 0, "emit": "sound.gainPoints" }, { "at": 8.4, "emit": "haptic.rigid" }],
+        "hold": true
+      }
+    }
+  }
+}

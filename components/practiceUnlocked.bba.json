@@ -1,0 +1,1188 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "practiceUnlocked",
+  "doc": "The paywall trust flow's practice-unlocked showcase (Figma A4): a Custom Practice setup builds itself. The subject switch slides to Math, Algebra, Advanced Math and Geometry & Trig are tapped on, Medium and Hard picked, the question slider drags from 5 to 20, and a line says it lives in Practice. No START button, so it reads as a preview",
+  "fps": 60,
+  "component": {
+    "width": 342,
+    "height": 533,
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "=accessibilityLabel" },
+    "props": {
+      "accessibilityLabel": {
+        "type": "text",
+        "default": "Practice setup: pick a subject, topics, difficulty and how many questions",
+        "doc": "What VoiceOver reads"
+      }
+    },
+    "parts": {
+      "card": {
+        "type": "rect",
+        "width": "fill",
+        "height": "fill",
+        "cornerRadius": "token:radius.sheet",
+        "cornerStyle": "continuous",
+        "fill": "token:shared.surfaces.page",
+        "clip": true,
+        "doc": "The showcase box: the page color with no border (Jared 12-07), so the setup sits on the page",
+        "children": {
+          "segments": {
+            "width": 310,
+            "height": 40,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 16,
+            "translateY": 24,
+            "type": "rect",
+            "cornerRadius": "token:radius.chip",
+            "cornerStyle": "continuous",
+            "fill": "token:shared.surfaces.grouped",
+            "doc": "The subject switch (All, Math, Reading, Writing) as on the Practice setup page",
+            "children": {
+              "segPill": {
+                "width": 69.5,
+                "height": 32,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 81.5,
+                "translateY": 4,
+                "type": "rect",
+                "cornerRadius": 9,
+                "cornerStyle": "continuous",
+                "fill": "token:shared.surfaces.card",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 1,
+                "doc": "The selected segment; it slides from All to Math"
+              },
+              "segAll": {
+                "width": 77.5,
+                "height": 40,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 0,
+                "translateY": 0,
+                "type": "group",
+                "children": {
+                  "segAllOff": {
+                    "type": "text",
+                    "text": "All",
+                    "style": "token:type.practiceSegment",
+                    "color": "token:shared.text.slate",
+                    "maxLines": 1,
+                    "opacity": 1
+                  },
+                  "segAllOn": {
+                    "type": "text",
+                    "text": "All",
+                    "style": "token:type.practiceSegment",
+                    "color": "token:shared.text.primary",
+                    "maxLines": 1,
+                    "opacity": 0
+                  }
+                }
+              },
+              "segMath": {
+                "width": 77.5,
+                "height": 40,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 77.5,
+                "translateY": 0,
+                "type": "group",
+                "children": {
+                  "segMathOff": {
+                    "type": "text",
+                    "text": "Math",
+                    "style": "token:type.practiceSegment",
+                    "color": "token:shared.text.slate",
+                    "maxLines": 1,
+                    "opacity": 0
+                  },
+                  "segMathOn": {
+                    "type": "text",
+                    "text": "Math",
+                    "style": "token:type.practiceSegment",
+                    "color": "token:shared.text.primary",
+                    "maxLines": 1,
+                    "opacity": 1
+                  }
+                }
+              },
+              "segReading": {
+                "width": 77.5,
+                "height": 40,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 155,
+                "translateY": 0,
+                "type": "group",
+                "children": {
+                  "segReadingOff": {
+                    "type": "text",
+                    "text": "Reading",
+                    "style": "token:type.practiceSegment",
+                    "color": "token:shared.text.slate",
+                    "maxLines": 1,
+                    "opacity": 1
+                  },
+                  "segReadingOn": {
+                    "type": "text",
+                    "text": "Reading",
+                    "style": "token:type.practiceSegment",
+                    "color": "token:shared.text.primary",
+                    "maxLines": 1,
+                    "opacity": 0
+                  }
+                }
+              },
+              "segWriting": {
+                "width": 77.5,
+                "height": 40,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 232.5,
+                "translateY": 0,
+                "type": "group",
+                "children": {
+                  "segWritingOff": {
+                    "type": "text",
+                    "text": "Writing",
+                    "style": "token:type.practiceSegment",
+                    "color": "token:shared.text.slate",
+                    "maxLines": 1,
+                    "opacity": 1
+                  },
+                  "segWritingOn": {
+                    "type": "text",
+                    "text": "Writing",
+                    "style": "token:type.practiceSegment",
+                    "color": "token:shared.text.primary",
+                    "maxLines": 1,
+                    "opacity": 0
+                  }
+                }
+              }
+            }
+          },
+          "topicsLabel": {
+            "width": 200,
+            "height": 16,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 16,
+            "translateY": 96,
+            "type": "group",
+            "doc": "The TOPICS section label",
+            "children": {
+              "topicsLabelText": {
+                "type": "text",
+                "text": "TOPICS",
+                "style": "token:type.practiceSection",
+                "color": "token:shared.text.slate",
+                "maxLines": 1,
+                "alignX": "start"
+              }
+            }
+          },
+          "chipAlgebra": {
+            "width": 118,
+            "height": 38,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 16,
+            "translateY": 120,
+            "type": "group",
+            "doc": "The Algebra chip, tapped on",
+            "children": {
+              "chipAlgebraBase": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.surfaces.card",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 1.5
+              },
+              "chipAlgebraSelected": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.selection.fill",
+                "stroke": "token:shared.button.primaryBackground",
+                "strokeWidth": 2,
+                "opacity": 1,
+                "doc": "The selected look: selection fill with a 2pt blue border"
+              },
+              "chipAlgebraRing": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 2
+              },
+              "chipAlgebraDot": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "fill": "token:shared.button.primaryBackground",
+                "scale": 1,
+                "children": {
+                  "chipAlgebraCheck": {
+                    "type": "path",
+                    "d": "M0.27 0.52 L0.44 0.68 L0.74 0.34",
+                    "viewBox": [0, 0, 1, 1],
+                    "width": 18,
+                    "height": 18,
+                    "stroke": "token:shared.button.primaryForeground",
+                    "strokeWidth": 2.4
+                  }
+                }
+              },
+              "chipAlgebraLabel": {
+                "type": "text",
+                "text": "Algebra",
+                "style": "token:type.practiceChip",
+                "color": "token:shared.text.primary",
+                "maxLines": 1,
+                "alignX": "start",
+                "translateX": 35
+              }
+            }
+          },
+          "chipAdvanced": {
+            "width": 184,
+            "height": 38,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 142,
+            "translateY": 120,
+            "type": "group",
+            "doc": "The Advanced Math chip, tapped on",
+            "children": {
+              "chipAdvancedBase": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.surfaces.card",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 1.5
+              },
+              "chipAdvancedSelected": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.selection.fill",
+                "stroke": "token:shared.button.primaryBackground",
+                "strokeWidth": 2,
+                "opacity": 1,
+                "doc": "The selected look: selection fill with a 2pt blue border"
+              },
+              "chipAdvancedRing": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 2
+              },
+              "chipAdvancedDot": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "fill": "token:shared.button.primaryBackground",
+                "scale": 1,
+                "children": {
+                  "chipAdvancedCheck": {
+                    "type": "path",
+                    "d": "M0.27 0.52 L0.44 0.68 L0.74 0.34",
+                    "viewBox": [0, 0, 1, 1],
+                    "width": 18,
+                    "height": 18,
+                    "stroke": "token:shared.button.primaryForeground",
+                    "strokeWidth": 2.4
+                  }
+                }
+              },
+              "chipAdvancedLabel": {
+                "type": "text",
+                "text": "Advanced Math",
+                "style": "token:type.practiceChip",
+                "color": "token:shared.text.primary",
+                "maxLines": 1,
+                "alignX": "start",
+                "translateX": 35
+              }
+            }
+          },
+          "chipGeometry": {
+            "width": 160,
+            "height": 38,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 16,
+            "translateY": 166,
+            "type": "group",
+            "doc": "The Geometry & Trig chip, tapped on",
+            "children": {
+              "chipGeometryBase": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.surfaces.card",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 1.5
+              },
+              "chipGeometrySelected": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.selection.fill",
+                "stroke": "token:shared.button.primaryBackground",
+                "strokeWidth": 2,
+                "opacity": 1,
+                "doc": "The selected look: selection fill with a 2pt blue border"
+              },
+              "chipGeometryRing": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 2
+              },
+              "chipGeometryDot": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "fill": "token:shared.button.primaryBackground",
+                "scale": 1,
+                "children": {
+                  "chipGeometryCheck": {
+                    "type": "path",
+                    "d": "M0.27 0.52 L0.44 0.68 L0.74 0.34",
+                    "viewBox": [0, 0, 1, 1],
+                    "width": 18,
+                    "height": 18,
+                    "stroke": "token:shared.button.primaryForeground",
+                    "strokeWidth": 2.4
+                  }
+                }
+              },
+              "chipGeometryLabel": {
+                "type": "text",
+                "text": "Geometry & Trig",
+                "style": "token:type.practiceChip",
+                "color": "token:shared.text.primary",
+                "maxLines": 1,
+                "alignX": "start",
+                "translateX": 35
+              }
+            }
+          },
+          "chipData": {
+            "width": 142,
+            "height": 38,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 184,
+            "translateY": 166,
+            "type": "group",
+            "doc": "The Data Analysis chip, left off",
+            "children": {
+              "chipDataBase": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.surfaces.card",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 1.5
+              },
+              "chipDataSelected": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.selection.fill",
+                "stroke": "token:shared.button.primaryBackground",
+                "strokeWidth": 2,
+                "opacity": 0,
+                "doc": "The selected look: selection fill with a 2pt blue border"
+              },
+              "chipDataRing": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 2
+              },
+              "chipDataDot": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "fill": "token:shared.button.primaryBackground",
+                "scale": 0,
+                "children": {
+                  "chipDataCheck": {
+                    "type": "path",
+                    "d": "M0.27 0.52 L0.44 0.68 L0.74 0.34",
+                    "viewBox": [0, 0, 1, 1],
+                    "width": 18,
+                    "height": 18,
+                    "stroke": "token:shared.button.primaryForeground",
+                    "strokeWidth": 2.4
+                  }
+                }
+              },
+              "chipDataLabel": {
+                "type": "text",
+                "text": "Data Analysis",
+                "style": "token:type.practiceChip",
+                "color": "token:shared.text.primary",
+                "maxLines": 1,
+                "alignX": "start",
+                "translateX": 35
+              }
+            }
+          },
+          "difficultyLabel": {
+            "width": 200,
+            "height": 16,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 16,
+            "translateY": 232,
+            "type": "group",
+            "doc": "The DIFFICULTY section label",
+            "children": {
+              "difficultyLabelText": {
+                "type": "text",
+                "text": "DIFFICULTY",
+                "style": "token:type.practiceSection",
+                "color": "token:shared.text.slate",
+                "maxLines": 1,
+                "alignX": "start"
+              }
+            }
+          },
+          "chipEasy": {
+            "width": 88,
+            "height": 38,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 16,
+            "translateY": 256,
+            "type": "group",
+            "doc": "The Easy chip, left off",
+            "children": {
+              "chipEasyBase": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.surfaces.card",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 1.5
+              },
+              "chipEasySelected": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.selection.fill",
+                "stroke": "token:shared.button.primaryBackground",
+                "strokeWidth": 2,
+                "opacity": 0,
+                "doc": "The selected look: selection fill with a 2pt blue border"
+              },
+              "chipEasyRing": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 2
+              },
+              "chipEasyDot": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "fill": "token:shared.button.primaryBackground",
+                "scale": 0,
+                "children": {
+                  "chipEasyCheck": {
+                    "type": "path",
+                    "d": "M0.27 0.52 L0.44 0.68 L0.74 0.34",
+                    "viewBox": [0, 0, 1, 1],
+                    "width": 18,
+                    "height": 18,
+                    "stroke": "token:shared.button.primaryForeground",
+                    "strokeWidth": 2.4
+                  }
+                }
+              },
+              "chipEasyLabel": {
+                "type": "text",
+                "text": "Easy",
+                "style": "token:type.practiceChip",
+                "color": "token:shared.text.primary",
+                "maxLines": 1,
+                "alignX": "start",
+                "translateX": 35
+              }
+            }
+          },
+          "chipMedium": {
+            "width": 114,
+            "height": 38,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 112,
+            "translateY": 256,
+            "type": "group",
+            "doc": "The Medium chip, tapped on",
+            "children": {
+              "chipMediumBase": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.surfaces.card",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 1.5
+              },
+              "chipMediumSelected": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.selection.fill",
+                "stroke": "token:shared.button.primaryBackground",
+                "strokeWidth": 2,
+                "opacity": 1,
+                "doc": "The selected look: selection fill with a 2pt blue border"
+              },
+              "chipMediumRing": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 2
+              },
+              "chipMediumDot": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "fill": "token:shared.button.primaryBackground",
+                "scale": 1,
+                "children": {
+                  "chipMediumCheck": {
+                    "type": "path",
+                    "d": "M0.27 0.52 L0.44 0.68 L0.74 0.34",
+                    "viewBox": [0, 0, 1, 1],
+                    "width": 18,
+                    "height": 18,
+                    "stroke": "token:shared.button.primaryForeground",
+                    "strokeWidth": 2.4
+                  }
+                }
+              },
+              "chipMediumLabel": {
+                "type": "text",
+                "text": "Medium",
+                "style": "token:type.practiceChip",
+                "color": "token:shared.text.primary",
+                "maxLines": 1,
+                "alignX": "start",
+                "translateX": 35
+              }
+            }
+          },
+          "chipHard": {
+            "width": 92,
+            "height": 38,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 234,
+            "translateY": 256,
+            "type": "group",
+            "doc": "The Hard chip, tapped on",
+            "children": {
+              "chipHardBase": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.surfaces.card",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 1.5
+              },
+              "chipHardSelected": {
+                "type": "rect",
+                "width": "fill",
+                "height": "fill",
+                "cornerRadius": "token:radius.chip",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.selection.fill",
+                "stroke": "token:shared.button.primaryBackground",
+                "strokeWidth": 2,
+                "opacity": 1,
+                "doc": "The selected look: selection fill with a 2pt blue border"
+              },
+              "chipHardRing": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 2
+              },
+              "chipHardDot": {
+                "width": 18,
+                "height": 18,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 10,
+                "translateY": 10,
+                "type": "ellipse",
+                "fill": "token:shared.button.primaryBackground",
+                "scale": 1,
+                "children": {
+                  "chipHardCheck": {
+                    "type": "path",
+                    "d": "M0.27 0.52 L0.44 0.68 L0.74 0.34",
+                    "viewBox": [0, 0, 1, 1],
+                    "width": 18,
+                    "height": 18,
+                    "stroke": "token:shared.button.primaryForeground",
+                    "strokeWidth": 2.4
+                  }
+                }
+              },
+              "chipHardLabel": {
+                "type": "text",
+                "text": "Hard",
+                "style": "token:type.practiceChip",
+                "color": "token:shared.text.primary",
+                "maxLines": 1,
+                "alignX": "start",
+                "translateX": 35
+              }
+            }
+          },
+          "questionsLabel": {
+            "width": 200,
+            "height": 16,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 16,
+            "translateY": 326,
+            "type": "group",
+            "doc": "The QUESTIONS section label",
+            "children": {
+              "questionsLabelText": {
+                "type": "text",
+                "text": "QUESTIONS",
+                "style": "token:type.practiceSection",
+                "color": "token:shared.text.slate",
+                "maxLines": 1,
+                "alignX": "start"
+              }
+            }
+          },
+          "questionsValue": {
+            "width": 80,
+            "height": 30,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 246,
+            "translateY": 314,
+            "type": "group",
+            "doc": "The question count; it ticks up as the slider moves",
+            "children": {
+              "value5": {
+                "type": "text",
+                "text": "5",
+                "style": "token:type.practiceValue",
+                "color": "token:shared.text.primary",
+                "maxLines": 1,
+                "alignX": "end",
+                "opacity": 0
+              },
+              "value10": {
+                "type": "text",
+                "text": "10",
+                "style": "token:type.practiceValue",
+                "color": "token:shared.text.primary",
+                "maxLines": 1,
+                "alignX": "end",
+                "opacity": 0
+              },
+              "value15": {
+                "type": "text",
+                "text": "15",
+                "style": "token:type.practiceValue",
+                "color": "token:shared.text.primary",
+                "maxLines": 1,
+                "alignX": "end",
+                "opacity": 0
+              },
+              "value20": {
+                "type": "text",
+                "text": "20",
+                "style": "token:type.practiceValue",
+                "color": "token:shared.text.primary",
+                "maxLines": 1,
+                "alignX": "end",
+                "opacity": 1
+              }
+            }
+          },
+          "slider": {
+            "width": 310,
+            "height": 8,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 16,
+            "translateY": 366,
+            "type": "rect",
+            "cornerRadius": "token:radius.xs",
+            "fill": "token:shared.progress.track",
+            "doc": "The question slider, 1 to 30",
+            "children": {
+              "sliderBar": {
+                "width": 310,
+                "height": 8,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 0,
+                "translateY": 0,
+                "type": "rect",
+                "cornerRadius": "token:radius.xs",
+                "clip": true,
+                "children": {
+                  "sliderFill": {
+                    "width": 310,
+                    "height": 8,
+                    "alignX": "start",
+                    "alignY": "start",
+                    "translateX": -103.33,
+                    "translateY": 0,
+                    "type": "rect",
+                    "cornerRadius": "token:radius.xs",
+                    "fill": "token:shared.button.primaryBackground"
+                  }
+                }
+              }
+            }
+          },
+          "thumb": {
+            "width": 28,
+            "height": 28,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 208.67,
+            "translateY": 356,
+            "type": "ellipse",
+            "fill": "token:shared.surfaces.card",
+            "stroke": "token:shared.border.default",
+            "strokeWidth": 2,
+            "doc": "The slider thumb, dragged from 5 to 20"
+          },
+          "footer": {
+            "width": 310,
+            "height": 64,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 16,
+            "translateY": 424,
+            "type": "group",
+            "doc": "Where the setup lives: a rule and a line, no button, so the card reads as a preview and not a form to submit",
+            "children": {
+              "footerRule": {
+                "width": 310,
+                "height": 1.5,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 0,
+                "translateY": 0,
+                "type": "rect",
+                "fill": "token:shared.border.default"
+              },
+              "footerText": {
+                "type": "text",
+                "text": "Any mix, anytime, in Practice",
+                "style": "token:type.practiceChip",
+                "color": "token:shared.text.slate",
+                "maxLines": 1,
+                "translateY": 8
+              }
+            }
+          },
+          "tap": {
+            "width": 44,
+            "height": 44,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 0,
+            "translateY": 0,
+            "type": "ellipse",
+            "stroke": "token:shared.button.primaryBackground",
+            "strokeWidth": 3,
+            "opacity": 0,
+            "doc": "A tap ripple that moves to each control as it is picked"
+          }
+        }
+      }
+    },
+    "timelines": {
+      "intro": {
+        "duration": 150,
+        "hold": true,
+        "doc": "Plays once as the screen appears: the setup slides in, then each control is tapped: Math, three topics, Medium and Hard, the slider to 20, and the Practice line fades in. Holds its last frame.",
+        "tracks": [
+          { "part": "segments", "field": "opacity", "keys": [[0, 0, "hold"], [1, 0, "easeOut"], [6, 1]] },
+          { "part": "segments", "field": "translateY", "keys": [[0, 14, "hold"], [1, 14, "easeOut"], [10, 0]] },
+          { "part": "topicsLabel", "field": "opacity", "keys": [[0, 0, "hold"], [3, 0, "easeOut"], [8, 1]] },
+          { "part": "topicsLabel", "field": "translateY", "keys": [[0, 14, "hold"], [3, 14, "easeOut"], [12, 0]] },
+          { "part": "chipAlgebra", "field": "opacity", "keys": [[0, 0, "hold"], [5, 0, "easeOut"], [10, 1]] },
+          { "part": "chipAlgebra", "field": "translateY", "keys": [[0, 14, "hold"], [5, 14, "easeOut"], [14, 0]] },
+          { "part": "chipAdvanced", "field": "opacity", "keys": [[0, 0, "hold"], [7, 0, "easeOut"], [12, 1]] },
+          { "part": "chipAdvanced", "field": "translateY", "keys": [[0, 14, "hold"], [7, 14, "easeOut"], [16, 0]] },
+          { "part": "chipGeometry", "field": "opacity", "keys": [[0, 0, "hold"], [9, 0, "easeOut"], [14, 1]] },
+          { "part": "chipGeometry", "field": "translateY", "keys": [[0, 14, "hold"], [9, 14, "easeOut"], [17, 0]] },
+          { "part": "chipData", "field": "opacity", "keys": [[0, 0, "hold"], [11, 0, "easeOut"], [16, 1]] },
+          { "part": "chipData", "field": "translateY", "keys": [[0, 14, "hold"], [11, 14, "easeOut"], [19, 0]] },
+          { "part": "difficultyLabel", "field": "opacity", "keys": [[0, 0, "hold"], [12, 0, "easeOut"], [17, 1]] },
+          { "part": "difficultyLabel", "field": "translateY", "keys": [[0, 14, "hold"], [12, 14, "easeOut"], [21, 0]] },
+          { "part": "chipEasy", "field": "opacity", "keys": [[0, 0, "hold"], [14, 0, "easeOut"], [19, 1]] },
+          { "part": "chipEasy", "field": "translateY", "keys": [[0, 14, "hold"], [14, 14, "easeOut"], [23, 0]] },
+          { "part": "chipMedium", "field": "opacity", "keys": [[0, 0, "hold"], [16, 0, "easeOut"], [21, 1]] },
+          { "part": "chipMedium", "field": "translateY", "keys": [[0, 14, "hold"], [16, 14, "easeOut"], [25, 0]] },
+          { "part": "chipHard", "field": "opacity", "keys": [[0, 0, "hold"], [18, 0, "easeOut"], [23, 1]] },
+          { "part": "chipHard", "field": "translateY", "keys": [[0, 14, "hold"], [18, 14, "easeOut"], [27, 0]] },
+          { "part": "questionsLabel", "field": "opacity", "keys": [[0, 0, "hold"], [20, 0, "easeOut"], [25, 1]] },
+          { "part": "questionsLabel", "field": "translateY", "keys": [[0, 14, "hold"], [20, 14, "easeOut"], [29, 0]] },
+          { "part": "questionsValue", "field": "opacity", "keys": [[0, 0, "hold"], [22, 0, "easeOut"], [27, 1]] },
+          { "part": "questionsValue", "field": "translateY", "keys": [[0, 14, "hold"], [22, 14, "easeOut"], [30, 0]] },
+          { "part": "slider", "field": "opacity", "keys": [[0, 0, "hold"], [24, 0, "easeOut"], [29, 1]] },
+          { "part": "slider", "field": "translateY", "keys": [[0, 14, "hold"], [24, 14, "easeOut"], [32, 0]] },
+          { "part": "thumb", "field": "opacity", "keys": [[0, 0, "hold"], [25, 0, "easeOut"], [30, 1]] },
+          { "part": "thumb", "field": "translateY", "keys": [[0, 14, "hold"], [25, 14, "easeOut"], [34, 0]] },
+          {
+            "part": "segPill",
+            "field": "translateX",
+            "keys": [[0, -77.5, "hold"], [32, -77.5, "spring(0.7)"], [42, 0]],
+            "doc": "The pill slides from All to Math"
+          },
+          { "part": "segAllOn", "field": "opacity", "keys": [[0, 1, "hold"], [32, 1, "easeOut"], [37, 0]] },
+          { "part": "segAllOff", "field": "opacity", "keys": [[0, 0, "hold"], [32, 0, "easeOut"], [37, 1]] },
+          { "part": "segMathOn", "field": "opacity", "keys": [[0, 0, "hold"], [32, 0, "easeOut"], [37, 1]] },
+          { "part": "segMathOff", "field": "opacity", "keys": [[0, 1, "hold"], [32, 1, "easeOut"], [37, 0]] },
+          { "part": "chipAlgebraSelected", "field": "opacity", "keys": [[0, 0, "hold"], [47, 0, "easeOut"], [51, 1]] },
+          { "part": "chipAlgebraDot", "field": "scale", "keys": [[0, 0, "hold"], [47, 0, "spring(0.5)"], [58, 1]] },
+          {
+            "part": "chipAlgebraCheck",
+            "field": "trim",
+            "keys": [[0, 0, "hold"], [50, 0, "easeOut"], [56, 1]],
+            "doc": "The check draws on"
+          },
+          {
+            "part": "chipAlgebra",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [47, 0.94, "spring(0.5)"], [57, 1]],
+            "doc": "Presses in and springs back"
+          },
+          { "part": "chipAdvancedSelected", "field": "opacity", "keys": [[0, 0, "hold"], [57, 0, "easeOut"], [61, 1]] },
+          { "part": "chipAdvancedDot", "field": "scale", "keys": [[0, 0, "hold"], [57, 0, "spring(0.5)"], [68, 1]] },
+          {
+            "part": "chipAdvancedCheck",
+            "field": "trim",
+            "keys": [[0, 0, "hold"], [60, 0, "easeOut"], [66, 1]],
+            "doc": "The check draws on"
+          },
+          {
+            "part": "chipAdvanced",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [57, 0.94, "spring(0.5)"], [67, 1]],
+            "doc": "Presses in and springs back"
+          },
+          { "part": "chipGeometrySelected", "field": "opacity", "keys": [[0, 0, "hold"], [67, 0, "easeOut"], [71, 1]] },
+          { "part": "chipGeometryDot", "field": "scale", "keys": [[0, 0, "hold"], [67, 0, "spring(0.5)"], [78, 1]] },
+          {
+            "part": "chipGeometryCheck",
+            "field": "trim",
+            "keys": [[0, 0, "hold"], [69, 0, "easeOut"], [76, 1]],
+            "doc": "The check draws on"
+          },
+          {
+            "part": "chipGeometry",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [67, 0.94, "spring(0.5)"], [77, 1]],
+            "doc": "Presses in and springs back"
+          },
+          { "part": "chipMediumSelected", "field": "opacity", "keys": [[0, 0, "hold"], [81, 0, "easeOut"], [84, 1]] },
+          { "part": "chipMediumDot", "field": "scale", "keys": [[0, 0, "hold"], [81, 0, "spring(0.5)"], [92, 1]] },
+          {
+            "part": "chipMediumCheck",
+            "field": "trim",
+            "keys": [[0, 0, "hold"], [83, 0, "easeOut"], [89, 1]],
+            "doc": "The check draws on"
+          },
+          {
+            "part": "chipMedium",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [81, 0.94, "spring(0.5)"], [91, 1]],
+            "doc": "Presses in and springs back"
+          },
+          { "part": "chipHardSelected", "field": "opacity", "keys": [[0, 0, "hold"], [89, 0, "easeOut"], [93, 1]] },
+          { "part": "chipHardDot", "field": "scale", "keys": [[0, 0, "hold"], [89, 0, "spring(0.5)"], [100, 1]] },
+          {
+            "part": "chipHardCheck",
+            "field": "trim",
+            "keys": [[0, 0, "hold"], [92, 0, "easeOut"], [98, 1]],
+            "doc": "The check draws on"
+          },
+          {
+            "part": "chipHard",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [89, 0.94, "spring(0.5)"], [99, 1]],
+            "doc": "Presses in and springs back"
+          },
+          {
+            "part": "thumb",
+            "field": "translateX",
+            "keys": [[0, -155, "hold"], [103, -155, "easeInOut"], [128, 0]],
+            "doc": "The thumb drags from 5 to 20"
+          },
+          {
+            "part": "thumb",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [100, 1, "easeOut"], [104, 1.15, "hold"], [128, 1.15, "easeOut"], [133, 1]]
+          },
+          {
+            "part": "sliderFill",
+            "field": "translateX",
+            "keys": [[0, -155, "hold"], [103, -155, "easeInOut"], [128, 0]]
+          },
+          {
+            "part": "value5",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [22, 0, "easeOut"], [26, 1, "hold"], [109, 1, "easeOut"], [112, 0]]
+          },
+          {
+            "part": "value10",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [109, 0, "easeOut"], [112, 1, "hold"], [117, 1, "easeOut"], [120, 0]]
+          },
+          { "part": "value10", "field": "scale", "keys": [[0, 1.25, "hold"], [109, 1.25, "easeOut"], [115, 1]] },
+          {
+            "part": "value15",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [117, 0, "easeOut"], [120, 1, "hold"], [126, 1, "easeOut"], [129, 0]]
+          },
+          { "part": "value15", "field": "scale", "keys": [[0, 1.25, "hold"], [117, 1.25, "easeOut"], [123, 1]] },
+          { "part": "value20", "field": "opacity", "keys": [[0, 0, "hold"], [126, 0, "easeOut"], [129, 1]] },
+          { "part": "value20", "field": "scale", "keys": [[0, 1.25, "hold"], [126, 1.25, "easeOut"], [133, 1]] },
+          {
+            "part": "footer",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [133, 0, "easeOut"], [141, 1]],
+            "doc": "The Practice line fades in once the setup is done"
+          },
+          { "part": "footer", "field": "translateY", "keys": [[0, 10, "hold"], [133, 10, "easeOut"], [144, 0]] },
+          {
+            "part": "tap",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "hold"],
+              [32, 110.25, "hold"],
+              [47, 53, "hold"],
+              [57, 212, "hold"],
+              [67, 74, "hold"],
+              [81, 147, "hold"],
+              [89, 258, "hold"],
+              [100, 45.67, "hold"]
+            ],
+            "doc": "The ripple jumps to each control"
+          },
+          {
+            "part": "tap",
+            "field": "translateY",
+            "keys": [
+              [0, 0, "hold"],
+              [32, 22, "hold"],
+              [47, 117, "hold"],
+              [57, 117, "hold"],
+              [67, 163, "hold"],
+              [81, 253, "hold"],
+              [89, 253, "hold"],
+              [100, 348, "hold"]
+            ]
+          },
+          {
+            "part": "tap",
+            "field": "opacity",
+            "keys": [
+              [0, 0, "hold"],
+              [32, 0.7, "easeOut"],
+              [41, 0, "hold"],
+              [47, 0.7, "easeOut"],
+              [56, 0, "hold"],
+              [57, 0.7, "easeOut"],
+              [66, 0, "hold"],
+              [67, 0.7, "easeOut"],
+              [76, 0, "hold"],
+              [81, 0.7, "easeOut"],
+              [89, 0, "hold"],
+              [90, 0.7, "easeOut"],
+              [98, 0, "hold"],
+              [100, 0.7, "easeOut"],
+              [109, 0, "hold"]
+            ]
+          },
+          {
+            "part": "tap",
+            "field": "scale",
+            "keys": [
+              [0, 0.4, "hold"],
+              [32, 0.4, "easeOut"],
+              [41, 1.4, "hold"],
+              [47, 0.4, "easeOut"],
+              [56, 1.4, "hold"],
+              [57, 0.4, "easeOut"],
+              [66, 1.4, "hold"],
+              [67, 0.4, "easeOut"],
+              [76, 1.4, "hold"],
+              [81, 0.4, "easeOut"],
+              [89, 1.4, "hold"],
+              [90, 0.4, "easeOut"],
+              [98, 1.4, "hold"],
+              [100, 0.4, "easeOut"],
+              [109, 1.4, "hold"]
+            ]
+          }
+        ],
+        "cues": [
+          { "at": 32, "emit": "haptic.tick" },
+          { "at": 47, "emit": "haptic.tick" },
+          { "at": 57, "emit": "haptic.tick" },
+          { "at": 67, "emit": "haptic.tick" },
+          { "at": 81, "emit": "haptic.tick" },
+          { "at": 89, "emit": "haptic.tick" },
+          { "at": 100, "emit": "haptic.tick" },
+          { "at": 109, "emit": "haptic.tick" },
+          { "at": 117, "emit": "haptic.tick" },
+          { "at": 126, "emit": "haptic.tick" },
+          { "at": 138, "emit": "landed" },
+          { "at": 138, "emit": "haptic.land", "value": 0.8 }
+        ]
+      },
+      "shine": {
+        "duration": 240,
+        "loop": true,
+        "doc": "Loops after intro: the checks pop in a wave",
+        "tracks": [
+          {
+            "part": "chipAlgebraDot",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [120, 1, "easeOut"], [128, 1.25, "easeIn"], [138, 1, "hold"], [240, 1]],
+            "doc": "The checks pop in a wave"
+          },
+          {
+            "part": "chipAdvancedDot",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [126, 1, "easeOut"], [134, 1.25, "easeIn"], [144, 1, "hold"], [240, 1]],
+            "doc": "The checks pop in a wave"
+          },
+          {
+            "part": "chipGeometryDot",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [132, 1, "easeOut"], [140, 1.25, "easeIn"], [150, 1, "hold"], [240, 1]],
+            "doc": "The checks pop in a wave"
+          },
+          {
+            "part": "chipMediumDot",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [138, 1, "easeOut"], [146, 1.25, "easeIn"], [156, 1, "hold"], [240, 1]],
+            "doc": "The checks pop in a wave"
+          },
+          {
+            "part": "chipHardDot",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [144, 1, "easeOut"], [152, 1.25, "easeIn"], [162, 1, "hold"], [240, 1]],
+            "doc": "The checks pop in a wave"
+          }
+        ]
+      }
+    }
+  }
+}

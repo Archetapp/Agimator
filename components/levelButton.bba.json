@@ -1,0 +1,1582 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "levelButton",
+  "doc": "The Home path level button: an 84pt coin seen from above, an 84 x 64 oval face on a 10pt extrusion, showing its level number, a lock or a host glyph, with blue, gold and grey palettes. It presses 7pt into its extrusion, from a touch or from the host's down prop. Every motion is its own timeline: the drop-ins (fall, throw) and the level-complete hop (complete) tumble the coin itself on face.tiltX. Slots: glyph (the practice-test symbol) and lightning (the current level's strikes, animations/coinLightning). Source: iOS LevelButton+Coin.swift (LevelCoin), LevelButton.swift (rings), PathNodeButton.swift, PathNodeButton+CompletionCelebration.swift, PathNodeButton+DropIn.swift, LevelPalette.tonal.",
+  "fps": 60,
+  "component": {
+    "width": "hug",
+    "height": "hug",
+    "states": { "idle": {}, "pressed": { "face.extrude": 3, "lightning.translateY": 7 } },
+    "machine": [
+      { "when": { "pressed": true }, "state": "pressed" },
+      { "when": { "down": true }, "state": "pressed" },
+      { "state": "idle" }
+    ],
+    "events": { "tap": { "doc": "A press released inside the coin" } },
+    "accessibility": { "role": "button", "label": "=number" },
+    "props": {
+      "number": { "type": "text", "default": "1", "doc": "The level number on the face" },
+      "icon": {
+        "type": "enum",
+        "values": ["none", "lock", "glyph"],
+        "default": "none",
+        "doc": "What the face shows instead of the number: lock for paywalled and other-day levels; glyph for the host's symbol in the glyph slot (a practice test's SF Symbol on iOS)"
+      },
+      "palette": {
+        "type": "enum",
+        "values": ["blue", "gold", "grey"],
+        "default": "blue",
+        "doc": "blue: current and completed, shared.accents.blue.base (#1cb0f6 in Light and Dark); gold: legendary and bonus (iOS LevelPaletteTheme yellow); grey: locked, paywalled, deferred and ahead of the current level (shared.surfaces.elevated: #e5e5e5 Light, #333338 Dark)"
+      },
+      "glints": {
+        "type": "bool",
+        "default": false,
+        "doc": "The two diagonal glints, shown on completed and legendary coins"
+      },
+      "ring": {
+        "type": "enum",
+        "values": ["none", "pulse", "stages"],
+        "default": "none",
+        "doc": "The ring around the current level: pulse for a single-stage level, stages for a level with several"
+      },
+      "stages": { "type": "number", "default": 3, "doc": "Segments in the stage ring, up to 6" },
+      "filled": { "type": "number", "default": 1, "doc": "Segments done" },
+      "deferred": {
+        "type": "bool",
+        "default": false,
+        "doc": "Played on another day: the ring's color at 0.55 (iOS multiplies the ring color's alpha; the stage track keeps its own)"
+      },
+      "glyphSize": {
+        "type": "number",
+        "default": 31,
+        "doc": "Point size of the glyph slot: 31, or 34 for the stopwatch, as iOS LevelButton.iconPointSize"
+      },
+      "stageColor": {
+        "type": "enum",
+        "values": ["coin", "blue", "gold", "grey"],
+        "default": "coin",
+        "doc": "Color of the done stage segments when it differs from the coin: iOS colors them gold on a legendary level, grey when greyed, else the path blue (so a bonus or deferred coin can carry a blue stage ring)"
+      },
+      "down": {
+        "type": "bool",
+        "default": false,
+        "doc": "Pressed by the host: its own touch handling (a UIControl around the coin) or a celebration's crouch and landing"
+      }
+    },
+    "parts": {
+      "coin": {
+        "type": "group",
+        "width": "hug",
+        "height": "hug",
+        "doc": "Everything the node draws, so a fade or rise moves it as one layer, as iOS does with the node button",
+        "children": {
+          "rings": {
+            "type": "group",
+            "doc": "The ring around the current level, behind the coin: an 86.64 x 77.04 oval around the 84 x 74 coin, 8pt wide",
+            "children": {
+              "halo": {
+                "type": "ellipse",
+                "fill": "token:shared.accents.blue.base saturation(-0.15) brightness(0.06) alpha(0.45)",
+                "scaleX": 1.0314,
+                "scaleY": 1.0411,
+                "opacity": 0,
+                "doc": "The flash of the ring color behind the ring as the level unlocks (iOS burstRing halo: the ring color at 0.45)"
+              },
+              "pulseRing": {
+                "type": "group",
+                "doc": "Holds the pulsing ring, so deferred can fade it while its own timelines animate its opacity",
+                "children": {
+                  "ringPulse": {
+                    "type": "ellipse",
+                    "stroke": "token:shared.accents.blue.base saturation(-0.15) brightness(0.06)",
+                    "strokeWidth": 8,
+                    "opacity": 0,
+                    "doc": "The pulsing ring: iOS PulsingRing strokes 8pt centered on an 86.64 x 77.04 oval (96% of the coin width plus 3pt each side) at 1.14, so this box is that oval plus the stroke; in the palette's stroke color",
+                    "width": 94.64,
+                    "height": 85.04,
+                    "scale": 1.14
+                  }
+                }
+              },
+              "stageRing": {
+                "type": "group",
+                "opacity": 0,
+                "doc": "Stage segments from 12 o'clock with a gap of min(0.05, 0.5/N): iOS SegmentedRing's 8pt stroke centered on the 86.64 x 77.04 oval, at 1.16; every track first, then the done segments over them",
+                "children": {
+                  "segTrack0": {
+                    "type": "ellipse",
+                    "stroke": "token:shared.progress.track",
+                    "strokeWidth": 8,
+                    "trimStart": "0 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2",
+                    "trim": "1 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2",
+                    "opacity": "clamp(stages - 0, 0, 1)"
+                  },
+                  "segTrack1": {
+                    "type": "ellipse",
+                    "stroke": "token:shared.progress.track",
+                    "strokeWidth": 8,
+                    "trimStart": "1 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2",
+                    "trim": "2 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2",
+                    "opacity": "clamp(stages - 1, 0, 1)"
+                  },
+                  "segTrack2": {
+                    "type": "ellipse",
+                    "stroke": "token:shared.progress.track",
+                    "strokeWidth": 8,
+                    "trimStart": "2 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2",
+                    "trim": "3 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2",
+                    "opacity": "clamp(stages - 2, 0, 1)"
+                  },
+                  "segTrack3": {
+                    "type": "ellipse",
+                    "stroke": "token:shared.progress.track",
+                    "strokeWidth": 8,
+                    "trimStart": "3 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2",
+                    "trim": "4 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2",
+                    "opacity": "clamp(stages - 3, 0, 1)"
+                  },
+                  "segTrack4": {
+                    "type": "ellipse",
+                    "stroke": "token:shared.progress.track",
+                    "strokeWidth": 8,
+                    "trimStart": "4 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2",
+                    "trim": "5 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2",
+                    "opacity": "clamp(stages - 4, 0, 1)"
+                  },
+                  "segTrack5": {
+                    "type": "ellipse",
+                    "stroke": "token:shared.progress.track",
+                    "strokeWidth": 8,
+                    "trimStart": "5 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2",
+                    "trim": "6 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2",
+                    "opacity": "clamp(stages - 5, 0, 1)"
+                  },
+                  "stageFill": {
+                    "type": "group",
+                    "doc": "The done segments over the tracks, so deferred can fade their color and not the track",
+                    "children": {
+                      "seg0": {
+                        "type": "ellipse",
+                        "stroke": "token:shared.accents.blue.base",
+                        "strokeWidth": 8,
+                        "trimStart": "0 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2",
+                        "trim": "1 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2",
+                        "opacity": "clamp(filled - 0, 0, 1) * clamp(stages - 0, 0, 1)"
+                      },
+                      "seg1": {
+                        "type": "ellipse",
+                        "stroke": "token:shared.accents.blue.base",
+                        "strokeWidth": 8,
+                        "trimStart": "1 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2",
+                        "trim": "2 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2",
+                        "opacity": "clamp(filled - 1, 0, 1) * clamp(stages - 1, 0, 1)"
+                      },
+                      "seg2": {
+                        "type": "ellipse",
+                        "stroke": "token:shared.accents.blue.base",
+                        "strokeWidth": 8,
+                        "trimStart": "2 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2",
+                        "trim": "3 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2",
+                        "opacity": "clamp(filled - 2, 0, 1) * clamp(stages - 2, 0, 1)"
+                      },
+                      "seg3": {
+                        "type": "ellipse",
+                        "stroke": "token:shared.accents.blue.base",
+                        "strokeWidth": 8,
+                        "trimStart": "3 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2",
+                        "trim": "4 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2",
+                        "opacity": "clamp(filled - 3, 0, 1) * clamp(stages - 3, 0, 1)"
+                      },
+                      "seg4": {
+                        "type": "ellipse",
+                        "stroke": "token:shared.accents.blue.base",
+                        "strokeWidth": 8,
+                        "trimStart": "4 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2",
+                        "trim": "5 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2",
+                        "opacity": "clamp(filled - 4, 0, 1) * clamp(stages - 4, 0, 1)"
+                      },
+                      "seg5": {
+                        "type": "ellipse",
+                        "stroke": "token:shared.accents.blue.base",
+                        "strokeWidth": 8,
+                        "trimStart": "5 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2",
+                        "trim": "6 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2",
+                        "opacity": "clamp(filled - 5, 0, 1) * clamp(stages - 5, 0, 1)"
+                      }
+                    }
+                  }
+                },
+                "width": 94.64,
+                "height": 85.04,
+                "scale": 1.16
+              }
+            }
+          },
+          "footprint": {
+            "type": "ellipse",
+            "width": 84,
+            "height": 64,
+            "alignY": "end",
+            "fill": "token:home.coinLockedLedge alpha(0.75)",
+            "opacity": 0,
+            "doc": "The coin footprint on the path, shown while it drops in: the ledge oval in the grey ledge color at 75%"
+          },
+          "face": {
+            "type": "ellipse",
+            "width": 84,
+            "height": 64,
+            "alignY": "start",
+            "viewAngle": "acos(64 / 84)",
+            "extrude": 10,
+            "fill": "token:shared.accents.blue.base",
+            "extrudeFill": "token:shared.accents.blue.base brightness(-0.18)",
+            "doc": "An 84pt circle seen from acos(64/84) above, so it lays out as an 84 x 64 oval; 10pt of extrusion is the ledge",
+            "children": {
+              "glints": {
+                "type": "ellipse",
+                "width": 74,
+                "height": 54,
+                "clip": true,
+                "opacity": 0,
+                "doc": "Clips the glints 5pt inside the face rim; 0.28 opacity when shown",
+                "children": {
+                  "wideGlint": {
+                    "type": "path",
+                    "d": "M0.00 27.00 L0.07 25.43 L0.17 24.65 L0.39 23.09 L0.76 21.54 L1.26 20.01 L1.56 19.29 L2.21 17.79 L2.99 16.32 L3.91 14.88 L4.96 13.50 L5.43 12.88 L6.61 11.55 L7.91 10.27 L9.32 9.05 L9.94 8.58 L11.46 7.43 L13.08 6.36 L14.80 5.36 L16.61 4.45 L18.50 3.62 L19.22 3.32 L21.19 2.58 L23.21 1.93 L25.30 1.38 L27.42 0.92 L29.59 0.56 L30.37 0.46 L32.56 0.20 L34.78 0.05 L37.00 0.00 L39.22 0.05 L41.44 0.20 L43.22 0.41 L43.99 0.52 L44.72 0.81 L45.34 1.29 L45.81 1.91 L46.11 2.64 L46.22 3.41 L46.11 4.19 L45.81 4.91 L45.34 5.53 L12.81 44.30 L12.19 44.78 L11.46 45.08 L10.69 45.18 L9.91 45.08 L9.19 44.78 L8.57 44.30 L7.91 43.73 L6.61 42.45 L5.43 41.12 L4.96 40.50 L3.91 39.12 L2.99 37.68 L2.21 36.22 L1.56 34.71 L1.26 33.99 L0.76 32.46 L0.39 30.91 L0.17 29.35 L0.07 28.57 Z",
+                    "viewBox": [0, 0, 74, 54],
+                    "fill": "token:shared.text.overlay",
+                    "width": 74,
+                    "height": 54,
+                    "doc": "From -34 to -7.4 across the 40 degree diagonal from the face center: the band clipped to an oval 8pt inside the face, every corner rounded 3pt, exactly as iOS LevelCoinGlintShape builds it"
+                  },
+                  "thinGlint": {
+                    "type": "path",
+                    "d": "M20.70 49.08 L20.80 48.30 L21.10 47.58 L21.57 46.96 L55.91 6.03 L56.53 5.56 L57.26 5.26 L58.03 5.16 L58.81 5.26 L59.53 5.56 L60.92 6.36 L62.54 7.43 L64.06 8.58 L64.68 9.05 L66.09 10.27 L67.39 11.55 L68.57 12.88 L69.04 13.50 L70.09 14.88 L70.35 15.29 L70.65 16.02 L70.76 16.79 L70.65 17.57 L70.35 18.29 L69.88 18.91 L41.22 53.07 L40.59 53.55 L39.87 53.85 L39.09 53.95 L37.00 54.00 L34.78 53.95 L32.56 53.80 L30.37 53.54 L29.59 53.44 L27.42 53.08 L25.30 52.62 L23.21 52.07 L22.92 51.98 L22.20 51.68 L21.57 51.20 L21.10 50.58 L20.80 49.86 Z",
+                    "viewBox": [0, 0, 74, 54],
+                    "fill": "token:shared.text.overlay",
+                    "width": 74,
+                    "height": 54,
+                    "doc": "From 1 to 20 across the 40 degree diagonal: the band clipped to an oval 8pt inside the face, every corner rounded 3pt, exactly as iOS LevelCoinGlintShape builds it"
+                  },
+                  "wideSweep": {
+                    "type": "path",
+                    "viewBox": [0, 0, 74, 54],
+                    "width": 74,
+                    "height": 54,
+                    "fill": "token:shared.text.overlay",
+                    "opacity": 0,
+                    "d": "M62.38 -56.14 L82.75 -39.04 L-20.09 83.53 L-40.47 66.43 Z",
+                    "doc": "The same band (-34 to -7.4) as a long strip the glints oval clips, for sweeping: moving the exact shape would carry its rest clipping with it. Its corners at the rim are sharp (iOS rounds them 3pt)"
+                  },
+                  "thinSweep": {
+                    "type": "path",
+                    "viewBox": [0, 0, 74, 54],
+                    "width": 74,
+                    "height": 54,
+                    "fill": "token:shared.text.overlay",
+                    "opacity": 0,
+                    "d": "M89.19 -33.64 L103.74 -21.43 L0.90 101.14 L-13.66 88.93 Z",
+                    "doc": "The same band (1 to 20) as a long strip the glints oval clips, for sweeping: moving the exact shape would carry its rest clipping with it. Its corners at the rim are sharp (iOS rounds them 3pt)"
+                  }
+                }
+              },
+              "number": {
+                "type": "text",
+                "text": "=number",
+                "style": "token:type.levelNumber",
+                "color": "token:shared.text.overlay",
+                "maxLines": 1
+              },
+              "lock": {
+                "type": "path",
+                "d": "M 7.357 22.000 L 16.643 22.000 C 18.172 22.000 18.958 21.200 18.958 19.537 L 18.958 12.462 C 18.958 10.814 18.172 10.018 16.643 10.018 L 7.357 10.018 C 5.823 10.018 5.042 10.814 5.042 12.462 L 5.042 19.537 C 5.042 21.200 5.823 22.000 7.357 22.000 Z M 6.919 10.937 L 9.182 10.937 L 9.182 7.736 C 9.182 5.811 10.430 4.682 11.998 4.682 C 13.556 4.682 14.828 5.811 14.828 7.736 L 14.828 10.937 L 17.086 10.937 L 17.086 7.855 C 17.086 4.458 14.789 2.500 11.998 2.500 C 9.211 2.500 6.919 4.458 6.919 7.855 Z",
+                "viewBox": [0, 0, 24, 24],
+                "fill": "token:shared.text.overlay",
+                "width": 30,
+                "height": 30,
+                "opacity": 0,
+                "doc": "Apple's SF Symbol lock.fill outline, as the app drew it"
+              },
+              "glyph": {
+                "type": "group",
+                "width": "glyphSize",
+                "height": "glyphSize",
+                "opacity": 0,
+                "doc": "Slot for the host's glyph (iOS: the practice test's SF Symbol at glyphSize, heavy, in the number's color). Shown with icon glyph"
+              }
+            },
+            "backFill": "token:shared.accents.blue.base brightness(-0.18)"
+          },
+          "lightning": {
+            "type": "group",
+            "width": 84,
+            "height": 74,
+            "alignY": "start",
+            "doc": "Slot for the current level's lightning over the face-plus-ledge box: the host plays animations/coinLightning in it (iOS LightningStrikesView). It sinks 7pt with the press, as iOS moves the strikes by pressDrop"
+          },
+          "sparks": {
+            "type": "group",
+            "doc": "The level-complete sparks; iOS draws none on a gold coin",
+            "children": {
+              "spark0": {
+                "type": "path",
+                "width": 10.5,
+                "height": 10.5,
+                "viewBox": [0, 0, 1, 1],
+                "d": "M0.5 0 L1 0.5 L0.5 1 L0 0.5 Z",
+                "translateX": -50,
+                "translateY": -65,
+                "fill": "token:shared.accents.blue.base saturation(-0.3) brightness(0.12)",
+                "doc": "A diamond spark of the level-complete celebration in the palette highlight",
+                "opacity": 0
+              },
+              "spark1": {
+                "type": "path",
+                "width": 7.3,
+                "height": 7.3,
+                "viewBox": [0, 0, 1, 1],
+                "d": "M0.5 0 L1 0.5 L0.5 1 L0 0.5 Z",
+                "translateX": 53,
+                "translateY": -55,
+                "fill": "token:shared.accents.blue.base",
+                "doc": "A diamond spark of the level-complete celebration",
+                "opacity": 0
+              },
+              "spark2": {
+                "type": "path",
+                "width": 7.7,
+                "height": 7.7,
+                "viewBox": [0, 0, 1, 1],
+                "d": "M0.5 0 L1 0.5 L0.5 1 L0 0.5 Z",
+                "translateX": -59,
+                "translateY": -44,
+                "fill": "token:shared.accents.blue.base",
+                "doc": "A diamond spark of the level-complete celebration",
+                "opacity": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": {
+      "palette": {
+        "gold": {
+          "face.fill": "token:shared.accents.yellow.base",
+          "face.extrudeFill": "token:shared.accents.yellow.deep",
+          "number.color": "token:shared.accents.orange.deep",
+          "lock.fill": "token:shared.accents.orange.deep",
+          "ringPulse.stroke": "token:shared.accents.yellow.soft",
+          "seg0.stroke": "token:shared.accents.yellow.soft",
+          "seg1.stroke": "token:shared.accents.yellow.soft",
+          "seg2.stroke": "token:shared.accents.yellow.soft",
+          "seg3.stroke": "token:shared.accents.yellow.soft",
+          "seg4.stroke": "token:shared.accents.yellow.soft",
+          "seg5.stroke": "token:shared.accents.yellow.soft",
+          "halo.fill": "token:shared.accents.yellow.soft alpha(0.45)",
+          "face.backFill": "token:shared.accents.yellow.deep",
+          "sparks.opacity": 0
+        },
+        "grey": {
+          "face.fill": "token:shared.surfaces.elevated",
+          "face.extrudeFill": "token:home.coinLockedLedge",
+          "number.color": "token:shared.accents.neutral.hare",
+          "lock.fill": "token:shared.accents.neutral.hare",
+          "ringPulse.stroke": "token:shared.surfaces.elevated saturation(-0.15) brightness(0.06)",
+          "seg0.stroke": "token:shared.surfaces.elevated",
+          "seg1.stroke": "token:shared.surfaces.elevated",
+          "seg2.stroke": "token:shared.surfaces.elevated",
+          "seg3.stroke": "token:shared.surfaces.elevated",
+          "seg4.stroke": "token:shared.surfaces.elevated",
+          "seg5.stroke": "token:shared.surfaces.elevated",
+          "halo.fill": "token:shared.surfaces.elevated saturation(-0.15) brightness(0.06) alpha(0.45)",
+          "spark0.fill": "token:shared.surfaces.elevated saturation(-0.3) brightness(0.12)",
+          "spark1.fill": "token:shared.surfaces.elevated",
+          "spark2.fill": "token:shared.surfaces.elevated",
+          "face.backFill": "token:home.coinLockedLedge"
+        }
+      },
+      "icon": {
+        "lock": { "number.opacity": 0, "lock.opacity": 1 },
+        "glyph": { "number.opacity": 0, "glyph.opacity": 1 }
+      },
+      "glints": { "true": { "glints.opacity": 0.28 } },
+      "ring": { "pulse": { "ringPulse.opacity": 1 }, "stages": { "stageRing.opacity": 1 } },
+      "deferred": { "true": { "pulseRing.opacity": 0.55, "stageFill.opacity": 0.55 } },
+      "stageColor": {
+        "blue": {
+          "seg0.stroke": "token:shared.accents.blue.base",
+          "seg1.stroke": "token:shared.accents.blue.base",
+          "seg2.stroke": "token:shared.accents.blue.base",
+          "seg3.stroke": "token:shared.accents.blue.base",
+          "seg4.stroke": "token:shared.accents.blue.base",
+          "seg5.stroke": "token:shared.accents.blue.base"
+        },
+        "gold": {
+          "seg0.stroke": "token:shared.accents.yellow.soft",
+          "seg1.stroke": "token:shared.accents.yellow.soft",
+          "seg2.stroke": "token:shared.accents.yellow.soft",
+          "seg3.stroke": "token:shared.accents.yellow.soft",
+          "seg4.stroke": "token:shared.accents.yellow.soft",
+          "seg5.stroke": "token:shared.accents.yellow.soft"
+        },
+        "grey": {
+          "seg0.stroke": "token:shared.surfaces.elevated",
+          "seg1.stroke": "token:shared.surfaces.elevated",
+          "seg2.stroke": "token:shared.surfaces.elevated",
+          "seg3.stroke": "token:shared.surfaces.elevated",
+          "seg4.stroke": "token:shared.surfaces.elevated",
+          "seg5.stroke": "token:shared.surfaces.elevated"
+        }
+      }
+    },
+    "timelines": {
+      "fall": {
+        "doc": "Drops in from straight above when the Up Next card adds a later day: the coin tumbles end over end on its own tiltX while its footprint spreads on the path, lands pressed, and releases. Same frames and haptic cues as iOS PathNodeButton+DropIn (pathCoinDropIn fall).",
+        "duration": 54,
+        "tracks": [
+          {
+            "part": "face",
+            "field": "translateY",
+            "keys": [[0, -170, "cubic(.55,0,.9,.6)"], [44, 0]],
+            "doc": "Falls 170pt under gravity"
+          },
+          { "part": "face", "field": "scale", "keys": [[0, 0.7, "easeOut"], [44, 1]] },
+          { "part": "face", "field": "opacity", "keys": [[0, 0, "easeOut"], [4, 1, "easeOut"], [44, 1]] },
+          {
+            "part": "face",
+            "field": "tiltX",
+            "keys": [[0, "2*pi*flips", "cubic(.25,.5,.45,1)"], [44, 0]],
+            "doc": "The tumble: the coin itself turns flips times, showing its rim and back"
+          },
+          {
+            "part": "face",
+            "field": "extrude",
+            "keys": [[0, 10, "hold"], [44, 3, "hold"], [54, 10]],
+            "doc": "Lands pressed (landed), then pops back up on a spring and settles (from settled)"
+          },
+          { "part": "footprint", "field": "scale", "keys": [[0, 0.3, "easeIn"], [44, 1]] },
+          {
+            "part": "footprint",
+            "field": "opacity",
+            "keys": [[0, 0, "easeIn"], [44, 1, "hold"], [44, 0]],
+            "doc": "Spreads under the falling coin; gone once it lands, where the coin covers it"
+          },
+          {
+            "part": "rings",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [44, 0, "easeOut"], [54, 1]],
+            "doc": "The ring waits for the coin: hidden while it falls, fading in from the landing to the settle"
+          },
+          {
+            "part": "lightning",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [44, 0, "easeOut"], [54, 1]],
+            "doc": "The lightning waits for the coin like the ring"
+          }
+        ],
+        "cues": [
+          { "at": 0, "emit": "haptic.start", "value": 0.55, "doc": "A pop as the coin leaves" },
+          { "at": "44*0.13", "emit": "haptic.tick", "doc": "Each time the flip passes edge-on" },
+          { "at": "44*0.29", "emit": "haptic.tick" },
+          { "at": "44*0.5", "emit": "haptic.tick" },
+          { "at": "44*0.74", "emit": "haptic.tick" },
+          { "at": 44, "emit": "landed" },
+          { "at": 44, "emit": "haptic.land", "value": 1 },
+          { "at": 49, "emit": "haptic.land", "value": 0.45 },
+          { "at": 53, "emit": "haptic.land", "value": 0.22 },
+          { "at": 54, "emit": "settled" }
+        ],
+        "params": { "flips": { "default": 2, "doc": "Full end-over-end turns during the fall" } }
+      },
+      "throw": {
+        "doc": "Thrown on an arc from (fromX, fromY), the card that added it, growing from small as it leaves: the same tumble, footprint, landing and haptic cues as fall (pathCoinDropIn throw).",
+        "duration": 54,
+        "tracks": [
+          {
+            "part": "face",
+            "field": "translateX",
+            "keys": [[0, "fromX"], [44, 0]],
+            "doc": "Steady across, like a thrown object"
+          },
+          { "part": "face", "field": "translateY", "keys": [[0, "fromY", "quadOut"], [44, 0]] },
+          {
+            "part": "face",
+            "field": "translateY",
+            "keys": [[0, 0, "quadOut"], [22, "(min(fromY,0)-110)/2", "quadIn"], [44, 0]],
+            "doc": "With the track above, the arc that peaks 110pt above the higher end"
+          },
+          { "part": "face", "field": "scale", "keys": [[0, 0.4, "easeOut"], ["44*0.45", 1.05, "easeOut"], [44, 1]] },
+          { "part": "face", "field": "opacity", "keys": [[0, 0, "easeOut"], [4, 1, "easeOut"], [44, 1]] },
+          { "part": "face", "field": "tiltX", "keys": [[0, "2*pi*flips", "cubic(.25,.5,.45,1)"], [44, 0]] },
+          {
+            "part": "face",
+            "field": "extrude",
+            "keys": [[0, 10, "hold"], [44, 3, "hold"], [54, 10]],
+            "doc": "Lands pressed (landed), then pops back up on a spring and settles (from settled)"
+          },
+          { "part": "footprint", "field": "scale", "keys": [[0, 0.3, "easeIn"], [44, 1]] },
+          { "part": "footprint", "field": "opacity", "keys": [[0, 0, "easeIn"], [44, 1, "hold"], [44, 0]] },
+          {
+            "part": "rings",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [44, 0, "easeOut"], [54, 1]],
+            "doc": "The ring waits for the coin: hidden while it flies, fading in from the landing to the settle"
+          },
+          {
+            "part": "lightning",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [44, 0, "easeOut"], [54, 1]],
+            "doc": "The lightning waits for the coin like the ring"
+          }
+        ],
+        "cues": [
+          { "at": 0, "emit": "haptic.start", "value": 0.55 },
+          { "at": "44*0.13", "emit": "haptic.tick" },
+          { "at": "44*0.29", "emit": "haptic.tick" },
+          { "at": "44*0.5", "emit": "haptic.tick" },
+          { "at": "44*0.74", "emit": "haptic.tick" },
+          { "at": 44, "emit": "landed" },
+          { "at": 44, "emit": "haptic.land", "value": 1 },
+          { "at": 49, "emit": "haptic.land", "value": 0.45 },
+          { "at": 53, "emit": "haptic.land", "value": 0.22 },
+          { "at": 54, "emit": "settled" }
+        ],
+        "params": {
+          "flips": { "default": 2, "doc": "Full end-over-end turns in the air" },
+          "fromX": { "default": 0, "doc": "Throw origin x relative to the landing spot, points" },
+          "fromY": { "default": -200, "doc": "Throw origin y relative to the landing spot, points" }
+        }
+      },
+      "unlock": {
+        "doc": "This level unlocks as the one before lands (animateCurrentArrivalPop): a halo of the palette color flashes out over 8 frames and the ring eases in from 0.98 over 24. The host sets ring to pulse and the palette first.",
+        "duration": 24,
+        "tracks": [
+          { "part": "halo", "field": "scale", "keys": [[0, 0.98, "easeOut"], [8, 1.1]] },
+          { "part": "halo", "field": "opacity", "keys": [[0, 1, "easeOut"], [8, 0]] },
+          { "part": "ringPulse", "field": "scale", "keys": [[0, 0.859649, "cubic(0.15, 0.85, 0.3, 1)"], [24, 1]] },
+          { "part": "ringPulse", "field": "opacity", "keys": [[0, 0.6, "cubic(0.15, 0.85, 0.3, 1)"], [24, 1]] }
+        ],
+        "cues": [{ "at": 0, "emit": "haptic.levelUnlocked" }],
+        "with": { "ring": "pulse" }
+      },
+      "pulse": {
+        "doc": "The current single-stage level's ring, breathing from 1.14 to 1.2 and back every 2.8s while its opacity dips to 0.85, on iOS PulsingRing's raised cosine. Plays with ring pulse.",
+        "duration": 168,
+        "loop": true,
+        "tracks": [
+          {
+            "part": "ringPulse",
+            "field": "scale",
+            "keys": [
+              [0, 1],
+              [4, 1.0003],
+              [8, 1.0012],
+              [12, 1.0026],
+              [16, 1.0046],
+              [20, 1.007],
+              [24, 1.0099],
+              [28, 1.0132],
+              [32, 1.0167],
+              [36, 1.0205],
+              [40, 1.0243],
+              [44, 1.0283],
+              [48, 1.0322],
+              [52, 1.0359],
+              [56, 1.0395],
+              [60, 1.0427],
+              [64, 1.0456],
+              [68, 1.0481],
+              [72, 1.05],
+              [76, 1.0515],
+              [80, 1.0523],
+              [84, 1.0526],
+              [88, 1.0523],
+              [92, 1.0515],
+              [96, 1.05],
+              [100, 1.0481],
+              [104, 1.0456],
+              [108, 1.0427],
+              [112, 1.0395],
+              [116, 1.0359],
+              [120, 1.0322],
+              [124, 1.0283],
+              [128, 1.0243],
+              [132, 1.0205],
+              [136, 1.0167],
+              [140, 1.0132],
+              [144, 1.0099],
+              [148, 1.007],
+              [152, 1.0046],
+              [156, 1.0026],
+              [160, 1.0012],
+              [164, 1.0003],
+              [168, 1]
+            ],
+            "doc": "(1 - cos)/2 over 2.8s from 1.14 to 1.2, as iOS PulsingRing's TimelineView computes it"
+          },
+          {
+            "part": "ringPulse",
+            "field": "opacity",
+            "keys": [
+              [0, 1],
+              [4, 0.9992],
+              [8, 0.9967],
+              [12, 0.9926],
+              [16, 0.987],
+              [20, 0.98],
+              [24, 0.9718],
+              [28, 0.9625],
+              [32, 0.9524],
+              [36, 0.9417],
+              [40, 0.9306],
+              [44, 0.9194],
+              [48, 0.9083],
+              [52, 0.8976],
+              [56, 0.8875],
+              [60, 0.8782],
+              [64, 0.87],
+              [68, 0.863],
+              [72, 0.8574],
+              [76, 0.8533],
+              [80, 0.8508],
+              [84, 0.85],
+              [88, 0.8508],
+              [92, 0.8533],
+              [96, 0.8574],
+              [100, 0.863],
+              [104, 0.87],
+              [108, 0.8782],
+              [112, 0.8875],
+              [116, 0.8976],
+              [120, 0.9083],
+              [124, 0.9194],
+              [128, 0.9306],
+              [132, 0.9417],
+              [136, 0.9524],
+              [140, 0.9625],
+              [144, 0.9718],
+              [148, 0.98],
+              [152, 0.987],
+              [156, 0.9926],
+              [160, 0.9967],
+              [164, 0.9992],
+              [168, 1]
+            ]
+          }
+        ],
+        "with": { "ring": "pulse" }
+      },
+      "breathe": {
+        "doc": "The current multi-stage level's ring, breathing between 1.16 and 1.06 (1.4s each way).",
+        "duration": 168,
+        "loop": true,
+        "tracks": [
+          {
+            "part": "stageRing",
+            "field": "scale",
+            "keys": [[0, 1, "easeInOut"], [84, 0.913793, "easeInOut"], [168, 1]]
+          }
+        ],
+        "with": { "ring": "stages" }
+      },
+      "glint": {
+        "doc": "The legendary coin's glints sweep off to the right in 0.3s, jump back and sweep home in 0.35s, then rest 3s, forever (iOS LevelCoinGlisten .sweeping, started with the sweep so it shows at once). The sweep moves full bands and hands back to the exact resting glints. Plays with glints on.",
+        "duration": 219,
+        "loop": true,
+        "tracks": [
+          { "part": "glints", "field": "opacity", "keys": [[0, 0.28]] },
+          {
+            "part": "wideSweep",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [18, 117.6, "hold"],
+              [18, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [39, 0]
+            ]
+          },
+          { "part": "wideSweep", "field": "opacity", "keys": [[0, 1, "hold"], [39, 0]] },
+          {
+            "part": "thinSweep",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [18, 117.6, "hold"],
+              [18, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [39, 0]
+            ]
+          },
+          { "part": "thinSweep", "field": "opacity", "keys": [[0, 1, "hold"], [39, 0]] },
+          { "part": "wideGlint", "field": "opacity", "keys": [[0, 0, "hold"], [39, 1]] },
+          { "part": "thinGlint", "field": "opacity", "keys": [[0, 0, "hold"], [39, 1]] }
+        ],
+        "with": { "glints": true }
+      },
+      "complete": {
+        "doc": "Back on the path after finishing this level, 1:1 with iOS PathNodeButton+CompletionCelebration (PathCelebrationTiming): the current ring retracts, the coin crouches, sparks pop, it hops and flips once over, the glints sweep on, and it lands, pressed into its ledge until frame 97. Cue unlock at 87 tells the host to unlock the next coin.",
+        "duration": 97,
+        "tracks": [
+          {
+            "part": "ringPulse",
+            "field": "scale",
+            "keys": [[0, 1, "easeIn"], [5, 0.8246]],
+            "doc": "The ring pulls in from 1.14 to 0.94 and fades, easing in over 5 frames (retractRing)"
+          },
+          {
+            "part": "ringPulse",
+            "field": "opacity",
+            "keys": [[0, "retract", "easeIn"], [5, 0]],
+            "doc": "iOS forces the current ring on for the celebration of a single-stage level (prepareCompletionReturnPop), then it fades as it pulls in; retract 0 leaves it off"
+          },
+          {
+            "part": "face",
+            "field": "extrude",
+            "keys": [[0, 3, "hold"], [7, 10, "hold"], [84, 3, "hold"], [97, 10]],
+            "doc": "Pressed from the crouch until takeoff (0 to 7), and again from the landing until the release (84 to 97), as iOS setCelebrationPressed does, without animation"
+          },
+          {
+            "part": "face",
+            "field": "translateY",
+            "keys": [
+              [0, 0, "hold"],
+              [8, -15, "easeOut"],
+              [14, -19, "linear"],
+              [25, -19, "easeInOut"],
+              [30, -17, "easeInOut"],
+              [52, -23, "easeOut"],
+              [58, -24.6, "easeInOut"],
+              [81, -25.5, "easeIn"],
+              [84, 0, "linear"],
+              [85, 0]
+            ],
+            "doc": "At rest through the crouch; at takeoff (8) it jumps 15pt up and hops, as iOS coinHopAnimation starts at takeoff"
+          },
+          {
+            "part": "face",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "hold"],
+              [8, 0.875, "easeOut"],
+              [14, 1, "linear"],
+              [25, 1, "easeInOut"],
+              [30, 0.97, "linear"],
+              [31, 0.97, "easeInOut"],
+              [52, 1, "linear"],
+              [81, 1, "easeIn"],
+              [83, 0.88, "linear"],
+              [84, 1.04, "easeOut"],
+              [85, 1]
+            ]
+          },
+          {
+            "part": "face",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "hold"],
+              [8, 1.12, "easeOut"],
+              [14, 1, "linear"],
+              [25, 1, "easeInOut"],
+              [30, 1.03, "easeInOut"],
+              [52, 1, "linear"],
+              [81, 1, "easeIn"],
+              [83, 1.1, "linear"],
+              [84, 0.96, "easeOut"],
+              [85, 1]
+            ]
+          },
+          {
+            "part": "face",
+            "field": "tiltX",
+            "keys": [
+              [8, 0, "linear"],
+              [30, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [52, "-2 * pi - 0.14", "easeInOut"],
+              [58, "-2 * pi", "linear"],
+              [85, "-2 * pi"]
+            ],
+            "doc": "A full front flip, 0.14 past and back (PathNodeButton+CoinRig)"
+          },
+          {
+            "part": "footprint",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [8, 1, "hold"], [84, 0]],
+            "doc": "The ground shadow while the coin is in the air"
+          },
+          {
+            "part": "footprint",
+            "field": "scale",
+            "keys": [
+              [8, 0.92, "easeOut"],
+              [14, 0.86, "easeOut"],
+              [81, 0.86, "easeOut"],
+              [83, 0.95, "easeOut"],
+              [84, 0.95]
+            ]
+          },
+          {
+            "part": "glints",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [52, "0.28 * shine", "hold"], [97, "0.28 * shine"]],
+            "doc": "The glints come on with their sweep (glintSweep 52); shine 0 for a coin that rests without them"
+          },
+          { "part": "spark0", "field": "translateX", "keys": [[10, 4, "easeOut"], [31, 0]] },
+          { "part": "spark0", "field": "translateY", "keys": [[10, 12, "easeOut"], [31, 0]] },
+          {
+            "part": "spark0",
+            "field": "scale",
+            "keys": [[10, 0, "easeOut"], [25, 1, "linear"], [40, 1, "easeIn"], [60, 0]]
+          },
+          { "part": "spark1", "field": "translateX", "keys": [[10, -7, "easeOut"], [31, 0]] },
+          { "part": "spark1", "field": "translateY", "keys": [[10, 10, "easeOut"], [31, 0]] },
+          {
+            "part": "spark1",
+            "field": "scale",
+            "keys": [[10, 0, "easeOut"], [25, 1, "linear"], [40, 1, "easeIn"], [60, 0]]
+          },
+          { "part": "spark2", "field": "translateX", "keys": [[10, 7, "easeOut"], [31, 0]] },
+          { "part": "spark2", "field": "translateY", "keys": [[10, 7, "easeOut"], [31, 0]] },
+          {
+            "part": "spark2",
+            "field": "scale",
+            "keys": [[10, 0, "easeOut"], [25, 1, "linear"], [40, 1, "easeIn"], [60, 0]]
+          },
+          { "part": "spark0", "field": "opacity", "keys": [[0, 0, "hold"], [10, 1, "hold"], [60, 0]] },
+          { "part": "spark1", "field": "opacity", "keys": [[0, 0, "hold"], [10, 1, "hold"], [60, 0]] },
+          { "part": "spark2", "field": "opacity", "keys": [[0, 0, "hold"], [10, 1, "hold"], [60, 0]] },
+          {
+            "part": "wideSweep",
+            "field": "translateX",
+            "keys": [[0, -117.6, "hold"], [52, -117.6, "cubic(0.42, 0, 0.58, 1)"], [73, 0]]
+          },
+          { "part": "wideSweep", "field": "opacity", "keys": [[0, 1, "hold"], [73, 0]] },
+          {
+            "part": "thinSweep",
+            "field": "translateX",
+            "keys": [[0, -117.6, "hold"], [52, -117.6, "cubic(0.42, 0, 0.58, 1)"], [73, 0]]
+          },
+          { "part": "thinSweep", "field": "opacity", "keys": [[0, 1, "hold"], [73, 0]] },
+          { "part": "wideGlint", "field": "opacity", "keys": [[0, 0, "hold"], [73, 1]] },
+          { "part": "thinGlint", "field": "opacity", "keys": [[0, 0, "hold"], [73, 1]] }
+        ],
+        "cues": [
+          { "at": 8, "emit": "haptic.start" },
+          { "at": 58, "emit": "haptic.land", "value": 0.6 },
+          { "at": 84, "emit": "haptic.land", "value": 1 },
+          { "at": 87, "emit": "unlock" }
+        ],
+        "with": { "glints": true, "ring": "none" },
+        "params": {
+          "retract": { "default": 1, "doc": "1 when the current ring was on and pulls in, 0 when it was off" },
+          "shine": { "default": 1, "doc": "1 when the coin ends with glints, 0 when it ends without" }
+        }
+      },
+      "reveal": {
+        "doc": "The path builds: the node rises into place after its delay (iOS HomeLevelsViewController+PathBuildAnimation). Pass delay = min(index × 0.018, 0.54) seconds, nodes ordered bottom first.",
+        "duration": "(delay + 0.34) * 60",
+        "params": { "delay": { "default": 0 } },
+        "tracks": [
+          {
+            "part": "coin",
+            "field": "translateY",
+            "keys": [[0, 18, "hold"], ["delay * 60", 18, "spring(0.86, 0.25)"], ["(delay + 0.34) * 60", 0]],
+            "doc": "Rises 18pt from 0.94 and clear on a spring (0.86, velocity 0.25) over 0.34s"
+          },
+          {
+            "part": "coin",
+            "field": "scale",
+            "keys": [[0, 0.94, "hold"], ["delay * 60", 0.94, "spring(0.86, 0.25)"], ["(delay + 0.34) * 60", 1]]
+          },
+          {
+            "part": "coin",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], ["delay * 60", 0, "spring(0.86, 0.25)"], ["(delay + 0.34) * 60", 1]]
+          }
+        ]
+      },
+      "skeleton": {
+        "doc": "The loading path's placeholder node (palette grey, no number) breathes: opacity 1 to 0.45 and back, 0.9s each way with ease in and out, forever, 1:1 with iOS PathSkeletonView. The host starts each node (index % 5) × 0.12s after the first so the path ripples; under Reduce Motion the host holds the node at 0.7 instead.",
+        "duration": 108,
+        "loop": true,
+        "tracks": [
+          { "part": "coin", "field": "opacity", "keys": [[0, 1, "easeInOut"], [54, 0.45, "easeInOut"], [108, 1]] }
+        ],
+        "with": { "palette": "grey", "number": "" }
+      },
+      "pulseGlint": {
+        "doc": "A current legendary single-stage level: the pulse ring's breathe and the glint sweep in one loop, since a component plays one timeline at a time. Four 2.8s breaths carry three sweeps, one every 224 frames (iOS rests 3s between sweeps, so 219 frames: 5 frames longer here).",
+        "duration": 672,
+        "loop": true,
+        "tracks": [
+          {
+            "part": "ringPulse",
+            "field": "scale",
+            "keys": [
+              [0, 1],
+              [4, 1.0003],
+              [8, 1.0012],
+              [12, 1.0026],
+              [16, 1.0046],
+              [20, 1.007],
+              [24, 1.0099],
+              [28, 1.0132],
+              [32, 1.0167],
+              [36, 1.0205],
+              [40, 1.0243],
+              [44, 1.0283],
+              [48, 1.0322],
+              [52, 1.0359],
+              [56, 1.0395],
+              [60, 1.0427],
+              [64, 1.0456],
+              [68, 1.0481],
+              [72, 1.05],
+              [76, 1.0515],
+              [80, 1.0523],
+              [84, 1.0526],
+              [88, 1.0523],
+              [92, 1.0515],
+              [96, 1.05],
+              [100, 1.0481],
+              [104, 1.0456],
+              [108, 1.0427],
+              [112, 1.0395],
+              [116, 1.0359],
+              [120, 1.0322],
+              [124, 1.0283],
+              [128, 1.0243],
+              [132, 1.0205],
+              [136, 1.0167],
+              [140, 1.0132],
+              [144, 1.0099],
+              [148, 1.007],
+              [152, 1.0046],
+              [156, 1.0026],
+              [160, 1.0012],
+              [164, 1.0003],
+              [168, 1],
+              [172, 1.0003],
+              [176, 1.0012],
+              [180, 1.0026],
+              [184, 1.0046],
+              [188, 1.007],
+              [192, 1.0099],
+              [196, 1.0132],
+              [200, 1.0167],
+              [204, 1.0205],
+              [208, 1.0243],
+              [212, 1.0283],
+              [216, 1.0322],
+              [220, 1.0359],
+              [224, 1.0395],
+              [228, 1.0427],
+              [232, 1.0456],
+              [236, 1.0481],
+              [240, 1.05],
+              [244, 1.0515],
+              [248, 1.0523],
+              [252, 1.0526],
+              [256, 1.0523],
+              [260, 1.0515],
+              [264, 1.05],
+              [268, 1.0481],
+              [272, 1.0456],
+              [276, 1.0427],
+              [280, 1.0395],
+              [284, 1.0359],
+              [288, 1.0322],
+              [292, 1.0283],
+              [296, 1.0243],
+              [300, 1.0205],
+              [304, 1.0167],
+              [308, 1.0132],
+              [312, 1.0099],
+              [316, 1.007],
+              [320, 1.0046],
+              [324, 1.0026],
+              [328, 1.0012],
+              [332, 1.0003],
+              [336, 1],
+              [340, 1.0003],
+              [344, 1.0012],
+              [348, 1.0026],
+              [352, 1.0046],
+              [356, 1.007],
+              [360, 1.0099],
+              [364, 1.0132],
+              [368, 1.0167],
+              [372, 1.0205],
+              [376, 1.0243],
+              [380, 1.0283],
+              [384, 1.0322],
+              [388, 1.0359],
+              [392, 1.0395],
+              [396, 1.0427],
+              [400, 1.0456],
+              [404, 1.0481],
+              [408, 1.05],
+              [412, 1.0515],
+              [416, 1.0523],
+              [420, 1.0526],
+              [424, 1.0523],
+              [428, 1.0515],
+              [432, 1.05],
+              [436, 1.0481],
+              [440, 1.0456],
+              [444, 1.0427],
+              [448, 1.0395],
+              [452, 1.0359],
+              [456, 1.0322],
+              [460, 1.0283],
+              [464, 1.0243],
+              [468, 1.0205],
+              [472, 1.0167],
+              [476, 1.0132],
+              [480, 1.0099],
+              [484, 1.007],
+              [488, 1.0046],
+              [492, 1.0026],
+              [496, 1.0012],
+              [500, 1.0003],
+              [504, 1],
+              [508, 1.0003],
+              [512, 1.0012],
+              [516, 1.0026],
+              [520, 1.0046],
+              [524, 1.007],
+              [528, 1.0099],
+              [532, 1.0132],
+              [536, 1.0167],
+              [540, 1.0205],
+              [544, 1.0243],
+              [548, 1.0283],
+              [552, 1.0322],
+              [556, 1.0359],
+              [560, 1.0395],
+              [564, 1.0427],
+              [568, 1.0456],
+              [572, 1.0481],
+              [576, 1.05],
+              [580, 1.0515],
+              [584, 1.0523],
+              [588, 1.0526],
+              [592, 1.0523],
+              [596, 1.0515],
+              [600, 1.05],
+              [604, 1.0481],
+              [608, 1.0456],
+              [612, 1.0427],
+              [616, 1.0395],
+              [620, 1.0359],
+              [624, 1.0322],
+              [628, 1.0283],
+              [632, 1.0243],
+              [636, 1.0205],
+              [640, 1.0167],
+              [644, 1.0132],
+              [648, 1.0099],
+              [652, 1.007],
+              [656, 1.0046],
+              [660, 1.0026],
+              [664, 1.0012],
+              [668, 1.0003],
+              [672, 1]
+            ]
+          },
+          {
+            "part": "ringPulse",
+            "field": "opacity",
+            "keys": [
+              [0, 1],
+              [4, 0.9992],
+              [8, 0.9967],
+              [12, 0.9926],
+              [16, 0.987],
+              [20, 0.98],
+              [24, 0.9718],
+              [28, 0.9625],
+              [32, 0.9524],
+              [36, 0.9417],
+              [40, 0.9306],
+              [44, 0.9194],
+              [48, 0.9083],
+              [52, 0.8976],
+              [56, 0.8875],
+              [60, 0.8782],
+              [64, 0.87],
+              [68, 0.863],
+              [72, 0.8574],
+              [76, 0.8533],
+              [80, 0.8508],
+              [84, 0.85],
+              [88, 0.8508],
+              [92, 0.8533],
+              [96, 0.8574],
+              [100, 0.863],
+              [104, 0.87],
+              [108, 0.8782],
+              [112, 0.8875],
+              [116, 0.8976],
+              [120, 0.9083],
+              [124, 0.9194],
+              [128, 0.9306],
+              [132, 0.9417],
+              [136, 0.9524],
+              [140, 0.9625],
+              [144, 0.9718],
+              [148, 0.98],
+              [152, 0.987],
+              [156, 0.9926],
+              [160, 0.9967],
+              [164, 0.9992],
+              [168, 1],
+              [172, 0.9992],
+              [176, 0.9967],
+              [180, 0.9926],
+              [184, 0.987],
+              [188, 0.98],
+              [192, 0.9718],
+              [196, 0.9625],
+              [200, 0.9524],
+              [204, 0.9417],
+              [208, 0.9306],
+              [212, 0.9194],
+              [216, 0.9083],
+              [220, 0.8976],
+              [224, 0.8875],
+              [228, 0.8782],
+              [232, 0.87],
+              [236, 0.863],
+              [240, 0.8574],
+              [244, 0.8533],
+              [248, 0.8508],
+              [252, 0.85],
+              [256, 0.8508],
+              [260, 0.8533],
+              [264, 0.8574],
+              [268, 0.863],
+              [272, 0.87],
+              [276, 0.8782],
+              [280, 0.8875],
+              [284, 0.8976],
+              [288, 0.9083],
+              [292, 0.9194],
+              [296, 0.9306],
+              [300, 0.9417],
+              [304, 0.9524],
+              [308, 0.9625],
+              [312, 0.9718],
+              [316, 0.98],
+              [320, 0.987],
+              [324, 0.9926],
+              [328, 0.9967],
+              [332, 0.9992],
+              [336, 1],
+              [340, 0.9992],
+              [344, 0.9967],
+              [348, 0.9926],
+              [352, 0.987],
+              [356, 0.98],
+              [360, 0.9718],
+              [364, 0.9625],
+              [368, 0.9524],
+              [372, 0.9417],
+              [376, 0.9306],
+              [380, 0.9194],
+              [384, 0.9083],
+              [388, 0.8976],
+              [392, 0.8875],
+              [396, 0.8782],
+              [400, 0.87],
+              [404, 0.863],
+              [408, 0.8574],
+              [412, 0.8533],
+              [416, 0.8508],
+              [420, 0.85],
+              [424, 0.8508],
+              [428, 0.8533],
+              [432, 0.8574],
+              [436, 0.863],
+              [440, 0.87],
+              [444, 0.8782],
+              [448, 0.8875],
+              [452, 0.8976],
+              [456, 0.9083],
+              [460, 0.9194],
+              [464, 0.9306],
+              [468, 0.9417],
+              [472, 0.9524],
+              [476, 0.9625],
+              [480, 0.9718],
+              [484, 0.98],
+              [488, 0.987],
+              [492, 0.9926],
+              [496, 0.9967],
+              [500, 0.9992],
+              [504, 1],
+              [508, 0.9992],
+              [512, 0.9967],
+              [516, 0.9926],
+              [520, 0.987],
+              [524, 0.98],
+              [528, 0.9718],
+              [532, 0.9625],
+              [536, 0.9524],
+              [540, 0.9417],
+              [544, 0.9306],
+              [548, 0.9194],
+              [552, 0.9083],
+              [556, 0.8976],
+              [560, 0.8875],
+              [564, 0.8782],
+              [568, 0.87],
+              [572, 0.863],
+              [576, 0.8574],
+              [580, 0.8533],
+              [584, 0.8508],
+              [588, 0.85],
+              [592, 0.8508],
+              [596, 0.8533],
+              [600, 0.8574],
+              [604, 0.863],
+              [608, 0.87],
+              [612, 0.8782],
+              [616, 0.8875],
+              [620, 0.8976],
+              [624, 0.9083],
+              [628, 0.9194],
+              [632, 0.9306],
+              [636, 0.9417],
+              [640, 0.9524],
+              [644, 0.9625],
+              [648, 0.9718],
+              [652, 0.98],
+              [656, 0.987],
+              [660, 0.9926],
+              [664, 0.9967],
+              [668, 0.9992],
+              [672, 1]
+            ]
+          },
+          { "part": "glints", "field": "opacity", "keys": [[0, 0.28]] },
+          {
+            "part": "wideSweep",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [18, 117.6, "hold"],
+              [18, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [39, 0],
+              [224, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [242, 117.6, "hold"],
+              [242, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [263, 0],
+              [448, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [466, 117.6, "hold"],
+              [466, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [487, 0],
+              [672, 0]
+            ]
+          },
+          {
+            "part": "wideSweep",
+            "field": "opacity",
+            "keys": [
+              [0, 1, "hold"],
+              [39, 0, "hold"],
+              [224, 1, "hold"],
+              [263, 0, "hold"],
+              [448, 1, "hold"],
+              [487, 0, "hold"],
+              [672, 0]
+            ]
+          },
+          {
+            "part": "thinSweep",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [18, 117.6, "hold"],
+              [18, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [39, 0],
+              [224, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [242, 117.6, "hold"],
+              [242, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [263, 0],
+              [448, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [466, 117.6, "hold"],
+              [466, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [487, 0],
+              [672, 0]
+            ]
+          },
+          {
+            "part": "thinSweep",
+            "field": "opacity",
+            "keys": [
+              [0, 1, "hold"],
+              [39, 0, "hold"],
+              [224, 1, "hold"],
+              [263, 0, "hold"],
+              [448, 1, "hold"],
+              [487, 0, "hold"],
+              [672, 0]
+            ]
+          },
+          {
+            "part": "wideGlint",
+            "field": "opacity",
+            "keys": [
+              [0, 0, "hold"],
+              [39, 1, "hold"],
+              [224, 0, "hold"],
+              [263, 1, "hold"],
+              [448, 0, "hold"],
+              [487, 1, "hold"],
+              [672, 1]
+            ]
+          },
+          {
+            "part": "thinGlint",
+            "field": "opacity",
+            "keys": [
+              [0, 0, "hold"],
+              [39, 1, "hold"],
+              [224, 0, "hold"],
+              [263, 1, "hold"],
+              [448, 0, "hold"],
+              [487, 1, "hold"],
+              [672, 1]
+            ]
+          }
+        ],
+        "with": { "ring": "pulse", "glints": true, "palette": "gold" }
+      },
+      "breatheGlint": {
+        "doc": "A current legendary multi-stage level: the stage ring's breathe and the glint sweep in one loop (four breaths, three sweeps 224 frames apart), as pulseGlint.",
+        "duration": 672,
+        "loop": true,
+        "tracks": [
+          {
+            "part": "stageRing",
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [84, 0.913793, "easeInOut"],
+              [168, 1, "easeInOut"],
+              [252, 0.913793, "easeInOut"],
+              [336, 1, "easeInOut"],
+              [420, 0.913793, "easeInOut"],
+              [504, 1, "easeInOut"],
+              [588, 0.913793, "easeInOut"],
+              [672, 1]
+            ]
+          },
+          { "part": "glints", "field": "opacity", "keys": [[0, 0.28]] },
+          {
+            "part": "wideSweep",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [18, 117.6, "hold"],
+              [18, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [39, 0],
+              [224, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [242, 117.6, "hold"],
+              [242, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [263, 0],
+              [448, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [466, 117.6, "hold"],
+              [466, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [487, 0],
+              [672, 0]
+            ]
+          },
+          {
+            "part": "wideSweep",
+            "field": "opacity",
+            "keys": [
+              [0, 1, "hold"],
+              [39, 0, "hold"],
+              [224, 1, "hold"],
+              [263, 0, "hold"],
+              [448, 1, "hold"],
+              [487, 0, "hold"],
+              [672, 0]
+            ]
+          },
+          {
+            "part": "thinSweep",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [18, 117.6, "hold"],
+              [18, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [39, 0],
+              [224, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [242, 117.6, "hold"],
+              [242, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [263, 0],
+              [448, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [466, 117.6, "hold"],
+              [466, -117.6, "cubic(0.42, 0, 0.58, 1)"],
+              [487, 0],
+              [672, 0]
+            ]
+          },
+          {
+            "part": "thinSweep",
+            "field": "opacity",
+            "keys": [
+              [0, 1, "hold"],
+              [39, 0, "hold"],
+              [224, 1, "hold"],
+              [263, 0, "hold"],
+              [448, 1, "hold"],
+              [487, 0, "hold"],
+              [672, 0]
+            ]
+          },
+          {
+            "part": "wideGlint",
+            "field": "opacity",
+            "keys": [
+              [0, 0, "hold"],
+              [39, 1, "hold"],
+              [224, 0, "hold"],
+              [263, 1, "hold"],
+              [448, 0, "hold"],
+              [487, 1, "hold"],
+              [672, 1]
+            ]
+          },
+          {
+            "part": "thinGlint",
+            "field": "opacity",
+            "keys": [
+              [0, 0, "hold"],
+              [39, 1, "hold"],
+              [224, 0, "hold"],
+              [263, 1, "hold"],
+              [448, 0, "hold"],
+              [487, 1, "hold"],
+              [672, 1]
+            ]
+          }
+        ],
+        "with": { "ring": "stages", "glints": true, "palette": "gold" }
+      },
+      "stageFill": {
+        "doc": "A stage was just passed: after a 1s beat the newest done segment draws in clockwise on a spring (response 0.6, damping 0.5), 1:1 with iOS SegmentedRing's fillDelay and draw. The host plays it when filled grows on the same level.",
+        "duration": 120,
+        "tracks": [
+          {
+            "part": "seg0",
+            "field": "trim",
+            "keys": [
+              [
+                0,
+                "mix(1 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2, 0 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2, step(filled - 1, 0) * step(0, filled - 1))",
+                "hold"
+              ],
+              [
+                60,
+                "mix(1 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2, 0 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2, step(filled - 1, 0) * step(0, filled - 1))",
+                "springResponse(0.6, 0.5)"
+              ],
+              [120, "1 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2"]
+            ],
+            "doc": "Only the newest segment (filled - 1) moves: it starts empty and draws in clockwise; the others hold at their full length"
+          },
+          {
+            "part": "seg1",
+            "field": "trim",
+            "keys": [
+              [
+                0,
+                "mix(2 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2, 1 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2, step(filled - 1, 1) * step(1, filled - 1))",
+                "hold"
+              ],
+              [
+                60,
+                "mix(2 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2, 1 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2, step(filled - 1, 1) * step(1, filled - 1))",
+                "springResponse(0.6, 0.5)"
+              ],
+              [120, "2 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2"]
+            ]
+          },
+          {
+            "part": "seg2",
+            "field": "trim",
+            "keys": [
+              [
+                0,
+                "mix(3 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2, 2 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2, step(filled - 1, 2) * step(2, filled - 1))",
+                "hold"
+              ],
+              [
+                60,
+                "mix(3 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2, 2 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2, step(filled - 1, 2) * step(2, filled - 1))",
+                "springResponse(0.6, 0.5)"
+              ],
+              [120, "3 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2"]
+            ]
+          },
+          {
+            "part": "seg3",
+            "field": "trim",
+            "keys": [
+              [
+                0,
+                "mix(4 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2, 3 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2, step(filled - 1, 3) * step(3, filled - 1))",
+                "hold"
+              ],
+              [
+                60,
+                "mix(4 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2, 3 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2, step(filled - 1, 3) * step(3, filled - 1))",
+                "springResponse(0.6, 0.5)"
+              ],
+              [120, "4 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2"]
+            ]
+          },
+          {
+            "part": "seg4",
+            "field": "trim",
+            "keys": [
+              [
+                0,
+                "mix(5 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2, 4 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2, step(filled - 1, 4) * step(4, filled - 1))",
+                "hold"
+              ],
+              [
+                60,
+                "mix(5 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2, 4 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2, step(filled - 1, 4) * step(4, filled - 1))",
+                "springResponse(0.6, 0.5)"
+              ],
+              [120, "5 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2"]
+            ]
+          },
+          {
+            "part": "seg5",
+            "field": "trim",
+            "keys": [
+              [
+                0,
+                "mix(6 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2, 5 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2, step(filled - 1, 5) * step(5, filled - 1))",
+                "hold"
+              ],
+              [
+                60,
+                "mix(6 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2, 5 / max(stages, 1) + min(0.05, 0.5 / max(stages, 1)) / 2, step(filled - 1, 5) * step(5, filled - 1))",
+                "springResponse(0.6, 0.5)"
+              ],
+              [120, "6 / max(stages, 1) - min(0.05, 0.5 / max(stages, 1)) / 2"]
+            ]
+          }
+        ],
+        "with": { "ring": "stages", "stages": 3, "filled": 2 }
+      }
+    }
+  }
+}

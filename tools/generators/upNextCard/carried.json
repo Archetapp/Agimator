@@ -1,0 +1,1116 @@
+{
+ "buttonSlot": {
+  "type": "group",
+  "padding": [
+   18,
+   0,
+   0,
+   0
+  ],
+  "height": "hug",
+  "doc": "Holds the 18pt gap above the jump button, so the button scales about its own center",
+  "children": {
+   "buttonRow": {
+    "type": "group",
+    "height": "hug",
+    "children": {
+     "groundArea": {
+      "type": "group",
+      "padding": 2.5,
+      "doc": "The ground under the card, 2.5pt in from its face and ledge",
+      "children": {
+       "ground": {
+        "type": "rect",
+        "cornerRadius": 11.5,
+        "fill": "token:shared.border.default",
+        "opacity": 0,
+        "doc": "The footprint the bounce leaves on the ground (iOS Bounce ground)"
+       }
+      }
+     },
+     "jumpFace": {
+      "type": "rect",
+      "height": "hug",
+      "cornerRadius": 14,
+      "fill": "token:shared.surfaces.card",
+      "stroke": "token:shared.border.default",
+      "strokeWidth": 1.5,
+      "extrude": 4,
+      "extrudeFill": "token:shared.border.default",
+      "shadowColor": "token:shared.shadow.default",
+      "shadowOpacity": 1,
+      "shadowRadius": 7,
+      "shadowOffsetY": 5,
+      "doc": "The jump button: a depth button with corner 14 on a 4pt ledge",
+      "children": {
+       "shine": {
+        "type": "rect",
+        "cornerRadius": 14,
+        "clip": true,
+        "doc": "Clips the bounce's sheen and sparkles to the face, under its content",
+        "children": {
+         "sheen": {
+          "type": "rect",
+          "fill": "token:effects.bounceSheen",
+          "opacity": 0,
+          "scaleX": 0.34937,
+          "scaleY": 2.5,
+          "rotate": 0.371856,
+          "doc": "The band of light the bounce sweeps across the face (iOS Bounce sheen)"
+         },
+         "leadingSparkle": {
+          "type": "path",
+          "width": 17.12,
+          "height": 17.12,
+          "alignX": "start",
+          "alignY": "start",
+          "viewBox": [
+           -8.56,
+           -8.56,
+           17.12,
+           17.12
+          ],
+          "d": "M0 -8.56 Q1.1984 -1.1984 8.56 0 Q1.1984 1.1984 0 8.56 Q-1.1984 1.1984 -8.56 0 Q-1.1984 -1.1984 0 -8.56 Z",
+          "fill": "token:shared.text.overlay",
+          "opacity": 0,
+          "doc": "The bounce's top-leading sparkle, radius 8",
+          "translateX": 4.44,
+          "translateY": 4.44
+         },
+         "trailingSparkle": {
+          "type": "path",
+          "width": 10.7,
+          "height": 10.7,
+          "alignX": "end",
+          "alignY": "end",
+          "viewBox": [
+           -5.35,
+           -5.35,
+           10.7,
+           10.7
+          ],
+          "d": "M0 -5.35 Q0.749 -0.749 5.35 0 Q0.749 0.749 0 5.35 Q-0.749 0.749 -5.35 0 Q-0.749 -0.749 0 -5.35 Z",
+          "fill": "token:shared.text.overlay",
+          "opacity": 0,
+          "doc": "The bounce's bottom-trailing sparkle, radius 5",
+          "translateX": -7.65,
+          "translateY": -4.65
+         }
+        }
+       },
+       "labelBox": {
+        "type": "group",
+        "height": "hug",
+        "padding": [
+         14,
+         20,
+         14,
+         20
+        ],
+        "children": {
+         "jumpLabel": {
+          "type": "text",
+          "text": "=action",
+          "style": "token:type.button",
+          "color": "token:shared.selection.tint",
+          "doc": "The section tint; selection.tint when the section has none"
+         }
+        }
+       }
+      }
+     }
+    },
+    "doc": "The jump button with its ground: the box iOS scales about, the face plus its ledge"
+   }
+  }
+ },
+ "pillCheck": {
+  "type": "path",
+  "width": 0,
+  "height": 11,
+  "viewBox": [
+   0,
+   0,
+   24,
+   24
+  ],
+  "d": "M3.503 14.297 L8.103 18.897 A2.4 2.4 0 0 0 11.497 15.503 L6.897 10.903 A2.4 2.4 0 0 0 3.503 14.297 Z M11.63 18.753 L20.63 8.153 A2.4 2.4 0 0 0 16.97 5.047 L7.97 15.647 A2.4 2.4 0 0 0 11.63 18.753 Z",
+  "fill": "token:shared.button.primaryForeground",
+  "opacity": 0
+ },
+ "bounce": {
+  "doc": "The day's last level is done and PLAY AHEAD unlocks: the jump button's squash and hop with the sheen under its title, 1:1 with iOS BrainblastBounce.correctAnswer on PathJumpButton (corner 14, ledge 4, ground border.default). Cues let the host fire the card confetti and the success haptic.",
+  "duration": 36,
+  "tracks": [
+   {
+    "part": "jumpFace",
+    "field": "translateY",
+    "keys": [
+     [
+      0,
+      0
+     ],
+     [
+      0.9,
+      0
+     ],
+     [
+      2.1,
+      "3.6 - (-0.146) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      3,
+      "4.5 - (-0.183) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      4.08,
+      "3.6 - (-0.22) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      4.98,
+      "2.7 - (-0.22) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      6.12,
+      "-5.4 - (0.061) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      7.02,
+      "-10.8 - (0.061) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      8.1,
+      "-11.7 - (0.037) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      9,
+      "-13.5 - (0.012) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      10.98,
+      "-13.5 - (0.012) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      12.3,
+      -14.4
+     ],
+     [
+      15,
+      -14.4
+     ],
+     [
+      16.5,
+      "-13.5 - (0.012) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      18.12,
+      "-12.6 - (0.018) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      19.02,
+      "-11.7 - (0.024) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      20.1,
+      "-9.9 - (0.037) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      21,
+      "-8.1 - (0.049) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      22.08,
+      "-5.4 - (0.073) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      22.98,
+      -2.7
+     ],
+     [
+      24.12,
+      "-2.7 - (-0.049) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      25.02,
+      "-2.7 - (-0.024) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      26.1,
+      "-4.5 - (-0.012) * min(1, 74 / 54) * 54 / 2"
+     ],
+     [
+      27,
+      -4.5
+     ],
+     [
+      28.98,
+      -5.4
+     ],
+     [
+      31.02,
+      -5.4
+     ],
+     [
+      33,
+      -4.5
+     ],
+     [
+      34.5,
+      -0.9
+     ],
+     [
+      36,
+      0
+     ]
+    ],
+    "doc": "The hop, from iOS BrainblastBounce.bodyTrack"
+   },
+   {
+    "part": "jumpFace",
+    "field": "scaleX",
+    "keys": [
+     [
+      0,
+      1
+     ],
+     [
+      0.9,
+      1
+     ],
+     [
+      2.1,
+      "1 + (0.031) * min(1, 172 / (width - 48))"
+     ],
+     [
+      3,
+      "1 + (0.042) * min(1, 172 / (width - 48))"
+     ],
+     [
+      4.08,
+      "1 + (0.042) * min(1, 172 / (width - 48))"
+     ],
+     [
+      4.98,
+      "1 + (0.042) * min(1, 172 / (width - 48))"
+     ],
+     [
+      6.12,
+      "1 + (-0.084) * min(1, 172 / (width - 48))"
+     ],
+     [
+      7.02,
+      "1 + (-0.063) * min(1, 172 / (width - 48))"
+     ],
+     [
+      8.1,
+      "1 + (-0.037) * min(1, 172 / (width - 48))"
+     ],
+     [
+      9,
+      "1 + (-0.018) * min(1, 172 / (width - 48))"
+     ],
+     [
+      10.98,
+      "1 + (-0.005) * min(1, 172 / (width - 48))"
+     ],
+     [
+      12.3,
+      1
+     ],
+     [
+      15,
+      1
+     ],
+     [
+      16.5,
+      1
+     ],
+     [
+      18.12,
+      1
+     ],
+     [
+      19.02,
+      1
+     ],
+     [
+      20.1,
+      1
+     ],
+     [
+      21,
+      1
+     ],
+     [
+      22.08,
+      1
+     ],
+     [
+      22.98,
+      "1 + (0.01) * min(1, 172 / (width - 48))"
+     ],
+     [
+      24.12,
+      "1 + (0.016) * min(1, 172 / (width - 48))"
+     ],
+     [
+      25.02,
+      "1 + (0.005) * min(1, 172 / (width - 48))"
+     ],
+     [
+      26.1,
+      1
+     ],
+     [
+      27,
+      1
+     ],
+     [
+      28.98,
+      1
+     ],
+     [
+      31.02,
+      1
+     ],
+     [
+      33,
+      1
+     ],
+     [
+      34.5,
+      1
+     ],
+     [
+      36,
+      1
+     ]
+    ],
+    "doc": "Squash and stretch, damped on bodies wider than 172pt"
+   },
+   {
+    "part": "jumpFace",
+    "field": "scaleY",
+    "keys": [
+     [
+      0,
+      1
+     ],
+     [
+      0.9,
+      1
+     ],
+     [
+      2.1,
+      "1 + (-0.146) * min(1, 74 / 54)"
+     ],
+     [
+      3,
+      "1 + (-0.183) * min(1, 74 / 54)"
+     ],
+     [
+      4.08,
+      "1 + (-0.22) * min(1, 74 / 54)"
+     ],
+     [
+      4.98,
+      "1 + (-0.22) * min(1, 74 / 54)"
+     ],
+     [
+      6.12,
+      "1 + (0.061) * min(1, 74 / 54)"
+     ],
+     [
+      7.02,
+      "1 + (0.061) * min(1, 74 / 54)"
+     ],
+     [
+      8.1,
+      "1 + (0.037) * min(1, 74 / 54)"
+     ],
+     [
+      9,
+      "1 + (0.012) * min(1, 74 / 54)"
+     ],
+     [
+      10.98,
+      "1 + (0.012) * min(1, 74 / 54)"
+     ],
+     [
+      12.3,
+      1
+     ],
+     [
+      15,
+      1
+     ],
+     [
+      16.5,
+      "1 + (0.012) * min(1, 74 / 54)"
+     ],
+     [
+      18.12,
+      "1 + (0.018) * min(1, 74 / 54)"
+     ],
+     [
+      19.02,
+      "1 + (0.024) * min(1, 74 / 54)"
+     ],
+     [
+      20.1,
+      "1 + (0.037) * min(1, 74 / 54)"
+     ],
+     [
+      21,
+      "1 + (0.049) * min(1, 74 / 54)"
+     ],
+     [
+      22.08,
+      "1 + (0.073) * min(1, 74 / 54)"
+     ],
+     [
+      22.98,
+      1
+     ],
+     [
+      24.12,
+      "1 + (-0.049) * min(1, 74 / 54)"
+     ],
+     [
+      25.02,
+      "1 + (-0.024) * min(1, 74 / 54)"
+     ],
+     [
+      26.1,
+      "1 + (-0.012) * min(1, 74 / 54)"
+     ],
+     [
+      27,
+      1
+     ],
+     [
+      28.98,
+      1
+     ],
+     [
+      31.02,
+      1
+     ],
+     [
+      33,
+      1
+     ],
+     [
+      34.5,
+      1
+     ],
+     [
+      36,
+      1
+     ]
+    ],
+    "doc": "Squash and stretch, damped on bodies taller than 74pt"
+   },
+   {
+    "part": "labelBox",
+    "field": "scaleX",
+    "keys": [
+     [
+      0,
+      1
+     ],
+     [
+      0.9,
+      1
+     ],
+     [
+      2.1,
+      "1 / (1 + (0.031) * min(1, 172 / (width - 48)))"
+     ],
+     [
+      3,
+      "1 / (1 + (0.042) * min(1, 172 / (width - 48)))"
+     ],
+     [
+      4.08,
+      "1 / (1 + (0.042) * min(1, 172 / (width - 48)))"
+     ],
+     [
+      4.98,
+      "1 / (1 + (0.042) * min(1, 172 / (width - 48)))"
+     ],
+     [
+      6.12,
+      "1 / (1 + (-0.084) * min(1, 172 / (width - 48)))"
+     ],
+     [
+      7.02,
+      "1 / (1 + (-0.063) * min(1, 172 / (width - 48)))"
+     ],
+     [
+      8.1,
+      "1 / (1 + (-0.037) * min(1, 172 / (width - 48)))"
+     ],
+     [
+      9,
+      "1 / (1 + (-0.018) * min(1, 172 / (width - 48)))"
+     ],
+     [
+      10.98,
+      "1 / (1 + (-0.005) * min(1, 172 / (width - 48)))"
+     ],
+     [
+      12.3,
+      1
+     ],
+     [
+      15,
+      1
+     ],
+     [
+      16.5,
+      1
+     ],
+     [
+      18.12,
+      1
+     ],
+     [
+      19.02,
+      1
+     ],
+     [
+      20.1,
+      1
+     ],
+     [
+      21,
+      1
+     ],
+     [
+      22.08,
+      1
+     ],
+     [
+      22.98,
+      "1 / (1 + (0.01) * min(1, 172 / (width - 48)))"
+     ],
+     [
+      24.12,
+      "1 / (1 + (0.016) * min(1, 172 / (width - 48)))"
+     ],
+     [
+      25.02,
+      "1 / (1 + (0.005) * min(1, 172 / (width - 48)))"
+     ],
+     [
+      26.1,
+      1
+     ],
+     [
+      27,
+      1
+     ],
+     [
+      28.98,
+      1
+     ],
+     [
+      31.02,
+      1
+     ],
+     [
+      33,
+      1
+     ],
+     [
+      34.5,
+      1
+     ],
+     [
+      36,
+      1
+     ]
+    ],
+    "doc": "The content rides the hop at its own size"
+   },
+   {
+    "part": "labelBox",
+    "field": "scaleY",
+    "keys": [
+     [
+      0,
+      1
+     ],
+     [
+      0.9,
+      1
+     ],
+     [
+      2.1,
+      "1 / (1 + (-0.146) * min(1, 74 / 54))"
+     ],
+     [
+      3,
+      "1 / (1 + (-0.183) * min(1, 74 / 54))"
+     ],
+     [
+      4.08,
+      "1 / (1 + (-0.22) * min(1, 74 / 54))"
+     ],
+     [
+      4.98,
+      "1 / (1 + (-0.22) * min(1, 74 / 54))"
+     ],
+     [
+      6.12,
+      "1 / (1 + (0.061) * min(1, 74 / 54))"
+     ],
+     [
+      7.02,
+      "1 / (1 + (0.061) * min(1, 74 / 54))"
+     ],
+     [
+      8.1,
+      "1 / (1 + (0.037) * min(1, 74 / 54))"
+     ],
+     [
+      9,
+      "1 / (1 + (0.012) * min(1, 74 / 54))"
+     ],
+     [
+      10.98,
+      "1 / (1 + (0.012) * min(1, 74 / 54))"
+     ],
+     [
+      12.3,
+      1
+     ],
+     [
+      15,
+      1
+     ],
+     [
+      16.5,
+      "1 / (1 + (0.012) * min(1, 74 / 54))"
+     ],
+     [
+      18.12,
+      "1 / (1 + (0.018) * min(1, 74 / 54))"
+     ],
+     [
+      19.02,
+      "1 / (1 + (0.024) * min(1, 74 / 54))"
+     ],
+     [
+      20.1,
+      "1 / (1 + (0.037) * min(1, 74 / 54))"
+     ],
+     [
+      21,
+      "1 / (1 + (0.049) * min(1, 74 / 54))"
+     ],
+     [
+      22.08,
+      "1 / (1 + (0.073) * min(1, 74 / 54))"
+     ],
+     [
+      22.98,
+      1
+     ],
+     [
+      24.12,
+      "1 / (1 + (-0.049) * min(1, 74 / 54))"
+     ],
+     [
+      25.02,
+      "1 / (1 + (-0.024) * min(1, 74 / 54))"
+     ],
+     [
+      26.1,
+      "1 / (1 + (-0.012) * min(1, 74 / 54))"
+     ],
+     [
+      27,
+      1
+     ],
+     [
+      28.98,
+      1
+     ],
+     [
+      31.02,
+      1
+     ],
+     [
+      33,
+      1
+     ],
+     [
+      34.5,
+      1
+     ],
+     [
+      36,
+      1
+     ]
+    ]
+   },
+   {
+    "part": "ground",
+    "field": "opacity",
+    "keys": [
+     [
+      0,
+      0,
+      "hold"
+     ],
+     [
+      5.4,
+      0
+     ],
+     [
+      5.94,
+      1,
+      "hold"
+     ],
+     [
+      36,
+      0
+     ]
+    ],
+    "doc": "The footprint shows once the card leaves the ground"
+   },
+   {
+    "part": "sheen",
+    "field": "translateX",
+    "keys": [
+     [
+      6.6,
+      "-(0.375 * (width - 48) + 0.39 * 50) / 2 - (width - 48) / 2 + ((width - 48) + (0.375 * (width - 48) + 0.39 * 50)) * 0"
+     ],
+     [
+      8.1,
+      "-(0.375 * (width - 48) + 0.39 * 50) / 2 - (width - 48) / 2 + ((width - 48) + (0.375 * (width - 48) + 0.39 * 50)) * 0.13"
+     ],
+     [
+      9,
+      "-(0.375 * (width - 48) + 0.39 * 50) / 2 - (width - 48) / 2 + ((width - 48) + (0.375 * (width - 48) + 0.39 * 50)) * 0.2"
+     ],
+     [
+      10.98,
+      "-(0.375 * (width - 48) + 0.39 * 50) / 2 - (width - 48) / 2 + ((width - 48) + (0.375 * (width - 48) + 0.39 * 50)) * 0.265"
+     ],
+     [
+      13.02,
+      "-(0.375 * (width - 48) + 0.39 * 50) / 2 - (width - 48) / 2 + ((width - 48) + (0.375 * (width - 48) + 0.39 * 50)) * 0.316"
+     ],
+     [
+      15,
+      "-(0.375 * (width - 48) + 0.39 * 50) / 2 - (width - 48) / 2 + ((width - 48) + (0.375 * (width - 48) + 0.39 * 50)) * 0.362"
+     ],
+     [
+      16.98,
+      "-(0.375 * (width - 48) + 0.39 * 50) / 2 - (width - 48) / 2 + ((width - 48) + (0.375 * (width - 48) + 0.39 * 50)) * 0.445"
+     ],
+     [
+      19.02,
+      "-(0.375 * (width - 48) + 0.39 * 50) / 2 - (width - 48) / 2 + ((width - 48) + (0.375 * (width - 48) + 0.39 * 50)) * 0.537"
+     ],
+     [
+      21,
+      "-(0.375 * (width - 48) + 0.39 * 50) / 2 - (width - 48) / 2 + ((width - 48) + (0.375 * (width - 48) + 0.39 * 50)) * 0.666"
+     ],
+     [
+      22.98,
+      "-(0.375 * (width - 48) + 0.39 * 50) / 2 - (width - 48) / 2 + ((width - 48) + (0.375 * (width - 48) + 0.39 * 50)) * 0.832"
+     ],
+     [
+      24.12,
+      "-(0.375 * (width - 48) + 0.39 * 50) / 2 - (width - 48) / 2 + ((width - 48) + (0.375 * (width - 48) + 0.39 * 50)) * 0.95"
+     ],
+     [
+      24.6,
+      "-(0.375 * (width - 48) + 0.39 * 50) / 2 - (width - 48) / 2 + ((width - 48) + (0.375 * (width - 48) + 0.39 * 50)) * 1"
+     ]
+    ],
+    "doc": "The sweep across the face"
+   },
+   {
+    "part": "sheen",
+    "field": "opacity",
+    "keys": [
+     [
+      0,
+      0.8,
+      "hold"
+     ],
+     [
+      36,
+      0
+     ]
+    ]
+   },
+   {
+    "part": "leadingSparkle",
+    "field": "scale",
+    "keys": [
+     [
+      6.9,
+      0
+     ],
+     [
+      9,
+      0.58
+     ],
+     [
+      10.98,
+      0.76
+     ],
+     [
+      13.02,
+      0.93
+     ],
+     [
+      15,
+      1
+     ],
+     [
+      21,
+      1
+     ],
+     [
+      22.98,
+      0.85
+     ],
+     [
+      25.02,
+      0.68
+     ],
+     [
+      27,
+      0.3
+     ],
+     [
+      28.98,
+      0
+     ]
+    ]
+   },
+   {
+    "part": "leadingSparkle",
+    "field": "rotate",
+    "keys": [
+     [
+      6.9,
+      0
+     ],
+     [
+      15,
+      0.17
+     ],
+     [
+      21,
+      0.21
+     ],
+     [
+      28.98,
+      0.45
+     ]
+    ]
+   },
+   {
+    "part": "leadingSparkle",
+    "field": "opacity",
+    "keys": [
+     [
+      0,
+      0.75,
+      "hold"
+     ],
+     [
+      36,
+      0
+     ]
+    ]
+   },
+   {
+    "part": "trailingSparkle",
+    "field": "scale",
+    "keys": [
+     [
+      6.9,
+      0
+     ],
+     [
+      9,
+      0.58
+     ],
+     [
+      10.98,
+      0.76
+     ],
+     [
+      13.02,
+      0.93
+     ],
+     [
+      15,
+      1
+     ],
+     [
+      21,
+      1
+     ],
+     [
+      22.98,
+      0.85
+     ],
+     [
+      25.02,
+      0.68
+     ],
+     [
+      27,
+      0.3
+     ],
+     [
+      28.98,
+      0
+     ]
+    ]
+   },
+   {
+    "part": "trailingSparkle",
+    "field": "rotate",
+    "keys": [
+     [
+      6.9,
+      0
+     ],
+     [
+      15,
+      0.17
+     ],
+     [
+      21,
+      0.21
+     ],
+     [
+      28.98,
+      0.45
+     ]
+    ]
+   },
+   {
+    "part": "trailingSparkle",
+    "field": "opacity",
+    "keys": [
+     [
+      0,
+      0.75,
+      "hold"
+     ],
+     [
+      36,
+      0
+     ]
+    ]
+   }
+  ],
+  "cues": [
+   {
+    "at": 0,
+    "emit": "confetti"
+   },
+   {
+    "at": 0,
+    "emit": "haptic.success"
+   }
+  ],
+  "with": {
+   "done": true
+  }
+ },
+ "kick": {
+  "doc": "The card squeezes and springs as it lets a stacked day's coin go: scale 1, 0.96, 1.02, 1 at 0, 0.3, 0.65 and 1 of 0.24s, 1:1 with iOS kickStackCard. The host plays it at 0.3s and every 0.15s after as each coin leaves; playing again restarts it, as the iOS animation does. iOS scales the whole footer; with no back button below the card that is the same picture, and with one the host plays the kick on the footer instead.",
+  "duration": 14.4,
+  "tracks": [
+   {
+    "part": "card",
+    "field": "scale",
+    "keys": [
+     [
+      0,
+      1,
+      "easeOut"
+     ],
+     [
+      4.32,
+      0.96,
+      "easeInOut"
+     ],
+     [
+      9.36,
+      1.02,
+      "easeOut"
+     ],
+     [
+      14.4,
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ "buttonVariants": {
+  "primary": {
+   "jumpFace.fill": "token:shared.button.primaryBackground",
+   "jumpFace.strokeWidth": 0,
+   "jumpFace.extrudeFill": "token:shared.button.selectedBackground",
+   "jumpLabel.color": "token:shared.button.primaryForeground"
+  },
+  "waiting": {
+   "jumpFace.fill": "token:shared.surfaces.elevated",
+   "jumpFace.strokeWidth": 0,
+   "jumpFace.extrude": 0,
+   "jumpFace.shadowOpacity": 0,
+   "jumpLabel.color": "token:shared.text.tertiary"
+  }
+ },
+ "states": {
+  "idle": {},
+  "pressed": {
+   "jumpFace.extrude": 0,
+   "jumpFace.shadowOpacity": 0
+  }
+ },
+ "transitions": [
+  {
+   "to": "pressed",
+   "duration": "0.08 * fps",
+   "easing": "easeOut"
+  },
+  {
+   "from": "pressed",
+   "duration": "0.25 * fps",
+   "easing": "spring(0.7)"
+  }
+ ],
+ "machine": [
+  {
+   "when": {
+    "pressed": true
+   },
+   "state": "pressed"
+  },
+  {
+   "state": "idle"
+  }
+ ],
+ "events": {
+  "tap": {
+   "doc": "The jump button was tapped"
+  }
+ }
+}

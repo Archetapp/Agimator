@@ -1,0 +1,902 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "answerField",
+  "doc": "The Fill in answer field: a 56pt row on a 4pt ledge with the typed answer or the placeholder, its focused, typing, correct and incorrect looks, the Invalid message, the active lift while the keypad is up, locked dimming, the heatmap of how others answered, and the graded bounce and shake. The host can draw the typed answer itself (rendered math) in the answerSlot part. Source: iOS DrawQuestion.TextFieldInputUIKit (+Backplate, +Heatmap, +CorrectBounce).",
+  "fps": 60,
+  "component": {
+    "props": {
+      "text": { "type": "text", "default": "" },
+      "hasText": { "type": "bool", "default": false, "doc": "Something is typed: hides the placeholder" },
+      "placeholder": { "type": "text", "default": "Answer" },
+      "status": {
+        "type": "enum",
+        "values": ["idle", "focused", "typing", "correct", "incorrect"],
+        "default": "idle",
+        "doc": "typing: focused with text in it"
+      },
+      "invalid": {
+        "type": "bool",
+        "default": false,
+        "doc": "Submitted empty: shows Invalid in red bold in place of the answer"
+      },
+      "active": {
+        "type": "bool",
+        "default": false,
+        "doc": "The keypad or calculator is up: the field lifts to 1.02 on a spring"
+      },
+      "locked": { "type": "bool", "default": false, "doc": "Locked before it was submitted: the field at 0.6" },
+      "heat": { "type": "number", "default": 0, "doc": "Share of players whose answer matched this outcome, 0 to 1" },
+      "heatCorrect": {
+        "type": "bool",
+        "default": false,
+        "doc": "The heatmap in the correct color (the answer was right)"
+      },
+      "heatLabel": { "type": "text", "default": "42%" },
+      "showsHeat": { "type": "bool", "default": false, "doc": "Shows the heatmap and its label (even at 0%)" },
+      "preSelected": {
+        "type": "bool",
+        "default": true,
+        "doc": "The look before grading, which the submit timelines start from: the selected (typing) look, or false for the plain card (a right answer revealed on an option nobody picked)"
+      }
+    },
+    "width": "fill",
+    "height": "hug",
+    "variants": {
+      "hasText": { "true": { "placeholderText.opacity": 0 } },
+      "status": {
+        "focused": {
+          "face.stroke": "token:shared.accents.blue.base",
+          "face.strokeWidth": 2,
+          "face.extrudeFill": "token:shared.accents.blue.strong"
+        },
+        "typing": {
+          "face.fill": "token:shared.selection.fill",
+          "face.stroke": "token:shared.accents.blue.base",
+          "face.strokeWidth": 2,
+          "face.extrudeFill": "token:shared.accents.blue.strong"
+        },
+        "correct": {
+          "face.fill": "token:shared.status.feedback.successBackground",
+          "face.stroke": "token:shared.status.answer.correct",
+          "face.strokeWidth": 2,
+          "face.extrudeFill": "token:shared.status.answer.correct"
+        },
+        "incorrect": {
+          "face.fill": "token:shared.status.feedback.errorBackground",
+          "face.stroke": "token:shared.status.answer.incorrect",
+          "face.strokeWidth": 2,
+          "face.extrudeFill": "token:shared.status.answer.incorrect"
+        }
+      },
+      "invalid": {
+        "true": {
+          "placeholderText.opacity": 0,
+          "valueText.opacity": 0,
+          "answerSlot.opacity": 0,
+          "invalidText.opacity": 1
+        }
+      },
+      "locked": { "true": { "face.opacity": 0.6 } },
+      "heatCorrect": {
+        "true": {
+          "heatBar.fill": "token:shared.status.answer.correct alpha(0.3)",
+          "heatText.color": "token:shared.status.answer.correct"
+        }
+      },
+      "preSelected": {
+        "false": {
+          "preLedge.fill": "token:shared.border.default",
+          "preFace.fill": "token:shared.surfaces.card",
+          "preFace.stroke": "token:shared.border.default",
+          "preFace.strokeWidth": 1.5
+        }
+      }
+    },
+    "states": { "idle": {}, "active": { "face.scale": 1.02 } },
+    "machine": [{ "when": { "active": true }, "state": "active" }, { "state": "idle" }],
+    "accessibility": { "role": "button", "label": "=placeholder" },
+    "parts": {
+      "groundArea": {
+        "type": "group",
+        "padding": 2.5,
+        "doc": "The ground under the card, 2.5pt in from its face and ledge",
+        "children": {
+          "ground": {
+            "type": "rect",
+            "cornerRadius": 13.5,
+            "fill": "token:shared.border.default",
+            "opacity": 0,
+            "doc": "The footprint the bounce leaves on the ground (iOS Bounce ground)"
+          }
+        }
+      },
+      "face": {
+        "type": "rect",
+        "height": 56,
+        "cornerRadius": "token:radius.card",
+        "fill": "token:shared.surfaces.card",
+        "stroke": "token:shared.border.default",
+        "strokeWidth": 1.5,
+        "extrude": 4,
+        "extrudeFill": "token:shared.border.default",
+        "shadow": "token:shadow.input",
+        "doc": "The answer row on its backplate (corner 18 on iOS)",
+        "children": {
+          "preLedge": {
+            "type": "rect",
+            "cornerRadius": "token:radius.card",
+            "translateY": 4,
+            "opacity": 0,
+            "fill": "token:shared.accents.blue.strong",
+            "doc": "The pre-grading ledge, over the face's own: shown only while a submit timeline fades it out"
+          },
+          "preFace": {
+            "type": "rect",
+            "cornerRadius": "token:radius.card",
+            "opacity": 0,
+            "fill": "token:shared.selection.fill",
+            "stroke": "token:shared.accents.blue.base",
+            "strokeWidth": 2,
+            "doc": "The pre-grading face over the graded one, under the choice: a submit timeline fades it out to reveal the status look"
+          },
+          "shine": {
+            "type": "rect",
+            "cornerRadius": "token:radius.card",
+            "clip": true,
+            "doc": "Clips the bounce's sheen and sparkles to the face, under its content",
+            "children": {
+              "sheen": {
+                "type": "rect",
+                "fill": "token:effects.bounceSheen",
+                "opacity": 0,
+                "scaleX": 0.34937,
+                "scaleY": 2.5,
+                "rotate": 0.371856,
+                "doc": "The band of light the bounce sweeps across the face (iOS Bounce sheen)"
+              },
+              "leadingSparkle": {
+                "type": "path",
+                "width": 17.12,
+                "height": 17.12,
+                "alignX": "start",
+                "alignY": "start",
+                "viewBox": [-8.56, -8.56, 17.12, 17.12],
+                "d": "M0 -8.56 Q1.1984 -1.1984 8.56 0 Q1.1984 1.1984 0 8.56 Q-1.1984 1.1984 -8.56 0 Q-1.1984 -1.1984 0 -8.56 Z",
+                "fill": "token:shared.text.overlay",
+                "opacity": 0,
+                "doc": "The bounce's top-leading sparkle, radius 8",
+                "translateX": 4.44,
+                "translateY": 4.44
+              },
+              "trailingSparkle": {
+                "type": "path",
+                "width": 10.7,
+                "height": 10.7,
+                "alignX": "end",
+                "alignY": "end",
+                "viewBox": [-5.35, -5.35, 10.7, 10.7],
+                "d": "M0 -5.35 Q0.749 -0.749 5.35 0 Q0.749 0.749 0 5.35 Q-0.749 0.749 -5.35 0 Q-0.749 -0.749 0 -5.35 Z",
+                "fill": "token:shared.text.overlay",
+                "opacity": 0,
+                "doc": "The bounce's bottom-trailing sparkle, radius 5",
+                "translateX": -7.65,
+                "translateY": -4.65
+              }
+            }
+          },
+          "heatClip": {
+            "type": "group",
+            "padding": "token:space.xxxs",
+            "opacity": "showsHeat",
+            "children": {
+              "heatArea": {
+                "type": "rect",
+                "cornerRadius": "token:radius.button",
+                "clip": true,
+                "children": {
+                  "heatBar": {
+                    "type": "rect",
+                    "anchorX": 0,
+                    "scaleX": "heat",
+                    "fill": "token:shared.status.answer.incorrect alpha(0.3)"
+                  }
+                }
+              }
+            }
+          },
+          "textRow": {
+            "type": "group",
+            "padding": [0, "token:space.md", 0, "token:space.md"],
+            "children": {
+              "valueText": {
+                "type": "text",
+                "text": "=text",
+                "style": "token:type.option",
+                "color": "token:shared.text.primary",
+                "alignX": "start"
+              },
+              "placeholderText": {
+                "type": "text",
+                "text": "=placeholder",
+                "style": "token:type.option",
+                "color": "token:shared.text.secondary",
+                "alignX": "start"
+              },
+              "answerSlot": {
+                "type": "rect",
+                "doc": "The host's own drawing of the typed answer (iOS AnswerMathDisplay), the row's full height inside its 16pt sides"
+              },
+              "invalidText": {
+                "type": "text",
+                "text": "Invalid",
+                "style": "token:type.optionBold",
+                "color": "token:shared.status.answer.incorrect",
+                "alignX": "start",
+                "opacity": 0
+              }
+            }
+          },
+          "heatText": {
+            "type": "text",
+            "text": "=heatLabel",
+            "style": "token:type.heatmap",
+            "color": "token:shared.status.answer.incorrect",
+            "alignX": "end",
+            "alignY": "start",
+            "translateX": -8,
+            "translateY": 4,
+            "opacity": "showsHeat"
+          }
+        }
+      }
+    },
+    "timelines": {
+      "bounce": {
+        "doc": "Graded correct: the squash and hop with the sheen and sparkles on the answer pill and its backplate (ledge 4), as iOS DrawQuestion.TextFieldInputUIKit+CorrectBounce.",
+        "duration": 36,
+        "tracks": [
+          {
+            "part": "face",
+            "field": "translateY",
+            "keys": [
+              [0, 0],
+              [0.9, 0],
+              [2.1, "3.6 - (-0.146) * min(1, 74 / height) * height / 2"],
+              [3, "4.5 - (-0.183) * min(1, 74 / height) * height / 2"],
+              [4.08, "3.6 - (-0.22) * min(1, 74 / height) * height / 2"],
+              [4.98, "2.7 - (-0.22) * min(1, 74 / height) * height / 2"],
+              [6.12, "-5.4 - (0.061) * min(1, 74 / height) * height / 2"],
+              [7.02, "-10.8 - (0.061) * min(1, 74 / height) * height / 2"],
+              [8.1, "-11.7 - (0.037) * min(1, 74 / height) * height / 2"],
+              [9, "-13.5 - (0.012) * min(1, 74 / height) * height / 2"],
+              [10.98, "-13.5 - (0.012) * min(1, 74 / height) * height / 2"],
+              [12.3, -14.4],
+              [15, -14.4],
+              [16.5, "-13.5 - (0.012) * min(1, 74 / height) * height / 2"],
+              [18.12, "-12.6 - (0.018) * min(1, 74 / height) * height / 2"],
+              [19.02, "-11.7 - (0.024) * min(1, 74 / height) * height / 2"],
+              [20.1, "-9.9 - (0.037) * min(1, 74 / height) * height / 2"],
+              [21, "-8.1 - (0.049) * min(1, 74 / height) * height / 2"],
+              [22.08, "-5.4 - (0.073) * min(1, 74 / height) * height / 2"],
+              [22.98, -2.7],
+              [24.12, "-2.7 - (-0.049) * min(1, 74 / height) * height / 2"],
+              [25.02, "-2.7 - (-0.024) * min(1, 74 / height) * height / 2"],
+              [26.1, "-4.5 - (-0.012) * min(1, 74 / height) * height / 2"],
+              [27, -4.5],
+              [28.98, -5.4],
+              [31.02, -5.4],
+              [33, -4.5],
+              [34.5, -0.9],
+              [36, 0]
+            ],
+            "doc": "The hop, from iOS BrainblastBounce.bodyTrack"
+          },
+          {
+            "part": "face",
+            "field": "scaleX",
+            "keys": [
+              [0, 1],
+              [0.9, 1],
+              [2.1, "1 + (0.031) * min(1, 172 / width)"],
+              [3, "1 + (0.042) * min(1, 172 / width)"],
+              [4.08, "1 + (0.042) * min(1, 172 / width)"],
+              [4.98, "1 + (0.042) * min(1, 172 / width)"],
+              [6.12, "1 + (-0.084) * min(1, 172 / width)"],
+              [7.02, "1 + (-0.063) * min(1, 172 / width)"],
+              [8.1, "1 + (-0.037) * min(1, 172 / width)"],
+              [9, "1 + (-0.018) * min(1, 172 / width)"],
+              [10.98, "1 + (-0.005) * min(1, 172 / width)"],
+              [12.3, 1],
+              [15, 1],
+              [16.5, 1],
+              [18.12, 1],
+              [19.02, 1],
+              [20.1, 1],
+              [21, 1],
+              [22.08, 1],
+              [22.98, "1 + (0.01) * min(1, 172 / width)"],
+              [24.12, "1 + (0.016) * min(1, 172 / width)"],
+              [25.02, "1 + (0.005) * min(1, 172 / width)"],
+              [26.1, 1],
+              [27, 1],
+              [28.98, 1],
+              [31.02, 1],
+              [33, 1],
+              [34.5, 1],
+              [36, 1]
+            ],
+            "doc": "Squash and stretch, damped on bodies wider than 172pt"
+          },
+          {
+            "part": "face",
+            "field": "scaleY",
+            "keys": [
+              [0, 1],
+              [0.9, 1],
+              [2.1, "1 + (-0.146) * min(1, 74 / height)"],
+              [3, "1 + (-0.183) * min(1, 74 / height)"],
+              [4.08, "1 + (-0.22) * min(1, 74 / height)"],
+              [4.98, "1 + (-0.22) * min(1, 74 / height)"],
+              [6.12, "1 + (0.061) * min(1, 74 / height)"],
+              [7.02, "1 + (0.061) * min(1, 74 / height)"],
+              [8.1, "1 + (0.037) * min(1, 74 / height)"],
+              [9, "1 + (0.012) * min(1, 74 / height)"],
+              [10.98, "1 + (0.012) * min(1, 74 / height)"],
+              [12.3, 1],
+              [15, 1],
+              [16.5, "1 + (0.012) * min(1, 74 / height)"],
+              [18.12, "1 + (0.018) * min(1, 74 / height)"],
+              [19.02, "1 + (0.024) * min(1, 74 / height)"],
+              [20.1, "1 + (0.037) * min(1, 74 / height)"],
+              [21, "1 + (0.049) * min(1, 74 / height)"],
+              [22.08, "1 + (0.073) * min(1, 74 / height)"],
+              [22.98, 1],
+              [24.12, "1 + (-0.049) * min(1, 74 / height)"],
+              [25.02, "1 + (-0.024) * min(1, 74 / height)"],
+              [26.1, "1 + (-0.012) * min(1, 74 / height)"],
+              [27, 1],
+              [28.98, 1],
+              [31.02, 1],
+              [33, 1],
+              [34.5, 1],
+              [36, 1]
+            ],
+            "doc": "Squash and stretch, damped on bodies taller than 74pt"
+          },
+          {
+            "part": "textRow",
+            "field": "scaleX",
+            "keys": [
+              [0, 1],
+              [0.9, 1],
+              [2.1, "1 / (1 + (0.031) * min(1, 172 / width))"],
+              [3, "1 / (1 + (0.042) * min(1, 172 / width))"],
+              [4.08, "1 / (1 + (0.042) * min(1, 172 / width))"],
+              [4.98, "1 / (1 + (0.042) * min(1, 172 / width))"],
+              [6.12, "1 / (1 + (-0.084) * min(1, 172 / width))"],
+              [7.02, "1 / (1 + (-0.063) * min(1, 172 / width))"],
+              [8.1, "1 / (1 + (-0.037) * min(1, 172 / width))"],
+              [9, "1 / (1 + (-0.018) * min(1, 172 / width))"],
+              [10.98, "1 / (1 + (-0.005) * min(1, 172 / width))"],
+              [12.3, 1],
+              [15, 1],
+              [16.5, 1],
+              [18.12, 1],
+              [19.02, 1],
+              [20.1, 1],
+              [21, 1],
+              [22.08, 1],
+              [22.98, "1 / (1 + (0.01) * min(1, 172 / width))"],
+              [24.12, "1 / (1 + (0.016) * min(1, 172 / width))"],
+              [25.02, "1 / (1 + (0.005) * min(1, 172 / width))"],
+              [26.1, 1],
+              [27, 1],
+              [28.98, 1],
+              [31.02, 1],
+              [33, 1],
+              [34.5, 1],
+              [36, 1]
+            ],
+            "doc": "The content rides the hop at its own size"
+          },
+          {
+            "part": "textRow",
+            "field": "scaleY",
+            "keys": [
+              [0, 1],
+              [0.9, 1],
+              [2.1, "1 / (1 + (-0.146) * min(1, 74 / height))"],
+              [3, "1 / (1 + (-0.183) * min(1, 74 / height))"],
+              [4.08, "1 / (1 + (-0.22) * min(1, 74 / height))"],
+              [4.98, "1 / (1 + (-0.22) * min(1, 74 / height))"],
+              [6.12, "1 / (1 + (0.061) * min(1, 74 / height))"],
+              [7.02, "1 / (1 + (0.061) * min(1, 74 / height))"],
+              [8.1, "1 / (1 + (0.037) * min(1, 74 / height))"],
+              [9, "1 / (1 + (0.012) * min(1, 74 / height))"],
+              [10.98, "1 / (1 + (0.012) * min(1, 74 / height))"],
+              [12.3, 1],
+              [15, 1],
+              [16.5, "1 / (1 + (0.012) * min(1, 74 / height))"],
+              [18.12, "1 / (1 + (0.018) * min(1, 74 / height))"],
+              [19.02, "1 / (1 + (0.024) * min(1, 74 / height))"],
+              [20.1, "1 / (1 + (0.037) * min(1, 74 / height))"],
+              [21, "1 / (1 + (0.049) * min(1, 74 / height))"],
+              [22.08, "1 / (1 + (0.073) * min(1, 74 / height))"],
+              [22.98, 1],
+              [24.12, "1 / (1 + (-0.049) * min(1, 74 / height))"],
+              [25.02, "1 / (1 + (-0.024) * min(1, 74 / height))"],
+              [26.1, "1 / (1 + (-0.012) * min(1, 74 / height))"],
+              [27, 1],
+              [28.98, 1],
+              [31.02, 1],
+              [33, 1],
+              [34.5, 1],
+              [36, 1]
+            ]
+          },
+          {
+            "part": "ground",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [5.4, 0], [5.94, 1, "hold"], [36, 0]],
+            "doc": "The footprint shows once the card leaves the ground"
+          },
+          {
+            "part": "sheen",
+            "field": "translateX",
+            "keys": [
+              [
+                6.6,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0"
+              ],
+              [
+                8.1,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.13"
+              ],
+              [
+                9,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.2"
+              ],
+              [
+                10.98,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.265"
+              ],
+              [
+                13.02,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.316"
+              ],
+              [
+                15,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.362"
+              ],
+              [
+                16.98,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.445"
+              ],
+              [
+                19.02,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.537"
+              ],
+              [
+                21,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.666"
+              ],
+              [
+                22.98,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.832"
+              ],
+              [
+                24.12,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.95"
+              ],
+              [
+                24.6,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 1"
+              ]
+            ],
+            "doc": "The sweep across the face"
+          },
+          { "part": "sheen", "field": "opacity", "keys": [[0, 0.8, "hold"], [36, 0]] },
+          {
+            "part": "leadingSparkle",
+            "field": "scale",
+            "keys": [
+              [6.9, 0],
+              [9, 0.58],
+              [10.98, 0.76],
+              [13.02, 0.93],
+              [15, 1],
+              [21, 1],
+              [22.98, 0.85],
+              [25.02, 0.68],
+              [27, 0.3],
+              [28.98, 0]
+            ]
+          },
+          { "part": "leadingSparkle", "field": "rotate", "keys": [[6.9, 0], [15, 0.17], [21, 0.21], [28.98, 0.45]] },
+          { "part": "leadingSparkle", "field": "opacity", "keys": [[0, 0.75, "hold"], [36, 0]] },
+          {
+            "part": "trailingSparkle",
+            "field": "scale",
+            "keys": [
+              [6.9, 0],
+              [9, 0.58],
+              [10.98, 0.76],
+              [13.02, 0.93],
+              [15, 1],
+              [21, 1],
+              [22.98, 0.85],
+              [25.02, 0.68],
+              [27, 0.3],
+              [28.98, 0]
+            ]
+          },
+          { "part": "trailingSparkle", "field": "rotate", "keys": [[6.9, 0], [15, 0.17], [21, 0.21], [28.98, 0.45]] },
+          { "part": "trailingSparkle", "field": "opacity", "keys": [[0, 0.75, "hold"], [36, 0]] }
+        ]
+      },
+      "shake": {
+        "doc": "Graded wrong or submitted empty: the field's own shake, 0.055s steps to 8, -5.6, 3.6, -2, 0.8 and back (iOS DrawQuestion.TextFieldInputUIKit).",
+        "duration": 19.8,
+        "tracks": [
+          {
+            "part": "face",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [3.3, 8, "cubic(0.42, 0, 0.58, 1)"],
+              [6.6, -5.6, "cubic(0.42, 0, 0.58, 1)"],
+              [9.9, 3.6, "cubic(0.42, 0, 0.58, 1)"],
+              [13.2, -2, "cubic(0.42, 0, 0.58, 1)"],
+              [16.5, 0.8, "cubic(0.42, 0, 0.58, 1)"],
+              [19.8, 0]
+            ],
+            "doc": "iOS DrawQuestion.TextFieldInputUIKit shake: 0.055s steps"
+          }
+        ]
+      },
+      "heatmap": {
+        "doc": "The heatmap shows how others answered: after `delay` frames (0.5s by default) the bar grows from the leading edge on a 0.6s UIKit spring (damping 0.9) and the percentage fades in 0.2s later over 0.25s (TextFieldInputUIKit+Heatmap).",
+        "duration": "delay + 42",
+        "tracks": [
+          {
+            "part": "heatBar",
+            "field": "scaleX",
+            "keys": [[0, 0, "hold"], ["delay", 0, "spring(0.9, 0)"], ["delay + 36", 1]]
+          },
+          {
+            "part": "heatText",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], ["delay + 12", 0, "easeInOut"], ["delay + 27", 1]]
+          }
+        ],
+        "with": { "showsHeat": true, "heat": 0.42, "status": "correct", "heatCorrect": true },
+        "params": {
+          "delay": {
+            "default": 30,
+            "doc": "Frames before the bar grows: 30 (0.5s) on its own, less when the host starts it after the graded bounce or shake"
+          }
+        }
+      },
+      "submitCorrect": {
+        "doc": "Submitted and right, in one run: the bounce starts at once (BrainblastBounce.correctAnswer timing); while the card rises (frames 5 to 12) the selected look fades into the green; from the apex (frame 15) the heat bar grows to heat on a 0.6s spring and the percentage rises in from 0.2s later. Set status correct and the heat props first; frame 0 shows the pre-grading look. Ends at frame 51.",
+        "duration": 51,
+        "tracks": [
+          {
+            "part": "face",
+            "field": "translateY",
+            "keys": [
+              [0, 0],
+              [0.9, 0],
+              [2.1, "3.6 - (-0.146) * min(1, 74 / height) * height / 2"],
+              [3, "4.5 - (-0.183) * min(1, 74 / height) * height / 2"],
+              [4.08, "3.6 - (-0.22) * min(1, 74 / height) * height / 2"],
+              [4.98, "2.7 - (-0.22) * min(1, 74 / height) * height / 2"],
+              [6.12, "-5.4 - (0.061) * min(1, 74 / height) * height / 2"],
+              [7.02, "-10.8 - (0.061) * min(1, 74 / height) * height / 2"],
+              [8.1, "-11.7 - (0.037) * min(1, 74 / height) * height / 2"],
+              [9, "-13.5 - (0.012) * min(1, 74 / height) * height / 2"],
+              [10.98, "-13.5 - (0.012) * min(1, 74 / height) * height / 2"],
+              [12.3, -14.4],
+              [15, -14.4],
+              [16.5, "-13.5 - (0.012) * min(1, 74 / height) * height / 2"],
+              [18.12, "-12.6 - (0.018) * min(1, 74 / height) * height / 2"],
+              [19.02, "-11.7 - (0.024) * min(1, 74 / height) * height / 2"],
+              [20.1, "-9.9 - (0.037) * min(1, 74 / height) * height / 2"],
+              [21, "-8.1 - (0.049) * min(1, 74 / height) * height / 2"],
+              [22.08, "-5.4 - (0.073) * min(1, 74 / height) * height / 2"],
+              [22.98, -2.7],
+              [24.12, "-2.7 - (-0.049) * min(1, 74 / height) * height / 2"],
+              [25.02, "-2.7 - (-0.024) * min(1, 74 / height) * height / 2"],
+              [26.1, "-4.5 - (-0.012) * min(1, 74 / height) * height / 2"],
+              [27, -4.5],
+              [28.98, -5.4],
+              [31.02, -5.4],
+              [33, -4.5],
+              [34.5, -0.9],
+              [36, 0]
+            ],
+            "doc": "The hop, from iOS BrainblastBounce.bodyTrack"
+          },
+          {
+            "part": "face",
+            "field": "scaleX",
+            "keys": [
+              [0, 1],
+              [0.9, 1],
+              [2.1, "1 + (0.031) * min(1, 172 / width)"],
+              [3, "1 + (0.042) * min(1, 172 / width)"],
+              [4.08, "1 + (0.042) * min(1, 172 / width)"],
+              [4.98, "1 + (0.042) * min(1, 172 / width)"],
+              [6.12, "1 + (-0.084) * min(1, 172 / width)"],
+              [7.02, "1 + (-0.063) * min(1, 172 / width)"],
+              [8.1, "1 + (-0.037) * min(1, 172 / width)"],
+              [9, "1 + (-0.018) * min(1, 172 / width)"],
+              [10.98, "1 + (-0.005) * min(1, 172 / width)"],
+              [12.3, 1],
+              [15, 1],
+              [16.5, 1],
+              [18.12, 1],
+              [19.02, 1],
+              [20.1, 1],
+              [21, 1],
+              [22.08, 1],
+              [22.98, "1 + (0.01) * min(1, 172 / width)"],
+              [24.12, "1 + (0.016) * min(1, 172 / width)"],
+              [25.02, "1 + (0.005) * min(1, 172 / width)"],
+              [26.1, 1],
+              [27, 1],
+              [28.98, 1],
+              [31.02, 1],
+              [33, 1],
+              [34.5, 1],
+              [36, 1]
+            ],
+            "doc": "Squash and stretch, damped on bodies wider than 172pt"
+          },
+          {
+            "part": "face",
+            "field": "scaleY",
+            "keys": [
+              [0, 1],
+              [0.9, 1],
+              [2.1, "1 + (-0.146) * min(1, 74 / height)"],
+              [3, "1 + (-0.183) * min(1, 74 / height)"],
+              [4.08, "1 + (-0.22) * min(1, 74 / height)"],
+              [4.98, "1 + (-0.22) * min(1, 74 / height)"],
+              [6.12, "1 + (0.061) * min(1, 74 / height)"],
+              [7.02, "1 + (0.061) * min(1, 74 / height)"],
+              [8.1, "1 + (0.037) * min(1, 74 / height)"],
+              [9, "1 + (0.012) * min(1, 74 / height)"],
+              [10.98, "1 + (0.012) * min(1, 74 / height)"],
+              [12.3, 1],
+              [15, 1],
+              [16.5, "1 + (0.012) * min(1, 74 / height)"],
+              [18.12, "1 + (0.018) * min(1, 74 / height)"],
+              [19.02, "1 + (0.024) * min(1, 74 / height)"],
+              [20.1, "1 + (0.037) * min(1, 74 / height)"],
+              [21, "1 + (0.049) * min(1, 74 / height)"],
+              [22.08, "1 + (0.073) * min(1, 74 / height)"],
+              [22.98, 1],
+              [24.12, "1 + (-0.049) * min(1, 74 / height)"],
+              [25.02, "1 + (-0.024) * min(1, 74 / height)"],
+              [26.1, "1 + (-0.012) * min(1, 74 / height)"],
+              [27, 1],
+              [28.98, 1],
+              [31.02, 1],
+              [33, 1],
+              [34.5, 1],
+              [36, 1]
+            ],
+            "doc": "Squash and stretch, damped on bodies taller than 74pt"
+          },
+          {
+            "part": "textRow",
+            "field": "scaleX",
+            "keys": [
+              [0, 1],
+              [0.9, 1],
+              [2.1, "1 / (1 + (0.031) * min(1, 172 / width))"],
+              [3, "1 / (1 + (0.042) * min(1, 172 / width))"],
+              [4.08, "1 / (1 + (0.042) * min(1, 172 / width))"],
+              [4.98, "1 / (1 + (0.042) * min(1, 172 / width))"],
+              [6.12, "1 / (1 + (-0.084) * min(1, 172 / width))"],
+              [7.02, "1 / (1 + (-0.063) * min(1, 172 / width))"],
+              [8.1, "1 / (1 + (-0.037) * min(1, 172 / width))"],
+              [9, "1 / (1 + (-0.018) * min(1, 172 / width))"],
+              [10.98, "1 / (1 + (-0.005) * min(1, 172 / width))"],
+              [12.3, 1],
+              [15, 1],
+              [16.5, 1],
+              [18.12, 1],
+              [19.02, 1],
+              [20.1, 1],
+              [21, 1],
+              [22.08, 1],
+              [22.98, "1 / (1 + (0.01) * min(1, 172 / width))"],
+              [24.12, "1 / (1 + (0.016) * min(1, 172 / width))"],
+              [25.02, "1 / (1 + (0.005) * min(1, 172 / width))"],
+              [26.1, 1],
+              [27, 1],
+              [28.98, 1],
+              [31.02, 1],
+              [33, 1],
+              [34.5, 1],
+              [36, 1]
+            ],
+            "doc": "The content rides the hop at its own size"
+          },
+          {
+            "part": "textRow",
+            "field": "scaleY",
+            "keys": [
+              [0, 1],
+              [0.9, 1],
+              [2.1, "1 / (1 + (-0.146) * min(1, 74 / height))"],
+              [3, "1 / (1 + (-0.183) * min(1, 74 / height))"],
+              [4.08, "1 / (1 + (-0.22) * min(1, 74 / height))"],
+              [4.98, "1 / (1 + (-0.22) * min(1, 74 / height))"],
+              [6.12, "1 / (1 + (0.061) * min(1, 74 / height))"],
+              [7.02, "1 / (1 + (0.061) * min(1, 74 / height))"],
+              [8.1, "1 / (1 + (0.037) * min(1, 74 / height))"],
+              [9, "1 / (1 + (0.012) * min(1, 74 / height))"],
+              [10.98, "1 / (1 + (0.012) * min(1, 74 / height))"],
+              [12.3, 1],
+              [15, 1],
+              [16.5, "1 / (1 + (0.012) * min(1, 74 / height))"],
+              [18.12, "1 / (1 + (0.018) * min(1, 74 / height))"],
+              [19.02, "1 / (1 + (0.024) * min(1, 74 / height))"],
+              [20.1, "1 / (1 + (0.037) * min(1, 74 / height))"],
+              [21, "1 / (1 + (0.049) * min(1, 74 / height))"],
+              [22.08, "1 / (1 + (0.073) * min(1, 74 / height))"],
+              [22.98, 1],
+              [24.12, "1 / (1 + (-0.049) * min(1, 74 / height))"],
+              [25.02, "1 / (1 + (-0.024) * min(1, 74 / height))"],
+              [26.1, "1 / (1 + (-0.012) * min(1, 74 / height))"],
+              [27, 1],
+              [28.98, 1],
+              [31.02, 1],
+              [33, 1],
+              [34.5, 1],
+              [36, 1]
+            ]
+          },
+          {
+            "part": "ground",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [5.4, 0], [5.94, 1, "hold"], [36, 0]],
+            "doc": "The footprint shows once the card leaves the ground"
+          },
+          {
+            "part": "sheen",
+            "field": "translateX",
+            "keys": [
+              [
+                6.6,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0"
+              ],
+              [
+                8.1,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.13"
+              ],
+              [
+                9,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.2"
+              ],
+              [
+                10.98,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.265"
+              ],
+              [
+                13.02,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.316"
+              ],
+              [
+                15,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.362"
+              ],
+              [
+                16.98,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.445"
+              ],
+              [
+                19.02,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.537"
+              ],
+              [
+                21,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.666"
+              ],
+              [
+                22.98,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.832"
+              ],
+              [
+                24.12,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 0.95"
+              ],
+              [
+                24.6,
+                "-(0.375 * width + 0.39 * (height - 4)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 4))) * 1"
+              ]
+            ],
+            "doc": "The sweep across the face"
+          },
+          { "part": "sheen", "field": "opacity", "keys": [[0, 0.8, "hold"], [36, 0]] },
+          {
+            "part": "leadingSparkle",
+            "field": "scale",
+            "keys": [
+              [6.9, 0],
+              [9, 0.58],
+              [10.98, 0.76],
+              [13.02, 0.93],
+              [15, 1],
+              [21, 1],
+              [22.98, 0.85],
+              [25.02, 0.68],
+              [27, 0.3],
+              [28.98, 0]
+            ]
+          },
+          { "part": "leadingSparkle", "field": "rotate", "keys": [[6.9, 0], [15, 0.17], [21, 0.21], [28.98, 0.45]] },
+          { "part": "leadingSparkle", "field": "opacity", "keys": [[0, 0.75, "hold"], [36, 0]] },
+          {
+            "part": "trailingSparkle",
+            "field": "scale",
+            "keys": [
+              [6.9, 0],
+              [9, 0.58],
+              [10.98, 0.76],
+              [13.02, 0.93],
+              [15, 1],
+              [21, 1],
+              [22.98, 0.85],
+              [25.02, 0.68],
+              [27, 0.3],
+              [28.98, 0]
+            ]
+          },
+          { "part": "trailingSparkle", "field": "rotate", "keys": [[6.9, 0], [15, 0.17], [21, 0.21], [28.98, 0.45]] },
+          { "part": "trailingSparkle", "field": "opacity", "keys": [[0, 0.75, "hold"], [36, 0]] },
+          { "part": "preFace", "field": "opacity", "keys": [[0, 1, "hold"], [5, 1, "easeInOut"], [12, 0]] },
+          { "part": "preLedge", "field": "opacity", "keys": [[0, 1, "hold"], [5, 1, "easeInOut"], [12, 0]] },
+          { "part": "heatBar", "field": "scaleX", "keys": [[0, 0, "hold"], [15, 0, "spring(0.9, 0)"], [51, 1]] },
+          { "part": "heatText", "field": "opacity", "keys": [[0, 0, "hold"], [27, 0, "easeInOut"], [42, 1]] },
+          { "part": "heatText", "field": "translateY", "keys": [[0, 6, "hold"], [27, 6, "easeOut"], [42, 0]] }
+        ],
+        "with": { "status": "correct", "heat": 0.42, "heatLabel": "42%", "showsHeat": true, "heatCorrect": true }
+      },
+      "submitWrong": {
+        "doc": "Submitted and wrong, in one run: the shake starts at once (BrainblastShake.incorrectAnswer timing); the selected look fades into the red over its first 0.25s (frames 0 to 15); as it settles (frame 15) the heat bar grows to heat on a 0.6s spring and the percentage rises in from 0.2s later. Set status incorrect and the heat props first; frame 0 shows the pre-grading look. Ends at frame 51.",
+        "duration": 51,
+        "tracks": [
+          {
+            "part": "face",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [3.3, 8, "cubic(0.42, 0, 0.58, 1)"],
+              [6.6, -5.6, "cubic(0.42, 0, 0.58, 1)"],
+              [9.9, 3.6, "cubic(0.42, 0, 0.58, 1)"],
+              [13.2, -2, "cubic(0.42, 0, 0.58, 1)"],
+              [16.5, 0.8, "cubic(0.42, 0, 0.58, 1)"],
+              [19.8, 0]
+            ],
+            "doc": "iOS DrawQuestion.TextFieldInputUIKit shake: 0.055s steps"
+          },
+          { "part": "preFace", "field": "opacity", "keys": [[0, 1, "hold"], [0, 1, "easeInOut"], [15, 0]] },
+          { "part": "preLedge", "field": "opacity", "keys": [[0, 1, "hold"], [0, 1, "easeInOut"], [15, 0]] },
+          { "part": "heatBar", "field": "scaleX", "keys": [[0, 0, "hold"], [15, 0, "spring(0.9, 0)"], [51, 1]] },
+          { "part": "heatText", "field": "opacity", "keys": [[0, 0, "hold"], [27, 0, "easeInOut"], [42, 1]] },
+          { "part": "heatText", "field": "translateY", "keys": [[0, 6, "hold"], [27, 6, "easeOut"], [42, 0]] }
+        ],
+        "with": { "status": "incorrect", "heat": 0.42, "heatLabel": "42%", "showsHeat": true, "heatCorrect": false }
+      }
+    },
+    "transitions": [
+      { "to": "active", "motion": "token:motion.fieldFocus" },
+      { "from": "active", "motion": "token:motion.fieldFocus" }
+    ]
+  }
+}

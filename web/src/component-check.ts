@@ -1,0 +1,237 @@
+import { gradientProblem, parseColorRef } from "./component-color.js";
+import { CORNER_STYLES } from "./corners.js";
+import { checkComponentTimelines } from "./component-check-timelines.js";
+import { EasingError, parseEasing } from "./easing.js";
+import {
+  COMPONENT_INPUTS,
+  FIELDS,
+  IDENTIFIER,
+  STATIC_FIELDS,
+  TOKEN,
+  componentLooks,
+  layoutComponent,
+  resolveProps,
+  type PartType,
+  type RawComponent,
+  type RawProp,
+} from "./component.js";
+import type { ColorResolver, Issue, RGBA } from "./types.js";
+
+/** Checks a `component` block and adds every problem to `issues`. */
+export function checkComponent(raw: unknown, issues: Issue[]): void {
+  const fail = (path: string, message: string): void => {
+    issues.push({ path, message });
+  };
+  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+  if (!isObject(raw)) return fail("component", "Must be an object");
+  const allowed = new Set(["width", "height", "props", "parts", "variants", "states", "machine", "transitions", "timelines", "events", "accessibility", "doc"]);
+  for (const key of Object.keys(raw)) if (!allowed.has(key)) fail(`component.${key}`, `Unknown field "${key}"`);
+
+  const props = isObject(raw.props) ? raw.props : {};
+  for (const [name, prop] of Object.entries(props)) {
+    const path = `component.props.${name}`;
+    if (["state", "event", "props", "timeline"].includes(name)) fail(path, `"${name}" is taken by the generated ${name === "props" ? "Props" : name[0]!.toUpperCase() + name.slice(1)} type; name the prop for what it means, such as "kind"`);
+    if (!IDENTIFIER.test(name)) fail(path, `"${name}" must be camelCase`);
+    if (!isObject(prop) || !["text", "number", "bool", "enum"].includes(prop.type as string)) {
+      fail(path, 'Needs a "type": text, number, bool or enum');
+      continue;
+    }
+    if (prop.type === "enum" && (!Array.isArray(prop.values) || prop.values.length === 0 || !prop.values.every((value) => typeof value === "string" && IDENTIFIER.test(value)))) {
+      fail(`${path}.values`, "An enum needs a list of camelCase values");
+    }
+  }
+
+  const partTypes = new Map<string, PartType>();
+  const visit = (children: unknown, path: string) => {
+    if (!isObject(children)) return fail(path, "Must be an object of parts");
+    for (const [name, part] of Object.entries(children)) {
+      const partPath = `${path}.${name}`;
+      if (!IDENTIFIER.test(name)) fail(partPath, `"${name}" must be camelCase`);
+      if (partTypes.has(name)) fail(partPath, `Another part is already named "${name}"`);
+      if (!isObject(part) || !["group", "rect", "ellipse", "path", "text", "image"].includes(part.type as string)) {
+        fail(partPath, 'Needs a "type": group, rect, ellipse, path, text or image');
+        continue;
+      }
+      const type = part.type as PartType;
+      partTypes.set(name, type);
+      for (const field of Object.keys(part)) {
+        if (field !== "type" && field !== "children" && field !== "doc" && field !== "tap" && !FIELDS[type].has(field)) fail(`${partPath}.${field}`, `A ${type} has no "${field}"`);
+      }
+      if (part.tap !== undefined) {
+        const declared = isObject(raw.events) ? Object.keys(raw.events) : [];
+        if (typeof part.tap !== "string" || !declared.includes(part.tap)) fail(`${partPath}.tap`, `Must name an event declared in events (${declared.join(", ") || "none"})`);
+      }
+      if (type === "text" && (typeof part.style !== "string" || !TOKEN.test(part.style))) fail(`${partPath}.style`, 'Needs a text style token like "token:type.button"');
+      if (type === "text" && part.color === undefined) fail(`${partPath}.color`, "Needs a color token");
+      if (type === "image") {
+        if (typeof part.src !== "string" || !/^=?[a-z][A-Za-z0-9]*$/.test(part.src)) fail(`${partPath}.src`, 'Needs an image name from images/, like "derdCrowned", or "=prop" for a text prop');
+        if (part.fit !== undefined && part.fit !== "contain" && part.fit !== "cover") fail(`${partPath}.fit`, 'Must be "contain" or "cover"');
+        if (part.children !== undefined) fail(`${partPath}.children`, "An image has no children");
+      }
+      if (type === "path") {
+        if (typeof part.d !== "string" || !/^[MmLlHhVvCcSsQqTtAaZz0-9.,\s+-eE]+$/.test(part.d) || !/^\s*[Mm]/.test(part.d)) fail(`${partPath}.d`, "Needs SVG path data starting with M");
+        const box = part.viewBox;
+        if (!Array.isArray(box) || box.length !== 4 || !box.every((value) => typeof value === "number") || (box[2] as number) <= 0 || (box[3] as number) <= 0) {
+          fail(`${partPath}.viewBox`, "Needs [x, y, width, height] with a positive size");
+        }
+        if (part.children !== undefined) fail(`${partPath}.children`, "A path has no children");
+      }
+      if (part.lit !== undefined && typeof part.lit !== "boolean") fail(`${partPath}.lit`, "Must be true or false");
+      if (part.clip !== undefined && typeof part.clip !== "boolean") fail(`${partPath}.clip`, "Must be true or false");
+      if (part.textAlign !== undefined && !["start", "center", "end"].includes(part.textAlign as string)) fail(`${partPath}.textAlign`, 'Must be "start", "center" or "end"');
+      if (part.perspective !== undefined && !(typeof part.perspective === "number" && part.perspective >= 0)) fail(`${partPath}.perspective`, "Must be a number of points, 0 or more");
+      if (typeof part.perspective === "number" && part.perspective > 0 && (part.extrude !== undefined || part.shadowColor !== undefined || part.shadow !== undefined)) fail(`${partPath}.perspective`, "Only a flat solid, with no extrude or shadow, can be seen in perspective");
+      if (part.strokeAlign !== undefined && part.strokeAlign !== "inside" && part.strokeAlign !== "center") fail(`${partPath}.strokeAlign`, 'Must be "inside" or "center"');
+      if (part.cornerStyle !== undefined && !(CORNER_STYLES as readonly unknown[]).includes(part.cornerStyle)) fail(`${partPath}.cornerStyle`, 'Must be "circular", "continuous" or "continuousPath"');
+      if (part.maxWidth !== undefined && part.maxWidth !== "fill" && typeof part.maxWidth !== "number" && typeof part.maxWidth !== "string") fail(`${partPath}.maxWidth`, 'Must be a number of points, an expression, or "fill"');
+      if (part.maxWidth === "hug") fail(`${partPath}.maxWidth`, 'Must be a number of points, an expression, or "fill"');
+      if (part.hugLines !== undefined && typeof part.hugLines !== "boolean") fail(`${partPath}.hugLines`, "Must be true or false");
+      if (part.outset !== undefined && part.children !== undefined) fail(`${partPath}.outset`, "Only a part without children can draw past its frame");
+      if (typeof part.viewAngle === "number" && !(part.viewAngle > 0 && part.viewAngle < Math.PI / 2)) fail(`${partPath}.viewAngle`, "Must be between 0 and π/2 (radians)");
+      if (part.shadow !== undefined && part.shadow !== null && (typeof part.shadow !== "string" || !TOKEN.test(part.shadow))) {
+        fail(`${partPath}.shadow`, 'Needs a shadow token, like "token:shadow.depthButton"');
+      }
+      for (const field of ["fill", "stroke", "shadowColor", "color", "extrudeFill"]) {
+        if (part[field] !== undefined && part[field] !== null && !parseColorRef(part[field])) fail(`${partPath}.${field}`, 'Needs a color token, like "token:shared.text.primary", optionally with brightness(…), saturation(…) or alpha(…)');
+      }
+      if (part.gradient !== undefined) {
+        const problem = gradientProblem(part.gradient);
+        if (problem) fail(`${partPath}.gradient`, problem);
+      }
+      if (part.children !== undefined) {
+        if (type === "text") fail(`${partPath}.children`, "Text has no children");
+        else if (type !== "path" && type !== "image") visit(part.children, `${partPath}.children`);
+      }
+    }
+  };
+  visit(raw.parts, "component.parts");
+
+  const checkOverrides = (overrides: unknown, path: string, statesOnly: boolean) => {
+    if (!isObject(overrides)) return fail(path, "Must be an object");
+    for (const key of Object.keys(overrides)) {
+      if (key === "states" && !statesOnly) continue;
+      if (!statesOnly && (key === "width" || key === "height")) {
+        const size = (overrides as Record<string, unknown>)[key];
+        if (size !== "fill" && size !== "hug" && typeof size !== "number" && typeof size !== "string") fail(`${path}.${key}`, 'Needs "fill", "hug" or a number');
+        continue;
+      }
+      if (statesOnly && (key === "width" || key === "height")) {
+        fail(`${path}.${key}`, `States can't change the root's ${key}; use a variant`);
+        continue;
+      }
+      const [part, field] = [key.slice(0, key.indexOf(".")), key.slice(key.indexOf(".") + 1)];
+      const type = partTypes.get(part);
+      if (!type || key.indexOf(".") < 0) fail(`${path}.${key}`, `No part named "${part}"`);
+      else if (!FIELDS[type].has(field)) fail(`${path}.${key}`, `A ${type} has no "${field}"`);
+      else if (statesOnly && STATIC_FIELDS.has(field)) fail(`${path}.${key}`, `States can't change "${field}"; use a variant`);
+    }
+  };
+  const states = isObject(raw.states) ? raw.states : {};
+  if (Object.keys(states).length === 0) fail("component.states", "Needs at least one state");
+  for (const [name, overrides] of Object.entries(states)) checkOverrides(overrides, `component.states.${name}`, true);
+  if (raw.variants !== undefined) {
+    if (!isObject(raw.variants)) fail("component.variants", "Must be an object");
+    else {
+      for (const [prop, byValue] of Object.entries(raw.variants)) {
+        const path = `component.variants.${prop}`;
+        const declared = props[prop] as RawProp | undefined;
+        if (!declared || (declared.type !== "enum" && declared.type !== "bool")) fail(path, `"${prop}" is not an enum or bool prop`);
+        if (!isObject(byValue)) continue;
+        for (const [value, entry] of Object.entries(byValue)) {
+          const valuePath = `${path}.${value}`;
+          const known = declared?.type === "bool" ? ["true", "false"] : (declared?.values ?? []);
+          if (!known.includes(value)) fail(valuePath, `"${prop}" has no value "${value}"`);
+          checkOverrides(entry, valuePath, false);
+          const stateEntries = isObject(entry) ? entry.states : undefined;
+          if (isObject(stateEntries)) {
+            for (const [state, overrides] of Object.entries(stateEntries)) {
+              if (!(state in states)) fail(`${valuePath}.states.${state}`, `No state named "${state}"`);
+              checkOverrides(overrides, `${valuePath}.states.${state}`, true);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const partPressInputs = isObject(raw.events) ? Object.keys(raw.events).map((event) => `${event}Pressed`) : [];
+  const known = (name: string) => name in props || (COMPONENT_INPUTS as readonly string[]).includes(name) || partPressInputs.includes(name);
+  if (!Array.isArray(raw.machine) || raw.machine.length === 0) fail("component.machine", "Needs at least one entry");
+  else {
+    raw.machine.forEach((entry: unknown, index: number) => {
+      const path = `component.machine[${index}]`;
+      if (!isObject(entry) || typeof entry.state !== "string" || !(entry.state in states)) return fail(path, "Needs a known \"state\"");
+      if (entry.when !== undefined) {
+        if (!isObject(entry.when)) return fail(`${path}.when`, "Must be an object");
+        for (const name of Object.keys(entry.when)) if (!known(name)) fail(`${path}.when.${name}`, `No prop or input named "${name}"`);
+      }
+    });
+  }
+
+  if (raw.transitions !== undefined) {
+    if (!Array.isArray(raw.transitions)) fail("component.transitions", "Must be a list");
+    else {
+      raw.transitions.forEach((entry: unknown, index: number) => {
+        const path = `component.transitions[${index}]`;
+        if (!isObject(entry)) return fail(path, "Must be an object");
+        for (const end of ["from", "to"]) {
+          const value = entry[end];
+          if (value !== undefined && value !== "*" && !(typeof value === "string" && value in states)) fail(`${path}.${end}`, `No state named ${JSON.stringify(value)}`);
+        }
+        if (entry.motion !== undefined && (typeof entry.motion !== "string" || !TOKEN.test(entry.motion))) {
+          fail(`${path}.motion`, 'Needs a motion token, like "token:motion.press"');
+        }
+        if (entry.motion === undefined && typeof entry.duration !== "number" && typeof entry.duration !== "string") {
+          fail(`${path}.duration`, "Needs a duration in frames or a motion token");
+        }
+        if (entry.easing !== undefined) {
+          try {
+            parseEasing(entry.easing as string | undefined);
+          } catch (error) {
+            fail(`${path}.easing`, error instanceof EasingError ? error.message : String(error));
+          }
+        }
+      });
+    }
+  }
+
+  const stateNames = typeof raw.states === "object" && raw.states !== null ? Object.keys(raw.states) : [];
+  checkComponentTimelines(raw.timelines, partTypes, fail, props as Record<string, Record<string, unknown>>, stateNames);
+
+  const accessibility = raw.accessibility;
+  if (accessibility !== undefined) {
+    if (!isObject(accessibility)) fail("component.accessibility", "Must be an object");
+    else {
+      if (accessibility.role !== undefined && !["button", "image", "header", "none"].includes(accessibility.role as string)) {
+        fail("component.accessibility.role", "Must be button, image, header or none");
+      }
+      const ring = accessibility.focusRing;
+      if (ring !== undefined) {
+        const ok =
+          isObject(ring) && typeof ring.part === "string" && partTypes.has(ring.part) && typeof ring.color === "string" && TOKEN.test(ring.color) &&
+          typeof ring.width === "number" && typeof ring.offset === "number";
+        if (!ok) fail("component.accessibility.focusRing", 'Needs { "part": a part, "color": a token, "width": number, "offset": number }');
+      }
+      if (isObject(accessibility.disabledWhen)) {
+        for (const name of Object.keys(accessibility.disabledWhen)) if (!(name in props)) fail(`component.accessibility.disabledWhen.${name}`, `No prop named "${name}"`);
+      }
+    }
+  }
+  if (issues.length > 0) return;
+
+  const component = raw as unknown as RawComponent;
+  const defaults = resolveProps(component);
+  const grey: ColorResolver = () => [0.5, 0.5, 0.5, 1] as RGBA;
+  for (const state of Object.keys(states)) {
+    try {
+      componentLooks(component, defaults, state, grey);
+    } catch (error) {
+      fail(`component.states.${state}`, (error as Error).message);
+    }
+  }
+  try {
+    layoutComponent(component, defaults, [320, 640], (value) => [value.length * 8, 20]);
+  } catch (error) {
+    fail("component.parts", (error as Error).message);
+  }
+}

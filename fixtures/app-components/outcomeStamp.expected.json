@@ -1,0 +1,245 @@
+{
+  "tokens": {
+    "shared.surfaces.page": [1, 1, 1, 1],
+    "shared.status.feedback.success": [0.13333333333333333, 0.7725490196078432, 0.3686274509803922, 1]
+  },
+  "measure": { "perChar": 10, "lineHeight": 20 },
+  "cases": [
+    {
+      "props": { "text": "Text" },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [101, 53],
+      "frames": { "stamp": [0, 0, 101, 53], "stampText": [30.5, 16.5, 40, 20] },
+      "looks": {
+        "stamp": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": -0.139626,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [1, 1, 1, 1],
+          "stroke": [0.133333, 0.772549, 0.368627, 1],
+          "strokeWidth": 5,
+          "cornerRadius": [12.5, 12.5, 12.5, 12.5],
+          "shadowColor": [0.133333, 0.772549, 0.368627, 1],
+          "shadowOpacity": 0.35,
+          "shadowRadius": 8,
+          "shadowOffsetX": -0.5567,
+          "shadowOffsetY": 3.9611,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "stampText": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.stamp",
+          "color": [0.133333, 0.772549, 0.368627, 1],
+          "textAlign": "center"
+        }
+      }
+    },
+    {
+      "props": { "text": "Text" },
+      "size": [100, 200],
+      "state": "idle",
+      "measured": [100, 73],
+      "frames": { "stamp": [0, 0, 100, 73], "stampText": [30.5, 16.5, 39, 40] },
+      "looks": {
+        "stamp": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": -0.139626,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [1, 1, 1, 1],
+          "stroke": [0.133333, 0.772549, 0.368627, 1],
+          "strokeWidth": 5,
+          "cornerRadius": [12.5, 12.5, 12.5, 12.5],
+          "shadowColor": [0.133333, 0.772549, 0.368627, 1],
+          "shadowOpacity": 0.35,
+          "shadowRadius": 8,
+          "shadowOffsetX": -0.5567,
+          "shadowOffsetY": 3.9611,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "stampText": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.stamp",
+          "color": [0.133333, 0.772549, 0.368627, 1],
+          "textAlign": "center"
+        }
+      }
+    }
+  ],
+  "timelines": [
+    {
+      "props": { "text": "Text" },
+      "timeline": "slam",
+      "size": [101, 53],
+      "duration": 135,
+      "samples": [
+        {
+          "frame": 0,
+          "values": {
+            "stamp": {
+              "scale": 3.2,
+              "rotate": 0.069813,
+              "opacity": 0,
+              "shadowRadius": 2.5,
+              "shadowOffsetX": 0.0872,
+              "shadowOffsetY": 1.247
+            }
+          }
+        },
+        {
+          "frame": 16.875,
+          "values": {
+            "stamp": {
+              "scale": 2.119599,
+              "rotate": -0.033041,
+              "opacity": 1,
+              "shadowRadius": 3.877806,
+              "shadowOffsetX": -0.074406,
+              "shadowOffsetY": 1.936469
+            }
+          }
+        },
+        {
+          "frame": 33.75,
+          "values": {
+            "stamp": {
+              "scale": 0.968167,
+              "rotate": -0.142657,
+              "opacity": 1,
+              "shadowRadius": 8.314825,
+              "shadowOffsetX": -0.593375,
+              "shadowOffsetY": 4.114775
+            }
+          }
+        },
+        {
+          "frame": 50.625,
+          "values": {
+            "stamp": {
+              "scale": 0.959324,
+              "rotate": -0.143498,
+              "opacity": 1,
+              "shadowRadius": 8.324513,
+              "shadowOffsetX": -0.59455,
+              "shadowOffsetY": 4.119606
+            }
+          }
+        },
+        {
+          "frame": 67.5,
+          "values": {
+            "stamp": {
+              "scale": 1.01432,
+              "rotate": -0.138263,
+              "opacity": 1,
+              "shadowRadius": 7.889425,
+              "shadowOffsetX": -0.5438,
+              "shadowOffsetY": 3.907025
+            }
+          }
+        },
+        {
+          "frame": 84.375,
+          "values": {
+            "stamp": {
+              "scale": 0.997311,
+              "rotate": -0.139882,
+              "opacity": 1,
+              "shadowRadius": 8.021506,
+              "shadowOffsetX": -0.559175,
+              "shadowOffsetY": 3.971581
+            }
+          }
+        },
+        {
+          "frame": 101.25,
+          "values": {
+            "stamp": {
+              "scale": 1,
+              "rotate": -0.139626,
+              "opacity": 1,
+              "shadowRadius": 8,
+              "shadowOffsetX": -0.5567,
+              "shadowOffsetY": 3.9611
+            }
+          }
+        },
+        {
+          "frame": 118.125,
+          "values": {
+            "stamp": {
+              "scale": 1,
+              "rotate": -0.139626,
+              "opacity": 0.707229,
+              "shadowRadius": 8,
+              "shadowOffsetX": -0.5567,
+              "shadowOffsetY": 3.9611
+            }
+          }
+        },
+        {
+          "frame": 135,
+          "values": {
+            "stamp": {
+              "scale": 1,
+              "rotate": -0.139626,
+              "opacity": 0,
+              "shadowRadius": 8,
+              "shadowOffsetX": -0.5567,
+              "shadowOffsetY": 3.9611
+            }
+          }
+        }
+      ],
+      "cues": []
+    }
+  ]
+}

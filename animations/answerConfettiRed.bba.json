@@ -1,0 +1,116 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "answerConfettiRed",
+  "doc": "The red burst when an answer is graded wrong: 22 pieces pop off the answer's outline, shorter (12 to 30pt) and sagging further (16 to 32pt) than the green one, over 0.5 to 0.8s, fading over their last 45%. Colors are the iOS mini confetti reds as theme tokens.",
+  "fps": 60,
+  "params": {
+    "burstSeed": { "default": 1, "doc": "Seeds every piece; pass a new one per burst" },
+    "boxMinX": { "default": 50, "doc": "The answer's left edge in the scene container, points" },
+    "boxMinY": { "default": 72, "doc": "The answer's top edge in the scene container, points" },
+    "boxWidth": { "default": 300, "doc": "The answer's width, points" },
+    "boxHeight": { "default": 56, "doc": "The answer's height, points" }
+  },
+  "nodes": {
+    "bits": {
+      "type": "emitter",
+      "doc": "Rects",
+      "count": 14,
+      "seed": "burstSeed + 0",
+      "start": 0,
+      "life": "wait + dur",
+      "let": {
+        "s": "rand(8) * (2 * boxWidth + 2 * boxHeight)",
+        "onTop": "1 - step(boxWidth, s)",
+        "onRight": "step(boxWidth, s) * (1 - step(boxWidth + boxHeight, s))",
+        "onBottom": "step(boxWidth + boxHeight, s) * (1 - step(2 * boxWidth + boxHeight, s))",
+        "onLeft": "step(2 * boxWidth + boxHeight, s)",
+        "x0": "boxMinX + onTop * s + onRight * boxWidth + onBottom * (2 * boxWidth + boxHeight - s)",
+        "y0": "boxMinY + onRight * (s - boxWidth) + onBottom * boxHeight + onLeft * (2 * boxWidth + 2 * boxHeight - s)",
+        "normal": "onTop * (0 - pi / 2) + onBottom * (pi / 2) + onLeft * pi",
+        "w": "mix(4, 8, rand(1))",
+        "aspect": "mix(0.3, 1, rand(2))",
+        "angle": "normal + mix(0 - 0.6, 0.6, rand(3))",
+        "reach": "mix(12, 30, rand(4)) * (onTop * 0.9 + onRight + onLeft + onBottom * 0.7)",
+        "spin": "mix(-360, 360, rand(5)) * pi / 180",
+        "dur": "mix(0.5, 0.8, rand(6))",
+        "wait": "rand(7) * 0.05",
+        "fall": "mix(16, 32, rand(9))"
+      },
+      "shape": {
+        "type": "rect",
+        "width": "w",
+        "height": "w * aspect",
+        "fill": [
+          "token:shared.status.feedback.error",
+          "token:shared.status.feedback.error alpha(0.8)",
+          "token:shared.accents.red.base",
+          "token:shared.status.feedback.error brightness(0.08)",
+          "token:shared.status.feedback.error brightness(-0.12)",
+          "token:shared.accents.red.base saturation(-0.15)"
+        ]
+      },
+      "props": {
+        "translateX": "x0 + cos(angle) * reach * (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 2.2))",
+        "translateY": "y0 + sin(angle) * reach * (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 2.2)) + fall * clamp((t - wait) / dur, 0, 1) * clamp((t - wait) / dur, 0, 1)",
+        "rotate": "spin * (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 2.2))",
+        "scale": "0.55 + 0.45 * min(1, clamp((t - wait) / dur, 0, 1) * 5)",
+        "opacity": "1 - clamp((clamp((t - wait) / dur, 0, 1) - 0.55) / 0.45, 0, 1)"
+      }
+    },
+    "dots": {
+      "type": "emitter",
+      "doc": "Circles",
+      "count": 8,
+      "seed": "burstSeed + 1000",
+      "start": 0,
+      "life": "wait + dur",
+      "let": {
+        "s": "rand(8) * (2 * boxWidth + 2 * boxHeight)",
+        "onTop": "1 - step(boxWidth, s)",
+        "onRight": "step(boxWidth, s) * (1 - step(boxWidth + boxHeight, s))",
+        "onBottom": "step(boxWidth + boxHeight, s) * (1 - step(2 * boxWidth + boxHeight, s))",
+        "onLeft": "step(2 * boxWidth + boxHeight, s)",
+        "x0": "boxMinX + onTop * s + onRight * boxWidth + onBottom * (2 * boxWidth + boxHeight - s)",
+        "y0": "boxMinY + onRight * (s - boxWidth) + onBottom * boxHeight + onLeft * (2 * boxWidth + 2 * boxHeight - s)",
+        "normal": "onTop * (0 - pi / 2) + onBottom * (pi / 2) + onLeft * pi",
+        "w": "mix(4, 8, rand(1))",
+        "aspect": "mix(0.3, 1, rand(2))",
+        "angle": "normal + mix(0 - 0.6, 0.6, rand(3))",
+        "reach": "mix(12, 30, rand(4)) * (onTop * 0.9 + onRight + onLeft + onBottom * 0.7)",
+        "spin": "mix(-360, 360, rand(5)) * pi / 180",
+        "dur": "mix(0.5, 0.8, rand(6))",
+        "wait": "rand(7) * 0.05",
+        "fall": "mix(16, 32, rand(9))"
+      },
+      "shape": {
+        "type": "ellipse",
+        "width": "w",
+        "height": "w * aspect",
+        "fill": [
+          "token:shared.status.feedback.error",
+          "token:shared.status.feedback.error alpha(0.8)",
+          "token:shared.accents.red.base",
+          "token:shared.status.feedback.error brightness(0.08)",
+          "token:shared.status.feedback.error brightness(-0.12)",
+          "token:shared.accents.red.base saturation(-0.15)"
+        ]
+      },
+      "props": {
+        "translateX": "x0 + cos(angle) * reach * (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 2.2))",
+        "translateY": "y0 + sin(angle) * reach * (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 2.2)) + fall * clamp((t - wait) / dur, 0, 1) * clamp((t - wait) / dur, 0, 1)",
+        "rotate": "spin * (1 - pow(1 - clamp((t - wait) / dur, 0, 1), 2.2))",
+        "scale": "0.55 + 0.45 * min(1, clamp((t - wait) / dur, 0, 1) * 5)",
+        "opacity": "1 - clamp((clamp((t - wait) / dur, 0, 1) - 0.55) / 0.45, 0, 1)"
+      }
+    }
+  },
+  "timelines": {
+    "burst": {
+      "doc": "One burst. Ends when the last piece's life is over.",
+      "duration": "(0.8500000000000001) * 60",
+      "cues": [{ "at": 0, "emit": "burst" }]
+    }
+  },
+  "reduceMotion": "skip"
+}

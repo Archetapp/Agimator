@@ -1,0 +1,875 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "depthButton",
+  "doc": "The app's action button: a rounded face extruded down into the ground, which presses flat while pressed. Its look comes from presets (size: large, hero, medium, small, icon, card, chip; role: primary, secondary, neutral, destructive), the same set as iOS Buttons.Brainblast.DepthButtonStyle; large is the iOS RegularButtonLayout the web LedgeButton and Android DepthButton follow (48pt face over a 6pt ledge, 18pt sides, corner 14, 17pt bold rounded, shadow 7 at y 5). Press timing is the UIKit Buttons.Brainblast one (0.1s press, 0.18s release, ease out); a press only sinks the face onto its ledge. Disabled is pressed flat with no shadow, because the ledge means pressable. The web's 2px hover lift is the hovered state. Hosts fill the icon, trailing icon and content slots and set the title, subtitle, chevron and loading. The chip size is the Tutor's suggestion and widget choice chip (iOS DerdBotChat.ChipControl): it hugs its label on a 3pt ledge, presses on its own spring (chipPressed) and takes chipTone and the widgetShake.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "title": { "type": "text", "doc": "The label, e.g. UNLOCK NOW" },
+      "role": {
+        "type": "enum",
+        "values": ["primary", "secondary", "neutral", "destructive", "success"],
+        "doc": "primary is the filled call to action; secondary the bordered card fill; neutral the borderless surfaces.grouped fill; destructive the wrong-answer red fill with a 28% darker ledge, as the question feedback Continue button (iOS regularTinted depthDarkeningOpacity 0.28); success the green CHECK or correct-answer fill"
+      },
+      "enabled": { "type": "bool", "default": true },
+      "size": {
+        "type": "enum",
+        "values": ["large", "hero", "medium", "small", "icon", "card", "chip"],
+        "doc": "The preset (iOS DepthButtonStyle): large is the standard 48pt call to action; hero the 18pt-corner 20pt title; medium the 4pt-deep 15pt one; small the 10pt-corner 13pt inline one; icon a 4pt-deep square for one icon; card a 6pt-deep, 18pt-corner face for host content; chip the Tutor's suggestion and widget choice chip (iOS DerdBotChat.ChipControl): it hugs its one-line 15pt semibold label, on a 3pt ledge, and presses on a spring"
+      },
+      "subtitle": {
+        "type": "text",
+        "default": "",
+        "doc": "A second line under the title (iOS RegularUIKitStyle subtitle)"
+      },
+      "hasSubtitle": { "type": "bool", "default": false },
+      "chevron": {
+        "type": "bool",
+        "default": false,
+        "doc": "A trailing chevron after the title (iOS includeTrailingChevron)"
+      },
+      "leadingIcon": {
+        "type": "bool",
+        "default": false,
+        "doc": "Shows the icon slot before the title, for the host's own icon"
+      },
+      "iconOnly": {
+        "type": "bool",
+        "default": false,
+        "doc": "The icon slot alone, centered, with no title (an icon button such as send)"
+      },
+      "questionTool": {
+        "type": "bool",
+        "default": false,
+        "doc": "The 56-point drawing-board control. Use the icon preset and secondary role with the original tool artwork."
+      },
+      "toolSelected": {
+        "type": "bool",
+        "default": false,
+        "doc": "The drawing-board tool is open. Its face, outline and ledge use the selected blue palette."
+      },
+      "iconSize": { "type": "number", "default": 18, "doc": "The host icon's side, measured from its image" },
+      "trailingIcon": {
+        "type": "bool",
+        "default": false,
+        "doc": "Shows the icon slot after the title, for the host's own icon"
+      },
+      "loading": {
+        "type": "bool",
+        "default": false,
+        "doc": "Hides the title, icon and chevron (keeping their room) while the host shows its spinner in the content slot"
+      },
+      "contentOnly": {
+        "type": "bool",
+        "default": false,
+        "doc": "No title: the face is a card whose content the host draws in the content slot, sized by minHeight and faceHeight"
+      },
+      "courseFilter": {
+        "type": "bool",
+        "default": false,
+        "doc": "CoursesTab.SubjectChip: a medium capsule with the rounded subject label or a bookmark and count."
+      },
+      "filterSelected": {
+        "type": "bool",
+        "default": false,
+        "doc": "A selected course filter uses the blue face and ledge."
+      },
+      "faceHeight": {
+        "type": "number",
+        "default": 0,
+        "doc": "A host's laid-out face height; the face fills it when taller than its content"
+      },
+      "highlighted": {
+        "type": "bool",
+        "default": false,
+        "doc": "A host's own press (iOS UIControl.isHighlighted): shows the pressed state"
+      },
+      "chipTone": {
+        "type": "enum",
+        "values": ["neutral", "wrong", "right", "dimmed"],
+        "default": "neutral",
+        "doc": "A chip's look in a widget (iOS ChipControl.setColors and alpha): wrong is the red pick before it resets (the host sets neutral again 0.6s later), right the green answer, dimmed a neutral chip at 0.45 once the widget is solved (the host stops taking its taps)"
+      },
+      "shadow": {
+        "type": "bool",
+        "default": true,
+        "doc": "The soft drop shadow under the ledge (iOS shadow 7 at y 5); false keeps the ledge with no blur, e.g. the web sidebar App Store button"
+      }
+    },
+    "width": "fill",
+    "height": "hug",
+    "variants": {
+      "role": {
+        "secondary": {
+          "face.fill": "token:shared.surfaces.card",
+          "face.stroke": "token:shared.border.default",
+          "face.strokeWidth": 1.5,
+          "face.strokeAlign": "center",
+          "label.color": "token:shared.text.primary",
+          "face.extrudeFill": "token:shared.border.default",
+          "chevron.fill": "token:shared.text.primary",
+          "subtitleLabel.color": "token:shared.text.primary alpha(0.8)"
+        },
+        "neutral": {
+          "face.fill": "token:shared.surfaces.grouped",
+          "label.color": "token:shared.text.primary",
+          "face.extrudeFill": "token:shared.border.default",
+          "chevron.fill": "token:shared.text.primary",
+          "subtitleLabel.color": "token:shared.text.primary alpha(0.8)"
+        },
+        "success": {
+          "face.fill": "token:shared.status.answer.correct",
+          "face.extrudeFill": "token:shared.accents.green.deep"
+        },
+        "destructive": {
+          "face.fill": "token:shared.status.answer.incorrect",
+          "face.extrudeFill": "token:shared.status.answer.incorrect brightness(-0.28)"
+        }
+      },
+      "size": {
+        "hero": {
+          "face.cornerRadius": "token:radius.cardLarge",
+          "shine.cornerRadius": "token:radius.cardLarge",
+          "ground.cornerRadius": 15.5,
+          "face.extrude": 6,
+          "face.minHeight": "max(56, faceHeight)",
+          "title.padding": [0, 22, 0, 22],
+          "label.style": "token:type.buttonHero",
+          "iconSpacer.width": 10,
+          "trailingSpacer.width": 10,
+          "chevronSpacer.width": 10,
+          "states": { "hovered": { "face.extrude": 8 } }
+        },
+        "medium": {
+          "face.cornerRadius": "token:radius.button",
+          "shine.cornerRadius": "token:radius.button",
+          "ground.cornerRadius": 11.5,
+          "face.extrude": 4,
+          "face.minHeight": "max(38, faceHeight)",
+          "title.padding": [0, "token:space.card", 0, "token:space.card"],
+          "label.style": "token:type.buttonCompact",
+          "iconSpacer.width": 7,
+          "trailingSpacer.width": 7,
+          "chevronSpacer.width": 8,
+          "states": { "hovered": { "face.extrude": 6 } }
+        },
+        "small": {
+          "face.cornerRadius": "token:radius.compact",
+          "shine.cornerRadius": "token:radius.compact",
+          "ground.cornerRadius": 7.5,
+          "face.extrude": 4,
+          "face.minHeight": "max(28, faceHeight)",
+          "title.padding": [0, "token:space.card", 0, "token:space.card"],
+          "label.style": "token:type.buttonSmall",
+          "iconSpacer.width": 5,
+          "trailingSpacer.width": 5,
+          "chevronSpacer.width": 8,
+          "states": { "hovered": { "face.extrude": 6 } }
+        },
+        "icon": {
+          "face.cornerRadius": "token:radius.button",
+          "shine.cornerRadius": "token:radius.button",
+          "ground.cornerRadius": 11.5,
+          "face.extrude": 4,
+          "face.minHeight": "max(0, faceHeight)",
+          "title.padding": [0, 0, 0, 0],
+          "label.style": "token:type.button",
+          "iconSpacer.width": 0,
+          "trailingSpacer.width": 0,
+          "chevronSpacer.width": 0,
+          "states": { "hovered": { "face.extrude": 6 } }
+        },
+        "card": {
+          "face.cornerRadius": "token:radius.cardLarge",
+          "shine.cornerRadius": "token:radius.cardLarge",
+          "ground.cornerRadius": 15.5,
+          "face.extrude": 6,
+          "face.minHeight": "max(0, faceHeight)",
+          "title.padding": [0, 0, 0, 0],
+          "label.style": "token:type.button",
+          "iconSpacer.width": 0,
+          "trailingSpacer.width": 0,
+          "chevronSpacer.width": 0,
+          "states": { "hovered": { "face.extrude": 8 } }
+        },
+        "chip": {
+          "width": "hug",
+          "body.width": "hug",
+          "body.alignX": "start",
+          "face.width": "hug",
+          "face.minHeight": "max(0, faceHeight)",
+          "face.cornerRadius": "token:radius.button",
+          "face.cornerStyle": "continuous",
+          "shine.cornerRadius": "token:radius.button",
+          "shine.cornerStyle": "continuous",
+          "ground.cornerRadius": 11.5,
+          "face.extrude": 3,
+          "face.extrudeFill": "token:shared.border.default",
+          "face.fill": "token:shared.surfaces.card",
+          "face.stroke": "token:shared.border.default",
+          "face.strokeWidth": 1.5,
+          "face.strokeAlign": "inside",
+          "face.shadowOpacity": 0,
+          "title.width": "hug",
+          "title.padding": [9, "token:space.card", 9, "token:space.card"],
+          "label.style": "token:type.chatChip",
+          "label.color": "token:shared.text.primary",
+          "label.maxLines": 1,
+          "iconSpacer.width": 0,
+          "trailingSpacer.width": 0,
+          "chevronSpacer.width": 0
+        }
+      },
+      "hasSubtitle": { "true": { "title.stack": "column", "subtitleLabel.height": "hug", "subtitleLabel.opacity": 1 } },
+      "chevron": {
+        "true": {
+          "title.stack": "row",
+          "title.width": "hug",
+          "chevronBox.width": "hug",
+          "chevronBox.height": 18,
+          "chevronBox.opacity": 1
+        }
+      },
+      "leadingIcon": {
+        "true": {
+          "title.stack": "row",
+          "title.width": "hug",
+          "iconBox.width": "hug",
+          "iconBox.height": "iconSize",
+          "iconBox.opacity": 1
+        }
+      },
+      "iconOnly": {
+        "true": {
+          "label.opacity": 0,
+          "label.width": 0,
+          "iconBox.width": "hug",
+          "iconBox.height": "iconSize",
+          "iconBox.opacity": 1,
+          "iconSpacer.width": 0
+        }
+      },
+      "trailingIcon": {
+        "true": {
+          "title.stack": "row",
+          "title.width": "hug",
+          "trailingIconBox.width": "hug",
+          "trailingIconBox.height": "iconSize",
+          "trailingIconBox.opacity": 1
+        }
+      },
+      "loading": {
+        "true": {
+          "label.opacity": 0,
+          "subtitleLabel.opacity": 0,
+          "chevronBox.opacity": 0,
+          "iconBox.opacity": 0,
+          "trailingIconBox.opacity": 0
+        }
+      },
+      "contentOnly": { "true": { "title.height": 0, "title.opacity": 0 } },
+      "courseFilter": {
+        "true": {
+          "face.cornerRadius": 19,
+          "shine.cornerRadius": 19,
+          "face.strokeWidth": 2,
+          "face.strokeAlign": "inside",
+          "face.shadowOpacity": 0,
+          "title.padding": [0, "token:space.md", 0, "token:space.md"],
+          "iconSpacer.width": "6 * leadingIcon",
+          "label.style": "token:type.cardTitle",
+          "label.color": "token:shared.text.secondary"
+        }
+      },
+      "filterSelected": {
+        "true": {
+          "face.fill": "token:shared.accents.blue.base",
+          "face.extrudeFill": "token:shared.accents.blue.deep",
+          "face.strokeWidth": 0,
+          "label.color": "token:shared.button.primaryForeground"
+        }
+      },
+      "questionTool": {
+        "true": {
+          "face.minHeight": 50,
+          "face.extrude": 6,
+          "face.strokeWidth": 2,
+          "face.shadowOpacity": 0,
+          "iconBox.height": 26,
+          "icon.width": 26,
+          "icon.height": 26,
+          "states": { "hovered": { "face.extrude": 6 } }
+        }
+      },
+      "toolSelected": {
+        "true": {
+          "face.fill": "token:shared.accents.blue.light",
+          "face.stroke": "token:shared.accents.blue.base",
+          "face.extrudeFill": "token:shared.accents.blue.strong"
+        }
+      },
+      "chipTone": {
+        "wrong": {
+          "face.fill": "token:shared.status.feedback.errorBackground",
+          "face.stroke": "token:shared.accents.red.deep",
+          "face.extrudeFill": "token:shared.accents.red.deep brightness(-0.18)",
+          "label.color": "token:shared.text.primary"
+        },
+        "right": {
+          "face.fill": "token:shared.status.feedback.successBackground",
+          "face.stroke": "token:shared.status.feedback.successMark",
+          "face.extrudeFill": "token:shared.accents.green.base",
+          "label.color": "token:shared.accents.green.deep"
+        },
+        "dimmed": { "body.opacity": 0.45 }
+      },
+      "shadow": { "false": { "face.shadowOpacity": 0 } }
+    },
+    "states": {
+      "idle": {},
+      "pressed": { "face.extrude": 0, "face.shadowOpacity": 0, "face.shadowRadius": 0, "face.shadowOffsetY": 0 },
+      "hovered": { "face.extrude": 8 },
+      "disabled": {
+        "face.extrude": 0,
+        "face.shadowOpacity": 0,
+        "face.fill": "token:shared.surfaces.elevated",
+        "label.color": "token:shared.text.tertiary",
+        "chevron.fill": "token:shared.text.tertiary",
+        "subtitleLabel.color": "token:shared.text.tertiary alpha(0.8)"
+      },
+      "chipPressed": { "face.extrude": 0 }
+    },
+    "machine": [
+      { "when": { "enabled": false }, "state": "disabled" },
+      { "when": { "size": "chip", "pressed": true }, "state": "chipPressed" },
+      { "when": { "size": "chip" }, "state": "idle" },
+      { "when": { "pressed": true }, "state": "pressed" },
+      { "when": { "highlighted": true }, "state": "pressed" },
+      { "when": { "hovered": true }, "state": "hovered" },
+      { "state": "idle" }
+    ],
+    "transitions": [
+      { "to": "chipPressed", "motion": "token:motion.widgetChip" },
+      { "from": "chipPressed", "motion": "token:motion.widgetChip" },
+      { "to": "pressed", "motion": "token:motion.press" },
+      { "from": "pressed", "motion": "token:motion.release" },
+      { "to": "hovered", "motion": "token:motion.press" },
+      { "from": "hovered", "motion": "token:motion.press" }
+    ],
+    "events": { "tap": { "doc": "A press released inside while enabled" } },
+    "accessibility": {
+      "role": "button",
+      "label": "=title",
+      "disabledWhen": { "enabled": false },
+      "focusRing": { "part": "face", "color": "token:shared.button.primaryBackground", "width": 3, "offset": 3 }
+    },
+    "parts": {
+      "groundArea": {
+        "type": "group",
+        "padding": 2.5,
+        "doc": "The ground under the button, 2.5pt in from its face and ledge",
+        "children": {
+          "ground": {
+            "type": "rect",
+            "cornerRadius": 11.5,
+            "fill": "token:shared.border.default",
+            "opacity": 0,
+            "doc": "The footprint the bounce leaves on the ground while the button is in the air (iOS Bounce ground, border.default)"
+          }
+        }
+      },
+      "body": {
+        "type": "group",
+        "height": "hug",
+        "children": {
+          "face": {
+            "type": "rect",
+            "height": "hug",
+            "minHeight": "max(48, faceHeight)",
+            "cornerRadius": "token:radius.button",
+            "extrude": 6,
+            "extrudeFill": "token:shared.button.selectedBackground",
+            "fill": "token:shared.button.primaryBackground",
+            "shadow": "token:shadow.depthButton",
+            "children": {
+              "shine": {
+                "type": "rect",
+                "cornerRadius": "token:radius.button",
+                "clip": true,
+                "doc": "Clips the bounce's sheen and sparkles to the face, under the title",
+                "children": {
+                  "sheen": {
+                    "type": "rect",
+                    "fill": "token:effects.bounceSheen",
+                    "opacity": 0,
+                    "scaleX": 0.34937,
+                    "scaleY": 2.5,
+                    "rotate": 0.371856,
+                    "doc": "The band of light the bounce sweeps across the face: 0.375 of the face wide, leaning 0.39 of its height (iOS Bounce sheen), at 0.8 while it plays"
+                  },
+                  "leadingSparkle": {
+                    "type": "path",
+                    "width": 17.12,
+                    "height": 17.12,
+                    "alignX": "start",
+                    "alignY": "start",
+                    "viewBox": [-8.56, -8.56, 17.12, 17.12],
+                    "d": "M0 -8.56 Q1.1984 -1.1984 8.56 0 Q1.1984 1.1984 0 8.56 Q-1.1984 1.1984 -8.56 0 Q-1.1984 -1.1984 0 -8.56 Z",
+                    "fill": "token:shared.text.overlay",
+                    "opacity": 0,
+                    "doc": "The bounce's top-leading sparkle: a 4-point star of radius 8 centered 13pt in (its 0.14 round-join edge folded into the outline)",
+                    "translateX": 4.44,
+                    "translateY": 4.44
+                  },
+                  "trailingSparkle": {
+                    "type": "path",
+                    "width": 10.7,
+                    "height": 10.7,
+                    "alignX": "end",
+                    "alignY": "end",
+                    "viewBox": [-5.35, -5.35, 10.7, 10.7],
+                    "d": "M0 -5.35 Q0.749 -0.749 5.35 0 Q0.749 0.749 0 5.35 Q-0.749 0.749 -5.35 0 Q-0.749 -0.749 0 -5.35 Z",
+                    "fill": "token:shared.text.overlay",
+                    "opacity": 0,
+                    "doc": "The bounce's bottom-trailing sparkle: radius 5, centered 13pt in from the trailing edge and 10pt up",
+                    "translateX": -7.65,
+                    "translateY": -4.65
+                  }
+                }
+              },
+              "title": {
+                "type": "group",
+                "height": "hug",
+                "padding": [0, "token:space.button", 0, "token:space.button"],
+                "doc": "The title with its optional icon, chevron and subtitle. It fills the face and centers the label; a leading icon or chevron lays it out as a hugging row, a subtitle as a column.",
+                "children": {
+                  "iconBox": {
+                    "type": "group",
+                    "stack": "row",
+                    "width": 0,
+                    "height": 0,
+                    "opacity": 0,
+                    "children": {
+                      "icon": {
+                        "type": "group",
+                        "width": "iconSize",
+                        "height": "iconSize",
+                        "doc": "The slot for the host's leading icon (an SF Symbol on iOS), colored like the title"
+                      },
+                      "iconSpacer": { "type": "group", "width": 10, "height": 0 }
+                    }
+                  },
+                  "label": {
+                    "type": "text",
+                    "text": "=title",
+                    "style": "token:type.button",
+                    "color": "token:shared.button.primaryForeground",
+                    "textAlign": "center",
+                    "minScale": 0.7
+                  },
+                  "chevronBox": {
+                    "type": "group",
+                    "stack": "row",
+                    "width": 0,
+                    "height": 0,
+                    "opacity": 0,
+                    "children": {
+                      "chevronSpacer": { "type": "group", "width": 10, "height": 0 },
+                      "chevron": {
+                        "type": "path",
+                        "width": 12,
+                        "height": 18,
+                        "viewBox": [0, 0, 24, 24],
+                        "d": "M8.6 3.6 L16.9 11 C17.5 11.6 17.5 12.4 16.9 13 L8.6 20.4 C7.9 21 6.9 20.9 6.3 20.2 C5.7 19.5 5.8 18.5 6.5 17.9 L13.4 12 L6.5 6.1 C5.8 5.5 5.7 4.5 6.3 3.8 C6.9 3.1 7.9 3 8.6 3.6 Z",
+                        "fill": "token:shared.button.primaryForeground"
+                      }
+                    }
+                  },
+                  "trailingIconBox": {
+                    "type": "group",
+                    "stack": "row",
+                    "width": 0,
+                    "height": 0,
+                    "opacity": 0,
+                    "children": {
+                      "trailingSpacer": { "type": "group", "width": 10, "height": 0 },
+                      "trailingIconSlot": {
+                        "type": "group",
+                        "width": "iconSize",
+                        "height": "iconSize",
+                        "doc": "The slot for the host's trailing icon, colored like the title"
+                      }
+                    }
+                  },
+                  "subtitleLabel": {
+                    "type": "text",
+                    "text": "=subtitle",
+                    "style": "token:type.buttonSubtitle",
+                    "color": "token:shared.button.primaryForeground alpha(0.8)",
+                    "height": 0,
+                    "opacity": 0,
+                    "textAlign": "center"
+                  }
+                }
+              },
+              "content": {
+                "type": "group",
+                "doc": "The slot for the host's own content: the spinner while loading, or a card's content when contentOnly. It fills the face and moves with it."
+              }
+            }
+          }
+        }
+      }
+    },
+    "timelines": {
+      "bounce": {
+        "doc": "The correct-answer squash and hop with a sheen and two sparkles, 1:1 with iOS BrainblastBounce.correctAnswer (0.6s, linear between measured keys): played on answer options, the Play Ahead button and the Get Started card. Haptics are the host's (light impact on a correct answer, success on Play Ahead).",
+        "duration": 36,
+        "tracks": [
+          {
+            "part": "face",
+            "field": "translateY",
+            "keys": [
+              [0, 0],
+              [0.9, 0],
+              [2.1, "3.6 - (-0.146) * min(1, 74 / height) * height / 2"],
+              [3, "4.5 - (-0.183) * min(1, 74 / height) * height / 2"],
+              [4.08, "3.6 - (-0.22) * min(1, 74 / height) * height / 2"],
+              [4.98, "2.7 - (-0.22) * min(1, 74 / height) * height / 2"],
+              [6.12, "-5.4 - (0.061) * min(1, 74 / height) * height / 2"],
+              [7.02, "-10.8 - (0.061) * min(1, 74 / height) * height / 2"],
+              [8.1, "-11.7 - (0.037) * min(1, 74 / height) * height / 2"],
+              [9, "-13.5 - (0.012) * min(1, 74 / height) * height / 2"],
+              [10.98, "-13.5 - (0.012) * min(1, 74 / height) * height / 2"],
+              [12.3, -14.4],
+              [15, -14.4],
+              [16.5, "-13.5 - (0.012) * min(1, 74 / height) * height / 2"],
+              [18.12, "-12.6 - (0.018) * min(1, 74 / height) * height / 2"],
+              [19.02, "-11.7 - (0.024) * min(1, 74 / height) * height / 2"],
+              [20.1, "-9.9 - (0.037) * min(1, 74 / height) * height / 2"],
+              [21, "-8.1 - (0.049) * min(1, 74 / height) * height / 2"],
+              [22.08, "-5.4 - (0.073) * min(1, 74 / height) * height / 2"],
+              [22.98, -2.7],
+              [24.12, "-2.7 - (-0.049) * min(1, 74 / height) * height / 2"],
+              [25.02, "-2.7 - (-0.024) * min(1, 74 / height) * height / 2"],
+              [26.1, "-4.5 - (-0.012) * min(1, 74 / height) * height / 2"],
+              [27, -4.5],
+              [28.98, -5.4],
+              [31.02, -5.4],
+              [33, -4.5],
+              [34.5, -0.9],
+              [36, 0]
+            ],
+            "doc": "The hop: the bottom edge's offset with the squash's shift of the center, from iOS BrainblastBounce.bodyTrack"
+          },
+          {
+            "part": "face",
+            "field": "scaleX",
+            "keys": [
+              [0, 1],
+              [0.9, 1],
+              [2.1, "1 + (0.031) * min(1, 172 / width)"],
+              [3, "1 + (0.042) * min(1, 172 / width)"],
+              [4.08, "1 + (0.042) * min(1, 172 / width)"],
+              [4.98, "1 + (0.042) * min(1, 172 / width)"],
+              [6.12, "1 + (-0.084) * min(1, 172 / width)"],
+              [7.02, "1 + (-0.063) * min(1, 172 / width)"],
+              [8.1, "1 + (-0.037) * min(1, 172 / width)"],
+              [9, "1 + (-0.018) * min(1, 172 / width)"],
+              [10.98, "1 + (-0.005) * min(1, 172 / width)"],
+              [12.3, 1],
+              [15, 1],
+              [16.5, 1],
+              [18.12, 1],
+              [19.02, 1],
+              [20.1, 1],
+              [21, 1],
+              [22.08, 1],
+              [22.98, "1 + (0.01) * min(1, 172 / width)"],
+              [24.12, "1 + (0.016) * min(1, 172 / width)"],
+              [25.02, "1 + (0.005) * min(1, 172 / width)"],
+              [26.1, 1],
+              [27, 1],
+              [28.98, 1],
+              [31.02, 1],
+              [33, 1],
+              [34.5, 1],
+              [36, 1]
+            ],
+            "doc": "Squash and stretch, damped on faces wider than 172pt like iOS"
+          },
+          {
+            "part": "face",
+            "field": "scaleY",
+            "keys": [
+              [0, 1],
+              [0.9, 1],
+              [2.1, "1 + (-0.146) * min(1, 74 / height)"],
+              [3, "1 + (-0.183) * min(1, 74 / height)"],
+              [4.08, "1 + (-0.22) * min(1, 74 / height)"],
+              [4.98, "1 + (-0.22) * min(1, 74 / height)"],
+              [6.12, "1 + (0.061) * min(1, 74 / height)"],
+              [7.02, "1 + (0.061) * min(1, 74 / height)"],
+              [8.1, "1 + (0.037) * min(1, 74 / height)"],
+              [9, "1 + (0.012) * min(1, 74 / height)"],
+              [10.98, "1 + (0.012) * min(1, 74 / height)"],
+              [12.3, 1],
+              [15, 1],
+              [16.5, "1 + (0.012) * min(1, 74 / height)"],
+              [18.12, "1 + (0.018) * min(1, 74 / height)"],
+              [19.02, "1 + (0.024) * min(1, 74 / height)"],
+              [20.1, "1 + (0.037) * min(1, 74 / height)"],
+              [21, "1 + (0.049) * min(1, 74 / height)"],
+              [22.08, "1 + (0.073) * min(1, 74 / height)"],
+              [22.98, 1],
+              [24.12, "1 + (-0.049) * min(1, 74 / height)"],
+              [25.02, "1 + (-0.024) * min(1, 74 / height)"],
+              [26.1, "1 + (-0.012) * min(1, 74 / height)"],
+              [27, 1],
+              [28.98, 1],
+              [31.02, 1],
+              [33, 1],
+              [34.5, 1],
+              [36, 1]
+            ],
+            "doc": "Squash and stretch, damped on bodies taller than 74pt like iOS"
+          },
+          {
+            "part": "label",
+            "field": "scaleX",
+            "keys": [
+              [0, 1],
+              [0.9, 1],
+              [2.1, "1 / (1 + (0.031) * min(1, 172 / width))"],
+              [3, "1 / (1 + (0.042) * min(1, 172 / width))"],
+              [4.08, "1 / (1 + (0.042) * min(1, 172 / width))"],
+              [4.98, "1 / (1 + (0.042) * min(1, 172 / width))"],
+              [6.12, "1 / (1 + (-0.084) * min(1, 172 / width))"],
+              [7.02, "1 / (1 + (-0.063) * min(1, 172 / width))"],
+              [8.1, "1 / (1 + (-0.037) * min(1, 172 / width))"],
+              [9, "1 / (1 + (-0.018) * min(1, 172 / width))"],
+              [10.98, "1 / (1 + (-0.005) * min(1, 172 / width))"],
+              [12.3, 1],
+              [15, 1],
+              [16.5, 1],
+              [18.12, 1],
+              [19.02, 1],
+              [20.1, 1],
+              [21, 1],
+              [22.08, 1],
+              [22.98, "1 / (1 + (0.01) * min(1, 172 / width))"],
+              [24.12, "1 / (1 + (0.016) * min(1, 172 / width))"],
+              [25.02, "1 / (1 + (0.005) * min(1, 172 / width))"],
+              [26.1, 1],
+              [27, 1],
+              [28.98, 1],
+              [31.02, 1],
+              [33, 1],
+              [34.5, 1],
+              [36, 1]
+            ],
+            "doc": "The title rides the hop at its own size"
+          },
+          {
+            "part": "label",
+            "field": "scaleY",
+            "keys": [
+              [0, 1],
+              [0.9, 1],
+              [2.1, "1 / (1 + (-0.146) * min(1, 74 / height))"],
+              [3, "1 / (1 + (-0.183) * min(1, 74 / height))"],
+              [4.08, "1 / (1 + (-0.22) * min(1, 74 / height))"],
+              [4.98, "1 / (1 + (-0.22) * min(1, 74 / height))"],
+              [6.12, "1 / (1 + (0.061) * min(1, 74 / height))"],
+              [7.02, "1 / (1 + (0.061) * min(1, 74 / height))"],
+              [8.1, "1 / (1 + (0.037) * min(1, 74 / height))"],
+              [9, "1 / (1 + (0.012) * min(1, 74 / height))"],
+              [10.98, "1 / (1 + (0.012) * min(1, 74 / height))"],
+              [12.3, 1],
+              [15, 1],
+              [16.5, "1 / (1 + (0.012) * min(1, 74 / height))"],
+              [18.12, "1 / (1 + (0.018) * min(1, 74 / height))"],
+              [19.02, "1 / (1 + (0.024) * min(1, 74 / height))"],
+              [20.1, "1 / (1 + (0.037) * min(1, 74 / height))"],
+              [21, "1 / (1 + (0.049) * min(1, 74 / height))"],
+              [22.08, "1 / (1 + (0.073) * min(1, 74 / height))"],
+              [22.98, 1],
+              [24.12, "1 / (1 + (-0.049) * min(1, 74 / height))"],
+              [25.02, "1 / (1 + (-0.024) * min(1, 74 / height))"],
+              [26.1, "1 / (1 + (-0.012) * min(1, 74 / height))"],
+              [27, 1],
+              [28.98, 1],
+              [31.02, 1],
+              [33, 1],
+              [34.5, 1],
+              [36, 1]
+            ]
+          },
+          {
+            "part": "ground",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [5.4, 0], [5.94, 1, "hold"], [36, 0]],
+            "doc": "The footprint shows once the button leaves the ground (0.09s)"
+          },
+          {
+            "part": "sheen",
+            "field": "translateX",
+            "keys": [
+              [
+                6.6,
+                "-(0.375 * width + 0.39 * (height - 6)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 6))) * 0"
+              ],
+              [
+                8.1,
+                "-(0.375 * width + 0.39 * (height - 6)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 6))) * 0.13"
+              ],
+              [
+                9,
+                "-(0.375 * width + 0.39 * (height - 6)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 6))) * 0.2"
+              ],
+              [
+                10.98,
+                "-(0.375 * width + 0.39 * (height - 6)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 6))) * 0.265"
+              ],
+              [
+                13.02,
+                "-(0.375 * width + 0.39 * (height - 6)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 6))) * 0.316"
+              ],
+              [
+                15,
+                "-(0.375 * width + 0.39 * (height - 6)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 6))) * 0.362"
+              ],
+              [
+                16.98,
+                "-(0.375 * width + 0.39 * (height - 6)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 6))) * 0.445"
+              ],
+              [
+                19.02,
+                "-(0.375 * width + 0.39 * (height - 6)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 6))) * 0.537"
+              ],
+              [
+                21,
+                "-(0.375 * width + 0.39 * (height - 6)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 6))) * 0.666"
+              ],
+              [
+                22.98,
+                "-(0.375 * width + 0.39 * (height - 6)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 6))) * 0.832"
+              ],
+              [
+                24.12,
+                "-(0.375 * width + 0.39 * (height - 6)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 6))) * 0.95"
+              ],
+              [
+                24.6,
+                "-(0.375 * width + 0.39 * (height - 6)) / 2 - width / 2 + (width + (0.375 * width + 0.39 * (height - 6))) * 1"
+              ]
+            ],
+            "doc": "The sweep from just off the leading edge to just past the trailing edge"
+          },
+          { "part": "sheen", "field": "opacity", "keys": [[0, 0.8, "hold"], [36, 0]] },
+          {
+            "part": "leadingSparkle",
+            "field": "scale",
+            "keys": [
+              [6.9, 0],
+              [9, 0.58],
+              [10.98, 0.76],
+              [13.02, 0.93],
+              [15, 1],
+              [21, 1],
+              [22.98, 0.85],
+              [25.02, 0.68],
+              [27, 0.3],
+              [28.98, 0]
+            ]
+          },
+          { "part": "leadingSparkle", "field": "rotate", "keys": [[6.9, 0], [15, 0.17], [21, 0.21], [28.98, 0.45]] },
+          { "part": "leadingSparkle", "field": "opacity", "keys": [[0, 0.75, "hold"], [36, 0]] },
+          {
+            "part": "trailingSparkle",
+            "field": "scale",
+            "keys": [
+              [6.9, 0],
+              [9, 0.58],
+              [10.98, 0.76],
+              [13.02, 0.93],
+              [15, 1],
+              [21, 1],
+              [22.98, 0.85],
+              [25.02, 0.68],
+              [27, 0.3],
+              [28.98, 0]
+            ]
+          },
+          { "part": "trailingSparkle", "field": "rotate", "keys": [[6.9, 0], [15, 0.17], [21, 0.21], [28.98, 0.45]] },
+          { "part": "trailingSparkle", "field": "opacity", "keys": [[0, 0.75, "hold"], [36, 0]] }
+        ]
+      },
+      "shake": {
+        "doc": "The wrong-answer shake, 1:1 with iOS BrainblastShake.incorrectAnswer: 0.333s of x offsets, ease in-out between keys. The host plays its heavy haptics.",
+        "duration": 19.98,
+        "tracks": [
+          {
+            "part": "face",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "cubic(0.42, 0, 0.58, 1)"],
+              [2.51748, -3.4, "cubic(0.42, 0, 0.58, 1)"],
+              [6.71328, 4, "cubic(0.42, 0, 0.58, 1)"],
+              [9.5904, -2.7, "cubic(0.42, 0, 0.58, 1)"],
+              [13.50648, 2.3, "cubic(0.42, 0, 0.58, 1)"],
+              [16.50348, 0.3, "cubic(0.42, 0, 0.58, 1)"],
+              [19.98, 0]
+            ]
+          }
+        ]
+      },
+      "rise": {
+        "doc": "The button slides up 24pt and fades in on a spring (0.45s, damping 0.72) after its delay, 1:1 with iOS LevelEndActionBar.reveal. The level end action bar plays it on SHARE with delay 0 and on CONTINUE with delay 0.06.",
+        "duration": "(delay + 0.45) * 60",
+        "params": { "delay": { "default": 0 } },
+        "tracks": [
+          {
+            "part": "groundArea",
+            "field": "translateY",
+            "keys": [[0, 24, "hold"], ["delay * 60", 24, "spring(0.72, 0)"], ["(delay + 0.45) * 60", 0]]
+          },
+          {
+            "part": "groundArea",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], ["delay * 60", 0, "spring(0.72, 0)"], ["(delay + 0.45) * 60", 1]]
+          },
+          {
+            "part": "body",
+            "field": "translateY",
+            "keys": [[0, 24, "hold"], ["delay * 60", 24, "spring(0.72, 0)"], ["(delay + 0.45) * 60", 0]]
+          },
+          {
+            "part": "body",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], ["delay * 60", 0, "spring(0.72, 0)"], ["(delay + 0.45) * 60", 1]]
+          }
+        ]
+      },
+      "widgetShake": {
+        "doc": "A Tutor widget chip's wrong pick, 1:1 with iOS DerdBotChat.WidgetBodyView.shake: x offsets 0, -8, 7, -5, 3, 0 evenly over 0.32s, linear (a CAKeyframeAnimation's defaults), on the whole chip. Skip it under Reduce Motion as iOS does; the host plays the error haptic.",
+        "duration": 19.2,
+        "tracks": [
+          {
+            "part": "body",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "linear"],
+              [3.84, -8, "linear"],
+              [7.68, 7, "linear"],
+              [11.52, -5, "linear"],
+              [15.36, 3, "linear"],
+              [19.2, 0]
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

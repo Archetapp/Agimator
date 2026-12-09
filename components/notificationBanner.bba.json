@@ -1,0 +1,250 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "notificationBanner",
+  "doc": "The in-app notification banner: a 24pt-corner card on a 7pt ledge with the icon disc, title and message. A simple banner shows the bell, the open lock (ELO unlocked) or the host's own glyph in the iconSlot part; a game invite shows the challenger's avatar (the host's image in the avatar part) and a Decline / Accept pair of depth buttons, each its own button. Source: iOS InAppNotificationView, InAppNotification.SimpleStyle and GameInviteStyle, _NotificationActionButtons.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "title": { "type": "text", "default": "Your friend joined" },
+      "message": { "type": "text", "default": "Say hi and play a level together." },
+      "style": {
+        "type": "enum",
+        "values": ["simple", "invite"],
+        "default": "simple",
+        "doc": "invite shows the avatar and the Decline and Accept buttons"
+      },
+      "icon": {
+        "type": "enum",
+        "values": ["bell", "lockOpen", "slot"],
+        "default": "bell",
+        "doc": "The simple banner's glyph; slot leaves iconSlot empty for the host's own glyph"
+      },
+      "acceptTitle": { "type": "text", "default": "Accept" },
+      "declineTitle": { "type": "text", "default": "Decline" }
+    },
+    "width": "fill",
+    "height": "hug",
+    "parts": {
+      "face": {
+        "type": "rect",
+        "height": "hug",
+        "cornerRadius": "token:radius.banner",
+        "fill": "token:shared.surfaces.card",
+        "stroke": "token:shared.border.default",
+        "strokeWidth": 1.5,
+        "strokeAlign": "center",
+        "extrude": 7,
+        "extrudeFill": "token:shared.button.selectedBackground",
+        "shadow": "token:shadow.banner",
+        "padding": "token:space.card",
+        "stack": "column",
+        "gap": 0,
+        "children": {
+          "topRow": {
+            "type": "group",
+            "stack": "row",
+            "gap": "token:space.sm",
+            "height": "hug",
+            "children": {
+              "leading": {
+                "type": "group",
+                "width": 40,
+                "height": 40,
+                "alignY": "start",
+                "children": {
+                  "iconDisc": {
+                    "type": "ellipse",
+                    "width": 40,
+                    "height": 40,
+                    "fill": "token:shared.brand.primary alpha(0.3)",
+                    "children": {
+                      "bell": {
+                        "type": "path",
+                        "width": 20,
+                        "height": 20,
+                        "viewBox": [0, 0, 24, 24],
+                        "d": "M12 2.5 C8.4 2.5 6 5.2 6 8.6 V13 L4.2 16.2 C3.8 16.9 4.3 17.8 5.1 17.8 H18.9 C19.7 17.8 20.2 16.9 19.8 16.2 L18 13 V8.6 C18 5.2 15.6 2.5 12 2.5 Z M9.4 19.2 H14.6 C14.4 20.6 13.3 21.6 12 21.6 C10.7 21.6 9.6 20.6 9.4 19.2 Z",
+                        "fill": "token:shared.brand.primary"
+                      },
+                      "iconSlot": {
+                        "type": "group",
+                        "width": 20,
+                        "height": 20,
+                        "doc": "The host's own SF Symbol glyph (title3) when icon is slot"
+                      }
+                    }
+                  },
+                  "avatar": {
+                    "type": "ellipse",
+                    "width": 40,
+                    "height": 40,
+                    "clip": true,
+                    "fill": "token:shared.surfaces.elevated",
+                    "opacity": 0,
+                    "doc": "The challenger's avatar, the host's image clipped to the circle"
+                  }
+                }
+              },
+              "texts": {
+                "type": "group",
+                "stack": "column",
+                "gap": "token:space.xxxs",
+                "height": "hug",
+                "alignY": "start",
+                "children": {
+                  "titleText": {
+                    "type": "text",
+                    "text": "=title",
+                    "style": "token:type.notificationTitle",
+                    "color": "token:shared.text.primary",
+                    "alignX": "start"
+                  },
+                  "messageText": {
+                    "type": "text",
+                    "text": "=message",
+                    "style": "token:type.notificationMessage",
+                    "color": "token:shared.text.secondary",
+                    "alignX": "start"
+                  }
+                }
+              }
+            }
+          },
+          "actions": {
+            "type": "group",
+            "stack": "row",
+            "gap": "token:space.sm",
+            "height": 0,
+            "opacity": 0,
+            "doc": "Decline then Accept, each half the width (iOS _NotificationActionButtons)",
+            "children": {
+              "decline": {
+                "type": "rect",
+                "height": "hug",
+                "minHeight": 48,
+                "cornerRadius": "token:radius.button",
+                "extrude": 6,
+                "extrudeFill": "token:shared.border.default",
+                "fill": "token:shared.surfaces.card",
+                "shadow": "token:shadow.depthButton",
+                "tap": "decline",
+                "children": {
+                  "declineLabel": {
+                    "type": "text",
+                    "text": "=declineTitle",
+                    "style": "token:type.button",
+                    "maxLines": 1,
+                    "color": "token:shared.text.primary"
+                  }
+                },
+                "stroke": "token:shared.border.default",
+                "strokeWidth": 1.5,
+                "strokeAlign": "center"
+              },
+              "accept": {
+                "type": "rect",
+                "height": "hug",
+                "minHeight": 48,
+                "cornerRadius": "token:radius.button",
+                "extrude": 6,
+                "extrudeFill": "token:shared.button.selectedBackground",
+                "fill": "token:shared.button.primaryBackground",
+                "shadow": "token:shadow.depthButton",
+                "tap": "accept",
+                "children": {
+                  "acceptLabel": {
+                    "type": "text",
+                    "text": "=acceptTitle",
+                    "style": "token:type.button",
+                    "maxLines": 1,
+                    "color": "token:shared.button.primaryForeground"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "states": {
+      "idle": {},
+      "declinePressed": {
+        "decline.extrude": 0,
+        "decline.shadowOpacity": 0,
+        "decline.shadowRadius": 0,
+        "decline.shadowOffsetY": 0
+      },
+      "acceptPressed": {
+        "accept.extrude": 0,
+        "accept.shadowOpacity": 0,
+        "accept.shadowRadius": 0,
+        "accept.shadowOffsetY": 0
+      }
+    },
+    "machine": [
+      { "when": { "declinePressed": true }, "state": "declinePressed" },
+      { "when": { "acceptPressed": true }, "state": "acceptPressed" },
+      { "state": "idle" }
+    ],
+    "events": {
+      "tap": {},
+      "accept": { "doc": "The invite's Accept button" },
+      "decline": { "doc": "The invite's Decline button" }
+    },
+    "accessibility": { "role": "button", "label": "=title" },
+    "timelines": {
+      "show": {
+        "doc": "The banner drops in from 200pt above on SwiftUI's bouncy spring: the view's .animation(.bouncy(duration: 0.6)) wins over the 0.8 in withAnimation, so response 0.6, damping 0.7 (InAppNotificationView).",
+        "duration": 54,
+        "tracks": [{ "part": "face", "field": "translateY", "keys": [[0, -200, "springResponse(0.6, 0.7)"], [54, 0]] }]
+      },
+      "hide": {
+        "doc": "The banner springs back up 200pt on the same bouncy spring (0.6, 0.7) and is removed 0.3s in, where it vanishes and stays gone (InAppNotificationView).",
+        "duration": 18,
+        "tracks": [
+          {
+            "part": "face",
+            "field": "translateY",
+            "keys": [
+              [0, 0, "linear"],
+              [2, -10.3186, "linear"],
+              [4, -34.7466, "linear"],
+              [6, -65.499, "linear"],
+              [8, -97.1966, "linear"],
+              [10, -126.4498, "linear"],
+              [12, -151.4122, "linear"],
+              [14, -171.3608, "linear"],
+              [16, -186.3304, "linear"],
+              [18, -196.8175]
+            ]
+          },
+          { "part": "face", "field": "opacity", "keys": [[0, 1, "hold"], [18, 0]] }
+        ],
+        "hold": true
+      }
+    },
+    "variants": {
+      "style": {
+        "invite": {
+          "iconDisc.opacity": 0,
+          "avatar.opacity": 1,
+          "actions.height": "hug",
+          "actions.opacity": 1,
+          "actions.padding": ["token:space.card", 0, 0, 0]
+        }
+      },
+      "icon": {
+        "lockOpen": {
+          "bell.d": "M7 10 V5 C7 2.239 9.239 0 12 0 C14.761 0 17 2.239 17 5 V6.5 H14.6 V5 C14.6 3.564 13.436 2.4 12 2.4 C10.564 2.4 9.4 3.564 9.4 5 V10 Z M5.7 10 H18.3 C19.515 10 20.5 10.985 20.5 12.2 V19.8 C20.5 21.015 19.515 22 18.3 22 H5.7 C4.485 22 3.5 21.015 3.5 19.8 V12.2 C3.5 10.985 4.485 10 5.7 10 Z"
+        },
+        "slot": { "bell.opacity": 0 }
+      }
+    },
+    "transitions": [
+      { "to": "declinePressed", "motion": "token:motion.press" },
+      { "to": "acceptPressed", "motion": "token:motion.press" },
+      { "to": "idle", "motion": "token:motion.press" }
+    ]
+  }
+}

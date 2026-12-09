@@ -1,0 +1,349 @@
+{
+  "timelines": {
+    "main": {
+      "samples": [
+        {
+          "frame": -5,
+          "values": {
+            "overshoot.scale": 0,
+            "gravity.translateY": -170,
+            "straight.translateX": 0,
+            "spinSettle.rotateX": 12.566371,
+            "steep.opacity": 0
+          }
+        },
+        {
+          "frame": 0,
+          "values": {
+            "overshoot.scale": 0,
+            "gravity.translateY": -170,
+            "straight.translateX": 0,
+            "spinSettle.rotateX": 12.566371,
+            "steep.opacity": 0
+          }
+        },
+        {
+          "frame": 0.25,
+          "values": {
+            "overshoot.scale": 0.037848,
+            "gravity.translateY": -169.992183,
+            "straight.translateX": 0.25,
+            "spinSettle.rotateX": 12.356486,
+            "steep.opacity": 0.000023
+          }
+        },
+        {
+          "frame": 1,
+          "values": {
+            "overshoot.scale": 0.146768,
+            "gravity.translateY": -169.874389,
+            "straight.translateX": 1,
+            "spinSettle.rotateX": 11.722516,
+            "steep.opacity": 0.000385
+          }
+        },
+        {
+          "frame": 2,
+          "values": {
+            "overshoot.scale": 0.281332,
+            "gravity.translateY": -169.49455,
+            "straight.translateX": 2,
+            "spinSettle.rotateX": 10.872193,
+            "steep.opacity": 0.001602
+          }
+        },
+        {
+          "frame": 3,
+          "values": {
+            "overshoot.scale": 0.403933,
+            "gravity.translateY": -168.855726,
+            "straight.translateX": 3,
+            "spinSettle.rotateX": 10.024499,
+            "steep.opacity": 0.003762
+          }
+        },
+        {
+          "frame": 4,
+          "values": {
+            "overshoot.scale": 0.514858,
+            "gravity.translateY": -167.952804,
+            "straight.translateX": 4,
+            "spinSettle.rotateX": 9.188744,
+            "steep.opacity": 0.006999
+          }
+        },
+        {
+          "frame": 5,
+          "values": {
+            "overshoot.scale": 0.614436,
+            "gravity.translateY": -166.780271,
+            "straight.translateX": 5,
+            "spinSettle.rotateX": 8.373828,
+            "steep.opacity": 0.011481
+          }
+        },
+        {
+          "frame": 6,
+          "values": {
+            "overshoot.scale": 0.70304,
+            "gravity.translateY": -165.332164,
+            "straight.translateX": 6.000001,
+            "spinSettle.rotateX": 7.587689,
+            "steep.opacity": 0.017425
+          }
+        },
+        {
+          "frame": 7,
+          "values": {
+            "overshoot.scale": 0.781085,
+            "gravity.translateY": -163.602017,
+            "straight.translateX": 7,
+            "spinSettle.rotateX": 6.836886,
+            "steep.opacity": 0.025113
+          }
+        },
+        {
+          "frame": 8,
+          "values": {
+            "overshoot.scale": 0.849027,
+            "gravity.translateY": -161.58279,
+            "straight.translateX": 8,
+            "spinSettle.rotateX": 6.126385,
+            "steep.opacity": 0.034925
+          }
+        },
+        {
+          "frame": 9,
+          "values": {
+            "overshoot.scale": 0.907361,
+            "gravity.translateY": -159.266791,
+            "straight.translateX": 9,
+            "spinSettle.rotateX": 5.459544,
+            "steep.opacity": 0.047395
+          }
+        },
+        {
+          "frame": 10,
+          "values": {
+            "overshoot.scale": 0.956618,
+            "gravity.translateY": -156.645582,
+            "straight.translateX": 10,
+            "spinSettle.rotateX": 4.838247,
+            "steep.opacity": 0.063312
+          }
+        },
+        {
+          "frame": 11,
+          "values": {
+            "overshoot.scale": 0.99736,
+            "gravity.translateY": -153.709864,
+            "straight.translateX": 11,
+            "spinSettle.rotateX": 4.263123,
+            "steep.opacity": 0.083922
+          }
+        },
+        {
+          "frame": 12,
+          "values": {
+            "overshoot.scale": 1.030181,
+            "gravity.translateY": -150.449336,
+            "straight.translateX": 12.000002,
+            "spinSettle.rotateX": 3.733812,
+            "steep.opacity": 0.111397
+          }
+        },
+        {
+          "frame": 13,
+          "values": {
+            "overshoot.scale": 1.0557,
+            "gravity.translateY": -146.852528,
+            "straight.translateX": 13,
+            "spinSettle.rotateX": 3.249221,
+            "steep.opacity": 0.150179
+          }
+        },
+        {
+          "frame": 14,
+          "values": {
+            "overshoot.scale": 1.074555,
+            "gravity.translateY": -142.906584,
+            "straight.translateX": 14,
+            "spinSettle.rotateX": 2.807746,
+            "steep.opacity": 0.212557
+          }
+        },
+        {
+          "frame": 15,
+          "values": {
+            "overshoot.scale": 1.087401,
+            "gravity.translateY": -138.597002,
+            "straight.translateX": 15,
+            "spinSettle.rotateX": 2.407462,
+            "steep.opacity": 0.5
+          }
+        },
+        {
+          "frame": 16,
+          "values": {
+            "overshoot.scale": 1.094904,
+            "gravity.translateY": -133.907288,
+            "straight.translateX": 16,
+            "spinSettle.rotateX": 2.046263,
+            "steep.opacity": 0.787443
+          }
+        },
+        {
+          "frame": 17,
+          "values": {
+            "overshoot.scale": 1.097737,
+            "gravity.translateY": -128.818523,
+            "straight.translateX": 17,
+            "spinSettle.rotateX": 1.721971,
+            "steep.opacity": 0.849821
+          }
+        },
+        {
+          "frame": 18,
+          "values": {
+            "overshoot.scale": 1.096575,
+            "gravity.translateY": -123.308786,
+            "straight.translateX": 17.999998,
+            "spinSettle.rotateX": 1.432411,
+            "steep.opacity": 0.888603
+          }
+        },
+        {
+          "frame": 19,
+          "values": {
+            "overshoot.scale": 1.092087,
+            "gravity.translateY": -117.352378,
+            "straight.translateX": 19,
+            "spinSettle.rotateX": 1.175462,
+            "steep.opacity": 0.916078
+          }
+        },
+        {
+          "frame": 20,
+          "values": {
+            "overshoot.scale": 1.084937,
+            "gravity.translateY": -110.918747,
+            "straight.translateX": 20,
+            "spinSettle.rotateX": 0.94909,
+            "steep.opacity": 0.936688
+          }
+        },
+        {
+          "frame": 21,
+          "values": {
+            "overshoot.scale": 1.075776,
+            "gravity.translateY": -103.971068,
+            "straight.translateX": 21,
+            "spinSettle.rotateX": 0.751367,
+            "steep.opacity": 0.952605
+          }
+        },
+        {
+          "frame": 22,
+          "values": {
+            "overshoot.scale": 1.065239,
+            "gravity.translateY": -96.463985,
+            "straight.translateX": 22,
+            "spinSettle.rotateX": 0.58048,
+            "steep.opacity": 0.965075
+          }
+        },
+        {
+          "frame": 23,
+          "values": {
+            "overshoot.scale": 1.05394,
+            "gravity.translateY": -88.340418,
+            "straight.translateX": 23,
+            "spinSettle.rotateX": 0.434739,
+            "steep.opacity": 0.974887
+          }
+        },
+        {
+          "frame": 24,
+          "values": {
+            "overshoot.scale": 1.042474,
+            "gravity.translateY": -79.52643,
+            "straight.translateX": 23.999999,
+            "spinSettle.rotateX": 0.312569,
+            "steep.opacity": 0.982575
+          }
+        },
+        {
+          "frame": 25,
+          "values": {
+            "overshoot.scale": 1.031409,
+            "gravity.translateY": -69.92272,
+            "straight.translateX": 25,
+            "spinSettle.rotateX": 0.212509,
+            "steep.opacity": 0.988519
+          }
+        },
+        {
+          "frame": 26,
+          "values": {
+            "overshoot.scale": 1.021285,
+            "gravity.translateY": -59.389423,
+            "straight.translateX": 26,
+            "spinSettle.rotateX": 0.13321,
+            "steep.opacity": 0.993001
+          }
+        },
+        {
+          "frame": 27,
+          "values": {
+            "overshoot.scale": 1.012616,
+            "gravity.translateY": -47.716259,
+            "straight.translateX": 27,
+            "spinSettle.rotateX": 0.07342,
+            "steep.opacity": 0.996238
+          }
+        },
+        {
+          "frame": 28,
+          "values": {
+            "overshoot.scale": 1.005882,
+            "gravity.translateY": -34.555473,
+            "straight.translateX": 28,
+            "spinSettle.rotateX": 0.031987,
+            "steep.opacity": 0.998398
+          }
+        },
+        {
+          "frame": 29,
+          "values": {
+            "overshoot.scale": 1.001537,
+            "gravity.translateY": -19.235778,
+            "straight.translateX": 29,
+            "spinSettle.rotateX": 0.007842,
+            "steep.opacity": 0.999615
+          }
+        },
+        {
+          "frame": 30,
+          "values": {
+            "overshoot.scale": 1,
+            "gravity.translateY": 0,
+            "straight.translateX": 30,
+            "spinSettle.rotateX": 0,
+            "steep.opacity": 1
+          }
+        },
+        {
+          "frame": 35,
+          "values": {
+            "overshoot.scale": 1,
+            "gravity.translateY": 0,
+            "straight.translateX": 30,
+            "spinSettle.rotateX": 0,
+            "steep.opacity": 1
+          }
+        }
+      ],
+      "cues": []
+    }
+  }
+}

@@ -1,0 +1,400 @@
+{
+  "params": { "b": 4 },
+  "timelines": {
+    "main": {
+      "samples": [
+        {
+          "frame": -5,
+          "values": {
+            "values.x-arithmetic": 9,
+            "values.x-units": 20,
+            "values.x-minMax": 2,
+            "values.x-clampPow": 2,
+            "values.x-roots": 4,
+            "values.x-trig": -1,
+            "values.x-inverse": 1.047198,
+            "values.x-precedence": 12,
+            "values.x-scientific": 150,
+            "timed.opacity": 0
+          }
+        },
+        {
+          "frame": 0,
+          "values": {
+            "values.x-arithmetic": 9,
+            "values.x-units": 20,
+            "values.x-minMax": 2,
+            "values.x-clampPow": 2,
+            "values.x-roots": 4,
+            "values.x-trig": -1,
+            "values.x-inverse": 1.047198,
+            "values.x-precedence": 12,
+            "values.x-scientific": 150,
+            "timed.opacity": 0
+          }
+        },
+        {
+          "frame": 0.25,
+          "values": {
+            "values.x-arithmetic": 8.85,
+            "values.x-units": 19.759817,
+            "values.x-minMax": 2.025,
+            "values.x-clampPow": 2.175,
+            "values.x-roots": 3.9875,
+            "values.x-trig": -0.975,
+            "values.x-inverse": 1.059108,
+            "values.x-precedence": 11.6,
+            "values.x-scientific": 148.128125,
+            "timed.opacity": 0
+          }
+        },
+        {
+          "frame": 1,
+          "values": {
+            "values.x-arithmetic": 8.4,
+            "values.x-units": 19.03927,
+            "values.x-minMax": 2.1,
+            "values.x-clampPow": 2.7,
+            "values.x-roots": 3.95,
+            "values.x-trig": -0.9,
+            "values.x-inverse": 1.094838,
+            "values.x-precedence": 10.4,
+            "values.x-scientific": 142.5125,
+            "timed.opacity": 0
+          }
+        },
+        {
+          "frame": 2,
+          "values": {
+            "values.x-arithmetic": 7.8,
+            "values.x-units": 18.07854,
+            "values.x-minMax": 2.2,
+            "values.x-clampPow": 3.4,
+            "values.x-roots": 3.9,
+            "values.x-trig": -0.8,
+            "values.x-inverse": 1.142478,
+            "values.x-precedence": 8.8,
+            "values.x-scientific": 135.025,
+            "timed.opacity": 0
+          }
+        },
+        {
+          "frame": 3,
+          "values": {
+            "values.x-arithmetic": 7.2,
+            "values.x-units": 17.11781,
+            "values.x-minMax": 2.3,
+            "values.x-clampPow": 4.1,
+            "values.x-roots": 3.85,
+            "values.x-trig": -0.7,
+            "values.x-inverse": 1.190118,
+            "values.x-precedence": 7.2,
+            "values.x-scientific": 127.5375,
+            "timed.opacity": 0
+          }
+        },
+        {
+          "frame": 4,
+          "values": {
+            "values.x-arithmetic": 6.6,
+            "values.x-units": 16.15708,
+            "values.x-minMax": 2.4,
+            "values.x-clampPow": 4.8,
+            "values.x-roots": 3.8,
+            "values.x-trig": -0.6,
+            "values.x-inverse": 1.237758,
+            "values.x-precedence": 5.6,
+            "values.x-scientific": 120.05,
+            "timed.opacity": 0
+          }
+        },
+        {
+          "frame": 4.25,
+          "values": {
+            "values.x-arithmetic": 6.45,
+            "values.x-units": 15.916897,
+            "values.x-minMax": 2.425,
+            "values.x-clampPow": 4.975,
+            "values.x-roots": 3.7875,
+            "values.x-trig": -0.575,
+            "values.x-inverse": 1.249668,
+            "values.x-precedence": 5.2,
+            "values.x-scientific": 118.178125,
+            "timed.opacity": 0.041667
+          }
+        },
+        {
+          "frame": 5,
+          "values": {
+            "values.x-arithmetic": 6,
+            "values.x-units": 15.19635,
+            "values.x-minMax": 2.5,
+            "values.x-clampPow": 5.5,
+            "values.x-roots": 3.75,
+            "values.x-trig": -0.5,
+            "values.x-inverse": 1.285398,
+            "values.x-precedence": 4,
+            "values.x-scientific": 112.5625,
+            "timed.opacity": 0.166667
+          }
+        },
+        {
+          "frame": 6,
+          "values": {
+            "values.x-arithmetic": 5.4,
+            "values.x-units": 14.235619,
+            "values.x-minMax": 2.6,
+            "values.x-clampPow": 6.2,
+            "values.x-roots": 3.7,
+            "values.x-trig": -0.4,
+            "values.x-inverse": 1.333038,
+            "values.x-precedence": 2.4,
+            "values.x-scientific": 105.075,
+            "timed.opacity": 0.333333
+          }
+        },
+        {
+          "frame": 7,
+          "values": {
+            "values.x-arithmetic": 4.8,
+            "values.x-units": 13.274889,
+            "values.x-minMax": 2.7,
+            "values.x-clampPow": 6.9,
+            "values.x-roots": 3.65,
+            "values.x-trig": -0.3,
+            "values.x-inverse": 1.380678,
+            "values.x-precedence": 0.8,
+            "values.x-scientific": 97.5875,
+            "timed.opacity": 0.5
+          }
+        },
+        {
+          "frame": 8,
+          "values": {
+            "values.x-arithmetic": 4.2,
+            "values.x-units": 12.314159,
+            "values.x-minMax": 2.8,
+            "values.x-clampPow": 7.6,
+            "values.x-roots": 3.6,
+            "values.x-trig": -0.2,
+            "values.x-inverse": 1.428319,
+            "values.x-precedence": -0.8,
+            "values.x-scientific": 90.1,
+            "timed.opacity": 0.666667
+          }
+        },
+        {
+          "frame": 9,
+          "values": {
+            "values.x-arithmetic": 3.6,
+            "values.x-units": 11.353429,
+            "values.x-minMax": 2.9,
+            "values.x-clampPow": 8.3,
+            "values.x-roots": 3.55,
+            "values.x-trig": -0.1,
+            "values.x-inverse": 1.475959,
+            "values.x-precedence": -2.4,
+            "values.x-scientific": 82.6125,
+            "timed.opacity": 0.833333
+          }
+        },
+        {
+          "frame": 10,
+          "values": {
+            "values.x-arithmetic": 3,
+            "values.x-units": 10.392699,
+            "values.x-minMax": 3,
+            "values.x-clampPow": 9,
+            "values.x-roots": 3.5,
+            "values.x-trig": 0,
+            "values.x-inverse": 1.523599,
+            "values.x-precedence": -4,
+            "values.x-scientific": 75.125,
+            "timed.opacity": 1
+          }
+        },
+        {
+          "frame": 10.25,
+          "values": {
+            "values.x-arithmetic": 2.85,
+            "values.x-units": 10.152517,
+            "values.x-minMax": 3.025,
+            "values.x-clampPow": 9.175,
+            "values.x-roots": 3.4875,
+            "values.x-trig": 0.025,
+            "values.x-inverse": 1.535509,
+            "values.x-precedence": -4.4,
+            "values.x-scientific": 73.253125,
+            "timed.opacity": 1
+          }
+        },
+        {
+          "frame": 11,
+          "values": {
+            "values.x-arithmetic": 2.4,
+            "values.x-units": 9.431969,
+            "values.x-minMax": 3.1,
+            "values.x-clampPow": 9.7,
+            "values.x-roots": 3.45,
+            "values.x-trig": 0.1,
+            "values.x-inverse": 1.571239,
+            "values.x-precedence": -5.6,
+            "values.x-scientific": 67.6375,
+            "timed.opacity": 1
+          }
+        },
+        {
+          "frame": 12,
+          "values": {
+            "values.x-arithmetic": 1.8,
+            "values.x-units": 8.471239,
+            "values.x-minMax": 3.2,
+            "values.x-clampPow": 10.4,
+            "values.x-roots": 3.4,
+            "values.x-trig": 0.2,
+            "values.x-inverse": 1.618879,
+            "values.x-precedence": -7.2,
+            "values.x-scientific": 60.15,
+            "timed.opacity": 1
+          }
+        },
+        {
+          "frame": 13,
+          "values": {
+            "values.x-arithmetic": 1.2,
+            "values.x-units": 7.510509,
+            "values.x-minMax": 3.3,
+            "values.x-clampPow": 11.1,
+            "values.x-roots": 3.35,
+            "values.x-trig": 0.3,
+            "values.x-inverse": 1.666519,
+            "values.x-precedence": -8.8,
+            "values.x-scientific": 52.6625,
+            "timed.opacity": 1
+          }
+        },
+        {
+          "frame": 14,
+          "values": {
+            "values.x-arithmetic": 0.6,
+            "values.x-units": 6.549779,
+            "values.x-minMax": 3.4,
+            "values.x-clampPow": 11.8,
+            "values.x-roots": 3.3,
+            "values.x-trig": 0.4,
+            "values.x-inverse": 1.714159,
+            "values.x-precedence": -10.4,
+            "values.x-scientific": 45.175,
+            "timed.opacity": 1
+          }
+        },
+        {
+          "frame": 15,
+          "values": {
+            "values.x-arithmetic": 0,
+            "values.x-units": 5.589049,
+            "values.x-minMax": 3.5,
+            "values.x-clampPow": 12.5,
+            "values.x-roots": 3.25,
+            "values.x-trig": 0.5,
+            "values.x-inverse": 1.761799,
+            "values.x-precedence": -12,
+            "values.x-scientific": 37.6875,
+            "timed.opacity": 1
+          }
+        },
+        {
+          "frame": 16,
+          "values": {
+            "values.x-arithmetic": -0.6,
+            "values.x-units": 4.628319,
+            "values.x-minMax": 3.6,
+            "values.x-clampPow": 13.2,
+            "values.x-roots": 3.2,
+            "values.x-trig": 0.6,
+            "values.x-inverse": 1.80944,
+            "values.x-precedence": -13.6,
+            "values.x-scientific": 30.2,
+            "timed.opacity": 1
+          }
+        },
+        {
+          "frame": 17,
+          "values": {
+            "values.x-arithmetic": -1.2,
+            "values.x-units": 3.667588,
+            "values.x-minMax": 3.7,
+            "values.x-clampPow": 13.9,
+            "values.x-roots": 3.15,
+            "values.x-trig": 0.7,
+            "values.x-inverse": 1.85708,
+            "values.x-precedence": -15.2,
+            "values.x-scientific": 22.7125,
+            "timed.opacity": 1
+          }
+        },
+        {
+          "frame": 18,
+          "values": {
+            "values.x-arithmetic": -1.8,
+            "values.x-units": 2.706858,
+            "values.x-minMax": 3.8,
+            "values.x-clampPow": 14.6,
+            "values.x-roots": 3.1,
+            "values.x-trig": 0.8,
+            "values.x-inverse": 1.90472,
+            "values.x-precedence": -16.8,
+            "values.x-scientific": 15.225,
+            "timed.opacity": 1
+          }
+        },
+        {
+          "frame": 19,
+          "values": {
+            "values.x-arithmetic": -2.4,
+            "values.x-units": 1.746128,
+            "values.x-minMax": 3.9,
+            "values.x-clampPow": 15.3,
+            "values.x-roots": 3.05,
+            "values.x-trig": 0.9,
+            "values.x-inverse": 1.95236,
+            "values.x-precedence": -18.4,
+            "values.x-scientific": 7.7375,
+            "timed.opacity": 1
+          }
+        },
+        {
+          "frame": 20,
+          "values": {
+            "values.x-arithmetic": -3,
+            "values.x-units": 0.785398,
+            "values.x-minMax": 4,
+            "values.x-clampPow": 16,
+            "values.x-roots": 3,
+            "values.x-trig": 1,
+            "values.x-inverse": 2,
+            "values.x-precedence": -20,
+            "values.x-scientific": 0.25,
+            "timed.opacity": 1
+          }
+        },
+        {
+          "frame": 25,
+          "values": {
+            "values.x-arithmetic": -3,
+            "values.x-units": 0.785398,
+            "values.x-minMax": 4,
+            "values.x-clampPow": 16,
+            "values.x-roots": 3,
+            "values.x-trig": 1,
+            "values.x-inverse": 2,
+            "values.x-precedence": -20,
+            "values.x-scientific": 0.25,
+            "timed.opacity": 1
+          }
+        }
+      ],
+      "cues": []
+    }
+  }
+}

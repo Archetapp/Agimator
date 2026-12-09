@@ -1,0 +1,15 @@
+{
+  "bba": 0,
+  "name": "points",
+  "doc": "A custom point property interpolated per component.",
+  "fps": 60,
+  "targets": { "dot": {} },
+  "timelines": {
+    "main": {
+      "duration": 20,
+      "tracks": [
+        { "target": "dot", "prop": "x-offset", "keys": [[0, [0, 10]], [10, ["20u", -10], "easeIn"], [20, [5, 5]]] }
+      ]
+    }
+  }
+}

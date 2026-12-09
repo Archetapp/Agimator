@@ -1,0 +1,38 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "levelUpBurst",
+  "doc": "",
+  "fps": 60,
+  "params": { "unit": { "default": 1, "doc": "Screen points per design point" } },
+  "nodes": {
+    "badge": {
+      "type": "ellipse",
+      "x": 0,
+      "y": 0,
+      "width": "60u",
+      "height": "60u",
+      "fill": "token:shared.status.answer.correct"
+    },
+    "ellipse1": {
+      "type": "ellipse",
+      "x": 0,
+      "y": 0,
+      "width": 150,
+      "height": 150,
+      "fill": "token:shared.accents.lightning"
+    }
+  },
+  "timelines": {
+    "main": {
+      "duration": 45,
+      "tracks": [
+        { "target": "badge", "prop": "scale", "keys": [[0, 0, "spring(0.7)"], [30, 1]] },
+        { "target": "ellipse1", "prop": "scale", "keys": [[0, 0.4, "easeOut"], [24, 1.8]] },
+        { "target": "ellipse1", "prop": "opacity", "keys": [[0, 0.85, "easeOut"], [30, 0]] }
+      ],
+      "cues": [{ "at": 0, "emit": "started" }]
+    }
+  },
+  "reduceMotion": "skipToEnd"
+}

@@ -1,0 +1,288 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  applyComponentTimeline,
+  checkDocument,
+  componentLooks,
+  componentTimelineCues,
+  layoutComponent,
+  prepareScene,
+  prepareComponentTimeline,
+  resolveColorRef,
+  resolveProps,
+  sampleComponentTimeline,
+  solidGeometry,
+  type Issue,
+  type RGBA,
+} from "../src/index.js";
+
+const coin = {
+  bba: 0,
+  name: "testCoin",
+  fps: 60,
+  component: {
+    width: "hug",
+    height: "hug",
+    parts: {
+      face: {
+        type: "ellipse",
+        width: 84,
+        height: 64,
+        viewAngle: "acos(64 / 84)",
+        extrude: 10,
+        clip: true,
+        fill: "token:shared.progress.fill",
+        extrudeFill: "token:shared.progress.fill brightness(-0.18)",
+        children: { lock: { type: "path", d: "M0 0 L10 0 L10 12 Z", viewBox: [0, 0, 10, 12], fill: "token:shared.text.overlay" } },
+      },
+    },
+    states: { idle: {}, pressed: { "face.extrude": 3 } },
+    machine: [{ when: { pressed: true }, state: "pressed" }, { state: "idle" }],
+    timelines: {
+      fall: {
+        duration: 54,
+        params: { flips: { default: 2 } },
+        tracks: [
+          { part: "face", field: "translateY", keys: [[0, -170, "cubic(.55,0,.9,.6)"], [44, 0]] },
+          { part: "face", field: "translateY", keys: [[0, 0], [22, -10], [44, 0]] },
+          { part: "face", field: "tiltX", keys: [[0, "-2*pi*flips", "cubic(.25,.5,.45,1)"], [44, 0]] },
+          { part: "face", field: "extrude", keys: [[0, 10], [44, 10, "hold"], [44, 3, "hold"], [54, 10]] },
+        ],
+        cues: [{ at: 44, emit: "landed" }, { at: 0, emit: "haptic.start", value: 0.55 }],
+      },
+    },
+  },
+};
+
+test("ellipses, paths, clip, view angle, color references and timelines work together", () => {
+  const { doc, issues } = checkDocument(coin);
+  assert.deepEqual(issues, []);
+  const component = doc!.component!;
+  const props = resolveProps(component);
+  const blue = (token: string): RGBA => (token === "shared.progress.fill" ? [28 / 255, 176 / 255, 246 / 255, 1] : [1, 1, 1, 1]);
+  const ledge = resolveColorRef("token:shared.progress.fill brightness(-0.18)", blue, "ledge");
+  assert.deepEqual(ledge.map((value) => Math.round(value * 255)), [23, 143, 200, 255], "the tonal ledge, as iOS LevelPalette.tonal");
+  assert.deepEqual(resolveColorRef("token:shared.progress.fill alpha(0.75)", blue, "a")[3], 0.75);
+  const { size, frames } = layoutComponent(component, props, [320, 200], () => [0, 0]);
+  assert.deepEqual(size, [84, 74], "an 84 x 64 face on a 10pt ledge");
+  assert.deepEqual(frames.lock, [37, 26, 10, 12], "a path hugs its view box, centered on the face");
+  const looks = componentLooks(component, props, "idle", blue);
+  assert.equal(looks.face!.clip, 1);
+  assert.ok(Math.abs((looks.face!.viewAngle as number) - Math.acos(64 / 84)) < 1e-12);
+  const headOn = solidGeometry(84, 64, [0, 0, 0, 0], 0.5, 0.5, 10, 10, -Math.acos(64 / 84), 0, Math.acos(64 / 84), true);
+  const xs = headOn.outline.map((point) => point[0]);
+  const ys = headOn.outline.map((point) => point[1]);
+  assert.ok(Math.abs(Math.max(...ys) - Math.min(...ys) - 84) < 0.5, "head on, the oval face is a true 84pt circle");
+  assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - 84) < 0.5);
+  const fall = prepareComponentTimeline(component, props, "fall", 60, { flips: 1 });
+  const start = sampleComponentTimeline(fall, 0);
+  assert.equal(start.face!.translateY, -170, "translations on one field add");
+  assert.ok(Math.abs(start.face!.tiltX! + 2 * Math.PI) < 1e-12, "params override their defaults");
+  assert.equal(sampleComponentTimeline(fall, 44).face!.extrude, 3, "two keys on one frame jump; the later wins");
+  const shown = applyComponentTimeline(looks, sampleComponentTimeline(fall, 22));
+  assert.ok((shown.face!.translateY as number) < 0 && shown.face!.fill === looks.face!.fill, "a frame overrides only the animated fields");
+  assert.deepEqual(componentTimelineCues(fall, -1, 54).map((cue) => cue.emit), ["haptic.start", "landed"], "cues fire in frame order");
+});
+
+test("bad parts and timelines are reported where they are", () => {
+  const broken = structuredClone(coin) as Record<string, any>;
+  broken.component.parts.face.children.lock.d = "hello";
+  broken.component.parts.face.viewAngle = 2;
+  broken.component.parts.face.fill = "token:shared.progress.fill darker(1)";
+  broken.component.timelines.fall.tracks.push({ part: "ghost", field: "tiltX", keys: [[0, 1]] }, { part: "face", field: "fill", keys: [[0, 1]] });
+  const paths = checkDocument(broken).issues.map((issue) => issue.path).sort();
+  assert.deepEqual(paths, [
+    "component.parts.face.children.lock.d",
+    "component.parts.face.fill",
+    "component.parts.face.viewAngle",
+    "component.timelines.fall.tracks[4].part",
+    "component.timelines.fall.tracks[5].field",
+  ]);
+});
+
+test("solids are lit from above, and at rest they look exactly as designed", () => {
+  const view = Math.acos(64 / 84);
+  const coin = (tiltX: number, tiltY = 0, extrude = 10) => solidGeometry(84, 64, [0, 0, 0, 0], 0.5, 0.5, extrude, 10, tiltX, tiltY, view, true);
+  const rest = coin(0);
+  assert.ok(Math.abs(rest.faceShade - 1) < 1e-12, "the face at rest is its fill");
+  assert.ok(rest.walls.length > 0 && rest.walls.every((wall) => Math.abs(wall.shade - 1) < 1e-12), "every visible wall at rest is its side color");
+  assert.equal(rest.back, null);
+  const towardLight = coin(Math.atan2(0.8, 0.6) - view);
+  assert.ok(towardLight.faceShade > 1, "a face turned straight at the light is brighter than at rest");
+  const edgeDown = coin(-Math.PI / 2 - view + 0.3);
+  assert.ok(edgeDown.faceShade < 0.7, "a face turned toward the ground darkens");
+  const turnedOver = coin(Math.PI);
+  assert.ok(turnedOver.back && turnedOver.back.points.length > 0, "turned over, the back shows");
+  const tippedForward = coin(-view - 0.6);
+  assert.ok(tippedForward.walls.some((wall) => wall.shade > 1.5), "tipped toward the viewer, the top of the rim faces the light and lights up");
+  assert.equal(coin(0, 0, 0).walls.length, 0, "a flattened solid has no walls");
+});
+
+test("gradients resolve to one flat value, and scene fills take color adjustments", () => {
+  const resolve = (token: string): RGBA => (token === "shared.top" ? [1, 1, 1, 1] : [0, 0, 0, 0.5]);
+  const looks = componentLooks(
+    {
+      width: 40,
+      height: 20,
+      parts: { face: { type: "rect", gradient: { colors: ["token:shared.top", "token:shared.bottom alpha(3)"], radial: true, end: [1, 1] } } },
+      states: { idle: {} },
+      machine: [{ state: "idle" }],
+    } as never,
+    {},
+    "idle",
+    resolve,
+  );
+  assert.deepEqual(looks.face!.gradient, [1, 0.5, 0, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1]);
+
+  const checked = checkDocument({
+    bba: 0,
+    name: "testBurst",
+    fps: 60,
+    nodes: {
+      bits: {
+        type: "emitter",
+        count: 2,
+        seed: 1,
+        life: 1,
+        shape: { type: "rect", width: 4, height: 4, fill: ["token:shared.top brightness(-0.2)", "token:shared.bottom alpha(4)"] },
+        props: { translateX: "t" },
+      },
+    },
+    timelines: { burst: { duration: 60 } },
+  });
+  assert.deepEqual(checked.issues, []);
+  const issues: Issue[] = [];
+  const scene = prepareScene(checked.doc!, {}, resolve, issues);
+  assert.deepEqual(issues, []);
+  assert.deepEqual(scene.particles.map((particle) => particle.shape.fill.map((part) => Math.round(part * 100) / 100)), [
+    [0.8, 0.8, 0.8, 1],
+    [0, 0, 0, 1],
+  ]);
+});
+
+test("image parts resolve their src and fit, take a src from a prop, and are checked", () => {
+  const doc = {
+    bba: 0,
+    name: "testImage",
+    fps: 60,
+    component: {
+      props: { pose: { type: "text", default: "derdWave" }, open: { type: "bool", default: false } },
+      parts: {
+        art: { type: "image", src: "flameGrey", width: 100, height: 80, fit: "cover" },
+        pose: { type: "image", src: "=pose", width: 40, height: 40, opacity: 0.5 },
+      },
+      variants: { open: { true: { "art.src": "flame" } } },
+      states: { idle: {} },
+      machine: [{ state: "idle" }],
+    },
+  };
+  const checked = checkDocument(doc);
+  assert.deepEqual(checked.issues, []);
+  const component = (doc as { component: Parameters<typeof componentLooks>[0] }).component;
+  const resolve = () => [0, 0, 0, 1] as RGBA;
+  const closed = componentLooks(component, resolveProps(component, {}), "idle", resolve);
+  assert.equal(closed.art!.src, "flameGrey");
+  assert.equal(closed.art!.fit, "cover");
+  assert.equal(closed.pose!.src, "derdWave");
+  assert.equal(closed.pose!.fit, "contain");
+  assert.equal(closed.pose!.opacity, 0.5);
+  assert.equal(componentLooks(component, resolveProps(component, { open: true }), "idle", resolve).art!.src, "flame");
+
+  const bad = checkDocument({
+    ...doc,
+    component: { ...doc.component, parts: { art: { type: "image", src: "Chest Bronze", fit: "stretch", children: {} } } },
+  });
+  assert.deepEqual(
+    bad.issues.map((issue) => issue.path),
+    ["component.parts.art.src", "component.parts.art.fit", "component.parts.art.children"],
+  );
+});
+
+test("a holding timeline keeps its hold flag, and a looping one can't hold", () => {
+  const held = structuredClone(coin);
+  const fall = held.component.timelines.fall as Record<string, unknown>;
+  fall.hold = true;
+  const { doc, issues } = checkDocument(held);
+  assert.deepEqual(issues, []);
+  const component = doc!.component!;
+  const props = resolveProps(component, {});
+  assert.equal(prepareComponentTimeline(component, props, "fall", 60).hold, true);
+  fall.loop = true;
+  assert.deepEqual(
+    checkDocument(held).issues.map((issue: Issue) => issue.path),
+    ["component.timelines.fall.hold"],
+  );
+});
+
+test("an outset draws a childless solid past its frame without taking more room", () => {
+  const doc = {
+    bba: 0,
+    name: "halo",
+    fps: 60,
+    component: {
+      width: 100,
+      height: 40,
+      parts: {
+        button: { type: "rect", padding: 10, children: { glow: { type: "rect", outset: 2.25, cornerRadius: 17.25, stroke: "token:shared.accents.blue.base", strokeWidth: 7 } } },
+      },
+      states: { idle: {} },
+      machine: [{ state: "idle" }],
+    },
+  };
+  const { doc: checked, issues } = checkDocument(doc);
+  assert.deepEqual(issues, []);
+  const component = checked!.component!;
+  const { size, frames } = layoutComponent(component, resolveProps(component, {}), [100, 40], () => [0, 0]);
+  assert.deepEqual(size, [100, 40]);
+  assert.deepEqual(frames.button, [0, 0, 100, 40]);
+  assert.deepEqual(frames.glow, [7.75, 7.75, 84.5, 24.5]);
+  const parent = structuredClone(doc) as unknown as { component: { parts: { button: Record<string, unknown> } } };
+  parent.component.parts.button.outset = 2;
+  assert.deepEqual(
+    checkDocument(parent).issues.map((issue: Issue) => issue.path),
+    ["component.parts.button.outset"],
+  );
+});
+
+test("a centered stroke and a perspective tilt are checked and resolve on the part", () => {
+  const doc = {
+    bba: 0,
+    name: "flap",
+    fps: 60,
+    component: {
+      width: 40,
+      height: 32,
+      parts: {
+        card: { type: "rect", stroke: "token:shared.border.default", strokeWidth: 2, strokeAlign: "center", children: { label: { type: "text", text: "1", style: "token:type.button", color: "token:shared.text.primary" } } },
+        flap: { type: "rect", width: 40, height: 16, alignY: "start", anchorY: 1, viewAngle: 0.02, perspective: 140 },
+      },
+      states: { idle: {} },
+      machine: [{ state: "idle" }],
+    },
+  };
+  const { doc: checked, issues } = checkDocument(doc);
+  assert.deepEqual(issues, []);
+  const looks = componentLooks(checked!.component!, resolveProps(checked!.component!, {}), "idle", () => [0, 0, 0, 1]);
+  assert.equal(looks.card!.strokeAlign, "center");
+  assert.equal(looks.flap!.perspective, 140);
+  const bad = structuredClone(doc) as unknown as { component: { parts: Record<string, Record<string, unknown>> } };
+  bad.component.parts.card!.strokeAlign = "outside";
+  bad.component.parts.flap!.extrude = 4;
+  assert.deepEqual(
+    checkDocument(bad).issues.map((issue: Issue) => issue.path).sort(),
+    ["component.parts.card.strokeAlign", "component.parts.flap.perspective"],
+  );
+});
+
+test("perspective grows the edge a tilt brings toward the viewer and shrinks the one it takes away", () => {
+  const width = (tiltX: number) => {
+    const solid = solidGeometry(40, 16, [0, 0, 0, 0], 0.5, 1, 0, 0, tiltX, 0, 0.02, false, 140);
+    const top = solid.outline.filter(([, y]) => Math.abs(y - Math.min(...solid.outline.map(([, v]) => v))) < 1e-6);
+    return Math.max(...top.map(([x]) => x)) - Math.min(...top.map(([x]) => x));
+  };
+  assert.ok(Math.abs(width(0) - 40) < 0.1);
+  assert.ok(width(-1.2) > 43);
+  assert.ok(width(1.2) < 37);
+  const flat = solidGeometry(40, 16, [0, 0, 0, 0], 0.5, 1, 0, 0, -1.2, 0, 0.02, false);
+  assert.deepEqual(flat.perspective, [0, 0]);
+});

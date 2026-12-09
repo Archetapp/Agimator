@@ -1,0 +1,387 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "hardcoverBook",
+  "doc": "Self-contained 3D hardcover book scene, PBR materials, pose states, constraints, peeling-page turns, interactions, and window-flight timeline.",
+  "fps": 60,
+  "params": { "durationHours": { "default": 14, "min": 4, "max": 32, "doc": "Controls page block thickness" } },
+  "targets": {
+    "transition": { "doc": "Normalized spring blend curves from live start pose to target pose" },
+    "pageTurn": { "doc": "Curved peeling 3D paper sheet progress and subtle book settle rock" }
+  },
+  "scene3d": {
+    "let": {
+      "bookWidth": 2.02,
+      "bookHeight": 2.18,
+      "boardThickness": 0.052,
+      "spineThickness": 0.058,
+      "boardOverhang": 0.055,
+      "pageW": "bookWidth - boardOverhang",
+      "pageH": "bookHeight - boardOverhang * 2",
+      "pageDepth": "0.24 + ((clamp(durationHours, 4, 32) - 4) / 28) * 0.20",
+      "totalSpineDepth": "pageDepth + boardThickness * 2"
+    },
+    "camera": { "fov": 32, "near": 0.1, "far": 50, "position": [-0.03, 0.01, 6.59], "lookAt": [0, 0, 0] },
+    "lights": [
+      { "type": "directional", "intensity": 880, "color": "#FFFFFF", "rotation": [-0.42, 0.48, 0] },
+      { "type": "directional", "intensity": 560, "color": "#F0F5FF", "rotation": [0.24, -2.2, 0] },
+      { "type": "ambient", "intensity": 420, "color": "#F5F5F5" }
+    ],
+    "materials": {
+      "clothEdge": { "color": "slot:clothColor", "roughness": 0.65, "metalness": 0.08 },
+      "frontCover": { "texture": "slot:frontCover", "color": "slot:clothColor", "roughness": 0.36, "metalness": 0.06 },
+      "backCover": { "texture": "slot:backCover", "color": "slot:clothColor", "roughness": 0.44, "metalness": 0.05 },
+      "spine": { "texture": "slot:spine", "color": "slot:clothColor", "roughness": 0.42, "metalness": 0.1 },
+      "lining": { "texture": "slot:lining", "color": "slot:clothColor", "roughness": 0.85, "metalness": 0.02 },
+      "plainCream": { "color": "#F5EDE0", "roughness": 0.92, "metalness": 0 },
+      "pageEdges": {
+        "texture": "procedural:pageEdges",
+        "color": "#F5EDE0",
+        "roughness": 0.9,
+        "metalness": 0,
+        "wrap": "repeat"
+      },
+      "leftPage": { "texture": "slot:leftPage", "color": "#F5EDE0", "roughness": 0.9, "metalness": 0 },
+      "rightPage": { "texture": "slot:rightPage", "color": "#F5EDE0", "roughness": 0.9, "metalness": 0 },
+      "peelFront": { "texture": "slot:peelFront", "color": "#F5EDE0", "roughness": 0.86, "metalness": 0 },
+      "peelBack": { "texture": "slot:peelBack", "color": "#F5EDE0", "roughness": 0.86, "metalness": 0 }
+    },
+    "nodes": [
+      {
+        "name": "bookRoot",
+        "type": "group",
+        "rotation": ["5.5deg", "17.5deg", 0],
+        "blendTrack": "x-pose",
+        "liftTrack": "x-lift",
+        "children": [
+          {
+            "name": "backBoard",
+            "type": "roundedBoard",
+            "position": [0, 0, "-(pageDepth / 2 + boardThickness / 2)"],
+            "width": "bookWidth",
+            "height": "bookHeight",
+            "depth": "boardThickness",
+            "spineRadius": 0.058,
+            "outerRadius": 0.175,
+            "chamferRadius": 0.012,
+            "materials": ["lining", "backCover", "clothEdge", "clothEdge", "clothEdge"]
+          },
+          {
+            "name": "spine",
+            "type": "box",
+            "position": ["-bookWidth / 2 - spineThickness / 2 + 0.022", 0, 0],
+            "scale": [1, 1, "totalSpineDepth"],
+            "width": "spineThickness",
+            "height": "bookHeight - 0.014",
+            "depth": 1,
+            "chamferRadius": 0.024,
+            "materials": ["clothEdge", "clothEdge", "clothEdge", "spine", "clothEdge", "clothEdge"]
+          },
+          {
+            "name": "pageBlock",
+            "type": "roundedBoard",
+            "position": ["-boardOverhang / 2", 0, 0],
+            "scale": [1, 1, "pageDepth"],
+            "width": "pageW",
+            "height": "pageH",
+            "depth": 1,
+            "spineRadius": 0.024,
+            "outerRadius": 0.14,
+            "chamferRadius": 0.004,
+            "materials": ["rightPage", "plainCream", "pageEdges", "plainCream", "plainCream"]
+          },
+          {
+            "name": "frontCoverPivot",
+            "type": "group",
+            "position": ["-bookWidth / 2 - 0.014", 0, "pageDepth / 2 + 0.006"],
+            "blendTrack": "x-cover",
+            "children": [
+              {
+                "name": "frontBoard",
+                "type": "roundedBoard",
+                "position": ["bookWidth / 2 + 0.014", 0, "boardThickness / 2"],
+                "width": "bookWidth",
+                "height": "bookHeight",
+                "depth": "boardThickness",
+                "spineRadius": 0.058,
+                "outerRadius": 0.175,
+                "chamferRadius": 0.012,
+                "materials": ["frontCover", "lining", "clothEdge", "clothEdge", "clothEdge"]
+              }
+            ]
+          },
+          {
+            "name": "page1Pivot",
+            "type": "group",
+            "position": ["-bookWidth / 2", 0, "pageDepth / 2 + 0.002"],
+            "blendTrack": "x-page",
+            "children": [
+              {
+                "name": "page1",
+                "type": "roundedBoard",
+                "position": ["pageW / 2 - 0.006", 0, 0],
+                "visible": false,
+                "width": "pageW",
+                "height": "pageH",
+                "depth": 0.004,
+                "spineRadius": 0.006,
+                "outerRadius": 0.14,
+                "chamferRadius": 0,
+                "materials": ["plainCream", "leftPage", "plainCream"]
+              }
+            ]
+          },
+          {
+            "name": "peelPagePivot",
+            "type": "group",
+            "position": ["-bookWidth / 2", 0, "pageDepth / 2 + 0.0045"],
+            "children": [
+              {
+                "name": "peelPage",
+                "type": "peelingSheet",
+                "position": [-0.004, 0, 0],
+                "visible": false,
+                "width": "pageW",
+                "height": "pageH",
+                "outerRadius": 0.14,
+                "cols": 22,
+                "rows": 14,
+                "maxAngle": "140deg",
+                "curlBoost": 0.58,
+                "materials": ["peelFront", "peelBack"]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "initialState": "front",
+    "states": {
+      "front": {
+        "nodes": {
+          "bookRoot": { "rotateX": "5.5deg", "rotateY": "17.5deg", "translateX": 0, "translateY": 0 },
+          "frontCoverPivot": { "rotateY": 0 },
+          "page1Pivot": { "rotateY": 0 }
+        }
+      },
+      "spine": {
+        "nodes": {
+          "bookRoot": { "rotateX": "8deg", "rotateY": "74deg", "translateX": 0, "translateY": 0 },
+          "frontCoverPivot": { "rotateY": 0 },
+          "page1Pivot": { "rotateY": 0 }
+        }
+      },
+      "opened": {
+        "nodes": {
+          "bookRoot": { "rotateX": "11deg", "rotateY": "-4deg", "translateX": 0.92, "translateY": 0 },
+          "frontCoverPivot": { "rotateY": "-148deg" },
+          "page1Pivot": { "rotateY": "-140deg" }
+        }
+      },
+      "back": {
+        "nodes": {
+          "bookRoot": { "rotateX": "5deg", "rotateY": "166deg", "translateX": 0, "translateY": 0 },
+          "frontCoverPivot": { "rotateY": 0 },
+          "page1Pivot": { "rotateY": 0 }
+        }
+      }
+    },
+    "transitions": [
+      { "from": "opened", "to": "front", "timeline": "closeBook", "target": "transition" },
+      { "from": "*", "to": "front", "timeline": "toFront", "target": "transition" },
+      { "from": "*", "to": "spine", "timeline": "inspectSpine", "target": "transition" },
+      { "from": "*", "to": "opened", "timeline": "openBook", "target": "transition" },
+      { "from": "*", "to": "back", "timeline": "flipToBack", "target": "transition" }
+    ],
+    "constraints": [
+      { "type": "clamp", "node": "frontCoverPivot", "prop": "rotateY", "max": 0 },
+      {
+        "type": "followMin",
+        "node": "page1Pivot",
+        "prop": "rotateY",
+        "sourceNode": "frontCoverPivot",
+        "sourceProp": "rotateY",
+        "offset": "8deg",
+        "max": 0
+      },
+      {
+        "type": "visibility",
+        "node": "page1",
+        "sourceNode": "frontCoverPivot",
+        "sourceProp": "rotateY",
+        "absGreaterThan": "14deg"
+      },
+      {
+        "type": "drive",
+        "node": "spine",
+        "prop": "translateZ",
+        "sourceNode": "frontCoverPivot",
+        "sourceProp": "rotateY",
+        "inputAbsMax": "145deg",
+        "from": 0,
+        "to": -0.032
+      },
+      {
+        "type": "driveCamera",
+        "sourceNode": "frontCoverPivot",
+        "sourceProp": "rotateY",
+        "inputAbsMax": "145deg",
+        "fromPosition": [-0.03, 0.01, 6.59],
+        "toPosition": [0, 0.05, 7.84]
+      }
+    ],
+    "actions": {
+      "turnPage": {
+        "timeline": "turnPage",
+        "sheetNode": "peelPage",
+        "target": "pageTurn",
+        "progressProp": "x-progress",
+        "forward": true,
+        "rockNode": "bookRoot",
+        "rockXProp": "x-bookRockX",
+        "rockYProp": "x-bookRockY",
+        "requireState": "opened"
+      },
+      "turnPageBack": {
+        "timeline": "turnPageBack",
+        "sheetNode": "peelPage",
+        "target": "pageTurn",
+        "progressProp": "x-progress",
+        "forward": false,
+        "rockNode": "bookRoot",
+        "rockXProp": "x-bookRockX",
+        "rockYProp": "x-bookRockY",
+        "requireState": "opened"
+      }
+    },
+    "interaction": {
+      "orbit": {
+        "target": "bookRoot",
+        "yawSensitivity": 0.65,
+        "pitchSensitivity": 0.35,
+        "minPitch": "-42deg",
+        "maxPitch": "48deg",
+        "maxOrbitPitch": "35deg"
+      },
+      "tap": [
+        { "whenState": ["front", "spine", "back"], "transitionTo": "opened" },
+        { "whenState": ["opened"], "maxX": 0.45, "emit": "page.previous" },
+        { "whenState": ["opened"], "minX": 0.45, "emit": "page.next" }
+      ]
+    },
+    "flight": {
+      "timeline": "bookFlight",
+      "target": "transition",
+      "progressProp": "x-flight",
+      "baseStageSize": 224,
+      "stageWidthScale": 2.15,
+      "stageHeightScale": 1.68,
+      "openDelayMs": 45
+    }
+  },
+  "timelines": {
+    "toFront": {
+      "duration": 38,
+      "tracks": [
+        { "target": "transition", "prop": "x-pose", "keys": [[0, 0, "springResponse(0.46, 0.76)"], [38, 1]] },
+        { "target": "transition", "prop": "x-cover", "keys": [[0, 0, "springResponse(0.38, 0.80)"], [34, 1]] },
+        { "target": "transition", "prop": "x-page", "keys": [[0, 0, "springResponse(0.32, 0.84)"], [28, 1]] },
+        { "target": "transition", "prop": "x-lift", "keys": [[0, 0, "easeOut"], [14, 0.08, "easeInOut"], [38, 0]] }
+      ],
+      "cues": [{ "at": 0, "emit": "haptic.flip" }]
+    },
+    "openBook": {
+      "duration": 48,
+      "tracks": [
+        { "target": "transition", "prop": "x-pose", "keys": [[0, 0, "springResponse(0.46, 0.78)"], [48, 1]] },
+        {
+          "target": "transition",
+          "prop": "x-cover",
+          "keys": [[0, 0, "hold"], [4, 0, "springResponse(0.50, 0.74)"], [48, 1]]
+        },
+        {
+          "target": "transition",
+          "prop": "x-page",
+          "keys": [[0, 0, "hold"], [10, 0, "springResponse(0.46, 0.78)"], [48, 1]]
+        },
+        { "target": "transition", "prop": "x-lift", "keys": [[0, 0, "easeOut"], [18, 0.06, "easeInOut"], [48, 0]] }
+      ],
+      "cues": [{ "at": 6, "emit": "haptic.bookOpen" }]
+    },
+    "closeBook": {
+      "duration": 36,
+      "tracks": [
+        { "target": "transition", "prop": "x-pose", "keys": [[0, 0, "springResponse(0.40, 0.90)"], [36, 1]] },
+        { "target": "transition", "prop": "x-cover", "keys": [[0, 0, "springResponse(0.36, 0.98)"], [34, 1]] },
+        { "target": "transition", "prop": "x-page", "keys": [[0, 0, "springResponse(0.28, 1.0)"], [26, 1]] },
+        { "target": "transition", "prop": "x-lift", "keys": [[0, 0, "easeOut"], [36, 0]] }
+      ],
+      "cues": [{ "at": 26, "emit": "haptic.bookClose" }]
+    },
+    "inspectSpine": {
+      "duration": 42,
+      "tracks": [
+        { "target": "transition", "prop": "x-pose", "keys": [[0, 0, "springResponse(0.46, 0.78)"], [42, 1]] },
+        { "target": "transition", "prop": "x-cover", "keys": [[0, 0, "springResponse(0.32, 0.98)"], [30, 1]] },
+        { "target": "transition", "prop": "x-page", "keys": [[0, 0, "springResponse(0.26, 1.0)"], [24, 1]] },
+        { "target": "transition", "prop": "x-lift", "keys": [[0, 0, "easeOut"], [16, 0.08, "easeInOut"], [42, 0]] }
+      ],
+      "cues": [{ "at": 0, "emit": "haptic.flip" }]
+    },
+    "flipToBack": {
+      "duration": 48,
+      "tracks": [
+        { "target": "transition", "prop": "x-pose", "keys": [[0, 0, "springResponse(0.50, 0.76)"], [48, 1]] },
+        { "target": "transition", "prop": "x-cover", "keys": [[0, 0, "springResponse(0.30, 0.98)"], [28, 1]] },
+        { "target": "transition", "prop": "x-page", "keys": [[0, 0, "springResponse(0.24, 1.0)"], [22, 1]] },
+        {
+          "target": "transition",
+          "prop": "x-lift",
+          "keys": [[0, 0, "easeOut"], [20, 0.14, "springResponse(0.44, 0.76)"], [48, 0]]
+        }
+      ],
+      "cues": [{ "at": 0, "emit": "haptic.flip" }]
+    },
+    "turnPage": {
+      "duration": 44,
+      "tracks": [
+        { "target": "pageTurn", "prop": "x-progress", "keys": [[0, 0, "cubic(0.36, 0.04, 0.24, 1.0)"], [44, 1]] },
+        {
+          "target": "pageTurn",
+          "prop": "x-bookRockY",
+          "keys": [[0, 0, "easeOut"], [20, "-2.6deg", "easeInOut"], [44, 0]]
+        },
+        {
+          "target": "pageTurn",
+          "prop": "x-bookRockX",
+          "keys": [[0, 0, "easeOut"], [18, "1.6deg", "easeInOut"], [44, 0]]
+        }
+      ],
+      "cues": [{ "at": 8, "emit": "haptic.pageTurn" }]
+    },
+    "turnPageBack": {
+      "duration": 44,
+      "tracks": [
+        { "target": "pageTurn", "prop": "x-progress", "keys": [[0, 1, "cubic(0.36, 0.04, 0.24, 1.0)"], [44, 0]] },
+        {
+          "target": "pageTurn",
+          "prop": "x-bookRockY",
+          "keys": [[0, 0, "easeOut"], [20, "2.6deg", "easeInOut"], [44, 0]]
+        },
+        {
+          "target": "pageTurn",
+          "prop": "x-bookRockX",
+          "keys": [[0, 0, "easeOut"], [18, "1.6deg", "easeInOut"], [44, 0]]
+        }
+      ],
+      "cues": [{ "at": 8, "emit": "haptic.pageTurn" }]
+    },
+    "bookFlight": {
+      "duration": 36,
+      "tracks": [
+        { "target": "transition", "prop": "x-flight", "keys": [[0, 0, "springResponse(0.38, 0.86)"], [36, 1]] }
+      ]
+    }
+  },
+  "reduceMotion": "skipToEnd"
+}

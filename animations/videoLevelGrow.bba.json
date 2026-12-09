@@ -1,0 +1,46 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "videoLevelGrow",
+  "doc": "iOS VideoLevelGrowAnimator: source-node translation and scale with a centered circular mask. Present 0.42s damping 0.86 velocity 0.4; dismiss 0.32s ease-in. Host binds x-maskRadius to its circular mask.",
+  "fps": 60,
+  "params": {
+    "fromScale": { "default": 0.1 },
+    "fromX": { "default": 0 },
+    "fromY": { "default": 0 },
+    "fromRadius": { "default": 195 },
+    "fromOpacity": { "default": 1 },
+    "toScale": { "default": 1 },
+    "toX": { "default": 0 },
+    "toY": { "default": 0 },
+    "toRadius": { "default": 500 },
+    "toOpacity": { "default": 1 }
+  },
+  "targets": { "content": {} },
+  "timelines": {
+    "show": {
+      "duration": 25.2,
+      "tracks": [
+        { "target": "content", "prop": "scale", "keys": [[0, "fromScale", "spring(0.86,0.4)"], [25.2, "toScale"]] },
+        { "target": "content", "prop": "translateX", "keys": [[0, "fromX", "spring(0.86,0.4)"], [25.2, "toX"]] },
+        { "target": "content", "prop": "translateY", "keys": [[0, "fromY", "spring(0.86,0.4)"], [25.2, "toY"]] },
+        { "target": "content", "prop": "x-maskRadius", "keys": [[0, "fromRadius", "easeInOut"], [25.2, "toRadius"]] },
+        {
+          "target": "content",
+          "prop": "opacity",
+          "keys": [[0, "fromOpacity", "spring(0.86,0.4)"], [25.2, "toOpacity"]]
+        }
+      ]
+    },
+    "hide": {
+      "duration": 19.2,
+      "tracks": [
+        { "target": "content", "prop": "scale", "keys": [[0, "fromScale", "easeIn"], [19.2, "toScale"]] },
+        { "target": "content", "prop": "translateX", "keys": [[0, "fromX", "easeIn"], [19.2, "toX"]] },
+        { "target": "content", "prop": "translateY", "keys": [[0, "fromY", "easeIn"], [19.2, "toY"]] },
+        { "target": "content", "prop": "x-maskRadius", "keys": [[0, "fromRadius", "easeInOut"], [19.2, "toRadius"]] },
+        { "target": "content", "prop": "opacity", "keys": [[0, "fromOpacity", "easeIn"], [19.2, "toOpacity"]] }
+      ]
+    }
+  }
+}

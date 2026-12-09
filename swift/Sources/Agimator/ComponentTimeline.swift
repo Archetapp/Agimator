@@ -1,0 +1,109 @@
+import Foundation
+
+/// A component timeline ready to sample (spec §7.1). Matches `web/src/component-timeline.ts`.
+public struct BBAComponentTimeline: Sendable {
+  public let name: String
+  public let fps: Double
+  public let duration: Double
+  /// Plays again from the start at its end, forever, until stopped (spec §7.1).
+  public let loop: Bool
+  /// Keeps its last frame on screen when it ends, until the host plays again or stops it (spec §7.1).
+  public let hold: Bool
+  /// Tracks on the component's own parts: `target` is the part, `prop` the field.
+  public let tracks: [BBATrack]
+  /// Cues in time order, ties in file order.
+  public let cues: [BBACue]
+
+  static let adds: Set<String> = ["translateX", "translateY"]
+  static let multiplies: Set<String> = ["scale", "scaleX", "scaleY"]
+
+  /// Every track's value at `frame`, by part then field. Tracks on one field stack: translations add, scales multiply, others take the later track.
+  public func sample(atFrame frame: Double) -> [String: [String: Double]] {
+    var values: [String: [String: Double]] = [:]
+    for track in tracks {
+      guard let next = track.value(atFrame: frame, fps: fps).scalar else { continue }
+      let previous = values[track.target]?[track.prop]
+      let value: Double
+      if let previous, Self.adds.contains(track.prop) {
+        value = previous + next
+      } else if let previous, Self.multiplies.contains(track.prop) {
+        value = previous * next
+      } else {
+        value = next
+      }
+      values[track.target, default: [:]][track.prop] = value
+    }
+    return values
+  }
+
+  /// Cues in `(from, to]`; pass `from = -1` at the start so frame-0 cues fire.
+  public func cues(after from: Double, through to: Double) -> [BBACue] {
+    cues.filter { $0.frame > from && $0.frame <= to }
+  }
+
+  /// The looks with a timeline frame on top: translations add to the state's, scales multiply it, other fields replace it.
+  public static func apply(_ frame: [String: [String: Double]], to looks: [String: BBALook])
+    -> [String: BBALook]
+  {
+    var result = looks
+    for (part, values) in frame {
+      guard var look = result[part] else { continue }
+      for (field, amount) in values {
+        let base = look[field]?.number
+        if adds.contains(field) {
+          look[field] = .number((base ?? 0) + amount)
+        } else if multiplies.contains(field) {
+          look[field] = .number((base ?? 1) * amount)
+        } else {
+          look[field] = .number(amount)
+        }
+      }
+      result[part] = look
+    }
+    return result
+  }
+}
+
+extension BBAComponent {
+  /// Resolves the timeline `name` with these props and params (over the
+  /// timeline's defaults). Keys and cue frames may be expressions over the
+  /// number and bool props, the params, `fps`, and `width` and `height`: the
+  /// component's laid-out `size`, so a motion can scale with the element.
+  public func prepareTimeline(
+    _ name: String, props: [String: BBAPropValue], fps: Double, params: [String: Double] = [:],
+    size: (width: Double, height: Double) = (0, 0)
+  ) throws -> BBAComponentTimeline {
+    guard let raw = timelines.first(where: { $0.name == name })?.timeline else {
+      throw BBAComponentError(description: "No timeline named \"\(name)\"")
+    }
+    var scope = Self.scope(props)
+    scope["fps"] = fps
+    scope["width"] = size.width
+    scope["height"] = size.height
+    for param in raw.params { scope[param.name] = params[param.name] ?? param.defaultValue }
+    let path = "component.timelines.\(name)"
+    let tracks = try raw.tracks.enumerated().map { index, track in
+      let keys = try track.keys.enumerated().map { keyIndex, key in
+        BBAKey(
+          frame: try Self.number(key.frame, scope, "\(path).tracks[\(index)].keys[\(keyIndex)][0]"),
+          value: .scalar(
+            try Self.number(key.value, scope, "\(path).tracks[\(index)].keys[\(keyIndex)][1]")),
+          easing: try BBAEasing(parsing: key.easing))
+      }
+      return BBATrack(
+        target: track.part, prop: track.field, kind: .scalar,
+        keys: keys.enumerated().sorted {
+          $0.element.frame != $1.element.frame
+            ? $0.element.frame < $1.element.frame : $0.offset < $1.offset
+        }.map(\.element))
+    }
+    let cues = try raw.cues.enumerated().map { order, cue in
+      BBACue(
+        frame: try Self.number(cue.at, scope, "\(path).cues[\(order)].at"), emit: cue.emit,
+        value: cue.value, order: order)
+    }.sorted { $0.frame != $1.frame ? $0.frame < $1.frame : $0.order < $1.order }
+    return BBAComponentTimeline(
+      name: name, fps: fps, duration: try Self.number(raw.duration, scope, "\(path).duration"),
+      loop: raw.loop, hold: raw.hold, tracks: tracks, cues: cues)
+  }
+}

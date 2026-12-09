@@ -1,0 +1,39 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "tabSelection",
+  "doc": "The tab bar's selection capsule behind the selected tab, which slides from tab to tab. Source: iOS RainbowTabBar+Selection (selectionIndicator): text.primary at 0.08 / 0.14, a 1pt 0.4 text.primary rim under Increase Contrast, a capsule on the bottom bar and a 14pt-corner rounded rect on the vertical rail.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "cornerRadius": {
+        "type": "number",
+        "default": 24,
+        "doc": "Half the shorter side on the bottom bar; 14 on the vertical rail"
+      },
+      "increasedContrast": { "type": "bool", "default": false }
+    },
+    "width": "fill",
+    "height": "fill",
+    "parts": { "capsule": { "type": "rect", "cornerRadius": "cornerRadius", "fill": "token:tabBar.selectionFill" } },
+    "variants": {
+      "increasedContrast": {
+        "true": { "capsule.stroke": "token:shared.text.primary alpha(0.4)", "capsule.strokeWidth": 1 }
+      }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "none" },
+    "timelines": {
+      "slide": {
+        "doc": "The capsule slides in from the old tab: the host moves it to the new tab and plays this with the old place's offset, on a 0.38s UIKit spring, damping 0.78 (layoutSelectionIndicator).",
+        "duration": 22.8,
+        "params": { "fromX": { "default": 0 }, "fromY": { "default": 0 } },
+        "tracks": [
+          { "part": "capsule", "field": "translateX", "keys": [[0, "fromX", "spring(0.78)"], [22.8, 0]] },
+          { "part": "capsule", "field": "translateY", "keys": [[0, "fromY", "spring(0.78)"], [22.8, 0]] }
+        ]
+      }
+    }
+  }
+}

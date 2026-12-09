@@ -1,0 +1,81 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "pathCoinDropIn",
+  "doc": "A coin dropping onto the path when the Up Next card adds a later day, either falling from straight above or thrown on an arc from the card. It tumbles end over end while its footprint spreads under it, then clatters flat. Source: iOS PathNodeButton+DropIn.swift, web use-coin-celebration.tsx.",
+  "fps": 60,
+  "params": {
+    "unit": { "default": 1, "doc": "Screen points per design point; the coin is 84 design points wide" },
+    "flips": { "default": 2, "doc": "Full end-over-end turns during the fall" },
+    "fromX": { "default": 0, "doc": "Throw origin's x relative to the landing spot, in screen points" },
+    "fromY": { "default": -200, "doc": "Throw origin's y relative to the landing spot, in screen points" }
+  },
+  "targets": {
+    "coin": { "doc": "The coin rig's stage, sitting at the coin's resting spot" },
+    "spin": { "doc": "The rig's spin layer, resting at the coin's tilt, inside a perspective stage" },
+    "shadow": { "doc": "The footprint on the path under the coin" }
+  },
+  "timelines": {
+    "fall": {
+      "doc": "Gravity fall from straight above. The host swaps back to the drawn coin on landed and releases its press on settled.",
+      "duration": 54,
+      "tracks": [
+        { "target": "coin", "prop": "translateY", "keys": [[0, "-170u", "cubic(.55,0,.9,.6)"], [44, 0]] },
+        { "target": "coin", "prop": "scale", "keys": [[0, 0.7, "easeOut"], [44, 1]] },
+        { "target": "coin", "prop": "opacity", "keys": [[0, 0, "easeOut"], [4, 1, "easeOut"], [44, 1]] },
+        { "target": "spin", "prop": "rotateX", "keys": [[0, "2*pi*flips", "cubic(.25,.5,.45,1)"], [44, 0]] },
+        { "target": "shadow", "prop": "scale", "keys": [[0, 0.3, "easeIn"], [44, 1]] },
+        { "target": "shadow", "prop": "opacity", "keys": [[0, 0, "easeIn"], [44, 1]] }
+      ],
+      "cues": [
+        { "at": 0, "emit": "haptic.start", "value": 0.55 },
+        { "at": "44*0.13", "emit": "haptic.tick", "doc": "Each time the flip passes edge-on" },
+        { "at": "44*0.29", "emit": "haptic.tick" },
+        { "at": "44*0.5", "emit": "haptic.tick" },
+        { "at": "44*0.74", "emit": "haptic.tick" },
+        { "at": 44, "emit": "landed" },
+        { "at": 44, "emit": "haptic.land", "value": 1 },
+        { "at": 49, "emit": "haptic.land", "value": 0.45 },
+        { "at": 53, "emit": "haptic.land", "value": 0.22 },
+        { "at": 54, "emit": "settled" }
+      ]
+    },
+    "throw": {
+      "doc": "Thrown on an arc from (fromX, fromY), growing from small as it leaves the card. Same tumble, footprint and clatter as the fall.",
+      "duration": 54,
+      "tracks": [
+        {
+          "target": "coin",
+          "prop": "translateX",
+          "keys": [[0, "fromX"], [44, 0]],
+          "doc": "Steady across, like a thrown object"
+        },
+        { "target": "coin", "prop": "translateY", "keys": [[0, "fromY", "quadOut"], [44, 0]] },
+        {
+          "target": "coin",
+          "prop": "translateY",
+          "keys": [[0, 0, "quadOut"], [22, "(min(fromY,0)-110u)/2", "quadIn"], [44, 0]],
+          "doc": "With the track above, the quadratic arc that peaks 110u above the higher end"
+        },
+        { "target": "coin", "prop": "scale", "keys": [[0, 0.4, "easeOut"], ["44*0.45", 1.05, "easeOut"], [44, 1]] },
+        { "target": "coin", "prop": "opacity", "keys": [[0, 0, "easeOut"], [4, 1, "easeOut"], [44, 1]] },
+        { "target": "spin", "prop": "rotateX", "keys": [[0, "2*pi*flips", "cubic(.25,.5,.45,1)"], [44, 0]] },
+        { "target": "shadow", "prop": "scale", "keys": [[0, 0.3, "easeIn"], [44, 1]] },
+        { "target": "shadow", "prop": "opacity", "keys": [[0, 0, "easeIn"], [44, 1]] }
+      ],
+      "cues": [
+        { "at": 0, "emit": "haptic.start", "value": 0.55 },
+        { "at": "44*0.13", "emit": "haptic.tick", "doc": "Each time the flip passes edge-on" },
+        { "at": "44*0.29", "emit": "haptic.tick" },
+        { "at": "44*0.5", "emit": "haptic.tick" },
+        { "at": "44*0.74", "emit": "haptic.tick" },
+        { "at": 44, "emit": "landed" },
+        { "at": 44, "emit": "haptic.land", "value": 1 },
+        { "at": 49, "emit": "haptic.land", "value": 0.45 },
+        { "at": 53, "emit": "haptic.land", "value": 0.22 },
+        { "at": 54, "emit": "settled" }
+      ]
+    }
+  },
+  "reduceMotion": "skipToEnd"
+}

@@ -1,0 +1,1299 @@
+import { useSyncExternalStore } from "react";
+import { checkTheme, type Appearance, type Theme } from "../../web/src/index.js";
+import { findPart, isObject, Workspace, type AgentWidget, type ArgSpec, type Json, type JsonObject, type StagedSummary, type WorkspaceDocument } from "../core/index.js";
+import { agentBriefForDocument, agentBriefForWorkspace } from "../../tools/bba/agent-export.js";
+import { formatDocumentText } from "../../tools/bba/format.js";
+
+/** A command as the server describes it (everything but `run`). */
+export interface CommandSpec {
+  name: string;
+  title: string;
+  doc: string;
+  area: "document" | "component" | "timeline" | "scene3d";
+  args: Record<string, ArgSpec>;
+  shortcut?: string;
+}
+
+/** Undo, redo and unsaved documents, as the server reports them. */
+export interface Status {
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel: string | null;
+  dirty: string[];
+  staged: StagedSummary;
+}
+
+/** The editor's main areas, matching the nav rail. */
+export type Area = "components" | "animations" | "theme";
+
+/** Categories inside the Theme & Design System Studio. */
+export type ThemeSection = "colors" | "fonts" | "textStyles" | "radii" | "spacing" | "shadows" | "motion";
+
+/** What is selected. Fields that don't apply are null. */
+export interface Selection {
+  doc: string | null;
+  part: string | null;
+  /** Selected 2D animation scene node (emitter, shape, strokes) or target. */
+  node: string | null;
+  state: string | null;
+  timeline: string | null;
+  track: number | null;
+  key: number | null;
+  cue: number | null;
+}
+
+/** One row of a context menu. A row with `items` opens a submenu. */
+export interface MenuItem {
+  label: string;
+  shortcut?: string;
+  disabled?: boolean;
+  danger?: boolean;
+  run?: () => void;
+  items?: MenuItem[];
+}
+
+/** A reference image attached to a user chat message. */
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  dataUrl: string;
+}
+
+/** Summary of a persisted Agent Dock chat thread. */
+export interface ChatThreadSummary {
+  id: string;
+  title: string;
+  scope: ChatScope;
+  messageCount: number;
+  updatedAt: number;
+}
+
+/** One row of the dock's conversation. */
+export type ChatItem =
+  | { kind: "user"; text: string; context: string; steer?: boolean; attachments?: ChatAttachment[] }
+  | { kind: "assistant"; text: string }
+  | { kind: "tool"; id: string; name: string; input: Json; status: "running" | "ok" | "error"; text?: string; image?: string }
+  | { kind: "widget"; id: string; widget: AgentWidget }
+  | { kind: "error"; text: string };
+
+export type ProviderId = "claude" | "chatgpt" | "google";
+export type AuthMethod = "account" | "api_key";
+
+export interface ProviderStatus {
+  id: ProviderId;
+  label: string;
+  vendor: string;
+  connected: boolean;
+  activeMethod: AuthMethod | null;
+  preferredMethod: AuthMethod | null;
+  model: string;
+  models: Array<{ id: string; label: string }>;
+  account: {
+    cliInstalled: boolean;
+    loggedIn: boolean;
+    detail: string | null;
+    installHint: string;
+  };
+  apiKey: {
+    configured: boolean;
+    source: "stored" | "env" | null;
+    masked: string | null;
+    keyUrl: string;
+    placeholder: string;
+  };
+  extra: {
+    googleCloudProject?: string;
+  };
+}
+
+export interface LoginSession {
+  id: string;
+  provider: ProviderId;
+  status: "pending" | "success" | "error" | "cancelled";
+  message: string;
+  url?: string;
+  code?: string;
+  startedAt: number;
+}
+
+export interface ProvidersSnapshot {
+  activeProvider: ProviderId | null;
+  providers: ProviderStatus[];
+  login: LoginSession | null;
+}
+
+/** Whether the Agent Dock targets the active editor selection or chats freely / creates something new. */
+export type ChatScope = "selection" | "workspace";
+
+/** What kind of new document the Create with Agent popup can generate. */
+export type CreateKind = "component" | "animation" | "scene3d";
+
+/** The agent dock: whether it is open, active provider auth, and the conversation. */
+export interface DockState {
+  open: boolean;
+  available: boolean;
+  reason: string;
+  provider: ProviderId | null;
+  providerLabel: string | null;
+  method: AuthMethod | null;
+  model: string | null;
+  providers: ProviderStatus[];
+  providersLoading: boolean;
+  providersError: string | null;
+  login: LoginSession | null;
+  authOpen: boolean;
+  busy: boolean;
+  items: ChatItem[];
+  unticked: number[];
+  draft: string;
+  /** "selection" attaches the active canvas document; "workspace" detaches so you can describe new components freely. */
+  scope: ChatScope;
+  activeThreadId: string | null;
+  threads: ChatThreadSummary[];
+}
+
+export interface StudioState {
+  loaded: boolean;
+  documents: Record<string, WorkspaceDocument>;
+  theme: Theme | null;
+  themeRaw: JsonObject | null;
+  themeSection: ThemeSection;
+  themeSelection: string | null;
+  themeNamespace: string | null;
+  themePreviewText: string;
+  commands: CommandSpec[];
+  status: Status;
+  area: Area;
+  selection: Selection;
+  hoveredPart: string | null;
+  appearance: Appearance;
+  previewProps: Record<string, Record<string, Json>>;
+  /** Live interactive overrides for animation document params (not persisted until user commits as default). */
+  paramOverrides: Record<string, Record<string, number>>;
+  frame: number;
+  playing: boolean;
+  playbackSpeed: number;
+  loop: boolean;
+  canvasZoom: number;
+  showGuides: boolean;
+  bottomHeight: number;
+  sourceOpen: boolean;
+  menu: { x: number; y: number; items: MenuItem[] } | null;
+  palette: { open: boolean; command: string | null; args: Record<string, Json> };
+  toast: { text: string; kind: "ok" | "error" } | null;
+  dock: DockState;
+  /** Which of the inspector and the dock shows when the window is too narrow for both. */
+  rightTab: "design" | "agent";
+  /** The width components are previewed at; null fills the panel up to 360. */
+  previewWidth: number | null;
+  /** A document as it would be mid-drag, shown live and committed as one command on release. */
+  draft: { doc: string; raw: JsonObject } | null;
+  /** When true, the Studio canvas automatically follows and spotlights documents as the Agent creates or edits them live. */
+  followAgent: boolean;
+  /** Most recent live edit made by an agent, shown as a subtle live spotlight pulse on the canvas. */
+  agentActivity: { doc: string; label: string; command: string; at: number } | null;
+  /** Interactive 3D stage mode: inspecting a Pose, scrubbing a From→To Transition, or scrubbing an Action. */
+  scene3dStage: {
+    mode: "pose" | "transition" | "action";
+    fromState: string | null;
+    toState: string | null;
+    action: string | null;
+  };
+}
+
+const EMPTY_SELECTION: Selection = { doc: null, part: null, node: null, state: null, timeline: null, track: null, key: null, cue: null };
+const DEFAULT_SCENE3D_STAGE: StudioState["scene3dStage"] = { mode: "pose", fromState: null, toState: null, action: null };
+export const VIEW_STORAGE_KEY = "agimator.studio.view.v1";
+
+const VALID_AREAS = new Set<Area>(["components", "animations", "theme"]);
+const VALID_THEME_SECTIONS = new Set<ThemeSection>(["colors", "fonts", "textStyles", "radii", "spacing", "shadows", "motion"]);
+
+export interface PersistedStudioView {
+  appearance?: Appearance;
+  area?: Area;
+  selection?: Selection;
+  themeSection?: ThemeSection;
+  themeSelection?: string | null;
+  themeNamespace?: string | null;
+  dockOpen?: boolean;
+  rightTab?: "design" | "agent";
+  previewWidth?: number | null;
+  showGuides?: boolean;
+  canvasZoom?: number;
+  bottomHeight?: number;
+  loop?: boolean;
+  playbackSpeed?: number;
+  followAgent?: boolean;
+  scene3dStage?: StudioState["scene3dStage"];
+}
+
+function asNullableString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function asNullableNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** Parses persisted Studio view preferences from a storage object (defaults to window.localStorage). */
+export function readPersistedView(storage?: Pick<Storage, "getItem"> | null): PersistedStudioView {
+  try {
+    const target = storage ?? (typeof localStorage !== "undefined" ? localStorage : null);
+    if (!target) return {};
+    const raw = target.getItem(VIEW_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") return {};
+    const out: PersistedStudioView = {};
+    if (parsed.appearance === "light" || parsed.appearance === "dark") out.appearance = parsed.appearance;
+    if (typeof parsed.area === "string" && VALID_AREAS.has(parsed.area as Area)) out.area = parsed.area as Area;
+    if (typeof parsed.themeSection === "string" && VALID_THEME_SECTIONS.has(parsed.themeSection as ThemeSection)) {
+      out.themeSection = parsed.themeSection as ThemeSection;
+    }
+    if (parsed.themeSelection === null || typeof parsed.themeSelection === "string") out.themeSelection = parsed.themeSelection;
+    if (parsed.themeNamespace === null || typeof parsed.themeNamespace === "string") out.themeNamespace = parsed.themeNamespace;
+    if (typeof parsed.dockOpen === "boolean") out.dockOpen = parsed.dockOpen;
+    if (parsed.rightTab === "design" || parsed.rightTab === "agent") out.rightTab = parsed.rightTab;
+    if (parsed.previewWidth === null || (typeof parsed.previewWidth === "number" && Number.isFinite(parsed.previewWidth))) {
+      out.previewWidth = parsed.previewWidth;
+    }
+    if (typeof parsed.showGuides === "boolean") out.showGuides = parsed.showGuides;
+    if (typeof parsed.canvasZoom === "number" && Number.isFinite(parsed.canvasZoom) && parsed.canvasZoom > 0) {
+      out.canvasZoom = parsed.canvasZoom;
+    }
+    if (typeof parsed.bottomHeight === "number" && Number.isFinite(parsed.bottomHeight) && parsed.bottomHeight >= 100) {
+      out.bottomHeight = parsed.bottomHeight;
+    }
+    if (typeof parsed.loop === "boolean") out.loop = parsed.loop;
+    if (typeof parsed.playbackSpeed === "number" && Number.isFinite(parsed.playbackSpeed) && parsed.playbackSpeed > 0) {
+      out.playbackSpeed = parsed.playbackSpeed;
+    }
+    if (typeof parsed.followAgent === "boolean") out.followAgent = parsed.followAgent;
+    if (parsed.selection && typeof parsed.selection === "object") {
+      const s = parsed.selection as Record<string, unknown>;
+      out.selection = {
+        doc: asNullableString(s.doc),
+        part: asNullableString(s.part),
+        node: asNullableString(s.node),
+        state: asNullableString(s.state),
+        timeline: asNullableString(s.timeline),
+        track: asNullableNumber(s.track),
+        key: asNullableNumber(s.key),
+        cue: asNullableNumber(s.cue),
+      };
+    }
+    if (parsed.scene3dStage && typeof parsed.scene3dStage === "object") {
+      const st = parsed.scene3dStage as Record<string, unknown>;
+      const mode = st.mode === "transition" || st.mode === "action" ? st.mode : "pose";
+      out.scene3dStage = {
+        mode,
+        fromState: asNullableString(st.fromState),
+        toState: asNullableString(st.toState),
+        action: asNullableString(st.action),
+      };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function extractPersistedView(s: Pick<
+  StudioState,
+  | "appearance"
+  | "area"
+  | "selection"
+  | "themeSection"
+  | "themeSelection"
+  | "themeNamespace"
+  | "rightTab"
+  | "previewWidth"
+  | "showGuides"
+  | "canvasZoom"
+  | "bottomHeight"
+  | "loop"
+  | "playbackSpeed"
+  | "followAgent"
+  | "scene3dStage"
+> & { dock: Pick<DockState, "open"> }): PersistedStudioView {
+  return {
+    appearance: s.appearance,
+    area: s.area,
+    selection: s.selection,
+    themeSection: s.themeSection,
+    themeSelection: s.themeSelection,
+    themeNamespace: s.themeNamespace,
+    dockOpen: s.dock.open,
+    rightTab: s.rightTab,
+    previewWidth: s.previewWidth,
+    showGuides: s.showGuides,
+    canvasZoom: s.canvasZoom,
+    bottomHeight: s.bottomHeight,
+    loop: s.loop,
+    playbackSpeed: s.playbackSpeed,
+    followAgent: s.followAgent,
+    scene3dStage: s.scene3dStage,
+  };
+}
+
+let lastPersistedJson = "";
+
+function persistView(next: StudioState): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const serialized = JSON.stringify(extractPersistedView(next));
+    if (serialized === lastPersistedJson) return;
+    lastPersistedJson = serialized;
+    localStorage.setItem(VIEW_STORAGE_KEY, serialized);
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+const initialView = readPersistedView();
+
+let state: StudioState = {
+  loaded: false,
+  documents: {},
+  theme: null,
+  themeRaw: null,
+  themeSection: initialView.themeSection ?? "colors",
+  themeSelection: initialView.themeSelection ?? null,
+  themeNamespace: initialView.themeNamespace ?? null,
+  themePreviewText: "The quick brown fox jumps over 123",
+  commands: [],
+  status: { canUndo: false, canRedo: false, undoLabel: null, dirty: [], staged: { count: 0, documents: [], changes: [], personEdited: [] } },
+  area: initialView.area ?? "components",
+  selection: initialView.selection ?? EMPTY_SELECTION,
+  hoveredPart: null,
+  appearance: initialView.appearance ?? "light",
+  previewProps: {},
+  paramOverrides: {},
+  frame: 0,
+  playing: false,
+  playbackSpeed: initialView.playbackSpeed ?? 1,
+  loop: initialView.loop ?? false,
+  canvasZoom: initialView.canvasZoom ?? 1,
+  showGuides: initialView.showGuides ?? true,
+  bottomHeight: initialView.bottomHeight ?? 268,
+  sourceOpen: false,
+  menu: null,
+  palette: { open: false, command: null, args: {} },
+  toast: null,
+  dock: {
+    open: initialView.dockOpen ?? false,
+    available: false,
+    reason: "",
+    provider: null,
+    providerLabel: null,
+    method: null,
+    model: null,
+    providers: [],
+    providersLoading: true,
+    providersError: null,
+    login: null,
+    authOpen: false,
+    busy: false,
+    items: [],
+    unticked: [],
+    draft: "",
+    scope: "selection",
+    activeThreadId: null,
+    threads: [],
+  },
+  rightTab: initialView.rightTab ?? "design",
+  previewWidth: initialView.previewWidth ?? null,
+  draft: null,
+  followAgent: initialView.followAgent ?? true,
+  agentActivity: null,
+  scene3dStage: initialView.scene3dStage ?? DEFAULT_SCENE3D_STAGE,
+};
+const listeners = new Set<() => void>();
+let toastTimer = 0;
+let agentActivityTimer = 0;
+
+/** The current state, for event handlers. */
+export function current(): StudioState {
+  return state;
+}
+
+/** Changes the state and re-renders subscribers. */
+export function update(change: Partial<StudioState> | ((previous: StudioState) => Partial<StudioState>)): void {
+  state = { ...state, ...(typeof change === "function" ? change(state) : change) };
+  persistView(state);
+  for (const listener of listeners) listener();
+}
+
+/** The whole editor state, re-rendering on every change. */
+export function useStudio(): StudioState {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => state,
+  );
+}
+
+export function toast(text: string, kind: "ok" | "error" = "ok"): void {
+  window.clearTimeout(toastTimer);
+  update({ toast: { text, kind } });
+  toastTimer = window.setTimeout(() => update({ toast: null }), kind === "error" ? 6000 : 2500);
+}
+
+/** Changes the selection; picking a different document resets the rest. */
+export function select(change: Partial<Selection>): void {
+  update((previous) => {
+    const docChanged = change.doc !== undefined && change.doc !== previous.selection.doc;
+    const base = docChanged ? { ...EMPTY_SELECTION } : previous.selection;
+    return {
+      selection: { ...base, ...change },
+      menu: null,
+      ...(docChanged ? { frame: 0, playing: false, hoveredPart: null, scene3dStage: { mode: "pose", fromState: null, toState: null, action: null } } : {}),
+    };
+  });
+}
+
+function findScene3DNode(nodes: Json | undefined, target: string): boolean {
+  if (!Array.isArray(nodes)) return false;
+  for (const node of nodes) {
+    if (!isObject(node)) continue;
+    if (node.name === target) return true;
+    if (findScene3DNode(node.children, target)) return true;
+  }
+  return false;
+}
+
+/** The selection with anything that no longer exists (after an undo, a delete or an agent's change) dropped. */
+function validSelection(selection: Selection, documents: Record<string, WorkspaceDocument>): Selection {
+  const document = selection.doc ? documents[selection.doc] : undefined;
+  if (!document) return EMPTY_SELECTION;
+  const next = { ...selection };
+  const component = document.raw.component as JsonObject | undefined;
+  if (component) {
+    const states = (component.states ?? {}) as JsonObject;
+    if (next.state && !(next.state in states)) next.state = null;
+    if (next.part && !findPart(component, next.part)) next.part = null;
+  }
+  const scene3d = isObject(document.raw.scene3d) ? (document.raw.scene3d as JsonObject) : undefined;
+  if (scene3d) {
+    const states = isObject(scene3d.states) ? (scene3d.states as JsonObject) : {};
+    if (next.state && !(next.state in states)) next.state = null;
+    if (next.part && !findScene3DNode(scene3d.nodes, next.part)) next.part = null;
+  }
+  const nodes = isObject(document.raw.nodes) ? (document.raw.nodes as JsonObject) : {};
+  const targets = isObject(document.raw.targets) ? (document.raw.targets as JsonObject) : {};
+  if (next.node && !(next.node in nodes) && !(next.node in targets)) next.node = null;
+  const timelines = ((component ? component.timelines : document.raw.timelines) ?? {}) as Record<string, JsonObject>;
+  if (next.timeline && !timelines[next.timeline]) next.timeline = null;
+  const timeline = timelines[next.timeline ?? Object.keys(timelines)[0] ?? ""];
+  const tracks = (timeline?.tracks ?? []) as JsonObject[];
+  if (next.track !== null && !tracks[next.track]) Object.assign(next, { track: null, key: null });
+  if (next.track !== null && next.key !== null && !(tracks[next.track]!.keys as Json[])[next.key]) next.key = null;
+  if (next.cue !== null && !((timeline?.cues ?? []) as Json[])[next.cue]) next.cue = null;
+  return next;
+}
+
+/** Resolves the restored area, selection, and 3D stage against the loaded workspace documents. */
+export function resolveRestoredView(
+  saved: Pick<StudioState, "area" | "selection" | "scene3dStage">,
+  documents: Record<string, WorkspaceDocument>,
+): Pick<StudioState, "area" | "selection" | "scene3dStage"> {
+  const area = saved.area;
+  let selection: Selection;
+  if (area === "theme") {
+    selection = saved.selection.doc && documents[saved.selection.doc] ? validSelection(saved.selection, documents) : EMPTY_SELECTION;
+  } else if (saved.selection.doc && documents[saved.selection.doc]) {
+    selection = validSelection(saved.selection, documents);
+  } else {
+    const preferredKind = area === "animations" ? "animation" : "component";
+    const first =
+      Object.values(documents)
+        .filter((document) => document.kind === preferredKind)
+        .sort((a, b) => a.name.localeCompare(b.name))[0]?.name ??
+      Object.keys(documents).sort()[0] ??
+      null;
+    selection = { ...EMPTY_SELECTION, doc: first };
+  }
+
+  let scene3dStage = DEFAULT_SCENE3D_STAGE;
+  const activeDoc = selection.doc ? documents[selection.doc] : undefined;
+  const scene3d = activeDoc && isObject(activeDoc.raw.scene3d) ? (activeDoc.raw.scene3d as JsonObject) : undefined;
+  if (scene3d) {
+    const states = isObject(scene3d.states) ? scene3d.states : {};
+    const actions = isObject(scene3d.actions) ? scene3d.actions : {};
+    const fromState = saved.scene3dStage.fromState && saved.scene3dStage.fromState in states ? saved.scene3dStage.fromState : null;
+    const toState = saved.scene3dStage.toState && saved.scene3dStage.toState in states ? saved.scene3dStage.toState : null;
+    const action = saved.scene3dStage.action && saved.scene3dStage.action in actions ? saved.scene3dStage.action : null;
+    const mode =
+      saved.scene3dStage.mode === "transition" && fromState && toState
+        ? "transition"
+        : saved.scene3dStage.mode === "action" && action
+          ? "action"
+          : "pose";
+    scene3dStage = { mode, fromState, toState, action };
+  }
+
+  return { area, selection, scene3dStage };
+}
+
+/** Computes how the Studio canvas should focus so the user watches an agent build live. */
+export function agentFollowUpdate(
+  previous: Pick<StudioState, "area" | "selection" | "frame" | "followAgent">,
+  documents: Record<string, WorkspaceDocument>,
+  status: Status,
+  changedNames: string[],
+): Partial<StudioState> {
+  const latest = status.staged.changes.at(-1);
+  const cmd = latest?.command ?? "";
+  const args = latest?.args ?? {};
+  const targetDocName =
+    (typeof args.doc === "string" && documents[args.doc] ? args.doc : null) ??
+    (typeof args.name === "string" && documents[args.name] ? args.name : null) ??
+    (typeof args.as === "string" && documents[args.as] ? args.as : null) ??
+    changedNames.find((name) => Boolean(documents[name])) ??
+    null;
+
+  if (!targetDocName) return {};
+  const docObj = documents[targetDocName]!;
+  const activity = {
+    doc: targetDocName,
+    label: latest?.label ?? `Updated ${targetDocName}`,
+    command: cmd || "agent.edit",
+    at: Date.now(),
+  };
+
+  if (!previous.followAgent) return { agentActivity: activity };
+
+  const isComponentTimelineCmd =
+    docObj.kind === "component" &&
+    /Timeline|Track|Cue/.test(cmd);
+  const nextArea: Area =
+    docObj.kind === "component"
+      ? isComponentTimelineCmd
+        ? "animations"
+        : "components"
+      : "animations";
+
+  const docChanged = previous.selection.doc !== targetDocName;
+  const baseSel: Selection = docChanged ? { ...EMPTY_SELECTION, doc: targetDocName } : { ...previous.selection, doc: targetDocName };
+
+  if (typeof args.part === "string") baseSel.part = args.part;
+  else if (cmd.startsWith("scene3d.") && cmd !== "scene3d.create" && typeof args.name === "string") baseSel.part = args.name;
+
+  if (typeof args.state === "string") baseSel.state = args.state;
+  else if (typeof args.to === "string" && cmd === "component.renameState") baseSel.state = args.to;
+
+  if (typeof args.timeline === "string") baseSel.timeline = args.timeline;
+  else if (isComponentTimelineCmd && !baseSel.timeline) {
+    const tls = isObject(docObj.raw.component) && isObject(docObj.raw.component.timelines) ? Object.keys(docObj.raw.component.timelines) : [];
+    baseSel.timeline = tls[0] ?? null;
+  }
+
+  let nextFrame = docChanged ? 0 : previous.frame;
+  if (typeof args.at === "number" && Number.isFinite(args.at)) {
+    nextFrame = args.at;
+  } else if (Array.isArray(args.keys) && args.keys.length > 0) {
+    const lastKey = args.keys[args.keys.length - 1];
+    if (Array.isArray(lastKey) && typeof lastKey[0] === "number" && Number.isFinite(lastKey[0])) {
+      nextFrame = lastKey[0];
+    }
+  }
+
+  return {
+    area: nextArea,
+    selection: validSelection(baseSel, documents),
+    frame: nextFrame,
+    playing: false,
+    agentActivity: activity,
+    ...(docChanged ? { hoveredPart: null, scene3dStage: { mode: "pose", fromState: null, toState: null, action: null } } : {}),
+  };
+}
+
+function applyDocuments(documents: Record<string, WorkspaceDocument | null>, status: Status, source?: string): void {
+  const changedNames = Object.keys(documents);
+  update((previous) => {
+    const next = { ...previous.documents };
+    for (const [name, document] of Object.entries(documents)) {
+      if (document) next[name] = document;
+      else delete next[name];
+    }
+    const clearDraft = previous.draft && changedNames.includes(previous.draft.doc) ? { draft: null } : {};
+    const baseStatus = { canUndo: status.canUndo, canRedo: status.canRedo, undoLabel: status.undoLabel, dirty: status.dirty, staged: status.staged };
+    if (source === "agent" && changedNames.length > 0) {
+      const follow = agentFollowUpdate(previous, next, status, changedNames);
+      return {
+        documents: next,
+        status: baseStatus,
+        selection: follow.selection ?? validSelection(previous.selection, next),
+        ...follow,
+        ...clearDraft,
+      };
+    }
+    const selection = validSelection(previous.selection, next);
+    return { documents: next, status: baseStatus, selection, ...clearDraft };
+  });
+  if (source === "agent" && changedNames.length > 0 && typeof window !== "undefined") {
+    window.clearTimeout(agentActivityTimer);
+    agentActivityTimer = window.setTimeout(() => update({ agentActivity: null }), 4500);
+  }
+}
+
+async function post(path: string, body?: unknown): Promise<{ ok: boolean; json: Record<string, unknown> }> {
+  const response = await fetch(path, { method: "POST", cache: "no-store", body: body === undefined ? null : JSON.stringify(body) });
+  return { ok: response.ok, json: (await response.json()) as Record<string, unknown> };
+}
+
+/** Loads the workspace and follows changes made elsewhere (another window, and agents from step 3). */
+export async function load(): Promise<void> {
+  const snapshot = (await (await fetch("/api/workspace", { cache: "no-store" })).json()) as Status & {
+    documents: WorkspaceDocument[];
+    theme: JsonObject | null;
+    commands: CommandSpec[];
+  };
+  const documents = Object.fromEntries(snapshot.documents.map((document) => [document.name, document]));
+  const theme = snapshot.theme ? (checkTheme(snapshot.theme).theme ?? null) : null;
+  const restored = resolveRestoredView(state, documents);
+  update({
+    loaded: true,
+    documents,
+    theme,
+    themeRaw: snapshot.theme,
+    commands: snapshot.commands,
+    status: snapshot,
+    area: restored.area,
+    selection: restored.selection,
+    scene3dStage: restored.scene3dStage,
+  });
+  void loadChat();
+  const events = new EventSource("/api/events");
+  events.addEventListener("chat", (message) => chatEvent(JSON.parse((message as MessageEvent<string>).data) as { type: string } & Record<string, unknown>));
+  events.addEventListener("providers", (message) => {
+    const payload = JSON.parse((message as MessageEvent<string>).data) as ProviderPayload;
+    applyProviderPayload(payload);
+  });
+  events.addEventListener("threads", (message) => {
+    const payload = JSON.parse((message as MessageEvent<string>).data) as {
+      activeThreadId?: string;
+      threads?: ChatThreadSummary[];
+    };
+    if (Array.isArray(payload.threads)) {
+      updateDock({
+        threads: payload.threads,
+        ...(payload.activeThreadId ? { activeThreadId: payload.activeThreadId } : {}),
+      });
+    }
+  });
+  events.addEventListener("theme", (message) => {
+    const payload = JSON.parse((message as MessageEvent<string>).data) as Status & { theme: JsonObject | null };
+    const nextTheme = payload.theme ? (checkTheme(payload.theme).theme ?? null) : null;
+    update({
+      theme: nextTheme,
+      themeRaw: payload.theme,
+      status: { canUndo: payload.canUndo, canRedo: payload.canRedo, undoLabel: payload.undoLabel, dirty: payload.dirty, staged: payload.staged },
+    });
+  });
+  events.addEventListener("workspace", (message) => {
+    const payload = JSON.parse((message as MessageEvent<string>).data) as Status & { source?: string; documents: Record<string, WorkspaceDocument | null>; theme?: JsonObject | null };
+    applyDocuments(payload.documents, payload, payload.source);
+    if (payload.theme !== undefined) {
+      const nextTheme = payload.theme ? (checkTheme(payload.theme).theme ?? null) : null;
+      update({ theme: nextTheme, themeRaw: payload.theme });
+    }
+  });
+}
+
+/** Runs a command on the server. Returns its result, or undefined (with an error toast) when it was refused. */
+export async function run(command: string, args: Record<string, Json>): Promise<{ result?: Json } | undefined> {
+  const { ok, json } = await post("/api/run", { command, args });
+  if (!ok) {
+    toast(String(json.error ?? "Refused"), "error");
+    return undefined;
+  }
+  applyDocuments(json.documents as Record<string, WorkspaceDocument | null>, json as unknown as Status);
+  return { result: json.result as Json | undefined };
+}
+
+export async function undo(): Promise<void> {
+  const { json } = await post("/api/undo");
+  applyDocuments(json.documents as Record<string, WorkspaceDocument | null>, json as unknown as Status);
+  if (json.theme !== undefined) {
+    const rawTheme = json.theme as JsonObject | null;
+    update({ themeRaw: rawTheme, theme: rawTheme ? (checkTheme(rawTheme).theme ?? null) : null });
+  }
+}
+
+export async function redo(): Promise<void> {
+  const { json } = await post("/api/redo");
+  applyDocuments(json.documents as Record<string, WorkspaceDocument | null>, json as unknown as Status);
+  if (json.theme !== undefined) {
+    const rawTheme = json.theme as JsonObject | null;
+    update({ themeRaw: rawTheme, theme: rawTheme ? (checkTheme(rawTheme).theme ?? null) : null });
+  }
+}
+
+/** Validates and commits a full theme mutation to the server (supports undo/redo & ⌘S save). */
+export async function updateTheme(mutate: (draft: JsonObject) => void, label = "Edit theme"): Promise<boolean> {
+  const base = state.themeRaw;
+  if (!base) {
+    toast("No theme loaded", "error");
+    return false;
+  }
+  const next = JSON.parse(JSON.stringify(base)) as JsonObject;
+  mutate(next);
+  const checked = checkTheme(next);
+  if (checked.issues.length > 0 || !checked.theme) {
+    const first = checked.issues[0];
+    toast(first ? `${first.path || "Theme"}: ${first.message}` : "Invalid theme change", "error");
+    return false;
+  }
+  // Optimistically update UI immediately for snappy color/slider feedback
+  update({ theme: checked.theme, themeRaw: next });
+  const { ok, json } = await post("/api/theme", { theme: next, label });
+  if (!ok) {
+    toast(String(json.error ?? "Theme update refused"), "error");
+    const revert = checkTheme(base).theme ?? null;
+    update({ theme: revert, themeRaw: base });
+    return false;
+  }
+  const rawTheme = (json.theme as JsonObject | null) ?? next;
+  const confirmed = checkTheme(rawTheme).theme ?? checked.theme;
+  update({
+    theme: confirmed,
+    themeRaw: rawTheme,
+    status: {
+      canUndo: Boolean(json.canUndo),
+      canRedo: Boolean(json.canRedo),
+      undoLabel: (json.undoLabel as string | null) ?? null,
+      dirty: (json.dirty as string[]) ?? state.status.dirty,
+      staged: (json.staged as StagedSummary) ?? state.status.staged,
+    },
+  });
+  return true;
+}
+
+/** Keeps the ticked staged changes (all of them when `keep` is true) or drops them all. Keeping is one undo step. */
+export async function settleAgent(keep: boolean): Promise<void> {
+  const { staged } = state.status;
+  const ids = keep ? staged.changes.map((change) => change.id).filter((id) => !state.dock.unticked.includes(id)) : [];
+  const { ok, json } = await post("/api/agent/settle", { keep: ids });
+  if (!ok) return toast(String(json.error ?? "Couldn't settle the changes"), "error");
+  applyDocuments(json.documents as Record<string, WorkspaceDocument | null>, json as unknown as Status);
+  updateDock({ unticked: [] });
+  toast(ids.length === 0 ? "Discarded the agent's changes" : `Applied ${ids.length} change${ids.length === 1 ? "" : "s"}`);
+}
+
+export function updateDock(change: Partial<DockState>): void {
+  update((previous) => ({ dock: { ...previous.dock, ...change } }));
+}
+
+/** Opens the Agent dock and optionally prefills a prompt (or sends immediately if requested). */
+export function askAgent(prompt: string, autoSend = false, opts?: { scope?: ChatScope }): void {
+  const trimmed = prompt.trim();
+  const nextScope = opts?.scope ?? state.dock.scope;
+  updateDock({ open: true, scope: nextScope, draft: autoSend && state.dock.available ? "" : trimmed });
+  update({ rightTab: "agent" });
+  if (autoSend && trimmed) {
+    if (state.dock.available) {
+      void sendChat(trimmed, { scope: nextScope });
+    } else if (!state.dock.available) {
+      const withContext = `[${selectionContext(nextScope)}] ${trimmed}`;
+      void navigator.clipboard?.writeText(withContext).then(
+        () => toast("Copied prompt for Claude Code — paste it in your MCP session!"),
+        () => toast("Prefilled in Agent Dock"),
+      );
+    }
+  }
+}
+
+/** Builds a clean, natural creation prompt from the New Document popup. */
+export function buildCreatePrompt(options: { kind: CreateKind; description: string; name?: string }): string {
+  const description = options.description.trim();
+  const name = options.name?.trim();
+  const kindLabel =
+    options.kind === "scene3d"
+      ? "3D scene"
+      : options.kind === "animation"
+        ? "2D animation"
+        : "component";
+  if (name) return `Create a new ${kindLabel} named "${name}": ${description}`;
+  return `Create a new ${kindLabel}: ${description}`;
+}
+
+/** Starts a detached workspace chat to build a brand new component, 2D animation, or 3D scene via the Agent. */
+export async function createWithAgent(options: {
+  kind: CreateKind;
+  description: string;
+  name?: string;
+  freshChat?: boolean;
+  attachments?: ChatAttachment[];
+}): Promise<boolean> {
+  const description = options.description.trim();
+  const attachments = options.attachments ?? [];
+  if (!description && attachments.length === 0) return false;
+  const prompt = buildCreatePrompt({
+    kind: options.kind,
+    description: description || "Match the attached reference image(s).",
+    name: options.name,
+  });
+  const freshChat = options.freshChat ?? true;
+
+  if (!state.dock.available) {
+    updateDock({ open: true, scope: "workspace", authOpen: true, draft: prompt });
+    update({ rightTab: "agent" });
+    toast("Sign in to Claude, ChatGPT, or Google to create with the agent");
+    return false;
+  }
+
+  if (freshChat && (state.dock.items.length > 0 || state.dock.busy)) {
+    await createChatThread({ scope: "workspace" });
+  } else {
+    updateDock({ scope: "workspace" });
+  }
+  updateDock({ open: true, draft: "" });
+  update({ rightTab: "agent" });
+  await sendChat(prompt, { scope: "workspace", attachments });
+  return true;
+}
+
+/** Runs an ordered batch of editor commands as undoable edits, stopping on the first refusal. */
+export async function runSteps(steps: Array<{ command: string; args?: Record<string, Json> }>): Promise<boolean> {
+  for (const step of steps) {
+    const outcome = await run(step.command, step.args ?? {});
+    if (!outcome) return false;
+  }
+  return true;
+}
+
+/** Presents a live interactive widget in the Agent Dock (synced via server when available). */
+export async function presentLocalWidget(widget: AgentWidget): Promise<void> {
+  updateDock({ open: true });
+  update({ rightTab: "agent" });
+  try {
+    const { ok, json } = await post("/api/agent/widget", { widget });
+    if (ok) return;
+    toast(String(json.error ?? "Couldn't present widget"), "error");
+  } catch {
+    chatEvent({ type: "widget", id: `local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, widget });
+  }
+}
+
+/** Sends a document to any connected iOS/Android live preview devices. */
+export async function sendToDevice(doc: string): Promise<void> {
+  const { ok, json } = await post("/api/devices/send", { doc });
+  if (!ok) return toast(String(json.error ?? "Couldn't send to device"), "error");
+  const listeners = Number(json.listeners ?? 0);
+  toast(listeners > 0 ? `Sent ${doc} to ${listeners} device${listeners === 1 ? "" : "s"}` : `Sent ${doc} (no live devices listening)`);
+}
+
+export type ExportFormat = "agim" | "agent" | "bundle" | "swift" | "typescript" | "kotlin";
+
+/** Downloads or copies a `.agim` file, an agent handoff prompt, a portable `.agim.bundle`, or generated Swift/TypeScript/Kotlin bindings. */
+export async function exportDocument(
+  format: ExportFormat,
+  opts?: { doc?: string | null; copy?: boolean },
+): Promise<void> {
+  const doc = opts?.doc === undefined ? state.selection.doc : opts.doc;
+  if (format !== "bundle" && format !== "agent" && !doc) {
+    toast("Select a component or animation to export", "error");
+    return;
+  }
+  if (format === "agent") {
+    try {
+      let text: string;
+      let filename: string;
+      if (doc) {
+        const docObj = state.documents[doc];
+        if (!docObj) {
+          toast(`No document named "${doc}"`, "error");
+          return;
+        }
+        const sourceText = formatDocumentText(JSON.stringify(docObj.raw));
+        const sourcePath = `${docObj.kind === "component" ? "components" : "animations"}/${docObj.name}.agim`;
+        text = agentBriefForDocument(docObj, { sourceText, sourcePath, theme: state.themeRaw });
+        filename = `${docObj.name}.agent.md`;
+      } else {
+        const ws = new Workspace(Object.values(state.documents), state.themeRaw);
+        text = agentBriefForWorkspace(ws);
+        filename = "agimator.agent.md";
+      }
+      if (opts?.copy) {
+        await navigator.clipboard.writeText(text);
+        toast(doc ? `Copied ${doc} for agent` : "Copied workspace for agent");
+        return;
+      }
+      const blob = new Blob([text], { type: "text/markdown; charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast(`Exported ${filename}`);
+    } catch (error) {
+      toast(`Export failed: ${(error as Error).message}`, "error");
+    }
+    return;
+  }
+
+  const params = new URLSearchParams({ format });
+  if (doc) params.set("doc", doc);
+  try {
+    const response = await fetch(`/api/export?${params.toString()}`, { cache: "no-store" });
+    const text = await response.text();
+    if (!response.ok) {
+      let message = "Export failed";
+      try {
+        message = String((JSON.parse(text) as { error?: string }).error ?? message);
+      } catch {
+        // non-JSON error
+      }
+      toast(message, "error");
+      return;
+    }
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const match = /filename="([^"]+)"/.exec(disposition);
+    const filename =
+      match?.[1] ??
+      (format === "bundle" ? (doc ? `${doc}.agim.bundle` : "agimator.agim.bundle") : `${doc}.${format}`);
+
+    if (opts?.copy) {
+      await navigator.clipboard.writeText(text);
+      toast(`Copied ${filename}`);
+      return;
+    }
+
+    const blob = new Blob([text], { type: response.headers.get("Content-Type") ?? "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    const link = window.document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    window.document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    toast(`Exported ${filename}`);
+  } catch (error) {
+    toast(`Export failed: ${(error as Error).message}`, "error");
+  }
+}
+
+/** Updates a live preview parameter override for an animation document. */
+export function setParamOverride(docName: string, param: string, value: number): void {
+  update((previous) => ({
+    paramOverrides: {
+      ...previous.paramOverrides,
+      [docName]: { ...(previous.paramOverrides[docName] ?? {}), [param]: value },
+    },
+  }));
+}
+
+/** Resets live preview parameter overrides for an animation document. */
+export function resetParamOverrides(docName: string): void {
+  update((previous) => {
+    const next = { ...previous.paramOverrides };
+    delete next[docName];
+    return { paramOverrides: next };
+  });
+}
+
+/** Folds one streamed chat event into the dock's rows: text deltas join the last reply, a tool result fills in its call. */
+export function chatItems(items: ChatItem[], event: { type: string } & Record<string, unknown>): ChatItem[] {
+  const next = [...items];
+  const last = next.at(-1);
+  if (event.type === "user") {
+    const attachments = Array.isArray(event.attachments) ? (event.attachments as ChatAttachment[]) : undefined;
+    next.push({
+      kind: "user",
+      text: String(event.text),
+      context: String(event.context),
+      ...(event.steer ? { steer: true } : {}),
+      ...(attachments && attachments.length > 0 ? { attachments } : {}),
+    });
+  } else if (event.type === "text") {
+    if (last?.kind === "assistant") next[next.length - 1] = { kind: "assistant", text: last.text + String(event.delta) };
+    else next.push({ kind: "assistant", text: String(event.delta) });
+  } else if (event.type === "tool") next.push({ kind: "tool", id: String(event.id), name: String(event.name), input: event.input as Json, status: "running" });
+  else if (event.type === "result") {
+    const index = next.findIndex((item) => item.kind === "tool" && item.id === event.id);
+    if (index >= 0) next[index] = { ...(next[index] as Extract<ChatItem, { kind: "tool" }>), status: event.ok ? "ok" : "error", text: String(event.text ?? ""), ...(event.image ? { image: String(event.image) } : {}) };
+  } else if (event.type === "widget" && event.widget) {
+    const id = String(event.id ?? `w_${next.length}`);
+    if (!next.some((item) => item.kind === "widget" && item.id === id)) {
+      next.push({ kind: "widget", id, widget: event.widget as AgentWidget });
+    }
+  } else if (event.type === "error") next.push({ kind: "error", text: String(event.message) });
+  return next;
+}
+
+/** Applies one streamed chat event to the dock. */
+export function chatEvent(event: { type: string } & Record<string, unknown>): void {
+  update((previous) => ({ dock: { ...previous.dock, items: chatItems(previous.dock.items, event), busy: event.type === "done" || event.type === "error" ? false : previous.dock.busy || event.type === "user" } }));
+}
+
+interface ProviderPayload {
+  available: boolean;
+  reason: string;
+  provider?: ProviderId | null;
+  providerLabel?: string | null;
+  method?: AuthMethod | null;
+  model?: string | null;
+  providers?: ProvidersSnapshot;
+}
+
+function applyProviderPayload(payload: ProviderPayload): void {
+  const prevLogin = state.dock.login;
+  const nextLogin = payload.providers?.login ?? null;
+  if (nextLogin && nextLogin.id === prevLogin?.id && prevLogin?.status === "pending" && nextLogin.status === "success") {
+    toast(nextLogin.message);
+  }
+  updateDock({
+    available: payload.available,
+    reason: payload.reason,
+    provider: payload.provider ?? null,
+    providerLabel: payload.providerLabel ?? null,
+    method: payload.method ?? null,
+    model: payload.model ?? null,
+    ...(payload.providers
+      ? { providers: payload.providers.providers, login: payload.providers.login, providersLoading: false, providersError: null }
+      : {}),
+  });
+}
+
+/** Loads active provider auth status, threads, and the active conversation so far. */
+export async function loadChat(): Promise<void> {
+  const json = (await (await fetch("/api/agent/chat", { cache: "no-store" })).json()) as ProviderPayload & {
+    busy: boolean;
+    transcript: Array<{ type: string } & Record<string, unknown>>;
+    activeThreadId?: string;
+    scope?: ChatScope;
+    threads?: ChatThreadSummary[];
+  };
+  const items = json.transcript.reduce<ChatItem[]>((list, event) => chatItems(list, event), []);
+  applyProviderPayload(json);
+  updateDock({
+    busy: json.busy,
+    items,
+    ...(json.activeThreadId ? { activeThreadId: json.activeThreadId } : {}),
+    ...(json.scope ? { scope: json.scope } : {}),
+    ...(Array.isArray(json.threads) ? { threads: json.threads } : {}),
+  });
+  if (!json.providers) {
+    void refreshProviders(false);
+  }
+}
+
+export async function createChatThread(opts?: { title?: string; scope?: ChatScope }): Promise<void> {
+  const { ok, json } = await post("/api/agent/threads", {
+    ...(opts?.title ? { title: opts.title } : {}),
+    ...(opts?.scope ? { scope: opts.scope } : {}),
+  });
+  if (!ok) {
+    toast(String(json.error ?? "Couldn't create chat thread"), "error");
+    return;
+  }
+  const transcript = Array.isArray(json.transcript)
+    ? (json.transcript as Array<{ type: string } & Record<string, unknown>>)
+    : [];
+  const items = transcript.reduce<ChatItem[]>((list, event) => chatItems(list, event), []);
+  updateDock({
+    items,
+    busy: Boolean(json.busy),
+    activeThreadId: typeof json.activeThreadId === "string" ? json.activeThreadId : state.dock.activeThreadId,
+    scope: (json.scope as ChatScope | undefined) ?? opts?.scope ?? state.dock.scope,
+    ...(Array.isArray(json.threads) ? { threads: json.threads as ChatThreadSummary[] } : {}),
+  });
+}
+
+export async function selectChatThread(id: string): Promise<void> {
+  const { ok, json } = await post("/api/agent/threads/select", { id });
+  if (!ok) {
+    toast(String(json.error ?? "Couldn't open chat thread"), "error");
+    return;
+  }
+  const transcript = Array.isArray(json.transcript)
+    ? (json.transcript as Array<{ type: string } & Record<string, unknown>>)
+    : [];
+  const items = transcript.reduce<ChatItem[]>((list, event) => chatItems(list, event), []);
+  updateDock({
+    items,
+    busy: Boolean(json.busy),
+    activeThreadId: typeof json.activeThreadId === "string" ? json.activeThreadId : id,
+    scope: (json.scope as ChatScope | undefined) ?? state.dock.scope,
+    ...(Array.isArray(json.threads) ? { threads: json.threads as ChatThreadSummary[] } : {}),
+  });
+}
+
+export async function deleteChatThread(id: string): Promise<void> {
+  const { ok, json } = await post("/api/agent/threads/delete", { id });
+  if (!ok) {
+    toast(String(json.error ?? "Couldn't delete chat thread"), "error");
+    return;
+  }
+  const transcript = Array.isArray(json.transcript)
+    ? (json.transcript as Array<{ type: string } & Record<string, unknown>>)
+    : [];
+  const items = transcript.reduce<ChatItem[]>((list, event) => chatItems(list, event), []);
+  updateDock({
+    items,
+    busy: Boolean(json.busy),
+    activeThreadId: typeof json.activeThreadId === "string" ? json.activeThreadId : null,
+    scope: (json.scope as ChatScope | undefined) ?? state.dock.scope,
+    ...(Array.isArray(json.threads) ? { threads: json.threads as ChatThreadSummary[] } : {}),
+  });
+}
+
+export async function refreshProviders(force = false): Promise<void> {
+  updateDock({ providersLoading: true });
+  try {
+    const response = await fetch(`/api/agent/providers${force ? "?refresh=1" : ""}`, { cache: "no-store" });
+    if (response.status === 404) {
+      updateDock({
+        providersLoading: false,
+        providersError: "The running Studio server is from an older build. Restart `npm run studio` (or `npm run editor`) to enable provider sign-in.",
+      });
+      return;
+    }
+    if (!response.ok) {
+      updateDock({ providersLoading: false, providersError: `Couldn't load providers (${response.status}).` });
+      return;
+    }
+    applyProviderPayload((await response.json()) as ProviderPayload);
+  } catch {
+    updateDock({ providersLoading: false, providersError: "Couldn't reach Studio server." });
+  }
+}
+
+export async function selectProvider(
+  provider: ProviderId,
+  options: { model?: string; preferredMethod?: AuthMethod; googleCloudProject?: string } = {},
+): Promise<boolean> {
+  const { ok, json } = await post("/api/agent/providers/select", { provider, ...options });
+  if (!ok) {
+    toast(String(json.error ?? "Couldn't switch provider"), "error");
+    return false;
+  }
+  applyProviderPayload(json as unknown as ProviderPayload);
+  return true;
+}
+
+export async function saveProviderKey(provider: ProviderId, apiKey: string, model?: string): Promise<boolean> {
+  const { ok, json } = await post("/api/agent/providers/key", { provider, apiKey, ...(model ? { model } : {}) });
+  if (!ok) {
+    toast(String(json.error ?? "Couldn't save API key"), "error");
+    return false;
+  }
+  applyProviderPayload(json as unknown as ProviderPayload);
+  const label = state.dock.providers.find((p) => p.id === provider)?.label ?? provider;
+  toast(`Connected ${label} with API key`);
+  return true;
+}
+
+export async function removeProviderKey(provider: ProviderId): Promise<void> {
+  const { ok, json } = await post("/api/agent/providers/key/remove", { provider });
+  if (!ok) return toast(String(json.error ?? "Couldn't remove API key"), "error");
+  applyProviderPayload(json as unknown as ProviderPayload);
+  toast("Removed saved API key");
+}
+
+export async function startProviderLogin(provider: ProviderId, forceSwitch = false): Promise<void> {
+  const { ok, json } = await post("/api/agent/providers/login", { provider, forceSwitch });
+  if (!ok) return toast(String(json.error ?? "Couldn't start sign-in"), "error");
+  applyProviderPayload(json as unknown as ProviderPayload);
+}
+
+export async function cancelProviderLogin(): Promise<void> {
+  const { ok, json } = await post("/api/agent/providers/login/cancel");
+  if (!ok) return;
+  applyProviderPayload(json as unknown as ProviderPayload);
+}
+
+export async function logoutProviderAccount(provider: ProviderId): Promise<void> {
+  const { ok, json } = await post("/api/agent/providers/logout", { provider });
+  if (!ok) return toast(String(json.error ?? "Couldn't sign out"), "error");
+  applyProviderPayload(json as unknown as ProviderPayload);
+  const label = state.dock.providers.find((p) => p.id === provider)?.label ?? provider;
+  toast(`Signed out of ${label}`);
+}
+
+/** Formats the context header sent to the agent for either the active selection or detached workspace mode. */
+export function formatChatContext(
+  s: Pick<StudioState, "area" | "selection" | "appearance" | "frame" | "documents" | "scene3dStage"> & { dock: Pick<DockState, "scope"> },
+  scopeOverride?: ChatScope,
+): string {
+  const scope = scopeOverride ?? s.dock.scope;
+  const { selection, appearance, frame, documents, scene3dStage } = s;
+  if (scope === "workspace") {
+    return `new / workspace (no document attached), ${appearance} appearance`;
+  }
+  if (!selection.doc) return "nothing selected";
+  const docObj = documents[selection.doc];
+  const isScene3D = Boolean(docObj && typeof docObj.raw.scene3d === "object" && docObj.raw.scene3d !== null);
+  const kind = isScene3D ? "scene3d" : (docObj?.kind ?? "document");
+  const parts = [`${kind} ${selection.doc}`];
+  if (selection.part) parts.push(`${isScene3D ? "3D node" : "part"} ${selection.part}`);
+  if (selection.node) parts.push(`node ${selection.node}`);
+  if (isScene3D) {
+    if (scene3dStage.mode === "transition") {
+      parts.push(`transition ${scene3dStage.fromState ?? "?"}→${scene3dStage.toState ?? "?"}, timeline ${selection.timeline ?? "auto"}, frame ${frame.toFixed(1)}`);
+    } else if (scene3dStage.mode === "action") {
+      parts.push(`action ${scene3dStage.action ?? "?"}, frame ${frame.toFixed(1)}`);
+    } else if (selection.state) {
+      parts.push(`pose state ${selection.state}`);
+    }
+  } else {
+    if (selection.state) parts.push(`state ${selection.state}`);
+    if (kind === "animation") parts.push(`timeline ${selection.timeline ?? "first"}, frame ${frame.toFixed(1)}`);
+    if (kind === "component" && s.area === "animations") parts.push(`its timeline ${selection.timeline ?? "first"}, frame ${frame.toFixed(1)}`);
+  }
+  parts.push(`${appearance} appearance`);
+  return parts.join(", ");
+}
+
+/** What the agent is told is selected (or workspace-level when detached). */
+export function selectionContext(scopeOverride?: ChatScope): string {
+  return formatChatContext(state, scopeOverride);
+}
+
+export async function sendChat(
+  text: string,
+  opts?: { scope?: ChatScope; context?: string; attachments?: ChatAttachment[] },
+): Promise<void> {
+  const context = opts?.context ?? selectionContext(opts?.scope);
+  const { ok, json } = await post("/api/agent/chat", {
+    text,
+    context,
+    ...(opts?.attachments && opts.attachments.length > 0 ? { attachments: opts.attachments } : {}),
+  });
+  if (!ok) toast(String(json.error ?? "The agent couldn't start"), "error");
+}
+
+export async function stopChat(): Promise<void> {
+  await post("/api/agent/chat/stop");
+  updateDock({ busy: false });
+}
+
+export async function resetChat(opts?: { scope?: ChatScope }): Promise<void> {
+  await post("/api/agent/chat/reset");
+  updateDock({ items: [], busy: false, ...(opts?.scope ? { scope: opts.scope } : {}) });
+}
+
+export async function save(): Promise<void> {
+  if (state.status.dirty.length === 0) return toast("All changes saved");
+  const { json } = await post("/api/save");
+  update({ status: json as unknown as Status });
+  toast(`Saved ${(json.saved as string[]).join(", ")}`);
+}
+
+export function openMenu(event: { clientX: number; clientY: number; preventDefault(): void }, items: MenuItem[]): void {
+  event.preventDefault();
+  update({ menu: { x: event.clientX, y: event.clientY, items } });
+}
+
+/** Opens ⌘K, optionally straight at one command's arguments, prefilled. */
+export function openPalette(command: string | null = null, args: Record<string, Json> = {}): void {
+  update({ palette: { open: true, command, args }, menu: null });
+}

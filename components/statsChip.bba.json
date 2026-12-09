@@ -1,0 +1,124 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "statsChip",
+  "doc": "A top bar stat chip: an icon and a short value, on an optional capsule. The study-time stopwatch (blue once studied today, grey at zero), the streak flame (full color once today's streak is extended, grey until then), or any icon the host puts in the iconSlot part (an SF Symbol or app art). Source: iOS HomeLevels.StatsChip, TopBar+StudyTime and TopBar.applyStreakChipAppearance. iOS tints the lit streak value with the flame's own orange; that fails contrast as text (docs/design/color-pairs.md), so the value is text.primary.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "value": { "type": "text", "default": "12m" },
+      "active": { "type": "bool", "default": true, "doc": "Studied today, or today's streak extended" },
+      "icon": {
+        "type": "enum",
+        "values": ["stopwatch", "flame", "slot"],
+        "default": "stopwatch",
+        "doc": "stopwatch: the drawn study-time glyph; flame: the streak flame art (grey while not active); slot: the host's icon in the iconSlot part"
+      },
+      "height": {
+        "type": "number",
+        "default": 44,
+        "doc": "The chip's height (iOS StatsChip height; TopBar.Metrics.chipHeight is 44)"
+      },
+      "capsule": { "type": "bool", "default": false, "doc": "Draws the capsule behind the chip (iOS showsBackground)" }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "row": {
+        "type": "rect",
+        "stack": "row",
+        "gap": "token:space.xxs",
+        "padding": [0, "token:space.tight", 0, "token:space.tight"],
+        "width": "hug",
+        "height": "height",
+        "cornerRadius": "height / 2",
+        "fill": "token:home.chipSurface",
+        "shadow": "token:shadow.chip",
+        "children": {
+          "iconBox": {
+            "type": "group",
+            "width": 24,
+            "height": 24,
+            "children": {
+              "icon": {
+                "type": "path",
+                "width": 16.434,
+                "height": 20,
+                "viewBox": [0, 0, 20.6248, 25.0995],
+                "d": "M11.5779 1.27535L11.5779 2.32837C13.6686 2.58181 15.5716 3.47751 17.0806 4.81334L17.8129 4.10326C18.1002 3.8321 18.3828 3.71572 18.7874 3.71572C19.4747 3.71572 20.0092 4.25598 20.0092 4.93547C20.0092 5.27725 19.8622 5.59522 19.575 5.87677L18.7638 6.68439C19.9365 8.35049 20.6243 10.3754 20.6243 12.5492C20.6243 18.2083 15.9683 22.8585 10.3093 22.8585C4.65496 22.8585 0 18.2083 0 12.5492C0 7.31865 3.97187 2.94988 9.04072 2.32679L9.04072 1.27535C9.04072 0.552756 9.6267 0 10.3093 0C11.0147 0 11.5779 0.552756 11.5779 1.27535ZM9.39349 6.51748L9.39349 10.9755C8.79324 11.3473 8.45252 11.9 8.45252 12.556C8.45252 13.59 9.27625 14.4205 10.3093 14.4205C11.3424 14.4205 12.1661 13.5911 12.1661 12.556C12.1661 11.8849 11.8274 11.3322 11.2215 10.989L11.2215 6.51748C11.2215 6.00426 10.8178 5.60167 10.3036 5.60167C9.79137 5.60167 9.39349 6.00426 9.39349 6.51748Z",
+                "fill": "token:shared.accents.blue.base",
+                "doc": "The stopwatch: Apple's SF Symbol stopwatch.fill outline in the app's light blue (iOS accents.blue.base). It is decorative beside the minutes text, so color-pairs.md's contrast pairs don't apply (Jared, 2026-12-03)"
+              },
+              "flame": {
+                "type": "image",
+                "src": "flame",
+                "width": 24,
+                "height": 24,
+                "opacity": 0,
+                "doc": "The streak flame art (iOS Icon-Flame, drawn .alwaysOriginal)"
+              },
+              "iconSlot": {
+                "type": "group",
+                "width": 24,
+                "height": 24,
+                "doc": "The host's icon for icon slot: an SF Symbol or app art, sized to this box"
+              }
+            }
+          },
+          "value": {
+            "type": "text",
+            "text": "=value",
+            "style": "token:type.chipValue",
+            "color": "token:shared.text.primary",
+            "maxLines": 1
+          }
+        }
+      }
+    },
+    "variants": {
+      "active": {
+        "false": {
+          "icon.fill": "token:shared.text.tertiary",
+          "value.color": "token:shared.text.secondary",
+          "flame.src": "flameGrey"
+        }
+      },
+      "icon": { "flame": { "icon.opacity": 0, "flame.opacity": 1 }, "slot": { "icon.opacity": 0 } },
+      "capsule": { "false": { "row.fill": "token:home.chipSurface alpha(0)", "row.shadowOpacity": 0 } }
+    },
+    "states": { "idle": {}, "pressed": { "row.translateY": 1, "row.scale": 0.96 } },
+    "machine": [{ "when": { "pressed": true }, "state": "pressed" }, { "state": "idle" }],
+    "transitions": [
+      { "to": "pressed", "motion": "token:motion.chipPress" },
+      { "from": "pressed", "motion": "token:motion.chipRelease" }
+    ],
+    "events": { "tap": {} },
+    "accessibility": { "role": "button", "label": "=value" },
+    "timelines": {
+      "tick": {
+        "doc": "The number changed (the host counts it up over 0.5s): it pops from 1.08 back to 1 on a 0.2s UIKit spring (damping 0.55) with a soft haptic (HomeLevels.ChipValueTicker). The streak chip plays it when its count changes; the study-time value is not a number, so it never does.",
+        "duration": 12,
+        "tracks": [{ "part": "value", "field": "scale", "keys": [[0, 1.08, "spring(0.55)"], [12, 1]] }],
+        "cues": [{ "at": 0, "emit": "haptic.soft", "value": 0.7 }]
+      },
+      "pulse": {
+        "doc": "Study minutes went up: the chip pulses [1, 1.2, 0.96, 1.03, 1] at key times [0, 0.25, 0.55, 0.8, 1] of 0.6s with one ease out over the whole run (a CAKeyframeAnimation timingFunction), with a soft haptic (TopBar+StudyTime).",
+        "duration": 36,
+        "tracks": [
+          {
+            "part": "row",
+            "field": "scale",
+            "keys": [
+              [0, 1, "linear"],
+              [5.75, 1.2, "linear"],
+              [13.78, 0.96, "linear"],
+              [22.18, 1.03, "easeOut"],
+              [36, 1]
+            ]
+          }
+        ],
+        "cues": [{ "at": 0, "emit": "haptic.soft", "value": 0.5 }]
+      }
+    }
+  }
+}

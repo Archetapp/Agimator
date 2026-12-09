@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutor send demo</title>
+<style>
+  body { flex-wrap: wrap; margin: 0; font-family: -apple-system, system-ui, sans-serif; background: #111; color: #ddd; display: flex; gap: 24px; justify-content: center; padding: 16px; }
+  .phone { flex-shrink: 0; width: 375px; height: 740px; border-radius: 36px; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .header { height: 56px; display: grid; place-items: center; font: 900 19px -apple-system, system-ui, sans-serif; }
+  .thread { position: relative; z-index: 1; flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 16px; }
+  .row { padding: 6px 0; display: flex; }
+  .row.sent { justify-content: flex-end; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 12px; transition: opacity 0.2s; }
+  .bar { padding: 10px 16px 24px; display: flex; gap: 8px; align-items: center; }
+  .field { flex: 1; height: 48px; border-radius: 14px; border: 2px solid; box-sizing: border-box; padding: 0 16px; font: 17px -apple-system, system-ui, sans-serif; outline: none; }
+  .go { width: 44px; height: 44px; border-radius: 14px; border: 0; color: #fff; font: 700 20px system-ui; cursor: pointer; }
+  .side { width: 260px; font-size: 13px; line-height: 1.5; }
+  .side button { margin: 4px 4px 4px 0; padding: 6px 10px; border-radius: 8px; border: 1px solid #444; background: #222; color: #ddd; cursor: pointer; }
+</style>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+<style>
+  .wmath .katex { font-size: 1em; }
+  .rich { font: 17px/1.3 -apple-system, system-ui, sans-serif; }
+  .rich p { margin: 0; }
+  .rich p + p, .rich p + ul, .rich p + ol, .rich ul + p, .rich ol + p, .rich .display + p, .rich p + .display { margin-top: 8px; }
+  .rich ul, .rich ol { margin: 0; padding-left: 22px; }
+  .rich li + li { margin-top: 4px; }
+  .rich h1, .rich h2, .rich h3 { margin: 0 0 6px; font-weight: 800; font-size: 19px; }
+  .rich blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--rule); }
+  .rich table { border-collapse: collapse; font-size: 15px; margin: 4px 0; }
+  .rich td, .rich th { border: 1px solid var(--rule); padding: 4px 8px; }
+  .rich hr { border: 0; border-top: 1px solid var(--rule); margin: 8px 0; }
+  .rich .display { text-align: center; margin: 6px 0; }
+  .rich .pending { display: block; height: 28px; width: 45%; border-radius: 8px; background: var(--rule); opacity: 0.6; margin: 4px 0; }
+</style>
+</head>
+<body>
+<div class="phone" id="phone"></div>
+<div class="side">
+  <p><b>Tutor send</b>, played with the real BrainblastAnimator components and iOS timings.</p>
+  <p>Tap a chip or type and press Enter. Your bubble pops in (<code>chatBubble › enterSent</code>), Tutor's dots fly in with it (<code>thinkingDots › enter</code>, then <code>hop</code> looping), and after a moment the reply replaces the dots in place, as on iOS.</p>
+  <p><button id="slow">Slow motion: off</button><button id="mode">Dark</button><button id="reset">Reset</button></p>
+  <p><b>Widgets</b> (each sends a question; Tutor answers with that widget):</p>
+  <p id="widgetButtons"></p>
+  <p>Local demo only; not committed.</p>
+</div>
+<script type="module">
+import { brainblastBundle } from "../build/web/generated/bundle.js";
+import { DomComponent, themeColorResolver, themeTextStyle } from "../build/web/src/index.js";
+
+const bundle = brainblastBundle();
+const docs = bundle.documents;
+const tone = docs.depthButton.component.variants.chipTone;
+Object.assign(tone.right, { "face.fill": "token:shared.status.feedback.successBackground", "face.stroke": "token:shared.status.feedback.successMark",
+  "face.extrudeFill": "token:shared.accents.green.base", "label.color": "token:shared.accents.green.deep" });
+Object.assign(tone.wrong, { "face.fill": "token:shared.status.feedback.errorBackground", "face.stroke": "token:shared.accents.red.deep",
+  "face.extrudeFill": "token:shared.accents.red.deep brightness(-0.18)", "label.color": "token:shared.text.primary" });
+const slotStatus = docs.widgetSlot.component.variants.status;
+Object.assign(slotStatus.right, { "slot.fill": "token:shared.status.feedback.successBackground", "slot.stroke": "token:shared.status.feedback.successMark", "word.color": "token:shared.accents.green.deep" });
+Object.assign(slotStatus.wrong, { "slot.fill": "token:shared.status.feedback.errorBackground", "slot.stroke": "token:shared.accents.red.deep", "word.color": "token:shared.text.primary" });
+const textStyle = (token) => {
+  const s = themeTextStyle(bundle.theme, token, "web");
+  return s ? { fontFamily: s.family, fontSize: s.size, fontWeight: s.weight, lineHeight: s.lineHeight }
+           : { fontFamily: "system-ui", fontSize: 15, fontWeight: 400, lineHeight: 20 };
+};
+function mountHugging(component, holder) {
+  holder.style.display = "inline-flex";
+  holder.style.width = "100%";
+  component.mount(holder);
+  requestAnimationFrame(() => {
+    const child = holder.firstElementChild;
+    if (child) holder.style.width = `${Math.ceil(child.getBoundingClientRect().width)}px`;
+  });
+}
+
+/** Markdown + LaTeX like iOS MarkdownLaTeX: $..$, $$..$$, \$ money, bold, italic, headings, lists, quotes, tables, rules; an unclosed $ while streaming shows the pending-math bar. */
+function renderRich(source, { streaming = false } = {}) {
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const tex = (expr, display) => { try { return katex.renderToString(expr, { displayMode: display, throwOnError: false }); } catch { return esc(expr); } };
+  let text = source.replace(/\\\$/g, "\u0000");
+  let pending = false;
+  if (streaming) {
+    const dollars = (text.match(/\$/g) || []).length;
+    if (dollars % 2 === 1) { text = text.slice(0, text.lastIndexOf("$")); pending = true; }
+  }
+  const inline = (t) => {
+    const parts = t.split(/(\$\$[^$]+\$\$|\$[^$]+\$)/g);
+    return parts.map((part) => {
+      if (/^\$\$[^$]+\$\$$/.test(part)) return `<span class="display">${tex(part.slice(2, -2), true)}</span>`;
+      if (/^\$[^$]+\$$/.test(part)) return tex(part.slice(1, -1), false);
+      return esc(part).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\*([^*]+)\*/g, "<i>$1</i>");
+    }).join("").replace(/\u0000/g, "$");
+  };
+  const lines = text.split("\n");
+  const html = [];
+  let list = null;
+  const closeList = () => { if (list) { html.push(`</${list}>`); list = null; } };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*$/.test(line)) { closeList(); continue; }
+    if (/^\$\$.*\$\$\s*$/.test(line.trim())) { closeList(); html.push(`<div class="display">${tex(line.trim().slice(2, -2), true)}</div>`); continue; }
+    let m;
+    if ((m = line.match(/^(#{1,3})\s+(.*)$/))) { closeList(); html.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); continue; }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { closeList(); html.push("<hr>"); continue; }
+    if ((m = line.match(/^>\s?(.*)$/))) { closeList(); html.push(`<blockquote>${inline(m[1])}</blockquote>`); continue; }
+    if (/^\|.*\|\s*$/.test(line)) {
+      closeList();
+      const rows = [];
+      while (i < lines.length && /^\|.*\|\s*$/.test(lines[i])) { rows.push(lines[i]); i++; }
+      i--;
+      const cells = (r) => r.trim().slice(1, -1).split("|").map((c) => c.trim());
+      const body = rows.filter((r) => !/^\|\s*:?-{2,}/.test(r));
+      html.push(`<table><tr>${cells(body[0]).map((c) => `<th>${inline(c)}</th>`).join("")}</tr>${body.slice(1).map((r) => `<tr>${cells(r).map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</table>`);
+      continue;
+    }
+    if ((m = line.match(/^\s*[-*]\s+(.*)$/))) { if (list !== "ul") { closeList(); html.push("<ul>"); list = "ul"; } html.push(`<li>${inline(m[1])}</li>`); continue; }
+    if ((m = line.match(/^\s*\d+\.\s+(.*)$/))) { if (list !== "ol") { closeList(); html.push("<ol>"); list = "ol"; } html.push(`<li>${inline(m[1])}</li>`); continue; }
+    closeList();
+    html.push(`<p>${inline(line)}</p>`);
+  }
+  closeList();
+  if (pending) html.push('<span class="pending"></span>');
+  const el = document.createElement("div");
+  el.className = "rich";
+  el.innerHTML = html.join("");
+  return el;
+}
+
+const css = ([r, g, b, a]) => `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${a})`;
+const STARTERS = ["Why was my answer wrong?", "Explain it more simply", "Why are the other choices wrong?"];
+const REPLY = "“Therefore” means the first idea causes the second. But being easy to carry doesn't cause slow assembly. The sentence switches from a benefit to a drawback, so “However” fits.";
+let slow = 1;
+
+function phone(root, appearance) {
+  const colors = themeColorResolver(bundle.theme, appearance);
+  const make = (name, props) => new DomComponent(docs[name], { props, resolveColor: colors, resolveTextStyle: textStyle, reduceMotion: false });
+  root.replaceChildren();
+  root.style.background = css(colors("shared.surfaces.page"));
+  root.style.color = css(colors("shared.text.primary"));
+  const header = Object.assign(document.createElement("div"), { className: "header", textContent: "Tutor" });
+  const thread = Object.assign(document.createElement("div"), { className: "thread" });
+  const chips = Object.assign(document.createElement("div"), { className: "chips" });
+  const bar = Object.assign(document.createElement("div"), { className: "bar" });
+  bar.style.borderTop = `1px solid ${css(colors("shared.border.default"))}`;
+  const field = Object.assign(document.createElement("input"), { className: "field", placeholder: "Ask a question" });
+  field.style.background = css(colors("shared.surfaces.card"));
+  field.style.color = css(colors("shared.text.primary"));
+  field.style.borderColor = css(colors("shared.border.default"));
+  field.onfocus = () => (field.style.borderColor = css(colors("shared.button.primaryBackground")));
+  field.onblur = () => (field.style.borderColor = css(colors("shared.border.default")));
+  const go = Object.assign(document.createElement("button"), { className: "go", textContent: "↑" });
+  go.style.background = css(colors("shared.button.primaryBackground"));
+  bar.append(field, go);
+  root.append(header, thread, chips, bar);
+  const instances = [];
+  for (const text of STARTERS) {
+    const chip = make("depthButton", { title: text, size: "chip", role: "secondary", chipTone: "neutral" });
+    chip.on("tap", () => send(text));
+    const slot = document.createElement("div");
+    chips.append(slot);
+    mountHugging(chip, slot);
+    instances.push(chip);
+  }
+  let latestFollowUps = null;
+  const send = (text) => {
+    if (!text.trim()) return;
+    field.value = "";
+    field.blur();
+    dropFollowUps();
+    const before = new Map([...thread.children].map((row) => [row, row.getBoundingClientRect().top]));
+    if (chips.style.display !== "none" && chips.style.position !== "absolute") {
+      const chipsBox = chips.getBoundingClientRect();
+      const rootBox = root.getBoundingClientRect();
+      Object.assign(chips.style, { position: "absolute", left: "0", right: "0", top: `${chipsBox.top - rootBox.top}px`, pointerEvents: "none" });
+      chips.style.opacity = "0";
+      setTimeout(() => (chips.style.display = "none"), 200 * slow);
+    }
+    const sentRow = Object.assign(document.createElement("div"), { className: "row sent" });
+    const bubble = make("chatBubble", { text, role: "sent", tail: "trailing" });
+    bubble.mount(sentRow);
+    const dotsRow = Object.assign(document.createElement("div"), { className: "row" });
+    const dots = make("thinkingDots", {});
+    dots.mount(dotsRow);
+    thread.append(sentRow, dotsRow);
+    for (const [row, top] of before) {
+      const delta = top - row.getBoundingClientRect().top;
+      if (Math.abs(delta) < 0.5) continue;
+      row.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
+        { duration: 350 * slow, easing: "cubic-bezier(0.25, 1.12, 0.5, 1)" });
+    }
+    const rowWidth = thread.clientWidth - 32;
+    bubble.play("enterSent", { rowWidth });
+    dots.on("entered", () => dots.play("hop"));
+    dots.play("enter", { rowWidth });
+    setTimeout(() => streamReply(dots, dotsRow, planFor(text)), 1800 * slow);
+  };
+
+  function dropFollowUps() {
+    if (latestFollowUps) { latestFollowUps.remove(); latestFollowUps = null; }
+  }
+
+  function hiddenTurn(plan) {
+    dropFollowUps();
+    const before = new Map([...thread.children].map((row) => [row, row.getBoundingClientRect().top]));
+    const dotsRow = Object.assign(document.createElement("div"), { className: "row" });
+    const dots = make("thinkingDots", {});
+    dots.mount(dotsRow);
+    thread.append(dotsRow);
+    for (const [row, top] of before) {
+      const delta = top - row.getBoundingClientRect().top;
+      if (Math.abs(delta) < 0.5) continue;
+      row.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
+        { duration: 350 * slow, easing: "cubic-bezier(0.25, 1.12, 0.5, 1)" });
+    }
+    dots.on("entered", () => dots.play("hop"));
+    dots.play("enter", { rowWidth: thread.clientWidth - 32 });
+    setTimeout(() => streamReply(dots, dotsRow, plan), 1500 * slow);
+  }
+
+  const colorOf = (token) => css(colors(token));
+
+  function streamText(fullText, onBubble, onDone) {
+    let bubble = null;
+    let shown = 0;
+    let received = 0;
+    const network = setInterval(() => {
+      received = Math.min(fullText.length, received + 6 + Math.floor(Math.random() * 18));
+      if (received >= fullText.length) clearInterval(network);
+    }, 60 * slow);
+    const reveal = setInterval(() => {
+      const backlog = received - shown;
+      if (backlog <= 0) {
+        if (received >= fullText.length) { clearInterval(reveal); onDone(); }
+        return;
+      }
+      const finished = received >= fullText.length;
+      shown += Math.min(backlog, finished ? Math.max(4, Math.ceil(backlog * 0.35)) : Math.max(2, Math.ceil(backlog * 0.2)));
+      const text = fullText.slice(0, shown);
+      if (!bubble) { bubble = onBubble(text); } else { bubble.setProps({ text }); }
+    }, 80 * slow);
+  }
+
+  function streamReply(dots, row, plan) {
+    const column = document.createElement("div");
+    Object.assign(column.style, { display: "flex", flexDirection: "column", gap: "10px", width: "100%", alignItems: "flex-start" });
+    if (latestFollowUps) { latestFollowUps.remove(); latestFollowUps = null; }
+    streamText(plan.text, (text) => {
+      dots.destroy();
+      row.replaceChildren(column);
+      const bubble = make("chatBubble", { text, role: "received", tail: "leading", trailingSlack: plan.widget ? 0 : 6 });
+      const holder = document.createElement("div");
+      holder.style.width = "100%";
+      column.append(holder);
+      bubble.mount(holder);
+      return bubble;
+    }, () => {
+      if (!plan.widget) return addFollowUps(column, plan.followUps);
+      const skeletonHolder = document.createElement("div");
+      skeletonHolder.style.width = "100%";
+      const skeleton = make("widgetCard", { loading: true, tag: "", tagTone: "none" });
+      skeleton.mount(skeletonHolder);
+      skeleton.play("pulse");
+      column.append(skeletonHolder);
+      setTimeout(() => {
+        skeleton.destroy();
+        skeletonHolder.replaceChildren();
+        plan.widget(skeletonHolder);
+        addFollowUps(column, plan.followUps);
+      }, 1100 * slow);
+    });
+  }
+
+  function addFollowUps(column, followUps) {
+    if (!followUps) return;
+    const row = document.createElement("div");
+    Object.assign(row.style, { display: "flex", flexWrap: "wrap", gap: "8px", opacity: "0", transition: `opacity ${0.2 * slow}s` });
+    for (const text of followUps) {
+      const chip = make("depthButton", { title: text, size: "chip", role: "secondary", chipTone: "neutral" });
+      chip.on("tap", () => send(text));
+      const slot = document.createElement("div");
+      row.append(slot);
+      mountHugging(chip, slot);
+    }
+    column.append(row);
+    requestAnimationFrame(() => (row.style.opacity = "1"));
+    latestFollowUps = row;
+  }
+
+  function ideaBox(text) {
+    const box = document.createElement("div");
+    box.textContent = text;
+    Object.assign(box.style, { background: colorOf("shared.surfaces.grouped"), borderRadius: "12px", padding: "10px 14px",
+      font: "600 16px -apple-system, system-ui, sans-serif", color: colorOf("shared.text.primary") });
+    return box;
+  }
+
+  function transitionWidget(holder) {
+    const card = make("widgetCard", { tag: "CONTRAST", tagTone: "red", bodyHeight: 0 });
+    card.mount(holder);
+    const body = document.createElement("div");
+    Object.assign(body.style, { display: "flex", flexDirection: "column", gap: "8px", width: "100%", pointerEvents: "auto" });
+    const arrowRow = document.createElement("div");
+    Object.assign(arrowRow.style, { display: "flex", alignItems: "center", gap: "10px", paddingLeft: "14px" });
+    const arrow = document.createElement("span");
+    arrow.textContent = "↓";
+    Object.assign(arrow.style, { color: colorOf("shared.text.slate"), font: "20px system-ui", width: "20px" });
+    const slotHolder = document.createElement("div");
+    slotHolder.style.flex = "1";
+    const slot = make("widgetSlot", { word: "", status: "empty" });
+    slot.mount(slotHolder);
+    arrowRow.append(arrow, slotHolder);
+    const choices = document.createElement("div");
+    Object.assign(choices.style, { display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "6px" });
+    const words = ["However", "Therefore", "Likewise"];
+    const chips = words.map((word) => {
+      const chip = make("depthButton", { title: word, size: "chip", role: "secondary", chipTone: "neutral" });
+      const chipHolder = document.createElement("div");
+      choices.append(chipHolder);
+      requestAnimationFrame(() => mountHugging(chip, chipHolder));
+      return { word, chip };
+    });
+    let solved = false;
+    let busy = false;
+    for (const { word, chip } of chips) {
+      chip.on("tap", () => {
+        if (solved || busy) return;
+        if (word === "However") {
+          solved = true;
+          slot.setProps({ word, status: "right" });
+          for (const other of chips) other.chip.setProps({ chipTone: other.word === word ? "right" : "dimmed" });
+        } else {
+          busy = true;
+          chip.setProps({ chipTone: "wrong" });
+          chip.play("widgetShake");
+          setTimeout(() => { chip.setProps({ chipTone: "neutral" }); busy = false; }, 600 * slow);
+        }
+      });
+    }
+    body.append(ideaBox("Easy to pack and transport."), arrowRow, ideaBox("Takes longer to assemble."), choices);
+    const part = card.partElement("body");
+    part.append(body);
+    new ResizeObserver(() => card.setProps({ bodyHeight: body.offsetHeight })).observe(body);
+  }
+
+  function takeawayWidget(holder) {
+    const card = make("widgetCard", { tag: "REMEMBER", tagTone: "blue", bodyHeight: 0 });
+    card.mount(holder);
+    const body = document.createElement("div");
+    Object.assign(body.style, { display: "flex", flexDirection: "column", gap: "14px", width: "100%", pointerEvents: "auto" });
+    const text = document.createElement("div");
+    text.textContent = "Benefit to drawback = contrast";
+    Object.assign(text.style, { font: "800 20px -apple-system, system-ui, sans-serif", color: colorOf("shared.text.primary") });
+    const saveHolder = document.createElement("div");
+    const save = make("depthButton", { title: "Save question", role: "secondary", size: "medium", leadingIcon: true, iconSize: 18 });
+    save.mount(saveHolder);
+    const mark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    mark.setAttribute("viewBox", "0 0 30 30");
+    Object.assign(mark.style, { width: "100%", height: "100%", display: "block", color: getComputedStyle(save.partElement("label")).color });
+    mark.innerHTML = '<path d="M6.875 4.375H23.125V25.625L15 19L6.875 25.625V4.375Z" stroke="currentColor" stroke-width="2.375" stroke-linejoin="round" fill="none"/>';
+    save.partElement("icon").append(mark);
+    let saved = false;
+    save.on("tap", () => {
+      saved = !saved;
+      mark.firstChild.setAttribute("fill", saved ? "currentColor" : "none");
+      save.setProps({ title: saved ? "Saved" : "Save question" });
+    });
+    body.append(text, saveHolder);
+    card.partElement("body").append(body);
+    new ResizeObserver(() => card.setProps({ bodyHeight: body.offsetHeight })).observe(body);
+  }
+
+
+  const W = {
+    el(tag, style = {}, text) { const e = document.createElement(tag); Object.assign(e.style, style); if (text !== undefined) e.textContent = text; return e; },
+    font(weight, size) { return `${weight} ${size}px -apple-system, system-ui, sans-serif`; },
+    pill(text, dotToken, extra = {}) {
+      const p = W.el("span", { display: "inline-flex", alignItems: "center", gap: "5px", padding: "3px 8px", borderRadius: "8px",
+        background: colorOf("shared.surfaces.grouped"), color: colorOf("shared.text.primary"), font: W.font(700, 12), whiteSpace: "nowrap", ...extra });
+      if (dotToken) p.append(W.el("span", { width: "6px", height: "6px", borderRadius: "3px", background: colorOf(dotToken) }));
+      p.append(document.createTextNode(text));
+      return p;
+    },
+    rightBox(extra = {}) { return { background: colorOf("shared.status.feedback.successBackground"), border: `1.5px solid ${colorOf("shared.status.feedback.successMark")}`, color: colorOf("shared.accents.green.deep"), ...extra }; },
+    wrongBox(extra = {}) { return { background: colorOf("shared.status.feedback.errorBackground"), border: `1.5px solid ${colorOf("shared.accents.red.deep")}`, color: colorOf("shared.text.primary"), ...extra }; },
+    card(holder, props, build) {
+      const card = make("widgetCard", { tag: "", tagTone: "none", bodyHeight: 0, ...props });
+      card.mount(holder);
+      const body = W.el("div", { display: "flex", flexDirection: "column", gap: "10px", width: "100%", pointerEvents: "auto" });
+      build(body);
+      card.partElement("body").append(body);
+      new ResizeObserver(() => card.setProps({ bodyHeight: body.offsetHeight })).observe(body);
+      return card;
+    },
+    chip(text, onTap, holder) {
+      const chip = make("depthButton", { title: text, size: "chip", role: "secondary", chipTone: "neutral" });
+      const slot = W.el("div");
+      holder.append(slot);
+      requestAnimationFrame(() => mountHugging(chip, slot));
+      chip.on("tap", () => onTap(chip));
+      return chip;
+    },
+  };
+
+  function stepsWidget(holder) {
+    W.card(holder, {}, (body) => {
+      const rows = [["3x + 5 = 20", null], ["3x = 15", "you"], ["x = 5", "answer"]];
+      for (const [math, kind] of rows) {
+        const row = W.el("div", { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" });
+        const m = W.el("span", { fontSize: "22px", color: colorOf("shared.text.primary") });
+        m.className = "wmath";
+        m.innerHTML = katex.renderToString(kind === "answer" ? `\\boldsymbol{${math}}` : math, { throwOnError: false });
+        if (kind === "answer") Object.assign(row.style, W.rightBox({ borderRadius: "12px", padding: "8px 12px" })), (m.style.color = colorOf("shared.accents.green.deep"));
+        row.append(m);
+        if (kind === "you") row.append(W.pill("You got here", "shared.status.feedback.successMark"));
+        if (math === "3x + 5 = 20") row.append(W.pill("SUBTRACT 5", "shared.accents.orange.deep"));
+        body.append(row);
+      }
+    });
+  }
+
+  function plugInWidget(holder) {
+    W.card(holder, {}, (body) => {
+      const head = W.el("div", { font: W.font(600, 13), color: colorOf("shared.text.slate") });
+      head.innerHTML = "<b>PLUG IN</b> x = 5";
+      body.append(head);
+      const rows = [["3(5) + 5", "✓"], ["15 + 5 = 20", "✓"], ["x = 5", "answer"]];
+      for (const [math, mark] of rows) {
+        const answer = mark === "answer";
+        const row = W.el("div", { display: "flex", alignItems: "center", justifyContent: "space-between", borderRadius: "12px", padding: "8px 12px",
+          background: colorOf("shared.surfaces.grouped"), ...(answer ? W.rightBox() : {}) });
+        const mathEl = W.el("span", { fontSize: "22px", color: answer ? colorOf("shared.accents.green.deep") : colorOf("shared.text.primary") });
+        mathEl.className = "wmath";
+        mathEl.innerHTML = katex.renderToString(answer ? `\\boldsymbol{${math}}` : math, { throwOnError: false });
+        row.append(mathEl);
+        row.append(answer ? W.pill("ANSWER", "shared.status.feedback.successMark", { background: colorOf("shared.surfaces.card") })
+          : W.el("span", { font: W.font(900, 20), color: colorOf("shared.status.feedback.successMark") }, mark));
+        body.append(row);
+      }
+    });
+  }
+
+  function graphWidget(holder) {
+    W.card(holder, {}, (body) => {
+      const title = W.el("div", { display: "flex", justifyContent: "space-between", alignItems: "center" });
+      title.append(W.el("span", { font: W.font(600, 17), color: colorOf("shared.text.primary") }, "Where the curve crosses the y-axis"), W.pill("Y-INTERCEPT", "shared.text.link"));
+      const grid = colorOf("shared.border.default"), ink = colorOf("shared.text.primary"), ring = colorOf("shared.accents.red.deep");
+      const svg = `<svg viewBox="0 0 300 200" width="100%" style="display:block"><g stroke="${grid}" stroke-width="1">${[...Array(13)].map((_, i) => `<line x1="${i * 25}" y1="0" x2="${i * 25}" y2="200"/>`).join("")}${[...Array(9)].map((_, i) => `<line x1="0" y1="${i * 25}" x2="300" y2="${i * 25}"/>`).join("")}</g><line x1="150" y1="0" x2="150" y2="200" stroke="${ink}" stroke-width="1.5"/><line x1="0" y1="150" x2="300" y2="150" stroke="${ink}" stroke-width="1.5"/><path d="M0 145 C 90 140, 130 85, 150 75 S 200 20, 215 0" fill="none" stroke="${ink}" stroke-width="2.5"/><circle cx="150" cy="75" r="11" fill="none" stroke="${ring}" stroke-width="2.5"/></svg>`;
+      const plot = W.el("div");
+      plot.innerHTML = svg;
+      body.append(title, plot);
+    });
+  }
+
+  function compareWidget(holder) {
+    W.card(holder, {}, (body) => {
+      const rows = [[true, "However,", "assembling it takes longer."], [false, "Therefore,", "assembling it takes longer."]];
+      for (const [right, changed, rest] of rows) {
+        const row = W.el("div", { display: "flex", alignItems: "baseline", gap: "8px" });
+        row.append(W.el("span", { font: W.font(900, 18), color: colorOf(right ? "shared.status.feedback.successMark" : "shared.accents.red.deep") }, right ? "✓" : "✕"));
+        row.append(W.el("span", { padding: "3px 8px", borderRadius: "8px", font: W.font(700, 12), ...(right ? W.rightBox() : W.wrongBox()) }, changed));
+        row.append(W.el("span", { flex: "1", minWidth: "0", font: W.font(500, 17), color: colorOf("shared.text.primary") }, rest));
+        body.append(row);
+      }
+    });
+  }
+
+  function evidenceWidget(holder) {
+    W.card(holder, {}, (body) => {
+      body.append(W.el("div", {}, ""));
+      body.firstChild.append(W.pill("EVIDENCE", "shared.accents.orange.deep"));
+      body.append(W.el("div", { font: W.font(400, 15), color: colorOf("shared.text.slate") }, "The kayak packs into a case small enough for a train."));
+      const quote = W.el("div", { font: W.font(600, 17), color: colorOf("shared.text.primary"), borderLeft: `4px solid ${colorOf("shared.accents.yellow.base")}`, paddingLeft: "12px", borderRadius: "2px" }, "Assembling the hull correctly takes more time than launching a rigid kayak.");
+      body.append(quote, W.el("div", { font: W.font(400, 15), color: colorOf("shared.text.slate") }, "That's a drawback, right after a benefit."));
+    });
+  }
+
+  function buildItWidget(holder) {
+    W.card(holder, {}, (body) => {
+      const sentence = W.el("div", { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 6px", font: W.font(500, 18), color: colorOf("shared.text.primary") });
+      const answer = ["However,", "longer"];
+      const slots = [];
+      const parts = ["It packs small.", null, "assembly takes", null, "."];
+      for (const part of parts) {
+        if (part !== null) { sentence.append(W.el("span", {}, part)); continue; }
+        const holderEl = W.el("div");
+        const slot = make("widgetSlot", { word: "", status: "empty" });
+        slot.mount(holderEl);
+        sentence.append(holderEl);
+        slots.push({ slot, word: null });
+      }
+      const tiles = W.el("div", { display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "4px" });
+      let busy = false;
+      const tileChips = [];
+      for (const word of ["longer", "Therefore,", "However,", "shorter"]) {
+        tileChips.push(W.chip(word, (chip) => {
+          if (busy || chip.__used) return;
+          const open = slots.find((s) => !s.word);
+          if (!open) return;
+          open.word = word;
+          chip.__used = true;
+          open.slot.setProps({ word, status: "filled" });
+          chip.setProps({ chipTone: "dimmed" });
+          if (!slots.every((s) => s.word)) return;
+          const right = slots.every((s, i) => s.word === answer[i]);
+          for (const s of slots) { s.slot.setProps({ status: right ? "right" : "wrong" }); if (!right) s.slot.play("shake"); }
+          if (right) return;
+          busy = true;
+          setTimeout(() => {
+            for (const s of slots) { s.word = null; s.slot.setProps({ word: "", status: "empty" }); }
+            for (const c of tileChips) { c.__used = false; c.setProps({ chipTone: "neutral" }); }
+            busy = false;
+          }, 600 * slow);
+        }, tiles));
+      }
+      body.append(sentence, tiles);
+    });
+  }
+
+  function commonTrapWidget(holder) {
+    W.card(holder, {}, (body) => {
+      const top = W.el("div", { display: "flex", alignItems: "flex-end", gap: "10px" });
+      top.append(W.el("span", { font: W.font(800, 40), color: colorOf("shared.text.primary"), lineHeight: "1" }, "31%"),
+        W.el("span", { font: W.font(600, 17), color: colorOf("shared.text.slate"), paddingBottom: "6px" }, "picked Therefore too"));
+      const bar = W.el("div", { display: "flex", gap: "3px", height: "14px" });
+      for (const [share, token] of [[58, "shared.status.feedback.successMark"], [31, "shared.accents.red.deep"], [11, "shared.border.strong"]]) bar.append(W.el("div", { flex: String(share), background: colorOf(token), borderRadius: "7px" }));
+      const legend = W.el("div", { display: "flex", flexWrap: "wrap", gap: "6px 14px", font: W.font(600, 13), color: colorOf("shared.text.primary") });
+      for (const [label, token] of [["However 58%", "shared.status.feedback.successMark"], ["Therefore 31%", "shared.accents.red.deep"], ["Other 11%", "shared.border.strong"]]) {
+        const item = W.el("span", { display: "inline-flex", alignItems: "center", gap: "5px" });
+        item.append(W.el("span", { color: colorOf(token) }, "●"), document.createTextNode(label));
+        legend.append(item);
+      }
+      body.append(top, bar, legend);
+    });
+  }
+
+  function paceWidget(holder) {
+    W.card(holder, {}, (body) => {
+      body.append(W.el("div"));
+      body.firstChild.append(W.pill("TOP 25% ⚡", "shared.accents.orange.deep"));
+      for (const [label, seconds, token, weight] of [["You", 42, "shared.button.primaryBackground", 800], ["Median", 71, "shared.border.strong", 600]]) {
+        const row = W.el("div", { display: "flex", alignItems: "center", gap: "10px", height: "24px" });
+        row.append(W.el("span", { width: "62px", font: W.font(700, 14), color: colorOf("shared.text.slate") }, label));
+        const track = W.el("div", { flex: "1", height: "12px", borderRadius: "6px", background: colorOf("shared.surfaces.grouped"), overflow: "hidden" });
+        track.append(W.el("div", { width: `${(seconds / 71) * 100}%`, height: "100%", borderRadius: "6px", background: colorOf(token) }));
+        row.append(track, W.el("span", { width: "48px", textAlign: "right", font: W.font(weight, 16), color: colorOf(label === "You" ? "shared.text.primary" : "shared.text.slate") }, `0:${String(seconds).padStart(2, "0")}`.replace("0:71", "1:11")));
+        body.append(row);
+      }
+    });
+  }
+
+  function pictureWidget(holder) {
+    W.card(holder, {}, (body) => {
+      const img = W.el("div", { height: "150px", borderRadius: "8px", background: `linear-gradient(135deg, ${colorOf("shared.selection.fill")}, ${colorOf("shared.surfaces.grouped")})`,
+        display: "grid", placeItems: "center", font: W.font(600, 14), color: colorOf("shared.text.slate") }, "Question picture 1");
+      body.append(img, W.el("div", { font: W.font(400, 16), color: colorOf("shared.text.primary") }, "Look where the hull folds: that's the step that takes time."));
+    });
+  }
+
+  function practiceWidget(holder) {
+    W.card(holder, { practice: true }, (body) => {
+      body.append(W.el("div"));
+      body.firstChild.append(W.pill("MEDIUM", "shared.text.link"));
+      body.append(W.el("div", { font: W.font(400, 17), color: colorOf("shared.text.primary") }, "If 2x + 4 = 14, what is x?"));
+      const grid = W.el("div", { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" });
+      const options = ["x = 3", "x = 5", "x = 7", "x = 9"];
+      let locked = false;
+      const comps = options.map((text) => {
+        const cell = W.el("div");
+        grid.append(cell);
+        const option = make("answerOption", { text, status: "idle" });
+        requestAnimationFrame(() => option.mount(cell));
+        option.on("tap", () => {
+          if (locked) return;
+          locked = true;
+          const right = text === "x = 5";
+          option.setProps({ status: right ? "correct" : "incorrect" });
+          option.play(right ? "bounce" : "shake");
+          if (!right) comps[1].setProps({ status: "correct" });
+          comps.forEach((c, i) => { if (c !== option && i !== 1) c.setProps({ dimmed: true }); });
+          navigator.vibrate?.(right ? 20 : [30, 40, 30]);
+          setTimeout(() => hiddenTurn(right
+            ? { text: "Nice. You took the 4 off both sides, then split by 2. That's the whole move.", latex: "Nice. You took $4$ off both sides, then split by $2$:\n\n$$2x = 10 \\quad\\Rightarrow\\quad x = 5$$\n\nThat's the whole move.", followUps: ["Give me a harder one", "Got it"] }
+            : { text: "Close. 7 would mean 2(7) + 4 = 18, not 14. Take 4 off first: 2x = 10, so x = 5.", latex: "Close. $x = 7$ would mean $2(7) + 4 = 18$, not $14$. Take **4 off first**:\n\n$$2x = 10 \\quad\\Rightarrow\\quad x = 5$$", followUps: ["Give me a similar problem", "Explain it more simply"] }), 0);
+        });
+        return option;
+      });
+      body.append(grid);
+    });
+  }
+
+  const WIDGET_QUESTIONS = {
+    "Show me the steps": { text: "Here's the path, one line at a time.", widget: stepsWidget },
+    "Can I check my answer?": { text: "Plug it back in and see if it holds.", widget: plugInWidget },
+    "Show it on the graph": { text: "The y-intercept is where the curve meets the y-axis.", widget: graphWidget },
+    "Compare the two choices": { text: "Only the transition word changes. Look at what it says about the two ideas.", widget: compareWidget },
+    "Where's the evidence?": { text: "This is the line that decides it.", widget: evidenceWidget },
+    "Let me build it": { text: "Drag the words in to rebuild the sentence.", widget: buildItWidget },
+    "Which choice did others pick?": { text: "You're not alone on this one.", widget: commonTrapWidget },
+    "How fast was I?": { text: "Nice pace.", widget: paceWidget },
+    "Show the picture": { text: "Here's the part of the picture that matters.", widget: pictureWidget },
+    "Give me a similar problem": { text: "Try this one.", widget: practiceWidget },
+  };
+
+  function planFor(text) {
+    if (WIDGET_QUESTIONS[text]) return { ...WIDGET_QUESTIONS[text], followUps: ["Got it", "Explain it more simply"] };
+    if (text === "Explain it more simply") return {
+      text: "“Therefore” means the first idea causes the second. But being easy to carry doesn't cause slow assembly. The sentence switches from a **benefit** to a **drawback**, so “However” fits.".replaceAll("**", ""),
+      widget: transitionWidget,
+      followUps: ["Got it", "Why not therefore?", "Try one"],
+    };
+    if (text === "Got it") return { text: "Nice. Here's the one thing to keep.", widget: takeawayWidget };
+    return { text: REPLY, followUps: ["Explain it more simply", "Got it"] };
+  }
+  window.tutorSend = send;
+  go.onclick = () => send(field.value);
+  field.onkeydown = (e) => { if (e.key === "Enter") send(field.value); };
+}
+
+let appearance = "light";
+function reset() { phone(document.getElementById("phone"), appearance); }
+document.getElementById("mode").onclick = (e) => {
+  appearance = appearance === "light" ? "dark" : "light";
+  e.target.textContent = appearance === "light" ? "Dark" : "Light";
+  reset();
+};
+document.getElementById("reset").onclick = reset;
+document.getElementById("slow").onclick = (e) => {
+  slow = slow === 1 ? 5 : 1;
+  document.getAnimations?.().forEach(() => {});
+  e.target.textContent = `Slow motion: ${slow === 1 ? "off" : "5x"}`;
+  const nativeNow = performance.now.bind(performance);
+  const t0 = nativeNow();
+  performance.now = slow === 1 ? nativeNow : () => t0 + (nativeNow() - t0) / slow;
+  reset();
+};
+reset();
+const buttons = document.getElementById("widgetButtons");
+for (const label of ["Explain it more simply", "Got it", "Show me the steps", "Can I check my answer?", "Show it on the graph", "Compare the two choices", "Where's the evidence?", "Let me build it", "Which choice did others pick?", "How fast was I?", "Show the picture", "Give me a similar problem"]) {
+  const b = document.createElement("button");
+  b.textContent = { "Explain it more simply": "transition (CONTRAST)", "Got it": "takeaway (REMEMBER)", "Show me the steps": "steps", "Can I check my answer?": "plugIn", "Show it on the graph": "graph", "Compare the two choices": "compare", "Where's the evidence?": "evidence", "Let me build it": "buildIt", "Which choice did others pick?": "commonTrap", "How fast was I?": "pace", "Show the picture": "picture", "Give me a similar problem": "practice card" }[label];
+  b.onclick = () => window.tutorSend(label);
+  buttons.append(b);
+}
+</script>
+</body>
+</html>

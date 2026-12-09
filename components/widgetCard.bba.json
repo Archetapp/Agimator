@@ -1,0 +1,173 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "widgetCard",
+  "doc": "The card around a Tutor widget: the bordered shell, its shimmer while the fence streams, a tag pill (CONTRAST, REMEMBER) and a slot for the widget's body. Source: iOS DerdBotChat.WidgetCardView, WidgetBodyView.makePill, ChatShimmerBar and ChatPillView. iOS rounds corners continuously; these are circular, and iOS clamps the bars to the card's inner width, which layout can't express (the cards are wider than 232pt in the app).",
+  "fps": 60,
+  "component": {
+    "props": {
+      "loading": {
+        "type": "bool",
+        "default": false,
+        "doc": "The fence is still streaming: two shimmer bars instead of the tag and body (iOS ChatShimmerBar). Play pulse while it shows."
+      },
+      "practice": {
+        "type": "bool",
+        "default": false,
+        "doc": "The practice card's shell (iOS DerdBotChat.PracticeCardView): radius 16, padding 14, bars 220 and 160, and 12 between the bars and the host's pending line in the body slot"
+      },
+      "topBarWidth": {
+        "type": "number",
+        "default": 200,
+        "doc": "The first shimmer bar's width (iOS clamps it to the card's inner width)"
+      },
+      "bottomBarWidth": { "type": "number", "default": 140, "doc": "The second shimmer bar's width" },
+      "tag": {
+        "type": "text",
+        "default": "CONTRAST",
+        "doc": "The tag pill's text, uppercase, as iOS writes it (relation.uppercased())"
+      },
+      "tagTone": {
+        "type": "enum",
+        "values": ["none", "green", "red", "yellow", "blue"],
+        "default": "none",
+        "doc": "The tag pill's tone dot (iOS makeTagPill callers): green successMark, red accents.red.deep, yellow accents.orange.deep (no yellow reaches 3:1 on grouped in Light), blue text.link; none hides the pill"
+      },
+      "bodyHeight": {
+        "type": "number",
+        "default": 0,
+        "doc": "The host's widget body height; the body slot is that tall and full width"
+      }
+    },
+    "width": "fill",
+    "height": "hug",
+    "parts": {
+      "card": {
+        "type": "rect",
+        "height": "hug",
+        "padding": "token:space.md",
+        "stack": "column",
+        "cornerRadius": "token:radius.cardLarge",
+        "cornerStyle": "continuous",
+        "fill": "token:shared.surfaces.card",
+        "stroke": "token:shared.border.default",
+        "strokeWidth": 1.5,
+        "strokeAlign": "inside",
+        "doc": "The card (iOS WidgetCardView): radius 18, a 1.5pt border inside its edge, padding 16, no shadow and no ledge",
+        "children": {
+          "skeleton": {
+            "type": "group",
+            "height": 0,
+            "opacity": 0,
+            "stack": "column",
+            "gap": "token:space.xs",
+            "padding": [0, 0, "12 * practice", 0],
+            "doc": "The shimmer while the fence streams: 16 + 14 + 8 + 14 + 16 = 68 tall",
+            "children": {
+              "topBar": {
+                "type": "rect",
+                "width": "topBarWidth",
+                "maxWidth": "fill",
+                "height": 14,
+                "alignX": "start",
+                "cornerRadius": 7,
+                "cornerStyle": "continuous",
+                "fill": "token:shared.surfaces.grouped"
+              },
+              "bottomBar": {
+                "type": "rect",
+                "width": "bottomBarWidth",
+                "maxWidth": "fill",
+                "height": 14,
+                "alignX": "start",
+                "cornerRadius": 7,
+                "cornerStyle": "continuous",
+                "fill": "token:shared.surfaces.grouped"
+              }
+            }
+          },
+          "tagRow": {
+            "type": "group",
+            "height": 0,
+            "opacity": 0,
+            "padding": [0, 0, "token:space.compact", 0],
+            "doc": "The tag pill and the body's 10pt spacing under it",
+            "children": {
+              "tagPill": {
+                "type": "rect",
+                "width": "hug",
+                "height": "hug",
+                "alignX": "start",
+                "padding": [3, "token:space.xs", 3, "token:space.xs"],
+                "stack": "row",
+                "gap": 5,
+                "cornerRadius": "token:radius.sm",
+                "cornerStyle": "continuous",
+                "fill": "token:shared.surfaces.grouped",
+                "doc": "iOS ChatPillView from makeTagPill: a neutral pill (grouped fill, text.primary) with its tone in a 6 pt dot 5 pt before the text, padding 8 x 3, radius 8 continuous",
+                "children": {
+                  "tagDot": {
+                    "type": "ellipse",
+                    "width": 6,
+                    "height": 6,
+                    "fill": "token:shared.text.link",
+                    "doc": "The tag's tone: text.link (blue), status.feedback.successMark, accents.red.deep or accents.orange.deep, each 3:1 on grouped in Light and Dark"
+                  },
+                  "tagLabel": {
+                    "type": "text",
+                    "text": "=tag",
+                    "style": "token:type.widgetPill",
+                    "color": "token:shared.text.primary",
+                    "maxLines": 1
+                  }
+                }
+              }
+            }
+          },
+          "body": {
+            "type": "group",
+            "height": "bodyHeight",
+            "doc": "The host's widget body (steps, Build it, the transition card), full inner width"
+          }
+        }
+      }
+    },
+    "variants": {
+      "practice": {
+        "true": {
+          "card.cornerRadius": "token:radius.card",
+          "card.padding": "token:space.card",
+          "topBar.width": 220,
+          "bottomBar.width": 160
+        }
+      },
+      "tagTone": {
+        "green": {
+          "tagRow.height": "hug",
+          "tagRow.opacity": 1,
+          "tagDot.fill": "token:shared.status.feedback.successMark"
+        },
+        "red": { "tagRow.height": "hug", "tagRow.opacity": 1, "tagDot.fill": "token:shared.accents.red.deep" },
+        "yellow": { "tagRow.height": "hug", "tagRow.opacity": 1, "tagDot.fill": "token:shared.accents.orange.deep" },
+        "blue": { "tagRow.height": "hug", "tagRow.opacity": 1, "tagDot.fill": "token:shared.text.link" }
+      },
+      "loading": {
+        "true": { "skeleton.height": "hug", "skeleton.opacity": 1, "tagRow.height": 0, "tagRow.opacity": 0 }
+      }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "none" },
+    "timelines": {
+      "pulse": {
+        "doc": "The shimmer bars breathe while the fence streams, 1:1 with iOS ChatShimmerBar.startPulsing: opacity 0.4 to 1 over 0.75s and back (autoreverse, repeating), linear because the CABasicAnimation sets no timing function. Under Reduce Motion nothing moves and the bars rest at 1, as iOS sets alpha 1. On fence close the body replaces the bars at once.",
+        "duration": 90,
+        "loop": true,
+        "tracks": [
+          { "part": "topBar", "field": "opacity", "keys": [[0, 0.4, "linear"], [45, 1, "linear"], [90, 0.4]] },
+          { "part": "bottomBar", "field": "opacity", "keys": [[0, 0.4, "linear"], [45, 1, "linear"], [90, 0.4]] }
+        ]
+      }
+    }
+  }
+}

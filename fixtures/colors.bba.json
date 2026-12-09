@@ -1,0 +1,28 @@
+{
+  "bba": 0,
+  "name": "colors",
+  "doc": "Theme-token colors resolved by the host and interpolated per RGBA channel.",
+  "fps": 60,
+  "targets": { "fill": {}, "border": {} },
+  "timelines": {
+    "main": {
+      "duration": 20,
+      "tracks": [
+        {
+          "target": "fill",
+          "prop": "backgroundColor",
+          "keys": [[0, "token:shared.status.answer.correct", "easeInOut"], [20, "token:shared.status.answer.incorrect"]]
+        },
+        {
+          "target": "border",
+          "prop": "borderColor",
+          "keys": [
+            [0, "token:shared.border.default"],
+            [10, "token:shared.text.primary", "hold"],
+            [20, "token:shared.border.default"]
+          ]
+        }
+      ]
+    }
+  }
+}

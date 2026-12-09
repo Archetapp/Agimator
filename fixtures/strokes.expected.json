@@ -1,0 +1,127 @@
+{
+  "tokens": { "shared.accents.lightning": [1, 0.8, 0.1, 1] },
+  "timelines": {
+    "first": {
+      "samples": [
+        { "frame": -5, "values": { "bolt.strokes": [[0.1, 0.2, 0.05, 0.3, 0.4, 0.07]] } },
+        { "frame": 0, "values": { "bolt.strokes": [[0.1, 0.2, 0.05, 0.3, 0.4, 0.07]] } },
+        { "frame": 0.25, "values": { "bolt.strokes": [[0.1, 0.2, 0.05, 0.3, 0.4, 0.07]] } },
+        { "frame": 1, "values": { "bolt.strokes": [[0.1, 0.2, 0.05, 0.3, 0.4, 0.07]] } },
+        { "frame": 2, "values": { "bolt.strokes": [[0.1, 0.2, 0.05, 0.3, 0.4, 0.07]] } },
+        {
+          "frame": 3,
+          "values": { "bolt.strokes": [[0.12, 0.21, 0.06], [0.5, 0.5, 0.04, 0.6, 0.55, 0.02, 0.7, 0.52, 0.01]] }
+        },
+        {
+          "frame": 3.25,
+          "values": { "bolt.strokes": [[0.12, 0.21, 0.06], [0.5, 0.5, 0.04, 0.6, 0.55, 0.02, 0.7, 0.52, 0.01]] }
+        },
+        {
+          "frame": 4,
+          "values": { "bolt.strokes": [[0.12, 0.21, 0.06], [0.5, 0.5, 0.04, 0.6, 0.55, 0.02, 0.7, 0.52, 0.01]] }
+        },
+        {
+          "frame": 5,
+          "values": { "bolt.strokes": [[0.12, 0.21, 0.06], [0.5, 0.5, 0.04, 0.6, 0.55, 0.02, 0.7, 0.52, 0.01]] }
+        },
+        { "frame": 6, "values": { "bolt.strokes": [] } },
+        { "frame": 6.25, "values": { "bolt.strokes": [] } },
+        { "frame": 7, "values": { "bolt.strokes": [] } },
+        { "frame": 8, "values": { "bolt.strokes": [] } },
+        { "frame": 9, "values": { "bolt.strokes": [] } },
+        { "frame": 10, "values": { "bolt.strokes": [] } },
+        { "frame": 15, "values": { "bolt.strokes": [] } }
+      ],
+      "cues": [],
+      "nodes": [
+        {
+          "name": "bolt",
+          "x": 42,
+          "y": 37,
+          "shape": {
+            "type": "strokes",
+            "width": 84,
+            "height": 74,
+            "cornerRadius": 0,
+            "fill": [1, 0.8, 0.1, 1],
+            "widthScale": 1.5
+          }
+        }
+      ],
+      "particles": []
+    },
+    "second": {
+      "samples": [
+        { "frame": -5, "values": { "bolt.strokes": [[-0.05, 1.1, 0.08, 1.05, -0.02, 0.03]] } },
+        { "frame": 0, "values": { "bolt.strokes": [[-0.05, 1.1, 0.08, 1.05, -0.02, 0.03]] } },
+        { "frame": 0.25, "values": { "bolt.strokes": [[-0.05, 1.1, 0.08, 1.05, -0.02, 0.03]] } },
+        { "frame": 1, "values": { "bolt.strokes": [[-0.05, 1.1, 0.08, 1.05, -0.02, 0.03]] } },
+        { "frame": 2, "values": { "bolt.strokes": [] } },
+        { "frame": 2.25, "values": { "bolt.strokes": [] } },
+        { "frame": 3, "values": { "bolt.strokes": [] } },
+        { "frame": 4, "values": { "bolt.strokes": [] } },
+        { "frame": 9, "values": { "bolt.strokes": [] } }
+      ],
+      "cues": [],
+      "nodes": [
+        {
+          "name": "bolt",
+          "x": 42,
+          "y": 37,
+          "shape": {
+            "type": "strokes",
+            "width": 84,
+            "height": 74,
+            "cornerRadius": 0,
+            "fill": [1, 0.8, 0.1, 1],
+            "widthScale": 1.5
+          }
+        }
+      ],
+      "particles": []
+    },
+    "third": {
+      "samples": [
+        { "frame": -5, "values": { "bolt.strokes": [] } },
+        { "frame": 0, "values": { "bolt.strokes": [] } },
+        { "frame": 0.25, "values": { "bolt.strokes": [] } },
+        { "frame": 1, "values": { "bolt.strokes": [] } },
+        { "frame": 2, "values": { "bolt.strokes": [] } },
+        { "frame": 7, "values": { "bolt.strokes": [] } }
+      ],
+      "cues": [],
+      "nodes": [
+        {
+          "name": "bolt",
+          "x": 42,
+          "y": 37,
+          "shape": {
+            "type": "strokes",
+            "width": 84,
+            "height": 74,
+            "cornerRadius": 0,
+            "fill": [1, 0.8, 0.1, 1],
+            "widthScale": 1.5
+          }
+        }
+      ],
+      "particles": []
+    }
+  },
+  "sequences": {
+    "shuffle": [
+      "first",
+      "third",
+      "second",
+      "third",
+      "first",
+      "second",
+      "third",
+      "first",
+      "second",
+      "third",
+      "first",
+      "second"
+    ]
+  }
+}

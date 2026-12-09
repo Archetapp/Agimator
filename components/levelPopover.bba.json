@@ -1,0 +1,647 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "levelPopover",
+  "doc": "The popover over a tapped level, every look iOS HomeLevels.LevelTapPopover draws: the tinted card (grey when locked) on a 5pt ledge with an arrow up or down to the coin; the title, with UNDO in its corner; the subtitle; the action (START, RESUME, RESULTS, OPEN, WATCH, LOCKED, UNLOCK NOW or START FREE TRIAL) with RETRY and COMPLETE beside it, or stacked under it at accessibility text sizes; LEGENDARY; and SKIP. Each button is its own part button and sinks onto its ledge while held, over 0.1s, rising over 0.18s, both ease out (iOS RegularUIKitStyle.applyPressedState); it does not shrink (iOS also scales to 0.985).",
+  "fps": 60,
+  "component": {
+    "props": {
+      "title": { "type": "text", "default": "Level 3" },
+      "subtitle": { "type": "text", "default": "Practice Level · 5 questions" },
+      "action": { "type": "text", "default": "START" },
+      "retry": { "type": "text", "default": "RETRY" },
+      "legendary": { "type": "text", "default": "LEGENDARY" },
+      "devTitle": { "type": "text", "default": "COMPLETE", "doc": "The debug button's title: COMPLETE or UNDO" },
+      "skip": { "type": "text", "default": "SKIP" },
+      "arrowX": {
+        "type": "number",
+        "default": 60,
+        "doc": "The arrow tip from the card's leading edge, already kept 29pt (corner plus half the arrow) inside each side by the host"
+      },
+      "kind": {
+        "type": "enum",
+        "values": ["unlocked", "locked"],
+        "default": "unlocked",
+        "doc": "locked is the grey card with a disabled LOCKED action; every other look is tinted"
+      },
+      "arrow": {
+        "type": "enum",
+        "values": ["top", "bottom"],
+        "default": "top",
+        "doc": "top when the popover sits below the coin, bottom when above it"
+      },
+      "hasSubtitle": { "type": "bool", "default": true },
+      "retryPlace": { "type": "enum", "values": ["none", "inline", "stacked"], "default": "none" },
+      "devPlace": {
+        "type": "enum",
+        "values": ["none", "inline", "corner", "stacked"],
+        "default": "none",
+        "doc": "inline: COMPLETE in the action row; corner: UNDO by the title; stacked: either, full width, at accessibility text sizes"
+      },
+      "devLook": { "type": "enum", "values": ["complete", "undo"], "default": "complete" },
+      "hasLegendary": { "type": "bool", "default": false },
+      "hasSkip": { "type": "bool", "default": false }
+    },
+    "width": "fill",
+    "height": "hug",
+    "parts": {
+      "column": {
+        "type": "group",
+        "stack": "column",
+        "height": "hug",
+        "children": {
+          "arrowTopRow": {
+            "type": "group",
+            "height": 10,
+            "children": {
+              "arrowTop": {
+                "type": "path",
+                "width": 21.6,
+                "height": 12,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": "arrowX - 10.8",
+                "translateY": 0,
+                "viewBox": [0, 0, 21.6, 12],
+                "d": "M0 12 L10.8 0 L21.6 12 Z",
+                "fill": "token:shared.accents.blue.base",
+                "doc": "The arrow up to the coin: tip at the top, its 18pt base sunk 2pt into the card (iOS bubblePath, arrowBaseOverlap)"
+              }
+            }
+          },
+          "body": {
+            "type": "rect",
+            "height": "hug",
+            "cornerRadius": "token:radius.popover",
+            "fill": "token:shared.accents.blue.base",
+            "extrude": 5,
+            "extrudeFill": "token:shared.accents.blue.base brightness(-0.22)",
+            "shadow": "token:shadow.popover",
+            "padding": ["token:space.sm", "token:space.button", 7, "token:space.button"],
+            "stack": "column",
+            "doc": "The card in accents.blue.base, the level coin's blue in Light and Dark on a ledge 0.22 darker. Its padding is 12pt, less the 5pt every button ledge keeps below the last row (iOS lets the button depth hang into the padding and the gaps).",
+            "children": {
+              "headerRow": {
+                "type": "group",
+                "stack": "row",
+                "height": "hug",
+                "children": {
+                  "titleText": {
+                    "type": "text",
+                    "text": "=title",
+                    "style": "token:type.popoverTitle",
+                    "color": "token:shared.text.overlay",
+                    "width": "fill",
+                    "alignY": "start"
+                  },
+                  "devCornerSlot": {
+                    "type": "group",
+                    "width": 0,
+                    "height": 0,
+                    "padding": [0, 0, 0, "token:space.compact"],
+                    "alignY": "center",
+                    "doc": "UNDO in the header's trailing corner: 62 x 30, 10pt after the title, centered on the header (iOS devCornerButton*)",
+                    "children": {
+                      "devCornerFace": {
+                        "type": "rect",
+                        "width": "fill",
+                        "height": 30,
+                        "cornerRadius": "token:radius.bubble",
+                        "fill": "token:shared.text.overlay alpha(0.85)",
+                        "extrudeFill": "token:shared.text.overlay brightness(-0.22) alpha(0.85)",
+                        "extrude": 5,
+                        "shadow": "token:shadow.depthButton",
+                        "tap": "dev",
+                        "alignY": "start",
+                        "opacity": 0,
+                        "children": {
+                          "devCornerLabel": {
+                            "type": "text",
+                            "text": "=devTitle",
+                            "style": "token:type.popoverSmallButton",
+                            "color": "token:shared.status.feedback.success",
+                            "textAlign": "center",
+                            "maxLines": 2
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "subtitleRow": {
+                "type": "group",
+                "padding": ["token:space.tight", 0, 0, 0],
+                "height": "hug",
+                "children": {
+                  "subtitleText": {
+                    "type": "text",
+                    "text": "=subtitle",
+                    "style": "token:type.popoverSubtitle",
+                    "color": "token:shared.text.overlay alpha(0.85)",
+                    "alignX": "start",
+                    "width": "fill"
+                  }
+                }
+              },
+              "actionRow": {
+                "type": "group",
+                "stack": "row",
+                "padding": ["token:space.compact", 0, 0, 0],
+                "height": "hug",
+                "children": {
+                  "actionFace": {
+                    "type": "rect",
+                    "width": "fill",
+                    "height": "hug",
+                    "cornerRadius": "token:radius.bubble",
+                    "fill": "token:shared.text.overlay",
+                    "extrudeFill": "token:shared.text.overlay brightness(-0.22)",
+                    "minHeight": 48,
+                    "extrude": 5,
+                    "shadow": "token:shadow.depthButton",
+                    "tap": "play",
+                    "doc": "START / RESUME / RESULTS / OPEN / WATCH / LOCKED / UNLOCK NOW: the card face on its own 5pt ledge",
+                    "children": {
+                      "rimGlow": {
+                        "type": "rect",
+                        "cornerRadius": 17.25,
+                        "stroke": "token:shared.accents.blue.base alpha(0.18)",
+                        "strokeWidth": 7,
+                        "trimStart": 0,
+                        "trim": 0.25,
+                        "opacity": 0,
+                        "outset": 2.25,
+                        "doc": "The rim shimmer's soft glow: a quarter of the edge, 7pt at 0.18 of the tint, centered like iOS on the core's line 1.25pt inside the button's edge (outset 2.25, so it spills 2.25pt past the edge)"
+                      },
+                      "rimCore": {
+                        "type": "rect",
+                        "cornerRadius": "token:radius.bubble",
+                        "stroke": "token:shared.accents.blue.base alpha(0.55)",
+                        "strokeWidth": 2.5,
+                        "trimStart": 0,
+                        "trim": 0.25,
+                        "opacity": 0,
+                        "doc": "The rim shimmer's bright core, 2.5pt at 0.55 of the tint"
+                      },
+                      "actionBox": {
+                        "type": "group",
+                        "height": "hug",
+                        "padding": [
+                          "token:space.compact",
+                          "token:space.card",
+                          "token:space.compact",
+                          "token:space.card"
+                        ],
+                        "children": {
+                          "actionLabel": {
+                            "type": "text",
+                            "text": "=action",
+                            "style": "token:type.popoverButton",
+                            "color": "token:shared.accents.blue.base",
+                            "textAlign": "center",
+                            "maxLines": 2
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "retryGap": { "type": "group", "width": 0, "height": 0 },
+                  "retryFace": {
+                    "type": "rect",
+                    "width": 0,
+                    "height": "fill",
+                    "cornerRadius": "token:radius.bubble",
+                    "fill": "token:shared.text.overlay",
+                    "extrudeFill": "token:shared.text.overlay brightness(-0.22)",
+                    "extrude": 5,
+                    "shadow": "token:shadow.depthButton",
+                    "tap": "retry",
+                    "doc": "RETRY beside the action, an equal share of the row 8pt after it",
+                    "opacity": 0,
+                    "children": {
+                      "retryBox": {
+                        "type": "group",
+                        "height": "hug",
+                        "padding": [
+                          "token:space.compact",
+                          "token:space.card",
+                          "token:space.compact",
+                          "token:space.card"
+                        ],
+                        "children": {
+                          "retryLabel": {
+                            "type": "text",
+                            "text": "=retry",
+                            "style": "token:type.popoverButton",
+                            "color": "token:shared.accents.blue.base",
+                            "textAlign": "center",
+                            "maxLines": 2
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "devGap": { "type": "group", "width": 0, "height": 0 },
+                  "devInlineFace": {
+                    "type": "rect",
+                    "width": 0,
+                    "height": "fill",
+                    "cornerRadius": "token:radius.bubble",
+                    "fill": "token:shared.text.overlay alpha(0.85)",
+                    "extrudeFill": "token:shared.text.overlay brightness(-0.22) alpha(0.85)",
+                    "extrude": 5,
+                    "shadow": "token:shadow.depthButton",
+                    "tap": "dev",
+                    "doc": "COMPLETE at the end of the action row, 96pt wide, 8pt after it",
+                    "opacity": 0,
+                    "children": {
+                      "devInlineLabel": {
+                        "type": "text",
+                        "text": "=devTitle",
+                        "style": "token:type.popoverSmallButton",
+                        "color": "token:shared.status.feedback.success",
+                        "textAlign": "center",
+                        "maxLines": 2
+                      }
+                    }
+                  }
+                }
+              },
+              "devStackRow": {
+                "type": "group",
+                "padding": [0, 0, 0, 0],
+                "height": 0,
+                "children": {
+                  "devStackFace": {
+                    "type": "rect",
+                    "width": "fill",
+                    "height": "hug",
+                    "cornerRadius": "token:radius.bubble",
+                    "fill": "token:shared.text.overlay alpha(0.85)",
+                    "extrudeFill": "token:shared.text.overlay brightness(-0.22) alpha(0.85)",
+                    "minHeight": 48,
+                    "extrude": 5,
+                    "shadow": "token:shadow.depthButton",
+                    "tap": "dev",
+                    "doc": "COMPLETE / UNDO full width under the action at accessibility text sizes, 8pt below it (3pt after the ledge above)",
+                    "alignY": "start",
+                    "opacity": 0,
+                    "children": {
+                      "devStackBox": {
+                        "type": "group",
+                        "height": "hug",
+                        "padding": [
+                          "token:space.compact",
+                          "token:space.card",
+                          "token:space.compact",
+                          "token:space.card"
+                        ],
+                        "children": {
+                          "devStackLabel": {
+                            "type": "text",
+                            "text": "=devTitle",
+                            "style": "token:type.popoverSmallButton",
+                            "color": "token:shared.status.feedback.success",
+                            "textAlign": "center",
+                            "maxLines": 2
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "retryStackRow": {
+                "type": "group",
+                "padding": [0, 0, 0, 0],
+                "height": 0,
+                "children": {
+                  "retryStackFace": {
+                    "type": "rect",
+                    "width": "fill",
+                    "height": "hug",
+                    "cornerRadius": "token:radius.bubble",
+                    "fill": "token:shared.text.overlay",
+                    "extrudeFill": "token:shared.text.overlay brightness(-0.22)",
+                    "minHeight": 48,
+                    "extrude": 5,
+                    "shadow": "token:shadow.depthButton",
+                    "tap": "retry",
+                    "doc": "RETRY full width under the action at accessibility text sizes, 8pt below it (3pt after the ledge above)",
+                    "alignY": "start",
+                    "opacity": 0,
+                    "children": {
+                      "retryStackBox": {
+                        "type": "group",
+                        "height": "hug",
+                        "padding": [
+                          "token:space.compact",
+                          "token:space.card",
+                          "token:space.compact",
+                          "token:space.card"
+                        ],
+                        "children": {
+                          "retryStackLabel": {
+                            "type": "text",
+                            "text": "=retry",
+                            "style": "token:type.popoverButton",
+                            "color": "token:shared.accents.blue.base",
+                            "textAlign": "center",
+                            "maxLines": 2
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "legendaryRow": {
+                "type": "group",
+                "padding": [0, 0, 0, 0],
+                "height": 0,
+                "children": {
+                  "legendaryFace": {
+                    "type": "rect",
+                    "width": "fill",
+                    "height": "hug",
+                    "cornerRadius": "token:radius.bubble",
+                    "fill": "token:shared.accents.yellow.base",
+                    "extrudeFill": "token:shared.accents.yellow.base brightness(-0.22)",
+                    "minHeight": 48,
+                    "extrude": 5,
+                    "shadow": "token:shadow.depthButton",
+                    "tap": "legendary",
+                    "doc": "LEGENDARY full width, 8pt below the actions (3pt after the ledge above)",
+                    "alignY": "start",
+                    "opacity": 0,
+                    "children": {
+                      "legendaryBox": {
+                        "type": "group",
+                        "height": "hug",
+                        "padding": [
+                          "token:space.compact",
+                          "token:space.card",
+                          "token:space.compact",
+                          "token:space.card"
+                        ],
+                        "children": {
+                          "legendaryLabel": {
+                            "type": "text",
+                            "text": "=legendary",
+                            "style": "token:type.popoverButton",
+                            "color": "token:shared.accents.orange.deep",
+                            "textAlign": "center",
+                            "maxLines": 2
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "skipRow": {
+                "type": "group",
+                "padding": [0, 0, 0, 0],
+                "height": 0,
+                "children": {
+                  "skipFace": {
+                    "type": "rect",
+                    "width": "hug",
+                    "height": "hug",
+                    "minWidth": 120,
+                    "minHeight": 36,
+                    "padding": ["token:space.compact", 28, "token:space.compact", 28],
+                    "alignY": "start",
+                    "opacity": 0,
+                    "tap": "skip",
+                    "doc": "SKIP: plain text centered 10pt below the actions (5pt after the ledge above, and 5pt more under it so the card keeps 12pt), at least 120 x 36 (iOS skipButton*)",
+                    "children": {
+                      "skipLabel": {
+                        "type": "text",
+                        "text": "=skip",
+                        "style": "token:type.badge",
+                        "color": "token:shared.text.overlay",
+                        "textAlign": "center",
+                        "maxLines": 2
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "arrowBottomRow": {
+            "type": "group",
+            "height": 0,
+            "children": {
+              "arrowBottomLedge": {
+                "type": "path",
+                "width": 21.6,
+                "height": 12,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": "arrowX - 10.8",
+                "translateY": -2,
+                "viewBox": [0, 0, 21.6, 12],
+                "d": "M0 0 L10.8 12 L21.6 0 Z",
+                "fill": "token:shared.accents.blue.base brightness(-0.22)",
+                "doc": "The ledge under the down arrow, 5pt below it",
+                "opacity": 0
+              },
+              "arrowBottom": {
+                "type": "path",
+                "width": 21.6,
+                "height": 12,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": "arrowX - 10.8",
+                "translateY": -7,
+                "viewBox": [0, 0, 21.6, 12],
+                "d": "M0 0 L10.8 12 L21.6 0 Z",
+                "fill": "token:shared.accents.blue.base",
+                "doc": "The arrow down to the coin when the popover sits above it: its base sunk 2pt into the card, right under the face (the row starts after the card's 5pt ledge)",
+                "opacity": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": {
+      "kind": {
+        "locked": {
+          "arrowTop.fill": "token:shared.surfaces.grouped",
+          "arrowBottom.fill": "token:shared.surfaces.grouped",
+          "arrowBottomLedge.fill": "token:shared.surfaces.grouped brightness(-0.22)",
+          "body.fill": "token:shared.surfaces.grouped",
+          "body.extrudeFill": "token:shared.surfaces.grouped brightness(-0.22)",
+          "titleText.color": "token:shared.text.primary",
+          "subtitleText.color": "token:shared.text.secondary",
+          "actionFace.fill": "token:shared.surfaces.page alpha(0.6)",
+          "actionFace.extrudeFill": "token:shared.surfaces.page brightness(-0.22) alpha(0.6)",
+          "actionLabel.color": "token:shared.text.tertiary",
+          "rimGlow.stroke": "token:shared.text.tertiary alpha(0)",
+          "rimCore.stroke": "token:shared.text.tertiary alpha(0)"
+        }
+      },
+      "arrow": {
+        "bottom": {
+          "arrowTopRow.height": 0,
+          "arrowTop.opacity": 0,
+          "arrowBottomRow.height": 10,
+          "arrowBottom.opacity": 1,
+          "arrowBottomLedge.opacity": 1
+        }
+      },
+      "hasSubtitle": { "false": { "subtitleRow.padding": 0, "subtitleRow.height": 0, "subtitleText.opacity": 0 } },
+      "retryPlace": {
+        "inline": { "retryGap.width": 8, "retryFace.width": "fill", "retryFace.opacity": 1 },
+        "stacked": { "retryStackRow.padding": [3, 0, 0, 0], "retryStackRow.height": "hug", "retryStackFace.opacity": 1 }
+      },
+      "devPlace": {
+        "inline": { "devGap.width": 8, "devInlineFace.width": 96, "devInlineFace.opacity": 1 },
+        "corner": { "devCornerSlot.width": 72, "devCornerSlot.height": 30, "devCornerFace.opacity": 1 },
+        "stacked": { "devStackRow.padding": [3, 0, 0, 0], "devStackRow.height": "hug", "devStackFace.opacity": 1 }
+      },
+      "devLook": {
+        "undo": {
+          "devCornerLabel.color": "token:shared.status.feedback.error",
+          "devInlineLabel.color": "token:shared.status.feedback.error",
+          "devStackLabel.color": "token:shared.status.feedback.error"
+        }
+      },
+      "hasLegendary": {
+        "true": { "legendaryRow.padding": [3, 0, 0, 0], "legendaryRow.height": "hug", "legendaryFace.opacity": 1 }
+      },
+      "hasSkip": { "true": { "skipRow.padding": [5, 0, 5, 0], "skipRow.height": "hug", "skipFace.opacity": 1 } }
+    },
+    "states": {
+      "idle": {},
+      "playPressed": { "actionFace.extrude": 0, "actionFace.shadowOpacity": 0 },
+      "retryPressed": {
+        "retryFace.extrude": 0,
+        "retryFace.shadowOpacity": 0,
+        "retryStackFace.extrude": 0,
+        "retryStackFace.shadowOpacity": 0
+      },
+      "legendaryPressed": { "legendaryFace.extrude": 0, "legendaryFace.shadowOpacity": 0 },
+      "devPressed": {
+        "devCornerFace.extrude": 0,
+        "devCornerFace.shadowOpacity": 0,
+        "devInlineFace.extrude": 0,
+        "devInlineFace.shadowOpacity": 0,
+        "devStackFace.extrude": 0,
+        "devStackFace.shadowOpacity": 0
+      },
+      "skipPressed": { "skipLabel.opacity": 0.4 }
+    },
+    "machine": [
+      { "when": { "kind": "locked" }, "state": "idle" },
+      { "when": { "playPressed": true }, "state": "playPressed" },
+      { "when": { "retryPressed": true }, "state": "retryPressed" },
+      { "when": { "legendaryPressed": true }, "state": "legendaryPressed" },
+      { "when": { "devPressed": true }, "state": "devPressed" },
+      { "when": { "skipPressed": true }, "state": "skipPressed" },
+      { "state": "idle" }
+    ],
+    "transitions": [{ "to": "idle", "motion": "token:motion.release" }, { "to": "*", "motion": "token:motion.press" }],
+    "events": {
+      "play": { "doc": "The action button was tapped" },
+      "retry": { "doc": "RETRY was tapped" },
+      "legendary": { "doc": "LEGENDARY was tapped" },
+      "dev": { "doc": "The debug COMPLETE / UNDO button was tapped" },
+      "skip": { "doc": "SKIP was tapped" }
+    },
+    "accessibility": { "role": "none" },
+    "timelines": {
+      "present": {
+        "doc": "The popover appears over the tapped level: from 0.9 and transparent, on a 0.18s UIKit spring (damping 0.85, velocity 0.4) (HomeLevelsViewController+LevelTapPopover).",
+        "duration": 10.8,
+        "tracks": [
+          { "part": "column", "field": "scale", "keys": [[0, 0.9, "spring(0.85, 0.4)"], [10.8, 1]] },
+          { "part": "column", "field": "opacity", "keys": [[0, 0, "spring(0.85, 0.4)"], [10.8, 1]] }
+        ]
+      },
+      "dismiss": {
+        "doc": "The popover goes: 0.14s to 0.92 and transparent, and stays gone until the host removes it.",
+        "duration": 8.4,
+        "tracks": [
+          { "part": "column", "field": "scale", "keys": [[0, 1, "easeInOut"], [8.4, 0.92]] },
+          { "part": "column", "field": "opacity", "keys": [[0, 1, "easeInOut"], [8.4, 0]] }
+        ],
+        "hold": true
+      },
+      "rim": {
+        "doc": "The action button's rim shimmer: a quarter of its edge travels once round in 1.9s (ease in-out), fading in over the first 15% and out over the last 20%, every 3.4s (HomeLevels.LevelTapPopover+Shimmer). The host passes the button's laid-out size, since RETRY or COMPLETE can share its row. It starts where iOS's UIBezierPath(roundedRect:) starts, on the top edge 21pt in from the left (1.528 x its 13.75 radius, past the continuous corner), not at 12 o'clock. iOS's corners are continuous; these are circular.",
+        "duration": 204,
+        "loop": true,
+        "params": { "buttonWidth": { "default": 308 }, "buttonHeight": { "default": 48 } },
+        "tracks": [
+          {
+            "part": "rimGlow",
+            "field": "trimStart",
+            "keys": [
+              [
+                0,
+                "(-((buttonWidth - 2.5) / 2 - 21.02) / (2 * (buttonWidth - 2.5) + 2 * (buttonHeight - 2.5) - 23.61))",
+                "easeInOut"
+              ],
+              [
+                114,
+                "(-((buttonWidth - 2.5) / 2 - 21.02) / (2 * (buttonWidth - 2.5) + 2 * (buttonHeight - 2.5) - 23.61)) + 1"
+              ]
+            ]
+          },
+          {
+            "part": "rimGlow",
+            "field": "trim",
+            "keys": [
+              [
+                0,
+                "(-((buttonWidth - 2.5) / 2 - 21.02) / (2 * (buttonWidth - 2.5) + 2 * (buttonHeight - 2.5) - 23.61)) + 0.25",
+                "easeInOut"
+              ],
+              [
+                114,
+                "(-((buttonWidth - 2.5) / 2 - 21.02) / (2 * (buttonWidth - 2.5) + 2 * (buttonHeight - 2.5) - 23.61)) + 1.25"
+              ]
+            ]
+          },
+          { "part": "rimGlow", "field": "opacity", "keys": [[0, 0], [17.1, 1, "hold"], [91.2, 1], [114, 0]] },
+          {
+            "part": "rimCore",
+            "field": "trimStart",
+            "keys": [
+              [
+                0,
+                "(-((buttonWidth - 2.5) / 2 - 21.02) / (2 * (buttonWidth - 2.5) + 2 * (buttonHeight - 2.5) - 23.61))",
+                "easeInOut"
+              ],
+              [
+                114,
+                "(-((buttonWidth - 2.5) / 2 - 21.02) / (2 * (buttonWidth - 2.5) + 2 * (buttonHeight - 2.5) - 23.61)) + 1"
+              ]
+            ]
+          },
+          {
+            "part": "rimCore",
+            "field": "trim",
+            "keys": [
+              [
+                0,
+                "(-((buttonWidth - 2.5) / 2 - 21.02) / (2 * (buttonWidth - 2.5) + 2 * (buttonHeight - 2.5) - 23.61)) + 0.25",
+                "easeInOut"
+              ],
+              [
+                114,
+                "(-((buttonWidth - 2.5) / 2 - 21.02) / (2 * (buttonWidth - 2.5) + 2 * (buttonHeight - 2.5) - 23.61)) + 1.25"
+              ]
+            ]
+          },
+          { "part": "rimCore", "field": "opacity", "keys": [[0, 0], [17.1, 1, "hold"], [91.2, 1], [114, 0]] }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "damageVignette",
+  "doc": "The red glow round the screen's edges when an answer is wrong. Source: iOS DamageVignetteOverlay (HomeLevelsGame and Derdle). Sized 390 x 844, the portrait screen its circle is tuned for; hosts stretch it to the screen.",
+  "fps": 60,
+  "component": {
+    "parts": {
+      "vignette": {
+        "type": "rect",
+        "opacity": 0,
+        "gradient": {
+          "radial": true,
+          "start": [0.5, 0.5],
+          "end": [2.2313, 1.3],
+          "colors": [
+            "token:shared.status.answer.incorrect alpha(0)",
+            "token:shared.status.answer.incorrect alpha(0.12)",
+            "token:shared.status.answer.incorrect alpha(0.35)",
+            "token:shared.status.answer.incorrect alpha(0.6)",
+            "token:shared.status.answer.incorrect alpha(0.8)"
+          ],
+          "locations": [0.2933, 0.5289, 0.7173, 0.8587, 1]
+        },
+        "doc": "The red edge glow: iOS DamageVignetteOverlay's circular gradient, from 0.1 of the width to 0.8 of the longer side, sized for a 390 x 844 portrait screen"
+      }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "none" },
+    "timelines": {
+      "hit": {
+        "doc": "A wrong answer: the glow comes in over 0.1s (ease in), holds, and starts to fade over 0.7s (ease out) from 0.4s; at 0.8s the iOS host removes the overlay (penaltyAnimationDuration 0.8, its fade transition doesn't animate), so it cuts out from 24%. The last segment is the first 0.4s of that ease out.",
+        "duration": 48,
+        "tracks": [
+          {
+            "part": "vignette",
+            "field": "opacity",
+            "keys": [[0, 0, "easeIn"], [6, 1, "hold"], [24, 1, "cubic(0,0,0.4689,0.6095)"], [48, 0.2421]]
+          }
+        ]
+      }
+    },
+    "width": 390,
+    "height": 844
+  }
+}

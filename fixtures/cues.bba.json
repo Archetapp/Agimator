@@ -1,0 +1,22 @@
+{
+  "bba": 0,
+  "name": "cues",
+  "doc": "Cue ordering: by frame, ties in file order, expression times, frame 0 and the last frame.",
+  "fps": 60,
+  "params": { "landAt": { "default": 30 } },
+  "targets": { "stub": {} },
+  "timelines": {
+    "main": {
+      "duration": 40,
+      "tracks": [{ "target": "stub", "prop": "opacity", "keys": [[0, 1]] }],
+      "cues": [
+        { "at": "landAt", "emit": "landed" },
+        { "at": 0, "emit": "started" },
+        { "at": "landAt", "emit": "haptic.land", "value": "0.5*2" },
+        { "at": 12.5, "emit": "half" },
+        { "at": 40, "emit": "settled" },
+        { "at": 0, "emit": "sound.whoosh", "value": 0.8 }
+      ]
+    }
+  }
+}

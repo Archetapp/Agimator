@@ -1,0 +1,39 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "maxWidth",
+  "doc": "maxWidth: a fixed width narrows to the width offered (\"fill\"), and a fill width stops at a number.",
+  "fps": 60,
+  "component": {
+    "props": { "barWidth": { "type": "number", "default": 200 } },
+    "parts": {
+      "card": {
+        "type": "rect",
+        "height": "hug",
+        "padding": 16,
+        "stack": "column",
+        "gap": 8,
+        "fill": "token:shared.surfaces.card",
+        "children": {
+          "bar": {
+            "type": "rect",
+            "width": "barWidth",
+            "maxWidth": "fill",
+            "height": 14,
+            "alignX": "start",
+            "fill": "token:shared.surfaces.card"
+          },
+          "capped": {
+            "type": "rect",
+            "maxWidth": 120,
+            "height": 14,
+            "alignX": "start",
+            "fill": "token:shared.surfaces.card"
+          }
+        }
+      }
+    },
+    "states": { "only": {} },
+    "machine": [{ "state": "only" }]
+  }
+}

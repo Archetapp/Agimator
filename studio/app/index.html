@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agimator Studio</title>
+    <script>
+      try {
+        var v = JSON.parse(localStorage.getItem("agimator.studio.view.v1") || "null");
+        if (v && (v.appearance === "dark" || v.appearance === "light")) {
+          document.documentElement.dataset.appearance = v.appearance;
+        }
+      } catch (e) {}
+    </script>
+    <link rel="stylesheet" href="/preview/stages/stages.css" />
+    <link rel="stylesheet" href="/studio/app/style.css" />
+    <link rel="stylesheet" href="/studio/app/dock.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/studio/app/build/main.js"></script>
+  </body>
+</html>

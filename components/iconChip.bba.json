@@ -1,0 +1,73 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "iconChip",
+  "doc": "A top bar icon chip: the settings gear, the subject cap, or any icon the host puts in the iconSlot part (another SF Symbol or full-color subject art), on an optional capsule. Source: iOS HomeLevels.IconChip. Pressing sinks it 1pt and shrinks it to 0.96 like iOS.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "icon": {
+        "type": "enum",
+        "values": ["settings", "subject", "slot"],
+        "default": "settings",
+        "doc": "settings and subject draw their glyph; slot shows the host's icon in the iconSlot part"
+      },
+      "height": { "type": "number", "default": 44, "doc": "The chip's side (iOS IconChip height)" },
+      "iconSide": {
+        "type": "number",
+        "default": 18,
+        "doc": "The glyph's and the slot's side: iOS min(18, or 28 for subject art, height - 12)"
+      },
+      "capsule": {
+        "type": "bool",
+        "default": false,
+        "doc": "Draws the round capsule behind the icon (iOS showsBackground)"
+      }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "chip": {
+        "type": "rect",
+        "width": "height",
+        "height": "height",
+        "cornerRadius": "height / 2",
+        "fill": "token:home.chipSurface",
+        "shadow": "token:shadow.chip",
+        "children": {
+          "glyph": {
+            "type": "path",
+            "width": "iconSide",
+            "height": "iconSide",
+            "viewBox": [0, 0, 24, 24],
+            "d": "M12.0 3.8 L14.068 1.604 L16.056 2.207 L16.556 5.182 L17.798 6.202 L20.814 6.111 L21.793 7.944 L20.042 10.4 L20.2 12.0 L22.396 14.068 L21.793 16.056 L18.818 16.556 L17.798 17.798 L17.889 20.814 L16.056 21.793 L13.6 20.042 L12.0 20.2 L9.932 22.396 L7.944 21.793 L7.444 18.818 L6.202 17.798 L3.186 17.889 L2.207 16.056 L3.958 13.6 L3.8 12.0 L1.604 9.932 L2.207 7.944 L5.182 7.444 L6.202 6.202 L6.111 3.186 L7.944 2.207 L10.4 3.958 Z M8.6 12 A3.4 3.4 0 1 0 15.4 12 A3.4 3.4 0 1 0 8.6 12 Z",
+            "fill": "token:shared.text.primary"
+          },
+          "iconSlot": {
+            "type": "group",
+            "width": "iconSide",
+            "height": "iconSide",
+            "doc": "The host's icon for icon slot, sized to this box"
+          }
+        }
+      }
+    },
+    "variants": {
+      "icon": {
+        "subject": {
+          "glyph.d": "M12 4 L23 9.2 L12 14.4 L1 9.2 Z M5.6 12.2 L12 15.2 L18.4 12.2 V16.4 C18.4 18.4 15.5 20 12 20 C8.5 20 5.6 18.4 5.6 16.4 Z M20.5 10.0 L20.5 16.4 A0.9 0.9 0 0 0 22.3 16.4 L22.3 10.0 A0.9 0.9 0 0 0 20.5 10.0 Z"
+        },
+        "slot": { "glyph.opacity": 0 }
+      },
+      "capsule": { "false": { "chip.fill": "token:home.chipSurface alpha(0)", "chip.shadowOpacity": 0 } }
+    },
+    "states": { "idle": {}, "pressed": { "chip.translateY": 1, "chip.scale": 0.96 } },
+    "machine": [{ "when": { "pressed": true }, "state": "pressed" }, { "state": "idle" }],
+    "transitions": [
+      { "to": "pressed", "motion": "token:motion.chipPress" },
+      { "from": "pressed", "motion": "token:motion.chipRelease" }
+    ],
+    "events": { "tap": {} },
+    "accessibility": { "role": "button", "label": "=icon" }
+  }
+}

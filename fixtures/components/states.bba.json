@@ -1,0 +1,65 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "states",
+  "doc": "Override layers (base, variants, state, variant state), the machine with props and inputs, and transitions with named, spring and expression durations.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "label": { "type": "text", "default": "Tap" },
+      "kind": { "type": "enum", "values": ["plain", "accent"] },
+      "selected": { "type": "bool" },
+      "enabled": { "type": "bool", "default": true },
+      "lift": { "type": "number", "default": 3 },
+      "wide": {
+        "type": "bool",
+        "doc": "Spec §5: a variant sets the root's own width, so the hugging button fills what it is offered"
+      }
+    },
+    "width": "hug",
+    "parts": {
+      "box": {
+        "type": "rect",
+        "width": "hug",
+        "height": "hug",
+        "padding": 10,
+        "cornerRadius": 6,
+        "fill": "token:shared.surfaces.card",
+        "children": {
+          "text": { "type": "text", "text": "=label", "style": "token:type.body", "color": "token:shared.text.primary" }
+        }
+      }
+    },
+    "variants": {
+      "kind": {
+        "accent": {
+          "box.fill": "token:shared.button.primaryBackground",
+          "box.padding": [14, 20, 14, 20],
+          "text.color": "token:shared.button.primaryForeground",
+          "states": { "pressed": { "box.fill": "token:shared.button.selectedBackground" } }
+        }
+      },
+      "selected": { "true": { "box.stroke": "token:shared.button.primaryBackground", "box.strokeWidth": 2 } },
+      "wide": { "true": { "width": "fill", "box.width": "fill" } }
+    },
+    "states": {
+      "idle": {},
+      "pressed": { "box.translateY": "lift", "box.scale": 0.95, "text.opacity": 0.8 },
+      "selected": { "box.fill": "token:shared.button.selectedBackground", "box.rotate": "2deg" },
+      "off": { "box.opacity": 0.4 }
+    },
+    "machine": [
+      { "when": { "enabled": false }, "state": "off" },
+      { "when": { "pressed": true }, "state": "pressed" },
+      { "when": { "selected": true }, "state": "selected" },
+      { "state": "idle" }
+    ],
+    "transitions": [
+      { "to": "pressed", "duration": 6, "easing": "easeOut" },
+      { "from": "pressed", "duration": "0.18 * fps", "easing": "spring(0.6)" },
+      { "from": "idle", "to": "selected", "duration": 12, "easing": "cubic(.3,0,.2,1)" }
+    ],
+    "events": { "tap": {} },
+    "accessibility": { "role": "button", "label": "=label", "disabledWhen": { "enabled": false } }
+  }
+}

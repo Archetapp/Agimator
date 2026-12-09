@@ -1,0 +1,857 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "trialReminder",
+  "doc": "The paywall trust flow's trial reminder (screen after checkout): an iPhone's lock screen on the day they picked, where the trial reminder push lands on the stack and lifts out of the phone with the server's copy, over the trial's three days: full access today, the reminder, the end. intro: the days run down to the reminder, its bell rings and the push lands. shine loops after it. Generator: tools/generators/trial-reminder/build.py",
+  "fps": 60,
+  "component": {
+    "width": 342,
+    "height": 533,
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "=accessibilityLabel" },
+    "props": {
+      "lockDate": { "type": "text", "default": "Tuesday, December 8", "doc": "The reminder day on the lock screen" },
+      "pushTitle": {
+        "type": "text",
+        "default": "Your free trial ends Dec 10",
+        "doc": "The push title (renewal-reminder)"
+      },
+      "pushMessage": {
+        "type": "text",
+        "default": "$119.99 after that. Tap to see how to cancel.",
+        "doc": "The push body (renewal-reminder)"
+      },
+      "todayLabel": { "type": "text", "default": "Today", "doc": "When full access starts" },
+      "remindDay": { "type": "text", "default": "Dec 8", "doc": "The reminder day they picked" },
+      "endDay": { "type": "text", "default": "Dec 10", "doc": "When the trial ends" },
+      "accessibilityLabel": {
+        "type": "text",
+        "default": "We'll remind you on December 8. Your free trial ends December 10.",
+        "doc": "What VoiceOver reads"
+      }
+    },
+    "parts": {
+      "phoneWindow": {
+        "type": "rect",
+        "width": 342,
+        "height": 338,
+        "alignX": "start",
+        "alignY": "start",
+        "clip": true,
+        "doc": "The top of an iPhone, cut off where the page fades it out",
+        "children": {
+          "actionButton": {
+            "type": "rect",
+            "width": 3,
+            "height": 20,
+            "cornerRadius": 1.5,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 35,
+            "translateY": 78,
+            "fill": "token:shared.accents.neutral.wolf"
+          },
+          "volumeUp": {
+            "type": "rect",
+            "width": 3,
+            "height": 36,
+            "cornerRadius": 1.5,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 35,
+            "translateY": 112,
+            "fill": "token:shared.accents.neutral.wolf"
+          },
+          "volumeDown": {
+            "type": "rect",
+            "width": 3,
+            "height": 36,
+            "cornerRadius": 1.5,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 35,
+            "translateY": 156,
+            "fill": "token:shared.accents.neutral.wolf"
+          },
+          "sideButton": {
+            "type": "rect",
+            "width": 3,
+            "height": 58,
+            "cornerRadius": 1.5,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 304,
+            "translateY": 132,
+            "fill": "token:shared.accents.neutral.wolf"
+          },
+          "phone": {
+            "type": "rect",
+            "width": 268,
+            "height": 460,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 37,
+            "cornerRadius": 46,
+            "cornerStyle": "continuous",
+            "fill": "token:shared.accents.neutral.eel brightness(-0.25)",
+            "stroke": "token:shared.accents.neutral.wolf",
+            "strokeWidth": 1.5,
+            "doc": "The phone: black bezel, titanium rim",
+            "children": {
+              "screen": {
+                "type": "rect",
+                "width": 252,
+                "height": 444,
+                "alignX": "start",
+                "alignY": "start",
+                "translateX": 8,
+                "translateY": 8,
+                "cornerRadius": 38,
+                "cornerStyle": "continuous",
+                "clip": true,
+                "fill": "token:shared.accents.blue.deep",
+                "gradient": {
+                  "colors": [
+                    "token:shared.accents.blue.deep",
+                    "token:shared.accents.purple.base",
+                    "token:shared.accents.orange.base"
+                  ],
+                  "locations": [0, 0.5, 0.85]
+                },
+                "doc": "The lock screen on the reminder day, with a blue to purple to orange wallpaper",
+                "children": {
+                  "sheen": {
+                    "type": "ellipse",
+                    "width": 300,
+                    "height": 260,
+                    "alignX": "start",
+                    "alignY": "start",
+                    "translateX": -110,
+                    "translateY": -90,
+                    "gradient": {
+                      "colors": ["token:shared.text.overlay alpha(0.22)", "token:shared.text.overlay alpha(0)"],
+                      "radial": true,
+                      "start": [0.5, 0.5],
+                      "end": [1, 1]
+                    },
+                    "doc": "Light across the wallpaper"
+                  },
+                  "island": {
+                    "type": "rect",
+                    "width": 78,
+                    "height": 23,
+                    "cornerRadius": 11.5,
+                    "alignY": "start",
+                    "translateY": 9,
+                    "fill": "token:shared.accents.neutral.eel brightness(-0.25)",
+                    "doc": "The Dynamic Island"
+                  },
+                  "statusIcons": {
+                    "type": "group",
+                    "width": "hug",
+                    "height": 10,
+                    "stack": "row",
+                    "gap": "token:space.xxs",
+                    "alignX": "end",
+                    "alignY": "start",
+                    "translateX": -18,
+                    "translateY": 15,
+                    "doc": "Signal, Wi-Fi and battery",
+                    "children": {
+                      "signal": {
+                        "type": "path",
+                        "width": 15,
+                        "height": 9,
+                        "viewBox": [0, 0, 16.5, 10],
+                        "d": "M0 7 H3 V10 H0 Z M4.5 5 H7.5 V10 H4.5 Z M9 2.5 H12 V10 H9 Z M13.5 0 H16.5 V10 H13.5 Z",
+                        "fill": "token:shared.text.overlay"
+                      },
+                      "wifi": {
+                        "type": "path",
+                        "width": 13,
+                        "height": 9,
+                        "viewBox": [0, -0.2, 14, 10],
+                        "d": "M7 9.8 L4.7 7.4 C6 6.2 8 6.2 9.3 7.4 Z M2.4 5.1 C5 2.7 9 2.7 11.6 5.1 L10.4 6.3 C8.5 4.6 5.5 4.6 3.6 6.3 Z M0.1 2.8 C4 -0.9 10 -0.9 13.9 2.8 L12.7 4 C9.5 1 4.5 1 1.3 4 Z",
+                        "fill": "token:shared.text.overlay"
+                      },
+                      "battery": {
+                        "type": "rect",
+                        "width": 21,
+                        "height": 10,
+                        "cornerRadius": 3,
+                        "stroke": "token:shared.text.overlay alpha(0.5)",
+                        "strokeWidth": 1,
+                        "children": {
+                          "batteryLevel": {
+                            "type": "rect",
+                            "width": 17,
+                            "height": 6,
+                            "cornerRadius": 1.5,
+                            "fill": "token:shared.text.overlay"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "lockDate": {
+                    "type": "text",
+                    "text": "=lockDate",
+                    "style": "token:type.toastMessage",
+                    "color": "token:shared.text.overlay",
+                    "alignY": "start",
+                    "translateY": 38,
+                    "opacity": 0.85,
+                    "maxLines": 1,
+                    "doc": "The reminder day, as the lock screen writes it"
+                  },
+                  "lockTime": {
+                    "type": "text",
+                    "text": "9:41",
+                    "style": "token:type.unlockCount",
+                    "color": "token:shared.text.overlay",
+                    "alignY": "start",
+                    "translateY": 54,
+                    "opacity": 0.95,
+                    "maxLines": 1,
+                    "doc": "The clock"
+                  },
+                  "ncLabel": {
+                    "type": "text",
+                    "text": "Notification Center",
+                    "style": "token:type.body",
+                    "color": "token:shared.text.overlay",
+                    "alignX": "start",
+                    "alignY": "start",
+                    "translateX": 14,
+                    "translateY": 130,
+                    "maxLines": 1,
+                    "doc": "The list's heading"
+                  },
+                  "ncClear": {
+                    "type": "ellipse",
+                    "width": 18,
+                    "height": 18,
+                    "alignX": "end",
+                    "alignY": "start",
+                    "translateX": -12,
+                    "translateY": 131,
+                    "fill": "token:shared.text.overlay alpha(0.22)",
+                    "doc": "Clear all",
+                    "children": {
+                      "ncClearCross": {
+                        "type": "path",
+                        "width": 8,
+                        "height": 8,
+                        "viewBox": [0, 0, 10, 10],
+                        "d": "M2 2 L8 8 M8 2 L2 8",
+                        "stroke": "token:shared.text.overlay",
+                        "strokeWidth": 1.4
+                      }
+                    }
+                  },
+                  "ghostA": {
+                    "type": "rect",
+                    "width": 232,
+                    "height": 56,
+                    "cornerRadius": "token:radius.cardLarge",
+                    "cornerStyle": "continuous",
+                    "alignY": "start",
+                    "translateY": 243,
+                    "fill": "token:shared.surfaces.card alpha(0.5)",
+                    "doc": "A message already waiting, blurred to lines",
+                    "children": {
+                      "ghostATile": {
+                        "type": "rect",
+                        "width": 26,
+                        "height": 26,
+                        "cornerRadius": 6.5,
+                        "cornerStyle": "continuous",
+                        "alignX": "start",
+                        "translateX": 11,
+                        "fill": "token:shared.accents.green.base",
+                        "children": {
+                          "ghostAGlyph": {
+                            "type": "path",
+                            "width": 18,
+                            "height": 18,
+                            "viewBox": [0, 0, 24, 24],
+                            "d": "M12 4.5 C7.3 4.5 3.5 7.6 3.5 11.5 C3.5 13.7 4.8 15.7 6.8 16.9 C6.6 18.1 5.9 19.2 5 19.9 C6.9 19.9 8.6 19.2 9.7 18.2 C10.4 18.4 11.2 18.5 12 18.5 C16.7 18.5 20.5 15.4 20.5 11.5 C20.5 7.6 16.7 4.5 12 4.5 Z",
+                            "fill": "token:shared.text.overlay"
+                          }
+                        }
+                      },
+                      "ghostALine1": {
+                        "type": "rect",
+                        "width": 64,
+                        "height": 6,
+                        "cornerRadius": 3,
+                        "alignX": "start",
+                        "alignY": "start",
+                        "translateX": 46,
+                        "translateY": 14,
+                        "fill": "token:shared.text.tertiary alpha(0.45)"
+                      },
+                      "ghostALine2": {
+                        "type": "rect",
+                        "width": 134,
+                        "height": 6,
+                        "cornerRadius": 3,
+                        "alignX": "start",
+                        "alignY": "start",
+                        "translateX": 46,
+                        "translateY": 26,
+                        "fill": "token:shared.text.tertiary alpha(0.45)"
+                      },
+                      "ghostALine3": {
+                        "type": "rect",
+                        "width": 94,
+                        "height": 6,
+                        "cornerRadius": 3,
+                        "alignX": "start",
+                        "alignY": "start",
+                        "translateX": 46,
+                        "translateY": 37,
+                        "fill": "token:shared.text.tertiary alpha(0.45)"
+                      },
+                      "ghostATime": {
+                        "type": "rect",
+                        "width": 18,
+                        "height": 5,
+                        "cornerRadius": 2.5,
+                        "alignX": "end",
+                        "alignY": "start",
+                        "translateX": -12,
+                        "translateY": 14,
+                        "fill": "token:shared.text.tertiary alpha(0.45)"
+                      }
+                    }
+                  },
+                  "ghostB": {
+                    "type": "rect",
+                    "width": 232,
+                    "height": 56,
+                    "cornerRadius": "token:radius.cardLarge",
+                    "cornerStyle": "continuous",
+                    "alignY": "start",
+                    "translateY": 307,
+                    "fill": "token:shared.surfaces.card alpha(0.5)",
+                    "doc": "A health reminder under it",
+                    "children": {
+                      "ghostBTile": {
+                        "type": "rect",
+                        "width": 26,
+                        "height": 26,
+                        "cornerRadius": 6.5,
+                        "cornerStyle": "continuous",
+                        "alignX": "start",
+                        "translateX": 11,
+                        "fill": "token:shared.accents.neutral.polar",
+                        "children": {
+                          "ghostBGlyph": {
+                            "type": "path",
+                            "width": 15,
+                            "height": 15,
+                            "viewBox": [0, 0, 24, 24],
+                            "d": "M12 20.2 C11.6 20.2 11.2 20 10.9 19.8 C6.1 16.4 3 13.4 3 9.6 C3 6.9 5.1 4.8 7.7 4.8 C9.5 4.8 11 5.8 12 7.3 C13 5.8 14.5 4.8 16.3 4.8 C18.9 4.8 21 6.9 21 9.6 C21 13.4 17.9 16.4 13.1 19.8 C12.8 20 12.4 20.2 12 20.2 Z",
+                            "fill": "token:shared.accents.red.base"
+                          }
+                        }
+                      },
+                      "ghostBLine1": {
+                        "type": "rect",
+                        "width": 64,
+                        "height": 6,
+                        "cornerRadius": 3,
+                        "alignX": "start",
+                        "alignY": "start",
+                        "translateX": 46,
+                        "translateY": 14,
+                        "fill": "token:shared.text.tertiary alpha(0.45)"
+                      },
+                      "ghostBLine2": {
+                        "type": "rect",
+                        "width": 134,
+                        "height": 6,
+                        "cornerRadius": 3,
+                        "alignX": "start",
+                        "alignY": "start",
+                        "translateX": 46,
+                        "translateY": 26,
+                        "fill": "token:shared.text.tertiary alpha(0.45)"
+                      },
+                      "ghostBLine3": {
+                        "type": "rect",
+                        "width": 94,
+                        "height": 6,
+                        "cornerRadius": 3,
+                        "alignX": "start",
+                        "alignY": "start",
+                        "translateX": 46,
+                        "translateY": 37,
+                        "fill": "token:shared.text.tertiary alpha(0.45)"
+                      },
+                      "ghostBTime": {
+                        "type": "rect",
+                        "width": 18,
+                        "height": 5,
+                        "cornerRadius": 2.5,
+                        "alignX": "end",
+                        "alignY": "start",
+                        "translateX": -12,
+                        "translateY": 14,
+                        "fill": "token:shared.text.tertiary alpha(0.45)"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "fade": {
+            "type": "rect",
+            "width": 342,
+            "height": 76,
+            "alignY": "end",
+            "gradient": {
+              "colors": ["token:shared.surfaces.page alpha(0)", "token:shared.surfaces.page"],
+              "locations": [0, 0.85]
+            },
+            "doc": "The page fades the phone out"
+          }
+        }
+      },
+      "note": {
+        "type": "rect",
+        "width": 318,
+        "height": 86,
+        "alignY": "start",
+        "translateY": 166.37106918238993,
+        "cornerRadius": "token:radius.banner",
+        "cornerStyle": "continuous",
+        "fill": "token:shared.surfaces.card",
+        "shadow": "token:shadow.floating",
+        "doc": "The trial reminder push, as iOS draws it, with the copy the server sends (renewal-reminder deliver.ts). It lands on top of the stack, then lifts out of the phone",
+        "children": {
+          "appIconTile": {
+            "type": "rect",
+            "width": 38,
+            "height": 38,
+            "cornerRadius": 9,
+            "cornerStyle": "continuous",
+            "clip": true,
+            "alignX": "start",
+            "translateX": 14,
+            "children": {
+              "appIcon": { "type": "image", "src": "brainblastAppIcon", "width": 38, "height": 38, "fit": "cover" }
+            }
+          },
+          "noteTitle": {
+            "type": "text",
+            "text": "=pushTitle",
+            "style": "token:type.toastMessage",
+            "color": "token:shared.text.primary",
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 62,
+            "translateY": 14,
+            "width": 206,
+            "maxLines": 1,
+            "minScale": 0.85
+          },
+          "noteNow": {
+            "type": "text",
+            "text": "now",
+            "style": "token:type.toastSubtitle",
+            "color": "token:shared.text.secondary",
+            "alignX": "end",
+            "alignY": "start",
+            "translateX": -14,
+            "translateY": 15,
+            "doc": "When it arrived"
+          },
+          "noteMessage": {
+            "type": "text",
+            "text": "=pushMessage",
+            "style": "token:type.body",
+            "color": "token:shared.text.primary",
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 62,
+            "translateY": 34,
+            "width": 242,
+            "maxLines": 2
+          }
+        }
+      },
+      "track": {
+        "type": "rect",
+        "width": 4,
+        "height": 112,
+        "cornerRadius": 2,
+        "alignX": "start",
+        "alignY": "start",
+        "translateX": 35,
+        "translateY": 369,
+        "fill": "token:shared.progress.track",
+        "doc": "The line from today to the end of the trial"
+      },
+      "trackFill": {
+        "type": "rect",
+        "width": 4,
+        "height": 56,
+        "cornerRadius": 2,
+        "alignX": "start",
+        "alignY": "start",
+        "translateX": 35,
+        "translateY": 369,
+        "anchorY": 0,
+        "fill": "token:shared.button.primaryBackground",
+        "doc": "The days run from today to the reminder"
+      },
+      "fullRow": {
+        "type": "group",
+        "width": 342,
+        "height": 34,
+        "alignX": "start",
+        "alignY": "start",
+        "translateY": 352,
+        "doc": "Full access, and its day",
+        "children": {
+          "fullPulse": {
+            "type": "ellipse",
+            "width": 34,
+            "height": 34,
+            "alignX": "start",
+            "translateX": 20,
+            "stroke": "token:shared.status.feedback.success",
+            "strokeWidth": 3,
+            "strokeAlign": "center",
+            "opacity": 0,
+            "doc": "A ring that rings out from the icon"
+          },
+          "fullIcon": {
+            "type": "ellipse",
+            "width": 34,
+            "height": 34,
+            "alignX": "start",
+            "translateX": 20,
+            "fill": "token:shared.status.feedback.success",
+            "children": {
+              "fullGlyph": {
+                "type": "path",
+                "width": 20,
+                "height": 20,
+                "viewBox": [0, 0, 24, 24],
+                "d": "M6 12.5 L10.2 16.6 L18 8",
+                "stroke": "token:shared.text.overlay",
+                "strokeWidth": 2.6
+              }
+            }
+          },
+          "fullLabel": {
+            "type": "text",
+            "text": "Full access",
+            "style": "token:type.title",
+            "color": "token:shared.text.primary",
+            "alignX": "start",
+            "translateX": 68,
+            "maxLines": 1
+          },
+          "fullDate": {
+            "type": "text",
+            "text": "=todayLabel",
+            "style": "token:type.upNextMeta",
+            "color": "token:shared.text.slate",
+            "alignX": "end",
+            "translateX": -20,
+            "maxLines": 1
+          }
+        }
+      },
+      "remindRow": {
+        "type": "group",
+        "width": 342,
+        "height": 34,
+        "alignX": "start",
+        "alignY": "start",
+        "translateY": 408,
+        "doc": "We remind you, and its day",
+        "children": {
+          "remindPulse": {
+            "type": "ellipse",
+            "width": 34,
+            "height": 34,
+            "alignX": "start",
+            "translateX": 20,
+            "stroke": "token:shared.button.primaryBackground",
+            "strokeWidth": 3,
+            "strokeAlign": "center",
+            "opacity": 0,
+            "doc": "A ring that rings out from the icon"
+          },
+          "remindIcon": {
+            "type": "ellipse",
+            "width": 34,
+            "height": 34,
+            "alignX": "start",
+            "translateX": 20,
+            "fill": "token:shared.button.primaryBackground",
+            "children": {
+              "remindGlyph": {
+                "type": "path",
+                "width": 19,
+                "height": 19,
+                "viewBox": [0, 0, 24, 24],
+                "d": "M12 2.5 C8.4 2.5 6 5.2 6 8.6 V13 L4.2 16.2 C3.8 16.9 4.3 17.8 5.1 17.8 H18.9 C19.7 17.8 20.2 16.9 19.8 16.2 L18 13 V8.6 C18 5.2 15.6 2.5 12 2.5 Z M9.4 19.2 H14.6 C14.4 20.6 13.3 21.6 12 21.6 C10.7 21.6 9.6 20.6 9.4 19.2 Z",
+                "fill": "token:shared.text.overlay",
+                "anchorY": 0.15
+              }
+            }
+          },
+          "remindLabel": {
+            "type": "text",
+            "text": "We remind you",
+            "style": "token:type.title",
+            "color": "token:shared.text.primary",
+            "alignX": "start",
+            "translateX": 68,
+            "maxLines": 1
+          },
+          "remindDate": {
+            "type": "text",
+            "text": "=remindDay",
+            "style": "token:type.upNextMeta",
+            "color": "token:shared.text.slate",
+            "alignX": "end",
+            "translateX": -20,
+            "maxLines": 1
+          }
+        }
+      },
+      "endsRow": {
+        "type": "group",
+        "width": 342,
+        "height": 34,
+        "alignX": "start",
+        "alignY": "start",
+        "translateY": 464,
+        "doc": "Trial ends, and its day",
+        "children": {
+          "endsPulse": {
+            "type": "ellipse",
+            "width": 34,
+            "height": 34,
+            "alignX": "start",
+            "translateX": 20,
+            "stroke": "token:shared.accents.purple.base",
+            "strokeWidth": 3,
+            "strokeAlign": "center",
+            "opacity": 0,
+            "doc": "A ring that rings out from the icon"
+          },
+          "endsIcon": {
+            "type": "ellipse",
+            "width": 34,
+            "height": 34,
+            "alignX": "start",
+            "translateX": 20,
+            "fill": "token:shared.accents.purple.base",
+            "children": {
+              "endsGlyph": {
+                "type": "path",
+                "width": 20,
+                "height": 20,
+                "viewBox": [0, 0, 24, 24],
+                "d": "M5 6.5 H19 V19.5 H5 Z M5 10.5 H19 M9 4 V8 M15 4 V8",
+                "stroke": "token:shared.text.overlay",
+                "strokeWidth": 2.6
+              }
+            }
+          },
+          "endsLabel": {
+            "type": "text",
+            "text": "Trial ends",
+            "style": "token:type.title",
+            "color": "token:shared.text.primary",
+            "alignX": "start",
+            "translateX": 68,
+            "maxLines": 1
+          },
+          "endsDate": {
+            "type": "text",
+            "text": "=endDay",
+            "style": "token:type.upNextMeta",
+            "color": "token:shared.text.slate",
+            "alignX": "end",
+            "translateX": -20,
+            "maxLines": 1
+          }
+        }
+      }
+    },
+    "timelines": {
+      "intro": {
+        "duration": 140,
+        "hold": true,
+        "doc": "Plays once as the screen appears: the lock screen and the trial's days come in, the days run down to the reminder, its bell rings and the push drops onto the lock screen. Holds its last frame.",
+        "tracks": [
+          { "part": "phoneWindow", "field": "opacity", "keys": [[0, 0, "hold"], [0, 0, "easeOut"], [8, 1]] },
+          {
+            "part": "phone",
+            "field": "translateY",
+            "keys": [[0, 40, "hold"], [0, 40, "spring(0.75)"], [26, 0]],
+            "doc": "The phone rises in"
+          },
+          { "part": "actionButton", "field": "translateY", "keys": [[0, 40, "hold"], [0, 40, "spring(0.75)"], [26, 0]] },
+          { "part": "volumeUp", "field": "translateY", "keys": [[0, 40, "hold"], [0, 40, "spring(0.75)"], [26, 0]] },
+          { "part": "volumeDown", "field": "translateY", "keys": [[0, 40, "hold"], [0, 40, "spring(0.75)"], [26, 0]] },
+          { "part": "sideButton", "field": "translateY", "keys": [[0, 40, "hold"], [0, 40, "spring(0.75)"], [26, 0]] },
+          { "part": "lockDate", "field": "opacity", "keys": [[0, 0, "hold"], [8, 0, "easeOut"], [16, 1]] },
+          { "part": "lockTime", "field": "opacity", "keys": [[0, 0, "hold"], [10, 0, "easeOut"], [20, 1]] },
+          { "part": "lockTime", "field": "scale", "keys": [[0, 0.9, "hold"], [10, 0.9, "easeOut"], [22, 1]] },
+          { "part": "ncLabel", "field": "opacity", "keys": [[0, 0, "hold"], [14, 0, "easeOut"], [22, 1]] },
+          { "part": "ncClear", "field": "opacity", "keys": [[0, 0, "hold"], [14, 0, "easeOut"], [22, 1]] },
+          { "part": "ghostA", "field": "opacity", "keys": [[0, 0, "hold"], [16, 0, "easeOut"], [24, 1]] },
+          { "part": "ghostB", "field": "opacity", "keys": [[0, 0, "hold"], [20, 0, "easeOut"], [28, 1]] },
+          { "part": "fullRow", "field": "opacity", "keys": [[0, 0, "hold"], [14, 0, "easeOut"], [22, 1]] },
+          { "part": "fullRow", "field": "translateX", "keys": [[0, -20, "hold"], [14, -20, "easeOut"], [28, 0]] },
+          { "part": "fullIcon", "field": "scale", "keys": [[0, 0, "hold"], [16, 0, "spring(0.5)"], [34, 1]] },
+          { "part": "remindRow", "field": "opacity", "keys": [[0, 0, "hold"], [20, 0, "easeOut"], [28, 1]] },
+          { "part": "remindRow", "field": "translateX", "keys": [[0, -20, "hold"], [20, -20, "easeOut"], [34, 0]] },
+          { "part": "endsRow", "field": "opacity", "keys": [[0, 0, "hold"], [26, 0, "easeOut"], [34, 1]] },
+          { "part": "endsRow", "field": "translateX", "keys": [[0, -20, "hold"], [26, -20, "easeOut"], [40, 0]] },
+          { "part": "endsIcon", "field": "scale", "keys": [[0, 0, "hold"], [28, 0, "spring(0.5)"], [46, 1]] },
+          { "part": "track", "field": "opacity", "keys": [[0, 0, "hold"], [14, 0, "easeOut"], [24, 1]] },
+          {
+            "part": "fullGlyph",
+            "field": "trim",
+            "keys": [[0, 0, "hold"], [26, 0, "easeOut"], [38, 1]],
+            "doc": "Today's check draws itself"
+          },
+          { "part": "endsGlyph", "field": "trim", "keys": [[0, 0, "hold"], [34, 0, "easeOut"], [50, 1]] },
+          {
+            "part": "trackFill",
+            "field": "scaleY",
+            "keys": [[0, 0, "hold"], [40, 0, "cubic(0.4, 0, 0.2, 1)"], [72, 1]],
+            "doc": "The days run down to the reminder"
+          },
+          { "part": "trackFill", "field": "opacity", "keys": [[0, 0, "hold"], [40, 0, "easeOut"], [42, 1]] },
+          {
+            "part": "remindPulse",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [72, 1, "easeOut"], [98, 1.9]],
+            "doc": "The reminder row rings"
+          },
+          { "part": "remindPulse", "field": "opacity", "keys": [[0, 0, "hold"], [72, 0.9, "easeIn"], [98, 0]] },
+          {
+            "part": "remindIcon",
+            "field": "scale",
+            "keys": [
+              [0, 0, "hold"],
+              [22, 0, "spring(0.5)"],
+              [40, 1, "hold"],
+              [72, 1, "easeOut"],
+              [77, 1.2, "spring(0.45)"],
+              [98, 1]
+            ]
+          },
+          {
+            "part": "remindGlyph",
+            "field": "rotate",
+            "keys": [
+              [0, 0, "hold"],
+              [74, 0, "easeOut"],
+              [77, 0.42, "easeInOut"],
+              [81, -0.42, "easeInOut"],
+              [85, 0.315, "easeInOut"],
+              [89, -0.315, "easeInOut"],
+              [93, 0.168, "easeInOut"],
+              [97, -0.168, "easeInOut"],
+              [101, 0]
+            ],
+            "doc": "The bell rings"
+          },
+          { "part": "note", "field": "opacity", "keys": [[0, 0, "hold"], [74, 0, "easeOut"], [82, 1]] },
+          {
+            "part": "note",
+            "field": "translateY",
+            "keys": [[0, -28, "hold"], [74, -28, "spring(0.7)"], [94, 2, "hold"], [96, 2, "spring(0.6)"], [122, 0]],
+            "doc": "The reminder lands on top of the stack"
+          },
+          {
+            "part": "note",
+            "field": "scale",
+            "keys": [
+              [0, 0.6566037735849056, "hold"],
+              [74, 0.6566037735849056, "spring(0.7)"],
+              [94, 0.7295597484276729, "hold"],
+              [96, 0.7295597484276729, "spring(0.6)"],
+              [122, 1]
+            ],
+            "doc": "then lifts out of the phone, wider than it"
+          },
+          { "part": "note", "field": "shadowOpacity", "keys": [[0, 0, "hold"], [96, 0, "easeOut"], [110, 1]] },
+          {
+            "part": "ghostA",
+            "field": "translateY",
+            "keys": [[0, -59, "hold"], [16, -59, "easeOut"], [30, -71, "hold"], [74, -71, "spring(0.7)"], [94, 0]],
+            "doc": "The stack slides down to make room"
+          },
+          {
+            "part": "ghostB",
+            "field": "translateY",
+            "keys": [[0, -59, "hold"], [20, -59, "easeOut"], [34, -71, "hold"], [74, -71, "spring(0.7)"], [94, 0]]
+          }
+        ],
+        "cues": [
+          { "at": 44, "emit": "haptic.tick" },
+          { "at": 54, "emit": "haptic.tick" },
+          { "at": 64, "emit": "haptic.tick" },
+          { "at": 72, "emit": "reminded" },
+          { "at": 80, "emit": "haptic.tick" },
+          { "at": 100, "emit": "haptic.land", "value": 0.8 }
+        ]
+      },
+      "shine": {
+        "duration": 240,
+        "loop": true,
+        "doc": "Loops after intro: the reminder's bell rings again and the push nudges",
+        "tracks": [
+          {
+            "part": "remindGlyph",
+            "field": "rotate",
+            "keys": [
+              [0, 0, "hold"],
+              [90, 0, "easeOut"],
+              [93, 0.42, "easeInOut"],
+              [97, -0.42, "easeInOut"],
+              [101, 0.315, "easeInOut"],
+              [105, -0.315, "easeInOut"],
+              [109, 0.168, "easeInOut"],
+              [113, -0.168, "easeInOut"],
+              [117, 0]
+            ],
+            "doc": "The bell rings again"
+          },
+          {
+            "part": "remindPulse",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [88, 1, "easeOut"], [114, 1.9, "hold"], [240, 1.9]]
+          },
+          {
+            "part": "remindPulse",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [88, 0.9, "easeIn"], [114, 0, "hold"], [240, 0]]
+          },
+          {
+            "part": "note",
+            "field": "scale",
+            "keys": [[0, 1, "hold"], [88, 1, "easeOut"], [96, 1.03, "spring(0.5)"], [118, 1, "hold"], [240, 1]],
+            "doc": "The reminder nudges"
+          }
+        ]
+      }
+    }
+  }
+}

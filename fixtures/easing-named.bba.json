@@ -1,0 +1,20 @@
+{
+  "bba": 0,
+  "name": "easingNamed",
+  "doc": "Every named easing over one 30-frame segment, plus hold.",
+  "fps": 60,
+  "targets": { "linear": {}, "ease": {}, "easeIn": {}, "easeOut": {}, "easeInOut": {}, "hold": {} },
+  "timelines": {
+    "main": {
+      "duration": 30,
+      "tracks": [
+        { "target": "linear", "prop": "translateX", "keys": [[0, 0], [30, 100]] },
+        { "target": "ease", "prop": "translateX", "keys": [[0, 0, "ease"], [30, 100]] },
+        { "target": "easeIn", "prop": "translateX", "keys": [[0, 0, "easeIn"], [30, 100]] },
+        { "target": "easeOut", "prop": "translateX", "keys": [[0, 0, "easeOut"], [30, 100]] },
+        { "target": "easeInOut", "prop": "translateX", "keys": [[0, 0, "easeInOut"], [30, 100]] },
+        { "target": "hold", "prop": "translateX", "keys": [[0, 0, "hold"], [15, 50, "hold"], [30, 100]] }
+      ]
+    }
+  }
+}

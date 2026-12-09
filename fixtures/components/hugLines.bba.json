@@ -1,0 +1,37 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "hugLines",
+  "doc": "hugLines: a wrapped text is as wide as its widest line, and a bubble that hugs it shrinks with it; without it the text takes the width it is offered. Also a continuous-cornered rect's look keeps its cornerStyle.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "text": { "type": "text", "default": "Explain it more simply please" },
+      "hug": { "type": "bool", "default": true }
+    },
+    "width": "hug",
+    "parts": {
+      "bubble": {
+        "type": "rect",
+        "width": "hug",
+        "height": "hug",
+        "padding": [10, 14, 10, 14],
+        "cornerRadius": 18,
+        "cornerStyle": "continuousPath",
+        "fill": "token:shared.surfaces.card",
+        "children": {
+          "label": {
+            "type": "text",
+            "text": "=text",
+            "style": "token:type.body",
+            "color": "token:shared.text.primary",
+            "hugLines": true
+          }
+        }
+      }
+    },
+    "variants": { "hug": { "false": { "label.hugLines": false, "bubble.cornerStyle": "continuous" } } },
+    "states": { "only": {} },
+    "machine": [{ "state": "only" }]
+  }
+}

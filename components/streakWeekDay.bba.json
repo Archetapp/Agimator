@@ -1,0 +1,122 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "streakWeekDay",
+  "doc": "A day of the streak page's week row (iOS GameCompletionFlow.StreakWeekRow): the day's letter over a 34pt dot. Streak days fill orange with a white check and an orange letter; today adds an orange ring, an orange glow and a pulse ring. Its reveal timeline pops the day in.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "letter": { "type": "text", "default": "W" },
+      "done": {
+        "type": "bool",
+        "default": true,
+        "doc": "A day the current streak covers: the dot fills orange with a check and the letter turns orange"
+      },
+      "today": {
+        "type": "bool",
+        "default": true,
+        "doc": "The day just earned: an orange ring, an orange glow and, in reveal, a pulse ring"
+      }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "column": {
+        "type": "group",
+        "width": "hug",
+        "height": "hug",
+        "stack": "column",
+        "gap": "token:space.tight",
+        "doc": "The letter over the dot, 6 apart (iOS dayColumn's VStack spacing)",
+        "children": {
+          "letter": {
+            "type": "text",
+            "text": "=letter",
+            "style": "token:type.streakWeekLetter",
+            "color": "token:shared.text.secondary"
+          },
+          "dot": {
+            "type": "ellipse",
+            "width": 34,
+            "height": 34,
+            "fill": "token:shared.surfaces.elevated",
+            "shadowColor": "token:shared.accents.orange.base",
+            "shadowOpacity": 0,
+            "shadowRadius": 8,
+            "doc": "The day's 34pt dot on the elevated surface; today glows orange at 0.5",
+            "children": {
+              "fillDisc": {
+                "type": "ellipse",
+                "width": 34,
+                "height": 34,
+                "fill": "token:shared.accents.orange.base",
+                "opacity": 0
+              },
+              "check": {
+                "type": "path",
+                "width": 16,
+                "height": 16,
+                "viewBox": [0, 0, 24, 24],
+                "fill": "token:shared.text.overlay",
+                "opacity": 0,
+                "doc": "The heavy Brainblast check (getStartedRing's), white on the orange disc",
+                "d": "M3.9319 14.1015 L8.4319 18.5015 A2.1 2.1 0 0 0 11.3681 15.4985 L6.8681 11.0985 A2.1 2.1 0 0 0 3.9319 14.1015 Z M11.4843 18.3784 L20.1843 8.3784 A2.1 2.1 0 0 0 17.0157 5.6216 L8.3157 15.6216 A2.1 2.1 0 0 0 11.4843 18.3784 Z"
+              },
+              "ring": {
+                "type": "ellipse",
+                "width": 40,
+                "height": 40,
+                "fill": "token:shared.surfaces.page alpha(0)",
+                "stroke": "token:shared.accents.orange.strong",
+                "strokeWidth": 3,
+                "strokeAlign": "center",
+                "opacity": 0,
+                "doc": "Today's ring: a 3pt orange-strong stroke 3 outside the dot (iOS .stroke(lineWidth: 3).padding(-3))"
+              },
+              "pulse": {
+                "type": "ellipse",
+                "width": 34,
+                "height": 34,
+                "fill": "token:shared.surfaces.page alpha(0)",
+                "stroke": "token:shared.accents.orange.soft",
+                "strokeWidth": 2,
+                "strokeAlign": "center",
+                "opacity": 0,
+                "doc": "Today's pulse ring, only seen in reveal: it grows to 2.1 and fades from 0.9"
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": {
+      "done": {
+        "true": { "letter.color": "token:shared.accents.orange.base", "fillDisc.opacity": 1, "check.opacity": 1 }
+      },
+      "today": { "true": { "ring.opacity": 1, "dot.shadowOpacity": 0.5 } }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "=letter" },
+    "timelines": {
+      "reveal": {
+        "doc": "The day pops into the row (iOS StreakWeekRow): the column grows from 0.4 and fades in on a spring (0.32, 0.6), a streak day's disc grows from 0.2 with it, and today's glow comes up while its pulse ring grows to 2.1 and fades out over 0.75 s, ease out.",
+        "duration": 45,
+        "tracks": [
+          { "part": "column", "field": "scale", "keys": [[0, 0.4, "springResponse(0.32, 0.6)"], [36, 1]] },
+          { "part": "column", "field": "opacity", "keys": [[0, 0, "springResponse(0.32, 0.6)"], [36, 1]] },
+          { "part": "fillDisc", "field": "scale", "keys": [[0, 0.2, "springResponse(0.32, 0.6)"], [36, 1]] },
+          { "part": "check", "field": "scale", "keys": [[0, 0.2, "springResponse(0.32, 0.6)"], [36, 1]] },
+          {
+            "part": "dot",
+            "field": "shadowOpacity",
+            "keys": [[0, 0, "springResponse(0.32, 0.6)"], [36, "0.5 * today"]]
+          },
+          { "part": "pulse", "field": "scale", "keys": [[0, 1, "easeOut"], [45, 2.1]] },
+          { "part": "pulse", "field": "opacity", "keys": [[0, "0.9 * today", "easeOut"], [45, 0]] }
+        ],
+        "with": { "done": true, "today": true, "letter": "W" }
+      }
+    }
+  }
+}

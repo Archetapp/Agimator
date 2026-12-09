@@ -1,0 +1,56 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "rainingConfetti",
+  "doc": "Brand-rainbow leaflets rain from the top of the completed goal week. Source: iOS RainingConfettiUIView, RainingConfettiStyle.leaflets.",
+  "fps": 60,
+  "params": {
+    "burstSeed": { "default": 1, "doc": "Seed for this shower" },
+    "sceneWidth": { "default": 390, "doc": "Width of the celebration in points" }
+  },
+  "nodes": {
+    "leaflets": {
+      "type": "emitter",
+      "doc": "Seven colors at four leaflets per second for 0.7 seconds. Each color has a staggered, alternating breeze. The cosine eases the acceleration between its extrema.",
+      "count": 20,
+      "seed": "burstSeed",
+      "start": "birth",
+      "life": 6,
+      "let": {
+        "birth": "(i + rand(0)) * 0.7 / 20",
+        "size": "mix(0.75, 1.25, rand(1))",
+        "x0": "rand(2) * sceneWidth",
+        "angle": "mix(-pi / 3, pi / 3, rand(3))",
+        "speed": "mix(30, 110, rand(4))",
+        "spin": "mix(-3.5, 10.5, rand(5))",
+        "colorIndex": "i - 7 * floor(i / 7)",
+        "swing": "28 * cos(pi * colorIndex)",
+        "omega": "pi / (0.9 + 0.15 * colorIndex)",
+        "phase": "omega * birth"
+      },
+      "shape": {
+        "type": "rect",
+        "width": "6 * size",
+        "height": "13 * size",
+        "cornerRadius": 1.5,
+        "fill": [
+          "token:brand.rainbow.red",
+          "token:brand.rainbow.orange",
+          "token:brand.rainbow.yellow",
+          "token:brand.rainbow.green",
+          "token:brand.rainbow.blue",
+          "token:brand.rainbow.indigo",
+          "token:brand.rainbow.violet"
+        ]
+      },
+      "props": {
+        "translateX": "x0 + speed * sin(angle) * t + swing * (cos(omega * t + phase) - cos(phase) + omega * t * sin(phase)) / (omega * omega)",
+        "translateY": "-12 + speed * cos(angle) * t + 35 * t * t",
+        "rotate": "spin * t",
+        "opacity": "max(0, 1 - 0.18 * t)"
+      }
+    }
+  },
+  "timelines": { "rain": { "duration": "(0.7 + 6) * 60" } },
+  "reduceMotion": "skip"
+}

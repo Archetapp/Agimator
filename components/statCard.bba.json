@@ -1,0 +1,104 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "statCard",
+  "doc": "A level end stat card: the accent band with its icon and word over the big value, in a card with a 2.5pt accent border. Source: iOS HomeLevelsGame.LevelEndStatCardView.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "kind": { "type": "enum", "values": ["accuracy", "speed"], "default": "accuracy" },
+      "word": { "type": "text", "default": "PERFECT" },
+      "value": { "type": "text", "default": "100%" }
+    },
+    "width": "fill",
+    "height": 72,
+    "parts": {
+      "card": {
+        "type": "rect",
+        "cornerRadius": "token:radius.card",
+        "fill": "token:shared.surfaces.card",
+        "stroke": "token:shared.accents.green.base",
+        "strokeWidth": 2.5,
+        "clip": true,
+        "stack": "column",
+        "children": {
+          "band": {
+            "type": "rect",
+            "height": 28,
+            "fill": "token:shared.accents.green.base",
+            "children": {
+              "wordStack": {
+                "type": "group",
+                "stack": "row",
+                "gap": "token:space.tight",
+                "width": "hug",
+                "height": "hug",
+                "doc": "The icon and word, which stamp in together (iOS wordStack)",
+                "children": {
+                  "bandIcon": {
+                    "type": "path",
+                    "width": 13,
+                    "height": 13,
+                    "viewBox": [0, 0, 24, 24],
+                    "d": "M2 12 A10 10 0 1 0 22 12 A10 10 0 1 0 2 12 Z M4.4 12 A7.6 7.6 0 1 1 19.6 12 A7.6 7.6 0 1 1 4.4 12 Z M6.4 12 A5.6 5.6 0 1 0 17.6 12 A5.6 5.6 0 1 0 6.4 12 Z M8.8 12 A3.2 3.2 0 1 1 15.2 12 A3.2 3.2 0 1 1 8.8 12 Z M10.4 12 A1.6 1.6 0 1 0 13.6 12 A1.6 1.6 0 1 0 10.4 12 Z",
+                    "fill": "token:shared.text.overlay"
+                  },
+                  "bandWord": {
+                    "type": "text",
+                    "text": "=word",
+                    "style": "token:type.statWord",
+                    "color": "token:shared.text.overlay"
+                  }
+                }
+              }
+            }
+          },
+          "valueRow": {
+            "type": "group",
+            "height": 44,
+            "padding": [0, "token:space.xs", 0, "token:space.xs"],
+            "children": {
+              "valueText": {
+                "type": "text",
+                "text": "=value",
+                "style": "token:type.statValue",
+                "color": "token:shared.accents.green.base"
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": {
+      "kind": {
+        "speed": {
+          "card.stroke": "token:shared.accents.blue.base",
+          "band.fill": "token:shared.accents.blue.base",
+          "bandIcon.d": "M3.4 13.6 A8.6 8.6 0 1 0 20.6 13.6 A8.6 8.6 0 1 0 3.4 13.6 Z M10.4 1.6 L13.6 1.6 A1.2 1.2 0 0 1 14.8 2.8 L14.8 3.0 A1.2 1.2 0 0 1 13.6 4.2 L10.4 4.2 A1.2 1.2 0 0 1 9.2 3.0 L9.2 2.8 A1.2 1.2 0 0 1 10.4 1.6 Z M11.4 3.6 L12.6 3.6 A0.4 0.4 0 0 1 13 4.0 L13 5.8 A0.4 0.4 0 0 1 12.6 6.2 L11.4 6.2 A0.4 0.4 0 0 1 11 5.8 L11 4.0 A0.4 0.4 0 0 1 11.4 3.6 Z M17.681 6.119 L19.281 7.719 A1.3 1.3 0 0 0 21.119 5.881 L19.519 4.281 A1.3 1.3 0 0 0 17.681 6.119 Z M13.25 13.6 A1.25 1.25 0 0 1 10.75 13.6 L10.75 8.6 A1.25 1.25 0 0 1 13.25 8.6 Z M10.3 13.6 A1.7 1.7 0 1 1 13.7 13.6 A1.7 1.7 0 1 1 10.3 13.6 Z",
+          "valueText.color": "token:shared.accents.blue.base"
+        }
+      }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "=value" },
+    "timelines": {
+      "pop": {
+        "doc": "The card pops in from 0.82 and clear on a 0.5s UIKit spring (damping 0.62, velocity 0.3) (LevelResultsViewController+Sequence).",
+        "duration": 30,
+        "tracks": [
+          { "part": "card", "field": "scale", "keys": [[0, 0.82, "spring(0.62, 0.3)"], [30, 1]] },
+          { "part": "card", "field": "opacity", "keys": [[0, 0, "spring(0.62, 0.3)"], [30, 1]] }
+        ]
+      },
+      "stamp": {
+        "doc": "The word stamps in once the card lands: icon and word from 1.6 and clear on a 0.42s UIKit spring (damping 0.5, velocity 0.4) (LevelEndStatCardView.setWord).",
+        "duration": 25.2,
+        "tracks": [
+          { "part": "wordStack", "field": "scale", "keys": [[0, 1.6, "spring(0.5, 0.4)"], [25.2, 1]] },
+          { "part": "wordStack", "field": "opacity", "keys": [[0, 0, "spring(0.5, 0.4)"], [25.2, 1]] }
+        ]
+      }
+    }
+  }
+}

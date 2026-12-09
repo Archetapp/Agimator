@@ -1,0 +1,54 @@
+{
+  "timelines": {
+    "main": {
+      "samples": [
+        {
+          "frame": -5,
+          "values": {
+            "values.x-seed0": 0.883311,
+            "values.x-seed42": 0.741565,
+            "values.x-negative": 0.893943,
+            "values.x-large": 0.112015
+          }
+        },
+        {
+          "frame": 0,
+          "values": {
+            "values.x-seed0": 0.883311,
+            "values.x-seed42": 0.741565,
+            "values.x-negative": 0.893943,
+            "values.x-large": 0.112015
+          }
+        },
+        {
+          "frame": 0.25,
+          "values": {
+            "values.x-seed0": 0.770365,
+            "values.x-seed42": 0.61281,
+            "values.x-negative": 0.792238,
+            "values.x-large": 0.119874
+          }
+        },
+        {
+          "frame": 1,
+          "values": {
+            "values.x-seed0": 0.431528,
+            "values.x-seed42": 0.226546,
+            "values.x-negative": 0.487124,
+            "values.x-large": 0.143453
+          }
+        },
+        {
+          "frame": 6,
+          "values": {
+            "values.x-seed0": 0.431528,
+            "values.x-seed42": 0.226546,
+            "values.x-negative": 0.487124,
+            "values.x-large": 0.143453
+          }
+        }
+      ],
+      "cues": []
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "bba": 0,
+  "name": "keys",
+  "doc": "Several segments, an instant jump from two keys on one frame, a single-key track, and values outside the keys.",
+  "fps": 30,
+  "targets": { "multi": {}, "jump": {}, "single": {}, "late": {} },
+  "timelines": {
+    "main": {
+      "duration": 24,
+      "tracks": [
+        {
+          "target": "multi",
+          "prop": "translateY",
+          "keys": [[0, 0, "easeOut"], [6, -40, "easeIn"], [12, 0, "easeOut"], [16, -10, "easeIn"], [20, 0]]
+        },
+        { "target": "jump", "prop": "opacity", "keys": [[0, 0], [10, 1], [10, 0.2], [20, 0.6]] },
+        { "target": "single", "prop": "scale", "keys": [[0, 1.25]] },
+        { "target": "late", "prop": "rotate", "keys": [[8, 0, "easeInOut"], [16, 3.141592653589793]] }
+      ]
+    }
+  }
+}

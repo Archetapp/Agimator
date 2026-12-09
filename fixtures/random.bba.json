@@ -1,0 +1,22 @@
+{
+  "bba": 0,
+  "name": "random",
+  "doc": "SplitMix64 values, which must match bit for bit on every platform.",
+  "fps": 60,
+  "targets": { "values": {} },
+  "timelines": {
+    "main": {
+      "duration": 1,
+      "tracks": [
+        { "target": "values", "prop": "x-seed0", "keys": [[0, "random(0, 0)"], [1, "random(0, 1)"]] },
+        { "target": "values", "prop": "x-seed42", "keys": [[0, "random(42, 0)"], [1, "random(42, 99)"]] },
+        { "target": "values", "prop": "x-negative", "keys": [[0, "random(-1, 0)"], [1, "random(-7.5, 3)"]] },
+        {
+          "target": "values",
+          "prop": "x-large",
+          "keys": [[0, "random(12345678901, 3)"], [1, "random(9007199254740991, 0)"]]
+        }
+      ]
+    }
+  }
+}

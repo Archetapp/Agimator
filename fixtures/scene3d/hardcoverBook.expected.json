@@ -1,0 +1,873 @@
+{
+  "params": {
+    "durationHours": 14
+  },
+  "thickParams": {
+    "durationHours": 28
+  },
+  "thickPageBlockScaleZ": 0.411429,
+  "thickSpineScaleZ": 0.515429,
+  "states": {
+    "front": {
+      "cameraPosition": [
+        -0.03,
+        0.01,
+        6.59
+      ],
+      "nodes": {
+        "bookRoot": {
+          "translateX": 0,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0.095993,
+          "rotateY": 0.305433,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "spine": {
+          "translateX": -1.017,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 0.415429,
+          "visible": true
+        },
+        "frontCoverPivot": {
+          "translateX": -1.024,
+          "translateY": 0,
+          "translateZ": 0.161714,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "page1Pivot": {
+          "translateX": -1.01,
+          "translateY": 0,
+          "translateZ": 0.157714,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "page1": {
+          "translateX": 0.9765,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": false
+        },
+        "peelPage": {
+          "translateX": -0.004,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": false
+        }
+      }
+    },
+    "spine": {
+      "cameraPosition": [
+        -0.03,
+        0.01,
+        6.59
+      ],
+      "nodes": {
+        "bookRoot": {
+          "translateX": 0,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0.139626,
+          "rotateY": 1.291544,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "spine": {
+          "translateX": -1.017,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 0.415429,
+          "visible": true
+        },
+        "frontCoverPivot": {
+          "translateX": -1.024,
+          "translateY": 0,
+          "translateZ": 0.161714,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "page1Pivot": {
+          "translateX": -1.01,
+          "translateY": 0,
+          "translateZ": 0.157714,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "page1": {
+          "translateX": 0.9765,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": false
+        },
+        "peelPage": {
+          "translateX": -0.004,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": false
+        }
+      }
+    },
+    "opened": {
+      "cameraPosition": [
+        0,
+        0.05,
+        7.84
+      ],
+      "nodes": {
+        "bookRoot": {
+          "translateX": 0.92,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0.191986,
+          "rotateY": -0.069813,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "spine": {
+          "translateX": -1.017,
+          "translateY": 0,
+          "translateZ": -0.032,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 0.415429,
+          "visible": true
+        },
+        "frontCoverPivot": {
+          "translateX": -1.024,
+          "translateY": 0,
+          "translateZ": 0.161714,
+          "rotateX": 0,
+          "rotateY": -2.583087,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "page1Pivot": {
+          "translateX": -1.01,
+          "translateY": 0,
+          "translateZ": 0.157714,
+          "rotateX": 0,
+          "rotateY": -2.443461,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "page1": {
+          "translateX": 0.9765,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "peelPage": {
+          "translateX": -0.004,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": false
+        }
+      }
+    },
+    "back": {
+      "cameraPosition": [
+        -0.03,
+        0.01,
+        6.59
+      ],
+      "nodes": {
+        "bookRoot": {
+          "translateX": 0,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0.087266,
+          "rotateY": 2.897247,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "spine": {
+          "translateX": -1.017,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 0.415429,
+          "visible": true
+        },
+        "frontCoverPivot": {
+          "translateX": -1.024,
+          "translateY": 0,
+          "translateZ": 0.161714,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "page1Pivot": {
+          "translateX": -1.01,
+          "translateY": 0,
+          "translateZ": 0.157714,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": true
+        },
+        "page1": {
+          "translateX": 0.9765,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": false
+        },
+        "peelPage": {
+          "translateX": -0.004,
+          "translateY": 0,
+          "translateZ": 0,
+          "rotateX": 0,
+          "rotateY": 0,
+          "rotateZ": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "scaleZ": 1,
+          "visible": false
+        }
+      }
+    }
+  },
+  "orbitStart": {
+    "yaw": 0.35,
+    "pitch": -0.15
+  },
+  "openTransition": [
+    {
+      "frame": 0,
+      "pose": {
+        "cameraPosition": [
+          -0.03,
+          0.01,
+          6.59
+        ],
+        "nodes": {
+          "bookRoot": {
+            "translateX": 0,
+            "translateY": 0,
+            "translateZ": 0,
+            "rotateX": -0.054007,
+            "rotateY": 0.655433,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "spine": {
+            "translateX": -1.017,
+            "translateY": 0,
+            "translateZ": 0,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 0.415429,
+            "visible": true
+          },
+          "frontCoverPivot": {
+            "translateX": -1.024,
+            "translateY": 0,
+            "translateZ": 0.161714,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "page1Pivot": {
+            "translateX": -1.01,
+            "translateY": 0,
+            "translateZ": 0.157714,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "page1": {
+            "translateX": 0.9765,
+            "translateY": 0,
+            "translateZ": 0,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": false
+          },
+          "peelPage": {
+            "translateX": -0.004,
+            "translateY": 0,
+            "translateZ": 0,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": false
+          }
+        }
+      }
+    },
+    {
+      "frame": 12,
+      "pose": {
+        "cameraPosition": [
+          -0.01199,
+          0.034013,
+          7.340406
+        ],
+        "nodes": {
+          "bookRoot": {
+            "translateX": 0.800251,
+            "translateY": 0.05063,
+            "translateZ": 0,
+            "rotateX": 0.159967,
+            "rotateY": 0.024586,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "spine": {
+            "translateX": -1.017,
+            "translateY": 0,
+            "translateZ": -0.01921,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 0.415429,
+            "visible": true
+          },
+          "frontCoverPivot": {
+            "translateX": -1.024,
+            "translateY": 0,
+            "translateZ": 0.161714,
+            "rotateX": 0,
+            "rotateY": -1.519258,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "page1Pivot": {
+            "translateX": -1.01,
+            "translateY": 0,
+            "translateZ": 0.157714,
+            "rotateX": 0,
+            "rotateY": -0.199297,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "page1": {
+            "translateX": 0.9765,
+            "translateY": 0,
+            "translateZ": 0,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "peelPage": {
+            "translateX": -0.004,
+            "translateY": 0,
+            "translateZ": 0,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": false
+          }
+        }
+      }
+    },
+    {
+      "frame": 24,
+      "pose": {
+        "cameraPosition": [
+          0,
+          0.05,
+          7.84
+        ],
+        "nodes": {
+          "bookRoot": {
+            "translateX": 0.936904,
+            "translateY": 0.0551,
+            "translateZ": 0,
+            "rotateX": 0.196506,
+            "rotateY": -0.083138,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "spine": {
+            "translateX": -1.017,
+            "translateY": 0,
+            "translateZ": -0.032,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 0.415429,
+            "visible": true
+          },
+          "frontCoverPivot": {
+            "translateX": -1.024,
+            "translateY": 0,
+            "translateZ": 0.161714,
+            "rotateX": 0,
+            "rotateY": -2.652632,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "page1Pivot": {
+            "translateX": -1.01,
+            "translateY": 0,
+            "translateZ": 0.157714,
+            "rotateX": 0,
+            "rotateY": -2.295954,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "page1": {
+            "translateX": 0.9765,
+            "translateY": 0,
+            "translateZ": 0,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "peelPage": {
+            "translateX": -0.004,
+            "translateY": 0,
+            "translateZ": 0,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": false
+          }
+        }
+      }
+    },
+    {
+      "frame": 48,
+      "pose": {
+        "cameraPosition": [
+          0,
+          0.05,
+          7.84
+        ],
+        "nodes": {
+          "bookRoot": {
+            "translateX": 0.92,
+            "translateY": 0,
+            "translateZ": 0,
+            "rotateX": 0.191986,
+            "rotateY": -0.069813,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "spine": {
+            "translateX": -1.017,
+            "translateY": 0,
+            "translateZ": -0.032,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 0.415429,
+            "visible": true
+          },
+          "frontCoverPivot": {
+            "translateX": -1.024,
+            "translateY": 0,
+            "translateZ": 0.161714,
+            "rotateX": 0,
+            "rotateY": -2.583087,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "page1Pivot": {
+            "translateX": -1.01,
+            "translateY": 0,
+            "translateZ": 0.157714,
+            "rotateX": 0,
+            "rotateY": -2.443461,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "page1": {
+            "translateX": 0.9765,
+            "translateY": 0,
+            "translateZ": 0,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": true
+          },
+          "peelPage": {
+            "translateX": -0.004,
+            "translateY": 0,
+            "translateZ": 0,
+            "rotateX": 0,
+            "rotateY": 0,
+            "rotateZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "visible": false
+          }
+        }
+      }
+    }
+  ],
+  "turnPageMid": {
+    "frame": 22,
+    "peelProgress": 0.771459,
+    "bookRootRotateX": 0.218582,
+    "bookRootRotateY": -0.114574,
+    "peelVisible": true
+  },
+  "peelMesh": [
+    {
+      "progress": 0.25,
+      "forward": true,
+      "vertices": [
+        {
+          "i": 0,
+          "j": 0,
+          "pos": [
+            0,
+            -1.035,
+            0.0004
+          ],
+          "norm": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "i": 11,
+          "j": 7,
+          "pos": [
+            0.982491,
+            0.000003,
+            0.001617
+          ],
+          "norm": [
+            -0.00588,
+            0.001646,
+            0.999981
+          ]
+        },
+        {
+          "i": 22,
+          "j": 0,
+          "pos": [
+            1.52859,
+            -0.993375,
+            0.688184
+          ],
+          "norm": [
+            -0.875096,
+            0.387562,
+            -0.289832
+          ]
+        },
+        {
+          "i": 22,
+          "j": 14,
+          "pos": [
+            1.913006,
+            0.994567,
+            0.085455
+          ],
+          "norm": [
+            -0.136601,
+            0.357534,
+            0.923856
+          ]
+        }
+      ]
+    },
+    {
+      "progress": 0.55,
+      "forward": true,
+      "vertices": [
+        {
+          "i": 0,
+          "j": 0,
+          "pos": [
+            -0.000323,
+            -1.035,
+            0.000236
+          ],
+          "norm": [
+            -0.806756,
+            0,
+            0.590884
+          ]
+        },
+        {
+          "i": 11,
+          "j": 7,
+          "pos": [
+            0.389958,
+            0.000478,
+            0.809742
+          ],
+          "norm": [
+            -0.922468,
+            0.298688,
+            -0.24462
+          ]
+        },
+        {
+          "i": 22,
+          "j": 0,
+          "pos": [
+            -0.678475,
+            -0.993393,
+            1.564914
+          ],
+          "norm": [
+            -0.391987,
+            0.376367,
+            -0.83946
+          ]
+        },
+        {
+          "i": 22,
+          "j": 14,
+          "pos": [
+            0.381706,
+            0.995092,
+            1.392444
+          ],
+          "norm": [
+            -0.721708,
+            0.685961,
+            -0.092712
+          ]
+        }
+      ]
+    },
+    {
+      "progress": 0.45,
+      "forward": false,
+      "vertices": [
+        {
+          "i": 0,
+          "j": 0,
+          "pos": [
+            -0.000399,
+            -1.035,
+            0.000026
+          ],
+          "norm": [
+            -0.997824,
+            0,
+            0.065929
+          ]
+        },
+        {
+          "i": 11,
+          "j": 7,
+          "pos": [
+            0.220009,
+            -0.000478,
+            0.873456
+          ],
+          "norm": [
+            -0.549413,
+            -0.298688,
+            0.78034
+          ]
+        },
+        {
+          "i": 22,
+          "j": 0,
+          "pos": [
+            1.526415,
+            -0.994597,
+            0.765543
+          ],
+          "norm": [
+            0.239315,
+            -0.376367,
+            0.895029
+          ]
+        },
+        {
+          "i": 22,
+          "j": 14,
+          "pos": [
+            0.601064,
+            0.992897,
+            1.313742
+          ],
+          "norm": [
+            -0.493266,
+            -0.685961,
+            0.534926
+          ]
+        }
+      ]
+    }
+  ]
+}

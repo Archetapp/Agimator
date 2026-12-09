@@ -1,0 +1,1530 @@
+{
+  "tokens": {
+    "chat.sentBubble": [0.16470588235294117, 0.4196078431372549, 1, 1],
+    "chat.sentText": [1, 1, 1, 1],
+    "shared.surfaces.grouped": [0.9686274509803922, 0.9686274509803922, 0.9686274509803922, 1],
+    "shared.text.primary": [0.29411764705882354, 0.29411764705882354, 0.29411764705882354, 1]
+  },
+  "radii": { "radius.cardLarge": 18 },
+  "spacing": { "space.compact": 10, "space.card": 14 },
+  "measure": { "perChar": 10, "lineHeight": 20 },
+  "cases": [
+    {
+      "props": { "text": "Text", "role": "sent", "tail": "trailing", "hostContent": false },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [73, 40],
+      "frames": {
+        "body": [0, 0, 73, 40],
+        "bubble": [0, 0, 68, 40],
+        "label": [14, 10, 40, 20],
+        "content": [14, 10, 0, 0],
+        "tail": [49, 23, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [1, 1, 1, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": 5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "d": "M0 -16 C0 -6 2 -1 5 0 C-2 1 -7 0 -14 -3 L-14 -16 Z",
+          "viewBox": [-14, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "sent", "tail": "trailing", "hostContent": true },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [153, 60],
+      "frames": {
+        "body": [0, 0, 153, 60],
+        "bubble": [0, 0, 148, 60],
+        "label": [14, 30, 0, 0],
+        "content": [14, 10, 120, 40],
+        "tail": [129, 43, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [1, 1, 1, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": 5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "d": "M0 -16 C0 -6 2 -1 5 0 C-2 1 -7 0 -14 -3 L-14 -16 Z",
+          "viewBox": [-14, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "sent", "tail": "leading", "hostContent": false },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [73, 40],
+      "frames": {
+        "body": [0, 0, 73, 40],
+        "bubble": [0, 0, 68, 40],
+        "label": [14, 10, 40, 20],
+        "content": [14, 10, 0, 0],
+        "tail": [0, 23, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [1, 1, 1, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": -5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "d": "M0 -16 C0 -6 -2 -1 -5 0 C2 1 7 0 14 -3 L14 -16 Z",
+          "viewBox": [-5, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "sent", "tail": "leading", "hostContent": true },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [153, 60],
+      "frames": {
+        "body": [0, 0, 153, 60],
+        "bubble": [0, 0, 148, 60],
+        "label": [14, 30, 0, 0],
+        "content": [14, 10, 120, 40],
+        "tail": [0, 43, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [1, 1, 1, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": -5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "d": "M0 -16 C0 -6 -2 -1 -5 0 C2 1 7 0 14 -3 L14 -16 Z",
+          "viewBox": [-5, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "sent", "tail": "none", "hostContent": false },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [73, 40],
+      "frames": {
+        "body": [0, 0, 73, 40],
+        "bubble": [0, 0, 68, 40],
+        "label": [14, 10, 40, 20],
+        "content": [14, 10, 0, 0],
+        "tail": [49, 23, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [1, 1, 1, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": 5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "d": "M0 -16 C0 -6 2 -1 5 0 C-2 1 -7 0 -14 -3 L-14 -16 Z",
+          "viewBox": [-14, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "sent", "tail": "none", "hostContent": true },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [153, 60],
+      "frames": {
+        "body": [0, 0, 153, 60],
+        "bubble": [0, 0, 148, 60],
+        "label": [14, 30, 0, 0],
+        "content": [14, 10, 120, 40],
+        "tail": [129, 43, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [1, 1, 1, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": 5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "d": "M0 -16 C0 -6 2 -1 5 0 C-2 1 -7 0 -14 -3 L-14 -16 Z",
+          "viewBox": [-14, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "received", "tail": "trailing", "hostContent": false },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [73, 40],
+      "frames": {
+        "body": [0, 0, 73, 40],
+        "bubble": [5, 0, 68, 40],
+        "label": [14, 10, 40, 20],
+        "content": [14, 10, 0, 0],
+        "tail": [54, 23, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [0.294118, 0.294118, 0.294118, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": 5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "d": "M0 -16 C0 -6 2 -1 5 0 C-2 1 -7 0 -14 -3 L-14 -16 Z",
+          "viewBox": [-14, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "received", "tail": "trailing", "hostContent": true },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [153, 60],
+      "frames": {
+        "body": [0, 0, 153, 60],
+        "bubble": [5, 0, 148, 60],
+        "label": [14, 30, 0, 0],
+        "content": [14, 10, 120, 40],
+        "tail": [134, 43, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [0.294118, 0.294118, 0.294118, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": 5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "d": "M0 -16 C0 -6 2 -1 5 0 C-2 1 -7 0 -14 -3 L-14 -16 Z",
+          "viewBox": [-14, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "received", "tail": "leading", "hostContent": false },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [73, 40],
+      "frames": {
+        "body": [0, 0, 73, 40],
+        "bubble": [5, 0, 68, 40],
+        "label": [14, 10, 40, 20],
+        "content": [14, 10, 0, 0],
+        "tail": [5, 23, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [0.294118, 0.294118, 0.294118, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": -5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "d": "M0 -16 C0 -6 -2 -1 -5 0 C2 1 7 0 14 -3 L14 -16 Z",
+          "viewBox": [-5, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "received", "tail": "leading", "hostContent": true },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [153, 60],
+      "frames": {
+        "body": [0, 0, 153, 60],
+        "bubble": [5, 0, 148, 60],
+        "label": [14, 30, 0, 0],
+        "content": [14, 10, 120, 40],
+        "tail": [5, 43, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [0.294118, 0.294118, 0.294118, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": -5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "d": "M0 -16 C0 -6 -2 -1 -5 0 C2 1 7 0 14 -3 L14 -16 Z",
+          "viewBox": [-5, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "received", "tail": "none", "hostContent": false },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [73, 40],
+      "frames": {
+        "body": [0, 0, 73, 40],
+        "bubble": [5, 0, 68, 40],
+        "label": [14, 10, 40, 20],
+        "content": [14, 10, 0, 0],
+        "tail": [54, 23, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [0.294118, 0.294118, 0.294118, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": 5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "d": "M0 -16 C0 -6 2 -1 5 0 C-2 1 -7 0 -14 -3 L-14 -16 Z",
+          "viewBox": [-14, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "received", "tail": "none", "hostContent": true },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [153, 60],
+      "frames": {
+        "body": [0, 0, 153, 60],
+        "bubble": [5, 0, 148, 60],
+        "label": [14, 30, 0, 0],
+        "content": [14, 10, 120, 40],
+        "tail": [134, 43, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [0.294118, 0.294118, 0.294118, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": 5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "d": "M0 -16 C0 -6 2 -1 5 0 C-2 1 -7 0 -14 -3 L-14 -16 Z",
+          "viewBox": [-14, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "sent", "tail": "trailing", "hostContent": false },
+      "size": [100, 200],
+      "state": "idle",
+      "measured": [73, 40],
+      "frames": {
+        "body": [0, 0, 73, 40],
+        "bubble": [0, 0, 68, 40],
+        "label": [14, 10, 40, 20],
+        "content": [14, 10, 0, 0],
+        "tail": [49, 23, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [1, 1, 1, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "tail": {
+          "translateX": 5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "d": "M0 -16 C0 -6 2 -1 5 0 C-2 1 -7 0 -14 -3 L-14 -16 Z",
+          "viewBox": [-14, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    }
+  ],
+  "timelines": [
+    {
+      "props": { "text": "Text", "role": "sent", "tail": "trailing", "hostContent": false },
+      "timeline": "enterSent",
+      "size": [73, 40],
+      "duration": 60,
+      "samples": [
+        {
+          "frame": 0,
+          "values": { "body": { "translateX": 22, "translateY": 34, "rotate": -0.07, "scale": 0.84, "opacity": 0.35 } }
+        },
+        {
+          "frame": 7.5,
+          "values": {
+            "body": {
+              "translateX": 4.77935,
+              "translateY": 7.386267,
+              "rotate": -0.015207,
+              "scale": 0.965241,
+              "opacity": 0.858792
+            }
+          }
+        },
+        {
+          "frame": 15,
+          "values": {
+            "body": {
+              "translateX": -1.605331,
+              "translateY": -2.480966,
+              "rotate": 0.005108,
+              "scale": 1.011675,
+              "opacity": 1.04743
+            }
+          }
+        },
+        {
+          "frame": 22.5,
+          "values": {
+            "body": {
+              "translateX": -0.324368,
+              "translateY": -0.501296,
+              "rotate": 0.001032,
+              "scale": 1.002359,
+              "opacity": 1.009584
+            }
+          }
+        },
+        {
+          "frame": 30,
+          "values": {
+            "body": {
+              "translateX": 0.116916,
+              "translateY": 0.180688,
+              "rotate": -0.000372,
+              "scale": 0.99915,
+              "opacity": 0.996546
+            }
+          }
+        },
+        {
+          "frame": 37.5,
+          "values": {
+            "body": {
+              "translateX": 0.021941,
+              "translateY": 0.033909,
+              "rotate": -0.00007,
+              "scale": 0.99984,
+              "opacity": 0.999352
+            }
+          }
+        },
+        {
+          "frame": 45,
+          "values": {
+            "body": {
+              "translateX": -0.008499,
+              "translateY": -0.013135,
+              "rotate": 0.000027,
+              "scale": 1.000062,
+              "opacity": 1.000251
+            }
+          }
+        },
+        {
+          "frame": 52.5,
+          "values": {
+            "body": {
+              "translateX": -0.001479,
+              "translateY": -0.002285,
+              "rotate": 0.000005,
+              "scale": 1.000011,
+              "opacity": 1.000044
+            }
+          }
+        },
+        {
+          "frame": 60,
+          "values": { "body": { "translateX": 0, "translateY": 0, "rotate": 0, "scale": 1, "opacity": 1 } }
+        }
+      ],
+      "cues": []
+    },
+    {
+      "props": { "text": "Text", "role": "sent", "tail": "trailing", "hostContent": false },
+      "timeline": "enterReceived",
+      "size": [73, 40],
+      "duration": 60,
+      "samples": [
+        {
+          "frame": 0,
+          "values": { "body": { "translateX": -18, "translateY": 22, "rotate": 0.045, "scale": 0.92, "opacity": 0 } }
+        },
+        {
+          "frame": 7.5,
+          "values": {
+            "body": {
+              "translateX": -8.414898,
+              "translateY": 10.284876,
+              "rotate": 0.021037,
+              "scale": 0.9626,
+              "opacity": 0.532506
+            }
+          }
+        },
+        {
+          "frame": 15,
+          "values": {
+            "body": {
+              "translateX": -1.188434,
+              "translateY": 1.452531,
+              "rotate": 0.002971,
+              "scale": 0.994718,
+              "opacity": 0.933976
+            }
+          }
+        },
+        {
+          "frame": 22.5,
+          "values": {
+            "body": {
+              "translateX": 0.338715,
+              "translateY": -0.413985,
+              "rotate": -0.000847,
+              "scale": 1.001505,
+              "opacity": 1.018818
+            }
+          }
+        },
+        {
+          "frame": 30,
+          "values": {
+            "body": {
+              "translateX": 0.212841,
+              "translateY": -0.260138,
+              "rotate": -0.000532,
+              "scale": 1.000946,
+              "opacity": 1.011824
+            }
+          }
+        },
+        {
+          "frame": 37.5,
+          "values": {
+            "body": {
+              "translateX": 0.040114,
+              "translateY": -0.049028,
+              "rotate": -0.0001,
+              "scale": 1.000178,
+              "opacity": 1.002229
+            }
+          }
+        },
+        {
+          "frame": 45,
+          "values": {
+            "body": {
+              "translateX": -0.005292,
+              "translateY": 0.006468,
+              "rotate": 0.000013,
+              "scale": 0.999976,
+              "opacity": 0.999706
+            }
+          }
+        },
+        {
+          "frame": 52.5,
+          "values": {
+            "body": {
+              "translateX": -0.005184,
+              "translateY": 0.006336,
+              "rotate": 0.000013,
+              "scale": 0.999977,
+              "opacity": 0.999712
+            }
+          }
+        },
+        {
+          "frame": 60,
+          "values": { "body": { "translateX": 0, "translateY": 0, "rotate": 0, "scale": 1, "opacity": 1 } }
+        }
+      ],
+      "cues": []
+    }
+  ]
+}

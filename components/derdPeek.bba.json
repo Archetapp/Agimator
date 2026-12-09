@@ -1,0 +1,239 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "derdPeek",
+  "doc": "Derd peeking up from the bottom left with a speech bubble: the coach that talks through onboarding and hints. Source: iOS DerdOverlayView at .bottomLeftPeek (Derd 293 x 488 nudged 30pt left and 210pt below the edge, bubble 240 wide 90pt right and 180pt up, corner 16, tail 20 x 15, title3 rounded bold). iOS defaults to a white bubble with black text in both appearances; here it is surfaces.card with text.primary on a surfaces.elevated ledge, an approved pair in Light and Dark. Text lines are left aligned (iOS centers them).",
+  "fps": 60,
+  "component": {
+    "props": {
+      "message": { "type": "text", "default": "Hey! I'm Derd", "doc": "What Derd says" },
+      "pose": {
+        "type": "enum",
+        "values": [
+          "waveFlipped1",
+          "waveFlipped1Smile",
+          "waveFlipped2",
+          "waveFlipped2Smile",
+          "waveTalk",
+          "explaining",
+          "explainTalk"
+        ],
+        "default": "waveFlipped1",
+        "doc": "Derd's art (iOS DerdOverlay.CharacterImage)"
+      },
+      "style": {
+        "type": "enum",
+        "values": ["overlay", "character"],
+        "default": "overlay",
+        "doc": "overlay: the SwiftUI DerdOverlayView peek (240pt bubble, title3); character: the UIKit DerdCharacterView peek (180 x 120 bubble with centered rounded 16 text, 20pt further right, unclipped so Derd runs past the frame to the screen edge). The host puts the frame's bottom-left corner at iOS's anchor: 16pt in, 80pt above the bottom"
+      }
+    },
+    "width": 340,
+    "height": 340,
+    "parts": {
+      "frame": {
+        "type": "rect",
+        "width": 340,
+        "height": 340,
+        "clip": true,
+        "doc": "Clips Derd where the screen edge would",
+        "children": {
+          "derd": {
+            "type": "image",
+            "src": "derdWaveFlipped1",
+            "width": 293,
+            "height": 488,
+            "alignX": "start",
+            "alignY": "end",
+            "translateX": -30,
+            "translateY": 210
+          },
+          "bubble": {
+            "type": "group",
+            "stack": "column",
+            "width": 240,
+            "height": "hug",
+            "alignX": "start",
+            "alignY": "end",
+            "translateX": 90,
+            "translateY": -180,
+            "anchorX": 0,
+            "anchorY": 1,
+            "doc": "Pops open from its tail corner",
+            "children": {
+              "body": {
+                "type": "rect",
+                "width": "fill",
+                "height": "hug",
+                "minHeight": 140,
+                "padding": "token:space.xs",
+                "cornerRadius": "token:radius.card",
+                "fill": "token:shared.surfaces.card",
+                "extrude": 3,
+                "extrudeFill": "token:shared.surfaces.elevated",
+                "shadow": "token:shadow.card",
+                "children": {
+                  "message": {
+                    "type": "text",
+                    "text": "=message",
+                    "style": "token:type.derdBubble",
+                    "color": "token:shared.text.primary"
+                  }
+                }
+              },
+              "tail": {
+                "type": "group",
+                "width": 20,
+                "height": 15,
+                "alignX": "start",
+                "translateX": 20,
+                "translateY": -3,
+                "children": {
+                  "tailLedge": {
+                    "type": "path",
+                    "width": 20,
+                    "height": 15,
+                    "viewBox": [0, 0, 20, 15],
+                    "d": "M20 0 Q14 12 5 15 Q1 8 0 0 Z",
+                    "translateY": 3,
+                    "fill": "token:shared.surfaces.elevated"
+                  },
+                  "tailFace": {
+                    "type": "path",
+                    "width": 20,
+                    "height": 15,
+                    "viewBox": [0, 0, 20, 15],
+                    "d": "M20 0 Q14 12 5 15 Q1 8 0 0 Z",
+                    "fill": "token:shared.surfaces.card"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": {
+      "pose": {
+        "waveFlipped1Smile": { "derd.src": "derdWaveFlipped1Smile" },
+        "waveFlipped2": { "derd.src": "derdWaveFlipped2" },
+        "waveFlipped2Smile": { "derd.src": "derdWaveFlipped2Smile" },
+        "waveTalk": { "derd.src": "derdWaveTalk" },
+        "explaining": { "derd.src": "derdExplaining" },
+        "explainTalk": { "derd.src": "derdExplainTalk" }
+      },
+      "style": {
+        "character": {
+          "frame.clip": false,
+          "bubble.width": 180,
+          "bubble.translateX": 110,
+          "bubble.translateY": -167,
+          "bubble.anchorX": 0.5,
+          "bubble.anchorY": 0.5,
+          "body.minHeight": 0,
+          "body.height": 105,
+          "message.style": "token:type.derdBubbleCompact",
+          "message.textAlign": "center"
+        }
+      }
+    },
+    "states": {
+      "idle": {},
+      "hidden": { "derd.translateX": -350, "bubble.scale": 0.3, "bubble.rotate": -0.1745, "bubble.opacity": 0 }
+    },
+    "machine": [{ "state": "idle" }],
+    "accessibility": { "role": "image", "label": "=message" },
+    "timelines": {
+      "show": {
+        "doc": "Derd peeks in from the bottom left and his bubble pops open, 1:1 with iOS DerdOverlayView at .bottomLeftPeek. Play it in state idle (showState(nil)) after showing hidden.",
+        "duration": 54,
+        "tracks": [
+          {
+            "part": "derd",
+            "field": "translateX",
+            "keys": [[0, -320, "springResponse(0.5, 0.8)"], [54, 0]],
+            "doc": "Slides in from 320pt left on iOS's peek spring (response 0.5, damping 0.8); timeline translations add to the resting 30pt nudge"
+          },
+          {
+            "part": "bubble",
+            "field": "scale",
+            "keys": [[0, 0.3, "hold"], [21, 0.3, "springResponse(0.35, 0.7)"], [43, 1]],
+            "doc": "After 0.35s the bubble springs open from its tail: 0.3 and −10° to full size (spring 0.35, 0.7)"
+          },
+          {
+            "part": "bubble",
+            "field": "rotate",
+            "keys": [[0, -0.1745, "hold"], [21, -0.1745, "springResponse(0.35, 0.7)"], [43, 0]]
+          },
+          {
+            "part": "bubble",
+            "field": "opacity",
+            "keys": [[0, 0, "hold"], [21, 0, "springResponse(0.35, 0.7)"], [43, 1]]
+          }
+        ]
+      },
+      "hide": {
+        "doc": "The overlay drops to 0.7 opacity and fades out over 0.3s, easing out, while the bubble folds away (0.2s ease out) and Derd slides back off the left edge (0.3s ease in) (DerdOverlayView with its background on). It stays hidden.",
+        "duration": 18,
+        "tracks": [
+          {
+            "part": "bubble",
+            "field": "scale",
+            "keys": [[0, 1, "easeOut"], [12, 0.3]],
+            "doc": "The bubble folds back in 0.2s, then Derd slides away in 0.3s"
+          },
+          { "part": "bubble", "field": "rotate", "keys": [[0, 0, "easeOut"], [12, -0.1745]] },
+          { "part": "bubble", "field": "opacity", "keys": [[0, 0.7, "easeOut"], [12, 0]] },
+          { "part": "derd", "field": "translateX", "keys": [[0, 0, "easeIn"], [18, -320]] },
+          { "part": "derd", "field": "opacity", "keys": [[0, 0.7, "easeOut"], [18, 0]] }
+        ],
+        "hold": true
+      },
+      "say": {
+        "doc": "A new message: the bubble dips and springs back. Set the message prop at cue swap.",
+        "duration": 31,
+        "tracks": [
+          {
+            "part": "bubble",
+            "field": "scale",
+            "keys": [[0, 1, "easeOut"], [9, 0.8, "springResponse(0.35, 0.7)"], [31, 1]],
+            "doc": "Dips to 0.8 and half clear in 0.15s, then springs back with the new message"
+          },
+          {
+            "part": "bubble",
+            "field": "opacity",
+            "keys": [[0, 1, "easeOut"], [9, 0.5, "springResponse(0.35, 0.7)"], [31, 1]]
+          }
+        ],
+        "cues": [{ "at": 0, "emit": "swap" }]
+      },
+      "characterShow": {
+        "doc": "The UIKit peek (DerdCharacterView.animateTo .bottomLeftPeek): Derd springs in from 320pt left (0.5s, damping 0.8) and after 0.35s the bubble springs open from 0.3 and -10 degrees about its center (0.35s, damping 0.7). Play it with style character after showing hidden.",
+        "with": { "style": "character" },
+        "duration": 42,
+        "tracks": [
+          { "part": "derd", "field": "translateX", "keys": [[0, -320, "spring(0.8, 0)"], [30, 0]] },
+          { "part": "bubble", "field": "scale", "keys": [[0, 0.3, "hold"], [21, 0.3, "spring(0.7, 0)"], [42, 1]] },
+          {
+            "part": "bubble",
+            "field": "rotate",
+            "keys": [[0, -0.1745, "hold"], [21, -0.1745, "spring(0.7, 0)"], [42, 0]]
+          },
+          { "part": "bubble", "field": "opacity", "keys": [[0, 0, "hold"], [21, 0, "spring(0.7, 0)"], [42, 1]] }
+        ]
+      },
+      "characterHide": {
+        "doc": "The UIKit peek leaving (DerdCharacterView.animateOut): the bubble folds to 0.3 and -10 degrees and fades in 0.2s while Derd slides 320pt back off the left edge in 0.3s, easing in. It stays hidden.",
+        "with": { "style": "character" },
+        "duration": 18,
+        "hold": true,
+        "tracks": [
+          { "part": "bubble", "field": "scale", "keys": [[0, 1, "easeInOut"], [12, 0.3]] },
+          { "part": "bubble", "field": "rotate", "keys": [[0, 0, "easeInOut"], [12, -0.1745]] },
+          { "part": "bubble", "field": "opacity", "keys": [[0, 1, "easeInOut"], [12, 0]] },
+          { "part": "derd", "field": "translateX", "keys": [[0, 0, "easeIn"], [18, -320]] }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "agimator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agimator: agent-first declarative 2D & 3D animation engine (.agim) for Apple (Swift), Web, and Android.",
+  "type": "module",
+  "main": "build/web/src/index.js",
+  "types": "build/web/src/index.d.ts",
+  "bin": {
+    "agimator": "build/tools/bba/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test build/web/test/*.test.js",
+    "agimator": "npm run build --silent && node build/tools/bba/cli.js",
+    "bba": "npm run build --silent && node build/tools/bba/cli.js",
+    "preview": "npm run build --silent && node build/tools/bba/cli.js catalog --out preview/catalog.json && esbuild preview/main.ts --bundle --format=esm --sourcemap --outfile=preview/build/main.js --servedir=. --serve=127.0.0.1:3141",
+    "studio": "npm run build --silent && esbuild studio/app/main.tsx --bundle --format=esm --jsx=automatic --sourcemap --outfile=studio/app/build/main.js --log-level=warning && node build/tools/bba/studio-server.js",
+    "editor": "npm run studio"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.24.0",
+    "puppeteer-core": "^24.43.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.7.0"
+  }
+}

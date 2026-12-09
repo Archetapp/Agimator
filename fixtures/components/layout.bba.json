@@ -1,0 +1,120 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "layout",
+  "doc": "Layout rules: fill, hug and fixed sizes; overlay, row and column stacks; padding (one and four sides), gap, alignment, wrapping text, and expression sizes.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "title": { "type": "text", "default": "Hello" },
+      "body": { "type": "text", "default": "The quick brown fox" },
+      "count": { "type": "text", "default": "3" },
+      "iconSize": { "type": "number", "default": 24 }
+    },
+    "parts": {
+      "card": {
+        "type": "rect",
+        "height": "hug",
+        "padding": [12, 16, 12, 16],
+        "stack": "column",
+        "gap": 8,
+        "cornerRadius": [8, 8, 4, 4],
+        "fill": "token:shared.surfaces.card",
+        "children": {
+          "header": {
+            "type": "group",
+            "height": "hug",
+            "stack": "row",
+            "gap": 6,
+            "children": {
+              "icon": {
+                "type": "rect",
+                "width": "iconSize",
+                "height": "iconSize",
+                "cornerRadius": "iconSize / 2",
+                "fill": "token:shared.button.primaryBackground"
+              },
+              "title": {
+                "type": "text",
+                "text": "=title",
+                "style": "token:type.title",
+                "color": "token:shared.text.primary"
+              },
+              "spacer": { "type": "group", "height": 0 },
+              "badge": {
+                "type": "rect",
+                "width": "hug",
+                "height": "hug",
+                "padding": 4,
+                "minWidth": 24,
+                "alignY": "start",
+                "fill": "token:shared.accents.red.base",
+                "children": {
+                  "count": {
+                    "type": "text",
+                    "text": "=count",
+                    "style": "token:type.caption",
+                    "color": "token:shared.button.primaryForeground"
+                  }
+                }
+              }
+            }
+          },
+          "body": {
+            "type": "text",
+            "width": "fill",
+            "text": "=body",
+            "style": "token:type.body",
+            "color": "token:shared.text.primary"
+          },
+          "footer": {
+            "type": "group",
+            "height": 40,
+            "children": {
+              "back": {
+                "type": "text",
+                "text": "Back",
+                "alignX": "start",
+                "style": "token:type.body",
+                "color": "token:shared.text.primary"
+              },
+              "next": { "type": "rect", "width": 80, "alignX": "end", "fill": "token:shared.button.primaryBackground" }
+            }
+          }
+        }
+      },
+      "floating": {
+        "type": "rect",
+        "width": 20,
+        "height": 20,
+        "alignX": "end",
+        "alignY": "start",
+        "translateX": 4,
+        "opacity": 0.5,
+        "fill": "token:shared.accents.red.base"
+      },
+      "column": {
+        "type": "group",
+        "width": "hug",
+        "height": 200,
+        "alignX": "start",
+        "alignY": "end",
+        "stack": "column",
+        "gap": 10,
+        "children": {
+          "first": { "type": "rect", "width": 30, "height": 30, "alignX": "end", "fill": "token:shared.surfaces.card" },
+          "grow": { "type": "rect", "width": 50, "fill": "token:shared.surfaces.card" },
+          "last": {
+            "type": "text",
+            "text": "End",
+            "alignX": "start",
+            "style": "token:type.body",
+            "color": "token:shared.text.primary"
+          }
+        }
+      }
+    },
+    "states": { "only": {} },
+    "machine": [{ "state": "only" }]
+  }
+}

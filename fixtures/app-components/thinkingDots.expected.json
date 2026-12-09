@@ -1,0 +1,576 @@
+{
+  "tokens": {
+    "shared.surfaces.grouped": [0.9686274509803922, 0.9686274509803922, 0.9686274509803922, 1],
+    "shared.text.secondary": [0.4666666666666667, 0.4666666666666667, 0.4666666666666667, 1]
+  },
+  "radii": { "radius.cardLarge": 18 },
+  "spacing": { "space.compact": 10, "space.card": 14 },
+  "measure": { "perChar": 10, "lineHeight": 20 },
+  "cases": [
+    {
+      "props": {},
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [64, 32],
+      "frames": {
+        "body": [0, 0, 64, 32],
+        "bubble": [5, 0, 59, 32],
+        "dots": [14, 10, 31, 12],
+        "dot1": [0, 5, 7, 7],
+        "dot2": [12, 5, 7, 7],
+        "dot3": [24, 5, 7, 7],
+        "tail": [5, 15, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "dots": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "dot1": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 1,
+          "fill": [0.466667, 0.466667, 0.466667, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [0, 0, 0, 0],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "dot2": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 1,
+          "fill": [0.466667, 0.466667, 0.466667, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [0, 0, 0, 0],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "dot3": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 1,
+          "fill": [0.466667, 0.466667, 0.466667, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [0, 0, 0, 0],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "tail": {
+          "translateX": -5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "d": "M0 -16 C0 -6 -2 -1 -5 0 C2 1 7 0 14 -3 L14 -16 Z",
+          "viewBox": [-5, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    },
+    {
+      "props": {},
+      "size": [100, 200],
+      "state": "idle",
+      "measured": [64, 32],
+      "frames": {
+        "body": [0, 0, 64, 32],
+        "bubble": [5, 0, 59, 32],
+        "dots": [14, 10, 31, 12],
+        "dot1": [0, 5, 7, 7],
+        "dot2": [12, 5, 7, 7],
+        "dot3": [24, 5, 7, 7],
+        "tail": [5, 15, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": [],
+          "cornerStyle": "continuousPath"
+        },
+        "dots": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5
+        },
+        "dot1": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 1,
+          "fill": [0.466667, 0.466667, 0.466667, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [0, 0, 0, 0],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "dot2": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 1,
+          "fill": [0.466667, 0.466667, 0.466667, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [0, 0, 0, 0],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "dot3": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 1,
+          "fill": [0.466667, 0.466667, 0.466667, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [0, 0, 0, 0],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "tail": {
+          "translateX": -5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 1],
+          "d": "M0 -16 C0 -6 -2 -1 -5 0 C2 1 7 0 14 -3 L14 -16 Z",
+          "viewBox": [-5, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0
+        }
+      }
+    }
+  ],
+  "timelines": [
+    {
+      "props": {},
+      "timeline": "hop",
+      "size": [64, 32],
+      "duration": 72,
+      "samples": [
+        {
+          "frame": 0,
+          "values": {
+            "dot1": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot2": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot3": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 }
+          }
+        },
+        {
+          "frame": 9,
+          "values": {
+            "dot1": { "translateY": -8.00485, "scaleY": 1.092449, "scaleX": 0.938358, "opacity": 1 },
+            "dot2": { "translateY": 0, "scaleY": 0.919515, "scaleX": 1.066679, "opacity": 0.634409 },
+            "dot3": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 }
+          }
+        },
+        {
+          "frame": 18,
+          "values": {
+            "dot1": { "translateY": -8.680376, "scaleY": 1.034584, "scaleX": 0.973779, "opacity": 1 },
+            "dot2": { "translateY": -8.496719, "scaleY": 1.142861, "scaleX": 0.897579, "opacity": 1 },
+            "dot3": { "translateY": 0, "scaleY": 0.830577, "scaleX": 1.140196, "opacity": 0.768817 }
+          }
+        },
+        {
+          "frame": 27,
+          "values": {
+            "dot1": { "translateY": -1.201216, "scaleY": 0.75118, "scaleX": 1.214575, "opacity": 0.928427 },
+            "dot2": { "translateY": -8.246206, "scaleY": 1.068131, "scaleX": 0.948685, "opacity": 1 },
+            "dot3": { "translateY": -8.764501, "scaleY": 1.136692, "scaleX": 0.900346, "opacity": 1 }
+          }
+        },
+        {
+          "frame": 36,
+          "values": {
+            "dot1": { "translateY": -0.696393, "scaleY": 1.014707, "scaleX": 0.990037, "opacity": 0.550403 },
+            "dot2": { "translateY": -1.860654, "scaleY": 0.859618, "scaleX": 1.126224, "opacity": 0.878024 },
+            "dot3": { "translateY": -7.590477, "scaleY": 1.098348, "scaleX": 0.926613, "opacity": 1 }
+          }
+        },
+        {
+          "frame": 45,
+          "values": {
+            "dot1": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot2": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot3": { "translateY": -2.326806, "scaleY": 0.982358, "scaleX": 1.02593, "opacity": 0.827621 }
+          }
+        },
+        {
+          "frame": 54,
+          "values": {
+            "dot1": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot2": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot3": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 }
+          }
+        },
+        {
+          "frame": 63,
+          "values": {
+            "dot1": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot2": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot3": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 }
+          }
+        },
+        {
+          "frame": 72,
+          "values": {
+            "dot1": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot2": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot3": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 }
+          }
+        }
+      ],
+      "cues": []
+    },
+    {
+      "props": {},
+      "timeline": "enter",
+      "size": [64, 32],
+      "duration": 72,
+      "samples": [
+        {
+          "frame": 0,
+          "values": {
+            "body": { "translateX": -18, "translateY": 22, "rotate": 0.045, "scale": 0.92, "opacity": 0 },
+            "dot1": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot2": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot3": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 }
+          }
+        },
+        {
+          "frame": 9,
+          "values": {
+            "body": {
+              "translateX": -6.345324,
+              "translateY": 7.755396,
+              "rotate": 0.015863,
+              "scale": 0.971799,
+              "opacity": 0.647482
+            },
+            "dot1": { "translateY": -8.00485, "scaleY": 1.092449, "scaleX": 0.938358, "opacity": 1 },
+            "dot2": { "translateY": 0, "scaleY": 0.919515, "scaleX": 1.066679, "opacity": 0.634409 },
+            "dot3": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 }
+          }
+        },
+        {
+          "frame": 18,
+          "values": {
+            "body": {
+              "translateX": -0.161298,
+              "translateY": 0.197141,
+              "rotate": 0.000403,
+              "scale": 0.999283,
+              "opacity": 0.991039
+            },
+            "dot1": { "translateY": -8.680376, "scaleY": 1.034584, "scaleX": 0.973779, "opacity": 1 },
+            "dot2": { "translateY": -8.496719, "scaleY": 1.142861, "scaleX": 0.897579, "opacity": 1 },
+            "dot3": { "translateY": 0, "scaleY": 0.830577, "scaleX": 1.140196, "opacity": 0.768817 }
+          }
+        },
+        {
+          "frame": 27,
+          "values": {
+            "body": {
+              "translateX": 0.306996,
+              "translateY": -0.375217,
+              "rotate": -0.000767,
+              "scale": 1.001364,
+              "opacity": 1.017055
+            },
+            "dot1": { "translateY": -1.201216, "scaleY": 0.75118, "scaleX": 1.214575, "opacity": 0.928427 },
+            "dot2": { "translateY": -8.246206, "scaleY": 1.068131, "scaleX": 0.948685, "opacity": 1 },
+            "dot3": { "translateY": -8.764501, "scaleY": 1.136692, "scaleX": 0.900346, "opacity": 1 }
+          }
+        },
+        {
+          "frame": 36,
+          "values": {
+            "body": {
+              "translateX": 0.062341,
+              "translateY": -0.076194,
+              "rotate": -0.000156,
+              "scale": 1.000277,
+              "opacity": 1.003463
+            },
+            "dot1": { "translateY": -0.696393, "scaleY": 1.014707, "scaleX": 0.990037, "opacity": 0.550403 },
+            "dot2": { "translateY": -1.860654, "scaleY": 0.859618, "scaleX": 1.126224, "opacity": 0.878024 },
+            "dot3": { "translateY": -7.590477, "scaleY": 1.098348, "scaleX": 0.926613, "opacity": 1 }
+          }
+        },
+        {
+          "frame": 45,
+          "values": {
+            "body": {
+              "translateX": -0.005292,
+              "translateY": 0.006468,
+              "rotate": 0.000013,
+              "scale": 0.999976,
+              "opacity": 0.999706
+            },
+            "dot1": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot2": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot3": { "translateY": -2.326806, "scaleY": 0.982358, "scaleX": 1.02593, "opacity": 0.827621 }
+          }
+        },
+        {
+          "frame": 54,
+          "values": {
+            "body": {
+              "translateX": -0.004222,
+              "translateY": 0.00516,
+              "rotate": 0.000011,
+              "scale": 0.999981,
+              "opacity": 0.999765
+            },
+            "dot1": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot2": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot3": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 }
+          }
+        },
+        {
+          "frame": 63,
+          "values": {
+            "body": { "translateX": 0, "translateY": 0, "rotate": 0, "scale": 1, "opacity": 1 },
+            "dot1": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot2": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot3": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 }
+          }
+        },
+        {
+          "frame": 72,
+          "values": {
+            "body": { "translateX": 0, "translateY": 0, "rotate": 0, "scale": 1, "opacity": 1 },
+            "dot1": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot2": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 },
+            "dot3": { "translateY": 0, "scaleY": 1, "scaleX": 1, "opacity": 0.5 }
+          }
+        }
+      ],
+      "cues": [{ "frame": 72, "emit": "entered" }]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "launchPulse",
+  "fps": 60,
+  "targets": { "content": {} },
+  "timelines": {
+    "show": {
+      "duration": 30,
+      "tracks": [
+        { "target": "content", "prop": "scale", "keys": [[0, 0.96, "spring(0.7)"], [30, 1]] },
+        { "target": "content", "prop": "opacity", "keys": [[0, 0, "easeOut"], [18, 1]] }
+      ]
+    }
+  }
+}

@@ -1,0 +1,423 @@
+{
+  "tokens": {
+    "shared.surfaces.card": [1, 1, 1, 1],
+    "shared.button.primaryBackground": [0.11, 0.69, 0.96, 1],
+    "shared.button.selectedBackground": [0.09, 0.6, 0.84, 1],
+    "shared.text.primary": [0.2, 0.2, 0.2, 1],
+    "shared.button.primaryForeground": [1, 1, 1, 1]
+  },
+  "measure": { "perChar": 10, "lineHeight": 20 },
+  "cases": [
+    {
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [50, 40],
+      "frames": { "box": [0, 0, 50, 40], "text": [10, 10, 30, 20] },
+      "looks": {
+        "box": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [1, 1, 1, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [6, 6, 6, 6],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "text": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Tap",
+          "style": "type.body",
+          "color": [0.2, 0.2, 0.2, 1]
+        }
+      }
+    },
+    {
+      "inputs": { "pressed": true },
+      "size": [320, 200],
+      "state": "pressed",
+      "measured": [50, 40],
+      "frames": { "box": [0, 0, 50, 40], "text": [10, 10, 30, 20] },
+      "looks": {
+        "box": {
+          "translateX": 0,
+          "translateY": 3,
+          "scale": 0.95,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [1, 1, 1, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [6, 6, 6, 6],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "text": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0.8,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Tap",
+          "style": "type.body",
+          "color": [0.2, 0.2, 0.2, 1]
+        }
+      }
+    },
+    {
+      "props": { "kind": "accent" },
+      "inputs": { "pressed": true },
+      "size": [320, 200],
+      "state": "pressed",
+      "measured": [70, 48],
+      "frames": { "box": [0, 0, 70, 48], "text": [20, 14, 30, 20] },
+      "looks": {
+        "box": {
+          "translateX": 0,
+          "translateY": 3,
+          "scale": 0.95,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.09, 0.6, 0.84, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [6, 6, 6, 6],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "text": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0.8,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Tap",
+          "style": "type.body",
+          "color": [1, 1, 1, 1]
+        }
+      }
+    },
+    {
+      "props": { "selected": true, "lift": 5 },
+      "size": [320, 200],
+      "state": "selected",
+      "measured": [50, 40],
+      "frames": { "box": [0, 0, 50, 40], "text": [10, 10, 30, 20] },
+      "looks": {
+        "box": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0.034907,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.09, 0.6, 0.84, 1],
+          "stroke": [0.11, 0.69, 0.96, 1],
+          "strokeWidth": 2,
+          "cornerRadius": [6, 6, 6, 6],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "text": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Tap",
+          "style": "type.body",
+          "color": [0.2, 0.2, 0.2, 1]
+        }
+      }
+    },
+    {
+      "props": { "enabled": false, "selected": true },
+      "inputs": { "pressed": true },
+      "size": [320, 200],
+      "state": "off",
+      "measured": [50, 40],
+      "frames": { "box": [0, 0, 50, 40], "text": [10, 10, 30, 20] },
+      "looks": {
+        "box": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0.4,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [1, 1, 1, 1],
+          "stroke": [0.11, 0.69, 0.96, 1],
+          "strokeWidth": 2,
+          "cornerRadius": [6, 6, 6, 6],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "text": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Tap",
+          "style": "type.body",
+          "color": [0.2, 0.2, 0.2, 1]
+        }
+      }
+    },
+    {
+      "props": { "wide": true },
+      "size": [320, 200],
+      "state": "idle",
+      "measured": [320, 40],
+      "frames": { "box": [0, 0, 320, 40], "text": [145, 10, 30, 20] },
+      "looks": {
+        "box": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [1, 1, 1, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [6, 6, 6, 6],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "gradient": []
+        },
+        "text": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Tap",
+          "style": "type.body",
+          "color": [0.2, 0.2, 0.2, 1]
+        }
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "from": {},
+      "to": { "pressed": true },
+      "states": ["idle", "pressed"],
+      "frames": 6,
+      "samples": [
+        { "frame": 0, "looks": { "box": { "translateY": 0, "scale": 1 }, "text": { "opacity": 1 } } },
+        {
+          "frame": 2,
+          "looks": { "box": { "translateY": 1.465047, "scale": 0.975583 }, "text": { "opacity": 0.90233 } }
+        },
+        { "frame": 6, "looks": { "box": { "translateY": 3, "scale": 0.95 }, "text": { "opacity": 0.8 } } },
+        { "frame": 8, "looks": { "box": { "translateY": 3, "scale": 0.95 }, "text": { "opacity": 0.8 } } }
+      ]
+    },
+    {
+      "props": { "kind": "accent" },
+      "from": { "pressed": true },
+      "to": { "pressed": false },
+      "states": ["pressed", "idle"],
+      "frames": 10.8,
+      "samples": [
+        {
+          "frame": 0,
+          "looks": {
+            "box": { "translateY": 3, "scale": 0.95, "fill": [0.09, 0.6, 0.84, 1] },
+            "text": { "opacity": 0.8 }
+          }
+        },
+        {
+          "frame": 5,
+          "looks": {
+            "box": { "translateY": -0.260915, "scale": 1.004349, "fill": [0.111739, 0.697827, 0.970437, 1] },
+            "text": { "opacity": 1.017394 }
+          }
+        },
+        {
+          "frame": 10.8,
+          "looks": { "box": { "translateY": 0, "scale": 1, "fill": [0.11, 0.69, 0.96, 1] }, "text": { "opacity": 1 } }
+        },
+        {
+          "frame": 15,
+          "looks": { "box": { "translateY": 0, "scale": 1, "fill": [0.11, 0.69, 0.96, 1] }, "text": { "opacity": 1 } }
+        }
+      ]
+    },
+    {
+      "from": {},
+      "to": { "selected": true },
+      "states": ["idle", "selected"],
+      "frames": 12,
+      "samples": [
+        {
+          "frame": 0,
+          "looks": { "box": { "rotate": 0, "fill": [1, 1, 1, 1], "stroke": [0, 0, 0, 0], "strokeWidth": 0 } }
+        },
+        {
+          "frame": 3,
+          "looks": {
+            "box": {
+              "rotate": 0.01218,
+              "fill": [0.682469, 0.860426, 0.94417, 1],
+              "stroke": [0.038383, 0.240765, 0.334977, 0.348935],
+              "strokeWidth": 0.69787
+            }
+          }
+        },
+        {
+          "frame": 12,
+          "looks": {
+            "box": {
+              "rotate": 0.034907,
+              "fill": [0.09, 0.6, 0.84, 1],
+              "stroke": [0.11, 0.69, 0.96, 1],
+              "strokeWidth": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "from": { "selected": true },
+      "to": { "selected": true, "enabled": false },
+      "states": ["selected", "off"],
+      "frames": 0,
+      "samples": [
+        { "frame": 0, "looks": { "box": { "rotate": 0, "opacity": 0.4, "fill": [1, 1, 1, 1] } } },
+        { "frame": 1, "looks": { "box": { "rotate": 0, "opacity": 0.4, "fill": [1, 1, 1, 1] } } }
+      ]
+    }
+  ]
+}

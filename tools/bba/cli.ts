@@ -1,0 +1,472 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { checkDocument, loadDocument } from "../../web/src/index.js";
+import { bundleText, readTheme, unknownTokens } from "./bundle-build.js";
+import { kotlinComponentSource } from "./codegen-kotlin-component.js";
+import { kotlinScene3DSource } from "./codegen-kotlin-scene3d.js";
+import { typescriptComponentSource } from "./codegen-ts-component.js";
+import { typescriptScene3DSource } from "./codegen-ts-scene3d.js";
+import { swiftComponentSource } from "./codegen-swift-component.js";
+import { swiftScene3DSource } from "./codegen-swift-scene3d.js";
+import { swiftLibrarySource, swiftSource, typeName } from "./codegen-swift.js";
+import { typescriptBundleSource, typescriptImagesSource, typescriptSource } from "./codegen-ts.js";
+import { readImages, unknownImages } from "./images.js";
+import { buildComponentExpected, type ComponentExpected } from "./component-fixtures.js";
+import { KOTLIN_PACKAGE, kotlinLibrarySource, kotlinSource } from "./codegen-kotlin.js";
+import { buildExpected, type ExpectedFile } from "./fixtures.js";
+import { formatDocumentText, printJson } from "./format.js";
+import { listCommands, runCommand } from "./commands-cli.js";
+import { appComponentHeader } from "./app-component-fixtures.js";
+import { roundedRectOutline, type CornerStyle } from "../../web/src/corners.js";
+import type { JsonObject } from "../../studio/core/index.js";
+import { callMcpTool, startMcp } from "./mcp.js";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const SOURCE_FOLDERS = ["animations", "fixtures", "components", "fixtures/components", "fixtures/scene3d"];
+
+const isDocFile = (file: string) => file.endsWith(".agim") || file.endsWith(".bba.json");
+const stripDocExt = (file: string) => file.replace(/\.(agim|bba\.json)$/, "");
+
+function documentFiles(args: string[]): string[] {
+  const paths = args.filter((arg) => !arg.startsWith("--"));
+  const files = (folder: string) => readdirSync(folder).filter(isDocFile).sort().map((file) => join(folder, file));
+  if (paths.length > 0) return paths.flatMap((path) => (statSync(resolve(path)).isDirectory() ? files(resolve(path)) : [resolve(path)]));
+  return SOURCE_FOLDERS.flatMap((folder) => {
+    const abs = join(ROOT, folder);
+    if (!existsSync(abs)) return [];
+    return readdirSync(abs)
+      .filter(isDocFile)
+      .sort()
+      .map((file) => join(abs, file));
+  });
+}
+
+function display(path: string): string {
+  return relative(process.cwd(), path) || path;
+}
+
+function validate(args: string[]): number {
+  let failures = 0;
+  const theme = readTheme(ROOT);
+  const { images, problems } = readImages(ROOT);
+  for (const problem of problems) console.log(`✗ ${problem}`);
+  failures += problems.length;
+  const imageNames = new Set(images.keys());
+  for (const file of documentFiles(args)) {
+    let json: unknown;
+    try {
+      json = JSON.parse(readFileSync(file, "utf8"));
+    } catch (error) {
+      console.log(`✗ ${display(file)}\n    not valid JSON: ${(error as Error).message}`);
+      failures += 1;
+      continue;
+    }
+    const { issues } = checkDocument(json);
+    const expectedName = stripDocExt(basename(file)).replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+    if (issues.length === 0 && (json as { name?: string }).name !== expectedName) {
+      issues.push({ path: "name", message: `Must match the file name: "${expectedName}"` });
+    }
+    const isAppFile = ["animations", "components"].includes(basename(dirname(file))) && !file.includes("/fixtures/");
+    if (issues.length === 0 && isAppFile) issues.push(...unknownTokens(readFileSync(file, "utf8"), theme), ...unknownImages(readFileSync(file, "utf8"), imageNames));
+    if (issues.length === 0) {
+      console.log(`✓ ${display(file)}`);
+      continue;
+    }
+    failures += 1;
+    console.log(`✗ ${display(file)}`);
+    for (const issue of issues) console.log(`    ${issue.path || "(file)"}: ${issue.message}`);
+  }
+  return failures === 0 ? 0 : 1;
+}
+
+function format(args: string[]): number {
+  const check = args.includes("--check");
+  let unformatted = 0;
+  for (const file of documentFiles(args)) {
+    const text = readFileSync(file, "utf8");
+    const formatted = formatDocumentText(text);
+    if (formatted === text) continue;
+    unformatted += 1;
+    if (check) console.log(`needs formatting: ${display(file)}`);
+    else {
+      writeFileSync(file, formatted);
+      console.log(`formatted ${display(file)}`);
+    }
+  }
+  if (unformatted === 0) console.log("All files formatted.");
+  return check && unformatted > 0 ? 1 : 0;
+}
+
+/**
+ * Writes fixtures/app-components/<name>.expected.json for every component in
+ * components/: generated cases (each prop combination and input) with the
+ * reference's layout and looks, which the Swift and Kotlin tests also check.
+ * Returns how many files were out of date.
+ */
+function appComponentFixtures(check: boolean): number {
+  const folder = join(ROOT, "fixtures/app-components");
+  mkdirSync(folder, { recursive: true });
+  const theme = readTheme(ROOT);
+  const wanted = new Map<string, string>();
+  for (const file of readdirSync(join(ROOT, "components")).filter((name) => name.endsWith(".bba.json")).sort()) {
+    const text = readFileSync(join(ROOT, "components", file), "utf8");
+    const doc = loadDocument(text);
+    wanted.set(file.replace(/\.bba\.json$/, ".expected.json"), printJson(buildComponentExpected(doc, appComponentHeader(doc, JSON.parse(text) as JsonObject, theme))));
+  }
+  return syncFolder(folder, wanted, check);
+}
+
+/** Rewrites fixtures/corners/corners.expected.json: each case's outline from the reference (spec components.md §3.7). Returns 1 when it was out of date. */
+function cornerFixtures(check: boolean): number {
+  const path = join(ROOT, "fixtures/corners/corners.expected.json");
+  const file = JSON.parse(readFileSync(path, "utf8")) as { doc: string; cases: Array<{ style: CornerStyle; size: [number, number]; corners: number[] }> };
+  const cases = file.cases.map(({ style, size, corners }) => ({
+    style,
+    size,
+    corners,
+    outline: roundedRectOutline(0, 0, size[0], size[1], corners, style).map(([op, ...values]) => [op, ...values.map((value) => +value.toFixed(6))]),
+  }));
+  const text = printJson({ doc: file.doc, cases });
+  if (text === readFileSync(path, "utf8")) return 0;
+  if (check) console.log(`out of date: ${display(path)}`);
+  else {
+    writeFileSync(path, text);
+    console.log(`wrote ${display(path)}`);
+  }
+  return 1;
+}
+
+function fixtures(args: string[]): number {
+  const check = args.includes("--check");
+  const folder = join(ROOT, "fixtures");
+  let stale = 0;
+  for (const file of readdirSync(folder).filter((name) => name.endsWith(".bba.json")).sort()) {
+    const expectedPath = join(folder, file.replace(/\.bba\.json$/, ".expected.json"));
+    const header: ExpectedFile = existsSync(expectedPath)
+      ? (JSON.parse(readFileSync(expectedPath, "utf8")) as ExpectedFile)
+      : { timelines: {} };
+    const doc = loadDocument(readFileSync(join(folder, file), "utf8"));
+    const text = printJson(buildExpected(doc, { params: header.params, tokens: header.tokens }));
+    const current = existsSync(expectedPath) ? readFileSync(expectedPath, "utf8") : "";
+    if (text === current) continue;
+    stale += 1;
+    if (check) console.log(`out of date: ${display(expectedPath)}`);
+    else {
+      writeFileSync(expectedPath, text);
+      console.log(`wrote ${display(expectedPath)}`);
+    }
+  }
+  const componentFolder = join(folder, "components");
+  for (const file of readdirSync(componentFolder).filter((name) => name.endsWith(".bba.json")).sort()) {
+    const expectedPath = join(componentFolder, file.replace(/\.bba\.json$/, ".expected.json"));
+    const header = JSON.parse(readFileSync(expectedPath, "utf8")) as ComponentExpected;
+    const doc = loadDocument(readFileSync(join(componentFolder, file), "utf8"));
+    const text = printJson(buildComponentExpected(doc, header));
+    if (text === readFileSync(expectedPath, "utf8")) continue;
+    stale += 1;
+    if (check) console.log(`out of date: ${display(expectedPath)}`);
+    else {
+      writeFileSync(expectedPath, text);
+      console.log(`wrote ${display(expectedPath)}`);
+    }
+  }
+  stale += appComponentFixtures(check);
+  stale += cornerFixtures(check);
+  if (stale === 0) console.log("Expected values are up to date.");
+  return check && stale > 0 ? 1 : 0;
+}
+
+const SWIFT_OUT = join(ROOT, "swift/Sources/AgimatorLibrary/Generated");
+const TS_OUT = join(ROOT, "web/generated");
+const ANDROID_LIBRARY = join(ROOT, "android/library");
+const KOTLIN_OUT = join(ANDROID_LIBRARY, "src/main/java", ...KOTLIN_PACKAGE.split("."));
+const SWIFT_IMAGES = join(ROOT, "swift/Sources/AgimatorLibrary/Images");
+const KOTLIN_IMAGES = join(ANDROID_LIBRARY, "src/main/resources/bba/images");
+
+/** Brings `folder` in line with `wanted` (file name → contents), or lists what differs. Returns the number of files that differed. */
+function syncFolder(folder: string, wanted: Map<string, string | Buffer>, check: boolean, keep: (file: string) => boolean = () => false): number {
+  mkdirSync(folder, { recursive: true });
+  let stale = 0;
+  for (const file of readdirSync(folder, { recursive: true }).map(String)) {
+    const path = join(folder, file);
+    if (wanted.has(file) || keep(file) || !statSync(path).isFile()) continue;
+    stale += 1;
+    if (check) console.log(`left over: ${display(path)}`);
+    else {
+      rmSync(path);
+      console.log(`removed ${display(path)}`);
+    }
+  }
+  for (const [file, source] of wanted) {
+    const path = join(folder, file);
+    if (existsSync(path) && (typeof source === "string" ? readFileSync(path, "utf8") === source : readFileSync(path).equals(source))) continue;
+    stale += 1;
+    if (check) console.log(`out of date: ${display(path)}`);
+    else {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, source);
+      console.log(`wrote ${display(path)}`);
+    }
+  }
+  return stale;
+}
+
+function animationFiles(): Array<{ file: string; text: string; doc: ReturnType<typeof loadDocument> }> {
+  return readdirSync(join(ROOT, "animations"))
+    .filter(isDocFile)
+    .sort()
+    .map((file) => {
+      const text = readFileSync(join(ROOT, "animations", file), "utf8");
+      return { file, text, doc: loadDocument(text) };
+    });
+}
+
+function componentFiles(): Array<{ file: string; text: string; doc: ReturnType<typeof loadDocument> }> {
+  return readdirSync(join(ROOT, "components"))
+    .filter(isDocFile)
+    .sort()
+    .map((file) => {
+      const text = readFileSync(join(ROOT, "components", file), "utf8");
+      return { file, text, doc: loadDocument(text) };
+    });
+}
+
+function codegen(args: string[]): number {
+  const check = args.includes("--check");
+  const swift = new Map<string, string>();
+  const ts = new Map<string, string>();
+  const kotlin = new Map<string, string>();
+  for (const { file, text, doc } of animationFiles()) {
+    if (doc.scene3d) {
+      swift.set(`${typeName(doc.name)}.swift`, swiftScene3DSource(doc, `animations/${file}`));
+      ts.set(`${doc.name}.ts`, typescriptScene3DSource(doc, `animations/${file}`));
+      kotlin.set(`${typeName(doc.name)}.kt`, kotlinScene3DSource(doc, `animations/${file}`));
+    } else {
+      swift.set(`${typeName(doc.name)}.swift`, swiftSource(doc, `animations/${file}`, text));
+      ts.set(`${doc.name}.ts`, typescriptSource(doc, `animations/${file}`, text));
+      kotlin.set(`${typeName(doc.name)}.kt`, kotlinSource(doc, `animations/${file}`, text));
+    }
+  }
+  const names = animationFiles().map(({ doc }) => doc.name).sort();
+  const components = componentFiles();
+  for (const { file, text, doc } of components) {
+    swift.set(`${typeName(doc.name)}.swift`, swiftComponentSource(doc, `components/${file}`, text));
+    kotlin.set(`${typeName(doc.name)}.kt`, kotlinComponentSource(doc, `components/${file}`, text));
+    ts.set(`${doc.name}.ts`, typescriptComponentSource(doc, `components/${file}`, text));
+  }
+  const bundle = bundleText(ROOT);
+  const { images } = readImages(ROOT);
+  const hasImages = images.size > 0;
+  ts.set("bundle.ts", typescriptBundleSource(bundle, hasImages));
+  if (hasImages) ts.set("images.ts", typescriptImagesSource(images));
+  swift.set("Library.swift", swiftLibrarySource(names, components.map(({ doc }) => doc.name).sort(), bundle, hasImages));
+  kotlin.set("AnimatorLibrary.kt", kotlinLibrarySource(names, components.map(({ doc }) => doc.name).sort(), bundle, hasImages));
+  const pngs = new Map([...images].map(([name, bytes]) => [`${name}.png`, bytes]));
+  const stale =
+    syncFolder(SWIFT_OUT, swift, check) + syncFolder(TS_OUT, ts, check) + syncFolder(KOTLIN_OUT, kotlin, check) +
+    syncFolder(SWIFT_IMAGES, pngs, check) + syncFolder(KOTLIN_IMAGES, pngs, check);
+  if (stale === 0) console.log("Generated code is up to date.");
+  return check && stale > 0 ? 1 : 0;
+}
+
+/** Drops `.js` from relative imports (side-effect ones too), for bundlers that resolve TypeScript sources directly. */
+function withoutJsExtensions(source: string): string {
+  return source.replace(/((?:from|import)\s+["'])(\.{1,2}\/[^"']+)\.js(["'])/g, "$1$2$3");
+}
+
+function sync(args: string[]): number {
+  const check = args.includes("--check");
+  const webIndex = args.indexOf("--web");
+  const target = resolve(webIndex >= 0 && args[webIndex + 1] ? args[webIndex + 1]! : join(ROOT, "../Brainblast-Website/vendor/brainblast-animator"));
+  const wanted = new Map<string, string>();
+  for (const file of readdirSync(join(ROOT, "web/src")).filter((name) => name.endsWith(".ts")).sort()) {
+    wanted.set(`src/${file}`, withoutJsExtensions(readFileSync(join(ROOT, "web/src", file), "utf8")));
+  }
+  const animations = animationFiles();
+  for (const { doc } of animations) {
+    wanted.set(`animations/${doc.name}.ts`, withoutJsExtensions(readFileSync(join(TS_OUT, `${doc.name}.ts`), "utf8")));
+  }
+  const components = componentFiles();
+  for (const { doc } of components) {
+    wanted.set(`components/${doc.name}.ts`, withoutJsExtensions(readFileSync(join(TS_OUT, `${doc.name}.ts`), "utf8")));
+  }
+  for (const [path, text] of wanted) if (/^(animations|components)\//.test(path)) wanted.set(path, text.replace('from "./bundle"', 'from "../bundle"'));
+  wanted.set("bundle.ts", withoutJsExtensions(readFileSync(join(TS_OUT, "bundle.ts"), "utf8")).replace('from "../src/index"', 'from "./src/index"'));
+  if (existsSync(join(TS_OUT, "images.ts"))) {
+    wanted.set("images.ts", withoutJsExtensions(readFileSync(join(TS_OUT, "images.ts"), "utf8")).replace('from "../src/index"', 'from "./src/index"'));
+  }
+  wanted.set(
+    "index.ts",
+    [
+      'export * from "./src";',
+      'export { brainblastBundle } from "./bundle";',
+      ...animations.map(({ doc }) => `export * from "./animations/${doc.name}";`),
+      ...components.map(({ doc }) => `export * from "./components/${doc.name}";`),
+      "",
+    ].join("\n"),
+  );
+  wanted.set("README.md", VENDOR_README);
+  const version = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { name: string; version: string };
+  wanted.set("VERSION.json", `${JSON.stringify({ name: version.name, version: version.version }, null, 2)}\n`);
+  let stale = syncFolder(target, wanted, check);
+  if (stale === 0) console.log(`${display(target)} is up to date.`);
+  const androidIndex = args.indexOf("--android");
+  const androidTarget = resolve(androidIndex >= 0 && args[androidIndex + 1] ? args[androidIndex + 1]! : join(ROOT, "../Brainblast-Android/build-stubs/animator"));
+  const androidStale = syncFolder(androidTarget, androidFiles(), check);
+  if (androidStale === 0) console.log(`${display(androidTarget)} is up to date.`);
+  stale += androidStale;
+  return check && stale > 0 ? 1 : 0;
+}
+
+/** The Android library's build file and sources, for Brainblast-Android's fallback copy. */
+function androidFiles(): Map<string, string | Buffer> {
+  const wanted = new Map<string, string | Buffer>();
+  wanted.set("build.gradle.kts", readFileSync(join(ANDROID_LIBRARY, "build.gradle.kts"), "utf8").replace(/\ntasks\.withType<Test>\(\)[\s\S]*?\n}\n/, ""));
+  const sources = join(ANDROID_LIBRARY, "src/main");
+  for (const file of readdirSync(sources, { recursive: true }).map(String).sort()) {
+    if (statSync(join(sources, file)).isFile()) wanted.set(`src/main/${file}`, file.endsWith(".png") ? readFileSync(join(sources, file)) : readFileSync(join(sources, file), "utf8"));
+  }
+  wanted.set("README.md", ANDROID_README);
+  return wanted;
+}
+
+const ANDROID_README = `# Vendored BrainblastAnimator (Android)
+
+A copy of \`BrainblastAnimator/android/library\` (the Kotlin runtime and every generated animation), used only when the sibling \`BrainblastAnimator\` checkout is absent. Don't edit files here: change \`BrainblastAnimator\`, then run \`npm run bba -- codegen\` and \`npm run bba -- sync\` there.
+
+\`\`\`kotlin
+val player = PathCoinDropIn.rememberPlayer(PathCoinDropIn.TimelineName.Throw)
+LaunchedEffect(Unit) { player.play() }
+Box(Modifier.animatorTarget(player, PathCoinDropIn.TargetName.Coin))
+\`\`\`
+`;
+
+const VENDOR_README = `# Vendored BrainblastAnimator
+
+A copy of \`BrainblastAnimator/web/src\` (the TypeScript runtime) and the typed module for each animation in \`BrainblastAnimator/animations/\`, so Vercel can build this repo on its own. Don't edit files here: change \`BrainblastAnimator\`, then run \`npm run bba -- codegen\` and \`npm run bba -- sync\` there.
+
+Import it as \`@brainblast/animator\`:
+
+\`\`\`ts
+import { pathCoinDropIn } from "@brainblast/animator";
+
+const player = pathCoinDropIn.player("throw", { coin, spin, shadow }, { params: { fromX, fromY } });
+player.on("landed", land);
+player.play();
+\`\`\`
+
+Format and API: \`BrainblastAnimator/README.md\` and \`BrainblastAnimator/spec/format.md\`.
+`;
+
+function catalog(args: string[]): number {
+  const outIndex = args.indexOf("--out");
+  const entries = documentFiles([]).map((file) => {
+    const doc = JSON.parse(readFileSync(file, "utf8")) as { name: string; doc?: string };
+    return { name: doc.name, path: relative(ROOT, file), group: basename(dirname(file)), doc: doc.doc ?? "" };
+  });
+  const text = printJson(entries);
+  if (outIndex >= 0 && args[outIndex + 1]) writeFileSync(resolve(args[outIndex + 1]!), text);
+  else process.stdout.write(text);
+  return 0;
+}
+
+const USAGE = `bba <command> [files...]
+
+  validate [files]        Check files against the format (default: animations/ and fixtures/)
+  fmt [--check] [files]   Write files in canonical form, or list the ones that aren't
+  fixtures [--check]      Regenerate fixtures/*.expected.json from the reference evaluator
+  codegen [--check]       Write typed Swift, TypeScript and Kotlin for each animation (swift/…/Generated, web/generated, android/…/library)
+  sync [--check] [--web <dir>] [--android <dir>]
+                          Vendor the TypeScript runtime into Brainblast-Website/vendor/brainblast-animator
+                          and the Kotlin library into Brainblast-Android/build-stubs/animator
+  catalog [--out file]    List every animation and fixture, for the preview page
+  build [--check]         Write dist/brainblast.bba: the theme plus every animation and component
+  commands [--json] [area]
+                          List the editor commands (document, component, timeline) and their arguments
+  run <command> '<json>' [--dry-run]
+                          Run one editor command on the source files and save what changed
+  mcp                     Serve the editor's commands, describe, render_frame and more to agents (MCP over stdio)
+  mcp --list              List the MCP tools and their arguments
+  mcp --call <tool> '<json>' [--out file.png]
+                          Call one MCP tool from the shell (no MCP client needed); images save as PNGs`;
+
+/** Writes `dist/brainblast.bba`, the one file every runtime reads, or reports whether it is current. */
+function build(args: string[]): number {
+  const check = args.includes("--check");
+  const path = join(ROOT, "dist/brainblast.bba");
+  const text = bundleText(ROOT);
+  const current = existsSync(path) ? readFileSync(path, "utf8") : "";
+  if (text === current) {
+    console.log("dist/brainblast.bba is up to date.");
+    return 0;
+  }
+  if (check) {
+    console.log("out of date: dist/brainblast.bba");
+    return 1;
+  }
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+  console.log(`wrote dist/brainblast.bba (${text.length.toLocaleString()} B)`);
+  return 0;
+}
+
+/** Generates standalone typed Swift, TypeScript, or Kotlin bindings for a single external `.bba.json` file (such as a `scene3d` file). */
+function codegenFile(args: string[]): number {
+  const filePath = args.find((a) => !a.startsWith("--"));
+  if (!filePath) {
+    console.error("Usage: bba codegen-file <file.bba.json> --lang swift|ts|kotlin [--out <path>]");
+    return 1;
+  }
+  const langIdx = args.indexOf("--lang");
+  const lang = langIdx >= 0 && args[langIdx + 1] ? args[langIdx + 1]! : "swift";
+  const outIdx = args.indexOf("--out");
+  const outPath = outIdx >= 0 && args[outIdx + 1] ? resolve(args[outIdx + 1]!) : undefined;
+
+  const absPath = resolve(filePath);
+  const text = readFileSync(absPath, "utf8");
+  const doc = loadDocument(text);
+  let output: string;
+  if (doc.scene3d) {
+    if (lang === "ts") output = typescriptScene3DSource(doc, basename(absPath));
+    else if (lang === "kotlin") output = kotlinScene3DSource(doc, basename(absPath));
+    else output = swiftScene3DSource(doc, basename(absPath), { standalone: true });
+  } else if (doc.component) {
+    if (lang === "ts") output = typescriptComponentSource(doc, basename(absPath), text);
+    else if (lang === "kotlin") output = kotlinComponentSource(doc, basename(absPath), text);
+    else output = swiftComponentSource(doc, basename(absPath), text);
+  } else {
+    if (lang === "ts") output = typescriptSource(doc, basename(absPath), text);
+    else if (lang === "kotlin") output = kotlinSource(doc, basename(absPath), text);
+    else output = swiftSource(doc, basename(absPath), text);
+  }
+
+  if (outPath) {
+    mkdirSync(dirname(outPath), { recursive: true });
+    writeFileSync(outPath, output);
+    console.log(`wrote ${outPath}`);
+  } else {
+    process.stdout.write(output);
+  }
+  return 0;
+}
+
+const COMMANDS: Record<string, (args: string[]) => number> = {
+  validate, fmt: format, fixtures, codegen, "codegen-file": codegenFile, sync, catalog, build,
+  commands: listCommands,
+  run: (args) => runCommand(ROOT, args),
+};
+
+const [command, ...rest] = process.argv.slice(2);
+if (command === "mcp" && (rest[0] === "--call" || rest[0] === "--list")) {
+  void callMcpTool(ROOT, rest[0] === "--list" ? ["--list"] : rest.slice(1)).then((code) => process.exit(code));
+} else if (command === "mcp") {
+  startMcp(ROOT);
+} else {
+  const run = command ? COMMANDS[command] : undefined;
+  if (!run) {
+    console.log(USAGE);
+    process.exit(command ? 1 : 0);
+  }
+  process.exit(run(rest));
+}
