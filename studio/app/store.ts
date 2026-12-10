@@ -1360,13 +1360,44 @@ export async function sendToDevice(doc: string): Promise<void> {
 
 export type ExportFormat = "agim" | "agent" | "bundle" | "swift" | "swiftui" | "typescript" | "react" | "vue" | "kotlin";
 
+/** Copies text to the clipboard using Clipboard API with a synchronous textarea fallback. */
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to execCommand fallback (e.g. Safari gesture expiry or non-HTTPS)
+  }
+  try {
+    if (typeof document !== "undefined") {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-9999px";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      if (ok) return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
 /** Encodes the active `.agim` document (and optionally theme) into a shareable Studio playground URL. */
 export async function createShareLink(opts?: {
   doc?: string | null;
   includeTheme?: boolean;
   hosted?: boolean;
   copy?: boolean;
-}): Promise<{ url: string; length: number } | null> {
+}): Promise<{ url: string; length: number; copied: boolean } | null> {
   const docName = opts?.doc === undefined ? state.selection.doc : opts.doc;
   const docObj = docName ? state.documents[docName] : undefined;
   if (!docObj) {
@@ -1387,11 +1418,16 @@ export async function createShareLink(opts?: {
         ? HOSTED_STUDIO_URL
         : `${window.location.origin}${window.location.pathname}`;
     const url = buildShareUrl(token, base);
-    if (opts?.copy !== false && typeof navigator !== "undefined" && navigator.clipboard) {
-      await navigator.clipboard.writeText(url);
-      toast(`Copied share link for ${docObj.name} (${url.length.toLocaleString()} chars)`);
+    let copied = false;
+    if (opts?.copy !== false) {
+      copied = await copyTextToClipboard(url);
+      if (copied) {
+        toast(`Copied share link for ${docObj.name} (${url.length.toLocaleString()} chars)`);
+      } else {
+        toast("Couldn't access clipboard — copy the link from the Share box", "error");
+      }
     }
-    return { url, length: url.length };
+    return { url, length: url.length, copied };
   } catch (error) {
     toast(`Couldn't build share link: ${(error as Error).message}`, "error");
     return null;

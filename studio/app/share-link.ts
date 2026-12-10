@@ -35,54 +35,53 @@ function base64UrlToBytes(input: string): Uint8Array {
   return out;
 }
 
+async function runTransformStream(
+  stream: CompressionStream | DecompressionStream,
+  data: Uint8Array,
+): Promise<Uint8Array> {
+  const writer = stream.writable.getWriter();
+  // Drain readable concurrently with writing to avoid backpressure deadlock on payloads >16KB.
+  const writePromise = (async () => {
+    try {
+      await writer.write(new Uint8Array(data));
+      await writer.close();
+    } catch (error) {
+      await writer.abort(error).catch(() => {});
+      throw error;
+    }
+  })();
+  const readPromise = (async () => {
+    const chunks: Uint8Array[] = [];
+    const reader = stream.readable.getReader();
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.byteLength;
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      out.set(c, offset);
+      offset += c.byteLength;
+    }
+    return out;
+  })();
+  const [, out] = await Promise.all([writePromise, readPromise]);
+  return out;
+}
+
 async function compressDeflateRaw(data: Uint8Array): Promise<Uint8Array | null> {
   if (typeof CompressionStream === "undefined") return null;
-  const stream = new CompressionStream("deflate-raw");
-  const writer = stream.writable.getWriter();
-  await writer.write(new Uint8Array(data));
-  await writer.close();
-  const chunks: Uint8Array[] = [];
-  const reader = stream.readable.getReader();
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    total += value.byteLength;
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.byteLength;
-  }
-  return out;
+  return runTransformStream(new CompressionStream("deflate-raw"), data);
 }
 
 async function decompressDeflateRaw(data: Uint8Array): Promise<Uint8Array> {
   if (typeof DecompressionStream === "undefined") {
     throw new Error("This browser does not support DecompressionStream for compressed share links");
   }
-  const stream = new DecompressionStream("deflate-raw");
-  const writer = stream.writable.getWriter();
-  await writer.write(new Uint8Array(data));
-  await writer.close();
-  const chunks: Uint8Array[] = [];
-  const reader = stream.readable.getReader();
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    total += value.byteLength;
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.byteLength;
-  }
-  return out;
+  return runTransformStream(new DecompressionStream("deflate-raw"), data);
 }
 
 /**

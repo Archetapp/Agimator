@@ -43,16 +43,17 @@ test("shareable Studio links compress and round-trip components and 3D scenes cl
   assert.equal(decoded.state, "pressed");
   assert.deepEqual(decoded.doc.raw, buttonRaw);
 
-  // Also test a 3D scene (.agim)
-  const bookRaw = JSON.parse(readFileSync(join(ROOT, "animations/book.agim"), "utf8")) as JsonObject;
-  const bookToken = await encodeSharePayload({
+  // Also test a large 3D scene + full workspace theme (>32KB uncompressed) to guard against CompressionStream backpressure deadlocks
+  const tvStandRaw = JSON.parse(readFileSync(join(ROOT, "animations/tvStand.agim"), "utf8")) as JsonObject;
+  const tvToken = await encodeSharePayload({
     v: 1,
-    doc: { name: "book", kind: "animation", raw: bookRaw },
+    doc: { name: "tvStand", kind: "animation", raw: tvStandRaw },
+    theme: themeRaw,
     appearance: "light",
   });
-  const decodedBook = await decodeSharePayload(bookToken);
-  assert.equal(decodedBook.doc.name, "book");
-  assert.deepEqual(decodedBook.doc.raw, bookRaw);
+  const decodedTv = await decodeSharePayload(tvToken);
+  assert.equal(decodedTv.doc.name, "tvStand");
+  assert.deepEqual(decodedTv.doc.raw, tvStandRaw);
 });
 
 test("shareable Studio links extract from ?share= query fallback and reject corrupt/invalid documents", async () => {

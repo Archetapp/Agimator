@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Icon } from "./icons.js";
 import { STUDIO_SHORTCUT_GROUPS } from "./keyboard.js";
 import { activeDuration, seekFrame, stepFrame, togglePlay } from "./playback.js";
-import { connectBridge, createShareLink, disconnectBridge, exportDocument, openPalette, redo, resetSandbox, save, select, switchArea, toast, undo, update, updateDock, useStudio, type Area, type MenuItem } from "./store.js";
+import { connectBridge, copyTextToClipboard, createShareLink, disconnectBridge, exportDocument, openPalette, redo, resetSandbox, save, select, switchArea, toast, undo, update, updateDock, useStudio, type Area, type MenuItem } from "./store.js";
 
 const AREAS: Array<{ area: Area; label: string; shortcut: string }> = [
   { area: "components", label: "Components", shortcut: "1" },
@@ -225,8 +225,11 @@ function BridgeMenu(): ReactElement | null {
 function ShareMenu({ docName }: { docName: string | null }): ReactElement {
   const [open, setOpen] = useState(false);
   const [includeTheme, setIncludeTheme] = useState(true);
-  const [lastUrl, setLastUrl] = useState<string | null>(null);
+  const [prepared, setPrepared] = useState<{ hostedUrl: string; localUrl: string } | null>(null);
+  const [copiedTarget, setCopiedTarget] = useState<"hosted" | "local" | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const copiedTimerRef = useRef<number>(0);
 
   useEffect(() => {
     if (!open) return;
@@ -244,10 +247,65 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
     };
   }, [open]);
 
+  // Pre-encode the share link when the popover opens or options change so clicking Copy runs
+  // immediately within the user gesture (avoiding Safari/Chrome clipboard permission loss).
+  useEffect(() => {
+    if (!open || !docName) {
+      setPrepared(null);
+      setCopiedTarget(null);
+      setError(null);
+      return;
+    }
+    let cancelled = false;
+    setError(null);
+    setCopiedTarget(null);
+    void Promise.all([
+      createShareLink({ doc: docName, includeTheme, hosted: true, copy: false }),
+      createShareLink({ doc: docName, includeTheme, hosted: false, copy: false }),
+    ]).then(([hostedRes, localRes]) => {
+      if (cancelled) return;
+      if (hostedRes && localRes) {
+        setPrepared({ hostedUrl: hostedRes.url, localUrl: localRes.url });
+      } else {
+        setError("Couldn't encode this document into a share link.");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, docName, includeTheme]);
+
+  useEffect(() => () => window.clearTimeout(copiedTimerRef.current), []);
+
   const copyLink = async (hosted: boolean) => {
-    const res = await createShareLink({ doc: docName, includeTheme, hosted, copy: true });
-    if (res) setLastUrl(res.url);
+    const target = hosted ? "hosted" : "local";
+    let url = hosted ? prepared?.hostedUrl : prepared?.localUrl;
+    if (!url) {
+      const res = await createShareLink({ doc: docName, includeTheme, hosted, copy: false });
+      if (!res) {
+        setError("Couldn't build share link.");
+        return;
+      }
+      url = res.url;
+      setPrepared((prev) => ({
+        hostedUrl: hosted ? res.url : (prev?.hostedUrl ?? res.url),
+        localUrl: hosted ? (prev?.localUrl ?? res.url) : res.url,
+      }));
+    }
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      setError(null);
+      setCopiedTarget(target);
+      window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopiedTarget(null), 2500);
+      toast(`Copied share link for ${docName} (${url.length.toLocaleString()} chars)`);
+    } else {
+      setError("Clipboard blocked by browser — select and copy the URL below.");
+      toast("Clipboard blocked — copy the link from the box", "error");
+    }
   };
+
+  const activeUrl = copiedTarget === "local" ? prepared?.localUrl : prepared?.hostedUrl;
 
   return (
     <div className="export-wrap" ref={wrapRef}>
@@ -258,8 +316,8 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
         title="Create a shareable Studio playground link with this .agim component or 3D scene embedded"
         onClick={() => setOpen((o) => !o)}
       >
-        <Icon name="link" size={14} />
-        <span>Share</span>
+        <Icon name={copiedTarget ? "check" : "link"} size={14} />
+        <span>{copiedTarget ? "Copied" : "Share"}</span>
       </button>
       {open ? (
         <div className="export-pop bridge-pop" role="dialog" aria-label="Share Studio playground link">
@@ -272,16 +330,54 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
             <span>Include active theme tokens</span>
           </label>
           <div style={{ display: "flex", gap: 6 }}>
-            <button type="button" className="bridge-btn primary" style={{ flex: 1 }} onClick={() => void copyLink(true)}>
-              Copy agimator.com Link
+            <button
+              type="button"
+              className="bridge-btn primary"
+              style={{
+                flex: 1,
+                ...(copiedTarget === "hosted" ? { background: "#16a34a", borderColor: "#16a34a" } : {}),
+              }}
+              onClick={() => void copyLink(true)}
+            >
+              {copiedTarget === "hosted" ? "✓ Copied!" : "Copy agimator.com Link"}
             </button>
-            <button type="button" className="bridge-mini" onClick={() => void copyLink(false)}>
-              This Origin
+            <button
+              type="button"
+              className="bridge-mini"
+              style={copiedTarget === "local" ? { color: "#16a34a", borderColor: "#16a34a" } : undefined}
+              onClick={() => void copyLink(false)}
+            >
+              {copiedTarget === "local" ? "✓ Copied!" : "This Origin"}
             </button>
           </div>
-          {lastUrl ? (
-            <div className="bridge-cmd" style={{ marginTop: 8 }}>
-              <code style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{lastUrl}</code>
+          {error ? <div className="bridge-error" style={{ marginTop: 8 }}>{error}</div> : null}
+          {activeUrl ? (
+            <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 4 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <input
+                  type="text"
+                  readOnly
+                  className="bridge-input"
+                  value={activeUrl}
+                  onFocus={(e) => e.currentTarget.select()}
+                  aria-label="Shareable Studio URL"
+                  style={{ fontSize: 10.5, fontFamily: "var(--s-mono)" }}
+                />
+                <a
+                  href={activeUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="bridge-mini"
+                  style={{ textDecoration: "none", whiteSpace: "nowrap" }}
+                  title="Open shared playground link in a new tab"
+                >
+                  Open ↗
+                </a>
+              </div>
+              <span className="note" style={{ fontSize: 10 }}>
+                {copiedTarget ? "Copied to clipboard · " : ""}
+                {activeUrl.length.toLocaleString()} chars compressed
+              </span>
             </div>
           ) : null}
         </div>
