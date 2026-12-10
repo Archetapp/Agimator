@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run site:build",
+  "buildCommand": "npm run vercel:build",
   "outputDirectory": "site/dist",
   "cleanUrls": true,
   "trailingSlash": false,
@@ -9,7 +9,7 @@
       "includeFiles": "api/fonts/**"
     },
     "api/studio.ts": {
-      "includeFiles": "site/dist/studio/index.html"
+      "includeFiles": "api/_studio-template.html"
     }
   },
   "rewrites": [

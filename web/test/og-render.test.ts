@@ -28,7 +28,7 @@ import type { JsonObject } from "../../studio/core/index.js";
 test("buildShareUrl uses ?share= for normal tokens and #share= for oversized tokens", () => {
   const shortToken = "z.abc123";
   const shortUrl = buildShareUrl(shortToken);
-  assert.equal(shortUrl, "https://agimator.com/studio?share=z.abc123");
+  assert.equal(shortUrl, "https://www.agimator.com/studio?share=z.abc123");
   assert.equal(extractShareToken(new URL(shortUrl)), shortToken);
 
   const hugeToken = `z.${"a".repeat(MAX_QUERY_SHARE_TOKEN + 50)}`;

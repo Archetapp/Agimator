@@ -6,13 +6,14 @@ import { extractShareMetadata } from "../tools/bba/og-render.js";
 import { loadSharePayloadById, SHARE_ID_RE } from "./_share-store.js";
 
 const MAX_TOKEN_LENGTH = 32_000;
-const SITE_ORIGIN = "https://agimator.com";
+const SITE_ORIGIN = "https://www.agimator.com";
 
 let cachedTemplate: string | null = null;
 
 function loadStudioTemplate(): string {
   if (cachedTemplate) return cachedTemplate;
   const candidates = [
+    path.join(process.cwd(), "api", "_studio-template.html"),
     path.join(process.cwd(), "site", "dist", "studio", "index.html"),
     path.join(process.cwd(), "site", "studio", "index.html"),
   ];

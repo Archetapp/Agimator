@@ -72,6 +72,7 @@
     "studio": "npm run build --silent && npm run studio:build && node build/tools/bba/studio-server.js",
     "editor": "npm run studio",
     "site:build": "rm -rf site/dist && mkdir -p site/dist/build site/dist/studio/build && cp site/index.html site/style.css site/favicon.svg site/robots.txt site/sitemap.xml site/dist/ && cp site/studio/index.html studio/app/style.css studio/app/dock.css preview/stages/stages.css site/dist/studio/ && esbuild site/main.tsx --bundle --format=esm --jsx=automatic --minify --sourcemap --outfile=site/dist/build/main.js --log-level=warning && esbuild studio/app/main.tsx --bundle --format=esm --jsx=automatic --minify --sourcemap --outfile=site/dist/studio/build/main.js --log-level=warning && node -e 'const fs=require(\"fs\"),c=require(\"crypto\");for(const [h,j] of [[\"site/dist/index.html\",\"site/dist/build/main.js\"],[\"site/dist/studio/index.html\",\"site/dist/studio/build/main.js\"]]){const v=c.createHash(\"sha1\").update(fs.readFileSync(j)).digest(\"hex\").slice(0,8);fs.writeFileSync(h,fs.readFileSync(h,\"utf8\").replace(\"main.js\",`main.js?v=${v}`));}'",
+    "vercel:build": "npm run site:build && cp site/dist/studio/index.html api/_studio-template.html && rm -f site/dist/studio/index.html",
     "site": "npm run site:build && npx esbuild --servedir=site/dist --serve=127.0.0.1:4144"
   },
   "devDependencies": {

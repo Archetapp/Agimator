@@ -9,6 +9,7 @@ editor/build/
 studio/app/build/
 site/build/
 site/dist/
+api/_studio-template.html
 .agents/mcp_config.json
 flutter/.dart_tool/
 flutter/pubspec.lock

@@ -8,7 +8,7 @@ import {
   SHARE_ID_RE,
 } from "./_share-store.js";
 
-const SITE_ORIGIN = "https://agimator.com";
+const SITE_ORIGIN = "https://www.agimator.com";
 
 function allowedCorsOrigin(req: IncomingMessage): string | null {
   const origin = req.headers.origin;

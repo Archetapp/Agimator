@@ -1,7 +1,7 @@
 import { checkDocument, checkTheme, type Appearance } from "../../web/src/index.js";
 import type { JsonObject, WorkspaceDocument } from "../core/index.js";
 
-export const HOSTED_ORIGIN = "https://agimator.com";
+export const HOSTED_ORIGIN = "https://www.agimator.com";
 export const HOSTED_STUDIO_URL = `${HOSTED_ORIGIN}/studio`;
 export const SHARE_ID_PATTERN = /^[a-zA-Z0-9_-]{6,24}$/;
 
