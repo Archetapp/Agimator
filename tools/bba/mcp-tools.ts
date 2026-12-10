@@ -33,6 +33,8 @@ import { typescriptSource } from "./codegen-ts.js";
 import { reactWrapperSource } from "./codegen-react.js";
 import { vueWrapperSource } from "./codegen-vue.js";
 import { swiftUIWrapperSource } from "./codegen-swiftui.js";
+import { reactNativeWrapperSource } from "./codegen-react-native.js";
+import { flutterWrapperSource } from "./codegen-flutter.js";
 import { importSvgToAgim } from "./import-svg.js";
 import { importFigmaToAgim } from "./import-figma.js";
 import { formatDocumentText } from "./format.js";
@@ -399,10 +401,14 @@ const readTools: Tool[] = [
   },
   {
     name: "codegen_preview",
-    description: "Generates typed Swift, SwiftUI, TypeScript, React, Vue, or Kotlin host integration code for any workspace document (component, animation, or scene3d) without writing to disk.",
+    description: "Generates typed Swift, SwiftUI, TypeScript, React, Vue, Kotlin, React Native, or Flutter host integration code for any workspace document without writing to disk.",
     inputSchema: schema({
       doc: docProperty,
-      target: { type: "string", enum: ["swift", "swiftui", "typescript", "react", "vue", "kotlin"], description: "Target language or framework wrapper" },
+      target: {
+        type: "string",
+        enum: ["swift", "swiftui", "typescript", "react", "vue", "kotlin", "react-native", "flutter"],
+        description: "Target language or framework wrapper",
+      },
     }, ["doc", "target"]),
     async call(args, backend) {
       const { document, missing } = await documentOrError(backend, args.doc);
@@ -416,6 +422,8 @@ const readTools: Tool[] = [
       if (target === "react") return text(reactWrapperSource(doc, src, sourceText));
       if (target === "vue") return text(vueWrapperSource(doc, src, sourceText));
       if (target === "swiftui") return text(swiftUIWrapperSource(doc, src, sourceText));
+      if (target === "react-native") return text(reactNativeWrapperSource(doc, src, sourceText));
+      if (target === "flutter") return text(flutterWrapperSource(doc, src, sourceText));
       if (doc.scene3d) {
         if (target === "swift") return text(swiftScene3DSource(doc, src, { standalone: true }));
         if (target === "typescript") return text(typescriptScene3DSource(doc, src));

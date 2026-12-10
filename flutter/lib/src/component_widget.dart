@@ -1,0 +1,2029 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+
+import 'easing.dart';
+import 'evaluator.dart';
+import 'expr.dart';
+import 'types.dart';
+
+/// Callback fired when an [AgimatorComponentWidget] emits a component event (e.g. `"tap"`).
+typedef AgimEventCallback = void Function(String event);
+
+/// Interactive Flutter widget that renders an Agimator component (`doc.component`),
+/// complete with layout, state machine, animated transitions, 2.5D extrude depth,
+/// drop shadows, gradients, strokes, SVG paths, text styles, pointer/hover/focus
+/// states, and accessibility semantics.
+class AgimatorComponentWidget extends StatefulWidget {
+  /// The loaded Agimator document containing a `component` definition.
+  final AgimDocument document;
+
+  /// Host-supplied component prop overrides (strings, numbers, booleans, or string lists).
+  final Map<String, Object?> props;
+
+  /// Optional theme overriding `document.theme`.
+  final AgimTheme? theme;
+
+  /// Light or dark appearance; defaults to the ambient [MediaQuery] brightness.
+  final AgimAppearance? appearance;
+
+  /// Optional custom color token resolver.
+  final AgimColorResolver? resolveColor;
+
+  /// Optional callback invoked when the component emits an event such as `"tap"`.
+  final AgimEventCallback? onEvent;
+
+  /// Optional explicit width constraint.
+  final double? width;
+
+  /// Optional explicit height constraint.
+  final double? height;
+
+  /// Optional override for Reduce Motion; defaults to [MediaQuery.disableAnimationsOf].
+  final bool? reduceMotion;
+
+  const AgimatorComponentWidget({
+    super.key,
+    required this.document,
+    this.props = const {},
+    this.theme,
+    this.appearance,
+    this.resolveColor,
+    this.onEvent,
+    this.width,
+    this.height,
+    this.reduceMotion,
+  });
+
+  @override
+  State<AgimatorComponentWidget> createState() =>
+      _AgimatorComponentWidgetState();
+}
+
+class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
+    with SingleTickerProviderStateMixin {
+  bool _pressed = false;
+  bool _hovered = false;
+  bool _focused = false;
+
+  Ticker? _ticker;
+  String? _currentState;
+  Map<String, _PartLook>? _currentLooks;
+  Map<String, _PartLook>? _fromLooks;
+  Map<String, _PartLook>? _toLooks;
+  _ActiveTransition? _transition;
+
+  AgimComponent get _component {
+    final comp = widget.document.component;
+    if (comp == null) {
+      throw StateError(
+        'AgimDocument "${widget.document.name}" has no component block',
+      );
+    }
+    return comp;
+  }
+
+  AgimTheme? get _effectiveTheme => widget.theme ?? widget.document.theme;
+
+  AgimAppearance _effectiveAppearance(BuildContext context) {
+    if (widget.appearance != null) return widget.appearance!;
+    final brightness = MediaQuery.maybePlatformBrightnessOf(context);
+    return brightness == Brightness.dark
+        ? AgimAppearance.dark
+        : AgimAppearance.light;
+  }
+
+  AgimColorResolver _effectiveColorResolver(BuildContext context) {
+    if (widget.resolveColor != null) return widget.resolveColor!;
+    final theme = _effectiveTheme;
+    if (theme != null) {
+      return theme.colorResolver(_effectiveAppearance(context));
+    }
+    return placeholderColor;
+  }
+
+  bool _isReduceMotion(BuildContext context) {
+    return widget.reduceMotion ?? MediaQuery.disableAnimationsOf(context);
+  }
+
+  Map<String, bool> get _inputs => <String, bool>{
+        'pressed': _pressed,
+        'hovered': _hovered,
+        'focused': _focused,
+      };
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_onTick);
+  }
+
+  @override
+  void dispose() {
+    _ticker?.dispose();
+    super.dispose();
+  }
+
+  void _onTick(Duration elapsed) {
+    final transition = _transition;
+    final from = _fromLooks;
+    final to = _toLooks;
+    if (transition == null || from == null || to == null) {
+      _ticker?.stop();
+      return;
+    }
+    final elapsedSeconds = elapsed.inMicroseconds / 1000000.0;
+    final frame = elapsedSeconds * widget.document.fps;
+    final linear = (frame / transition.frames).clamp(0.0, 1.0);
+    final eased = transition.easing.progress(
+      linear,
+      transition.frames / widget.document.fps,
+    );
+    setState(() {
+      _currentLooks = _blendLooks(from, to, eased);
+      if (linear >= 1.0) {
+        _currentLooks = to;
+        _transition = null;
+        _fromLooks = null;
+        _toLooks = null;
+        _ticker?.stop();
+      }
+    });
+  }
+
+  void _syncState(
+    BuildContext context,
+    Map<String, Object?> resolvedProps,
+    AgimColorResolver colorResolver,
+  ) {
+    final comp = _component;
+    final disabled = _componentDisabled(comp, resolvedProps);
+    final effectiveInputs = disabled
+        ? const <String, bool>{'pressed': false, 'hovered': false, 'focused': false}
+        : _inputs;
+    final nextState = _componentState(comp, resolvedProps, effectiveInputs);
+    final targetLooks = _computeLooks(
+      comp,
+      resolvedProps,
+      nextState,
+      colorResolver,
+      _effectiveTheme,
+    );
+
+    if (_currentState == null || _currentLooks == null) {
+      _currentState = nextState;
+      _currentLooks = targetLooks;
+      return;
+    }
+
+    if (nextState != _currentState) {
+      final prevState = _currentState!;
+      _currentState = nextState;
+      final transition = _isReduceMotion(context)
+          ? null
+          : _findTransition(
+              comp,
+              prevState,
+              nextState,
+              widget.document.fps,
+              _effectiveTheme,
+            );
+      if (transition == null) {
+        _ticker?.stop();
+        _transition = null;
+        _fromLooks = null;
+        _toLooks = null;
+        _currentLooks = targetLooks;
+      } else {
+        _fromLooks = _currentLooks;
+        _toLooks = targetLooks;
+        _transition = transition;
+        _ticker?.stop();
+        _ticker?.start();
+      }
+    } else if (_transition == null) {
+      // Props or theme may have updated while staying in the same state.
+      _currentLooks = targetLooks;
+    } else {
+      _toLooks = targetLooks;
+    }
+  }
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  void _setHovered(bool value) {
+    if (_hovered == value) return;
+    setState(() => _hovered = value);
+  }
+
+  void _setFocused(bool value) {
+    if (_focused == value) return;
+    setState(() => _focused = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final comp = _component;
+    final resolvedProps = _resolveProps(comp, widget.props);
+    final disabled = _componentDisabled(comp, resolvedProps);
+    final colorResolver = _effectiveColorResolver(context);
+    final theme = _effectiveTheme;
+
+    _syncState(context, resolvedProps, colorResolver);
+
+    final looks = _currentLooks!;
+    final interactive =
+        !disabled && (comp.events.contains('tap') || widget.onEvent != null);
+    final acc = comp.accessibility;
+    final resolvedLabel = _resolveTextValue(acc?.label, resolvedProps);
+
+    Widget content = LayoutBuilder(
+      builder: (context, constraints) {
+        final offerW = widget.width ??
+            (constraints.hasBoundedWidth ? constraints.maxWidth : 320.0);
+        final offerH = widget.height ??
+            (constraints.hasBoundedHeight ? constraints.maxHeight : 10000.0);
+
+        final layout = _layoutComponent(
+          comp,
+          resolvedProps,
+          offerW,
+          offerH,
+          theme,
+        );
+
+        final paintWidth = widget.width ?? layout.width;
+        final paintHeight = widget.height ?? layout.height;
+
+        return SizedBox(
+          width: paintWidth.isFinite ? paintWidth : 0.0,
+          height: paintHeight.isFinite ? paintHeight : 0.0,
+          child: CustomPaint(
+            size: Size(
+              paintWidth.isFinite ? paintWidth : 0.0,
+              paintHeight.isFinite ? paintHeight : 0.0,
+            ),
+            painter: _AgimComponentPainter(
+              parts: _expandComponentParts(comp),
+              frames: layout.frames,
+              looks: looks,
+              theme: theme,
+            ),
+          ),
+        );
+      },
+    );
+
+    if (interactive || comp.events.isNotEmpty) {
+      content = Focus(
+        onFocusChange: _setFocused,
+        child: MouseRegion(
+          cursor: interactive
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.basic,
+          onEnter: (_) => _setHovered(true),
+          onExit: (_) {
+            _setHovered(false);
+            if (_pressed) _setPressed(false);
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: disabled ? null : (_) => _setPressed(true),
+            onTapUp: disabled
+                ? null
+                : (_) {
+                    _setPressed(false);
+                    widget.onEvent?.call('tap');
+                  },
+            onTapCancel: disabled ? null : () => _setPressed(false),
+            child: content,
+          ),
+        ),
+      );
+    }
+
+    return Semantics(
+      button: acc?.role == 'button',
+      label: resolvedLabel.isNotEmpty ? resolvedLabel : null,
+      enabled: !disabled,
+      selected: resolvedProps['selected'] == true,
+      onTap: interactive ? () => widget.onEvent?.call('tap') : null,
+      child: content,
+    );
+  }
+}
+
+class _ActiveTransition {
+  final double frames;
+  final AgimEasing easing;
+
+  const _ActiveTransition(this.frames, this.easing);
+}
+
+class _PartInfo {
+  final String name;
+  final String type;
+  final String? parent;
+  final Map<String, Object?> fields;
+  final List<String> children;
+
+  const _PartInfo({
+    required this.name,
+    required this.type,
+    required this.parent,
+    required this.fields,
+    required this.children,
+  });
+}
+
+typedef _PartLook = Map<String, Object>;
+
+const Set<String> _numberFields = {
+  'translateX',
+  'translateY',
+  'scale',
+  'scaleX',
+  'scaleY',
+  'rotate',
+  'opacity',
+  'strokeWidth',
+  'shadowOpacity',
+  'shadowRadius',
+  'shadowOffsetX',
+  'shadowOffsetY',
+  'anchorX',
+  'anchorY',
+  'extrude',
+  'tiltX',
+  'tiltY',
+  'viewAngle',
+  'perspective',
+  'trim',
+  'trimStart',
+};
+
+const Set<String> _colorFields = {
+  'fill',
+  'stroke',
+  'shadowColor',
+  'color',
+  'extrudeFill',
+  'backFill',
+};
+
+const Set<String> _exprFields = {
+  ..._numberFields,
+  'width',
+  'height',
+  'minWidth',
+  'minHeight',
+  'maxWidth',
+  'padding',
+  'gap',
+  'present',
+  'cornerRadius',
+  'outset',
+  'maxLines',
+  'minScale',
+};
+
+bool _isSolid(String type) => type == 'rect' || type == 'ellipse';
+
+String _interpolateName(String template, Map<String, int> bindings) {
+  var result = template;
+  for (final entry in bindings.entries) {
+    result = result.replaceAll('{${entry.key}}', entry.value.toString());
+  }
+  return result;
+}
+
+String _substituteIndexExpr(String expr, String variable, int value) {
+  if (expr == 'fill' || expr == 'hug' || expr.startsWith('token:')) return expr;
+  final textVal = value.toString();
+  final replacedBraces = expr.replaceAll('{$variable}', textVal);
+  return replacedBraces.replaceAll(
+    RegExp('(?<![A-Za-z0-9_])$variable(?![A-Za-z0-9_])'),
+    textVal,
+  );
+}
+
+AgimPart _substitutePartTemplate(AgimPart part, Map<String, int> bindings) {
+  final outFields = <String, Object?>{'type': part.type};
+  for (final entry in part.fields.entries) {
+    final field = entry.key;
+    final value = entry.value;
+    if (_exprFields.contains(field)) {
+      if (value is String) {
+        var next = value;
+        for (final b in bindings.entries) {
+          next = _substituteIndexExpr(next, b.key, b.value);
+        }
+        outFields[field] = next;
+      } else if (value is List) {
+        outFields[field] = value.map((item) {
+          if (item is! String) return item;
+          var next = item;
+          for (final b in bindings.entries) {
+            next = _substituteIndexExpr(next, b.key, b.value);
+          }
+          return next;
+        }).toList(growable: false);
+      } else {
+        outFields[field] = value;
+      }
+    } else if ((field == 'text' || field == 'src') && value is String) {
+      outFields[field] = _interpolateName(value, bindings);
+    } else {
+      outFields[field] = value;
+    }
+  }
+  return AgimPart(
+    type: part.type,
+    fields: outFields,
+    children: _expandPartsMap(part.children, bindings),
+  );
+}
+
+Map<String, AgimPart> _expandPartsMap(
+  Map<String, AgimPart> children, [
+  Map<String, int> bindings = const {},
+]) {
+  final expanded = <String, AgimPart>{};
+  for (final entry in children.entries) {
+    final rawName = entry.key;
+    final part = entry.value;
+    final repeat = part.repeat;
+    if (repeat != null && repeat.count > 0) {
+      for (var k = 0; k < repeat.count; k += 1) {
+        final nextBindings = <String, int>{
+          ...bindings,
+          repeat.asVar: repeat.from + k,
+        };
+        final name = _interpolateName(rawName, nextBindings);
+        expanded[name] = _substitutePartTemplate(part, nextBindings);
+      }
+    } else {
+      final name = _interpolateName(rawName, bindings);
+      if (bindings.isNotEmpty) {
+        expanded[name] = _substitutePartTemplate(part, bindings);
+      } else if (part.children.isNotEmpty) {
+        expanded[name] = AgimPart(
+          type: part.type,
+          fields: part.fields,
+          children: _expandPartsMap(part.children, bindings),
+        );
+      } else {
+        expanded[name] = part;
+      }
+    }
+  }
+  return expanded;
+}
+
+Map<String, _PartInfo> _expandComponentParts(AgimComponent component) {
+  final parts = <String, _PartInfo>{};
+  void visit(Map<String, AgimPart> children, String? parent) {
+    for (final entry in children.entries) {
+      final name = entry.key;
+      final raw = entry.value;
+      parts[name] = _PartInfo(
+        name: name,
+        type: raw.type,
+        parent: parent,
+        fields: raw.fields,
+        children: raw.children.keys.toList(growable: false),
+      );
+      if (raw.children.isNotEmpty) {
+        visit(raw.children, name);
+      }
+    }
+  }
+
+  visit(_expandPartsMap(component.parts), null);
+  return parts;
+}
+
+Map<String, Object?> _resolveProps(
+  AgimComponent component,
+  Map<String, Object?> given,
+) {
+  final props = <String, Object?>{};
+  for (final entry in component.props.entries) {
+    final def = entry.value;
+    if (def.type == 'list') {
+      props[entry.key] = def.defaultValue is List
+          ? List<String>.from(
+              (def.defaultValue as List).map((e) => e.toString()),
+            )
+          : <String>[];
+    } else if (def.defaultValue != null) {
+      props[entry.key] = def.type == 'number' && def.defaultValue is num
+          ? (def.defaultValue as num).toDouble()
+          : def.defaultValue;
+    } else {
+      props[entry.key] = switch (def.type) {
+        'text' => '',
+        'number' => 0.0,
+        'bool' => false,
+        'enum' => (def.values != null && def.values!.isNotEmpty)
+            ? def.values!.first
+            : '',
+        _ => '',
+      };
+    }
+  }
+  for (final entry in given.entries) {
+    if (!component.props.containsKey(entry.key)) continue;
+    final val = entry.value;
+    if (val is num) {
+      props[entry.key] = val.toDouble();
+    } else if (val is List) {
+      props[entry.key] = val.map((e) => e.toString()).toList(growable: false);
+    } else if (val != null) {
+      props[entry.key] = val;
+    }
+  }
+  return props;
+}
+
+Map<String, double> _propScope(Map<String, Object?> props) {
+  final scope = <String, double>{'unit': 1.0};
+  for (final entry in props.entries) {
+    final value = entry.value;
+    if (value is num) {
+      scope[entry.key] = value.toDouble();
+    } else if (value is bool) {
+      scope[entry.key] = value ? 1.0 : 0.0;
+    }
+  }
+  return scope;
+}
+
+bool _propValuesEqual(Object? a, Object? b) {
+  if (a == b) return true;
+  if (a is num && b is num) return a.toDouble() == b.toDouble();
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i += 1) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+bool _matchesWhen(
+  Map<String, Object?>? when,
+  Map<String, Object?> props,
+  Map<String, bool> inputs,
+) {
+  if (when == null) return true;
+  for (final entry in when.entries) {
+    final current = props.containsKey(entry.key)
+        ? props[entry.key]
+        : (inputs[entry.key] ?? false);
+    if (!_propValuesEqual(current, entry.value)) return false;
+  }
+  return true;
+}
+
+String _componentState(
+  AgimComponent component,
+  Map<String, Object?> props,
+  Map<String, bool> inputs,
+) {
+  for (final candidate in component.machine) {
+    if (_matchesWhen(candidate.when, props, inputs)) {
+      return candidate.state;
+    }
+  }
+  return component.states.keys.isNotEmpty ? component.states.keys.first : 'idle';
+}
+
+bool _componentDisabled(AgimComponent component, Map<String, Object?> props) {
+  final when = component.accessibility?.disabledWhen;
+  if (when == null) return false;
+  return _matchesWhen(when, props, const {});
+}
+
+class _VariantMatch {
+  final Map<String, Object?> entry;
+  final int? index;
+
+  const _VariantMatch(this.entry, [this.index]);
+}
+
+List<_VariantMatch> _variantEntries(
+  AgimComponent component,
+  Map<String, Object?> props,
+) {
+  final entries = <_VariantMatch>[];
+  for (final propEntry in component.props.entries) {
+    final table = component.variants[propEntry.key];
+    if (table == null) continue;
+    final value = props[propEntry.key];
+    if (propEntry.value.type == 'list' && value is List) {
+      for (var idx = 0; idx < value.length; idx += 1) {
+        final match = table[value[idx].toString()];
+        if (match != null) entries.add(_VariantMatch(match, idx + 1));
+      }
+    } else {
+      final match = table[value.toString()];
+      if (match != null) entries.add(_VariantMatch(match));
+    }
+  }
+  return entries;
+}
+
+void _applyOverrides(
+  Map<String, Map<String, Object?>> fields,
+  Map<String, Object?>? overrides, [
+  int? index,
+]) {
+  if (overrides == null) return;
+  for (final entry in overrides.entries) {
+    if (entry.key == 'states') continue;
+    final dot = entry.key.indexOf('.');
+    if (dot < 0) continue;
+    final rawPart = entry.key.substring(0, dot);
+    final partName =
+        index != null ? rawPart.replaceAll('{i}', index.toString()) : rawPart;
+    final target = fields[partName];
+    if (target == null) continue;
+    target[entry.key.substring(dot + 1)] = entry.value;
+  }
+}
+
+Map<String, Map<String, Object?>> _componentFields(
+  AgimComponent component,
+  Map<String, Object?> props,
+  String? state,
+) {
+  final fields = <String, Map<String, Object?>>{};
+  for (final entry in _expandComponentParts(component).entries) {
+    fields[entry.key] = Map<String, Object?>.from(entry.value.fields);
+  }
+  final variants = _variantEntries(component, props);
+  for (final v in variants) {
+    _applyOverrides(fields, v.entry, v.index);
+  }
+  if (state != null) {
+    _applyOverrides(fields, component.states[state]);
+    for (final v in variants) {
+      final vStates = v.entry['states'];
+      if (vStates is Map && vStates[state] is Map) {
+        _applyOverrides(
+          fields,
+          Map<String, Object?>.from(vStates[state] as Map),
+          v.index,
+        );
+      }
+    }
+  }
+  return fields;
+}
+
+double _evalCompNumber(
+  Object? raw,
+  Map<String, double> scope,
+  AgimTheme? theme, [
+  double fallback = 0.0,
+]) {
+  if (raw is num) return raw.toDouble();
+  if (raw is String) {
+    if (raw.startsWith('token:')) {
+      return theme?.scalarFor(raw.substring('token:'.length)) ?? fallback;
+    }
+    try {
+      return evaluateExpression(raw, scope);
+    } catch (_) {
+      return fallback;
+    }
+  }
+  return fallback;
+}
+
+String _resolveTextValue(Object? raw, Map<String, Object?> props) {
+  if (raw is! String) return '';
+  if (raw.startsWith('=')) {
+    final key = raw.substring(1);
+    return (props[key] ?? '').toString();
+  }
+  return raw;
+}
+
+Map<String, _PartLook> _computeLooks(
+  AgimComponent component,
+  Map<String, Object?> props,
+  String state,
+  AgimColorResolver resolveColor,
+  AgimTheme? theme,
+) {
+  final scope = _propScope(props);
+  final parts = _expandComponentParts(component);
+  final resting = _componentFields(component, props, null);
+  final activeFields = _componentFields(component, props, state);
+  final looks = <String, _PartLook>{};
+
+  for (final entry in activeFields.entries) {
+    final name = entry.key;
+    final fields = entry.value;
+    final type = parts[name]!.type;
+    final look = <String, Object>{
+      'translateX': 0.0,
+      'translateY': 0.0,
+      'scale': 1.0,
+      'scaleX': 1.0,
+      'scaleY': 1.0,
+      'rotate': 0.0,
+      'opacity': 1.0,
+      'anchorX': 0.5,
+      'anchorY': 0.5,
+    };
+    if (_isSolid(type)) {
+      final restExtrudeRaw = resting[name]?['extrude'];
+      final restExtrude = restExtrudeRaw == null
+          ? 0.0
+          : math.max(0.0, _evalCompNumber(restExtrudeRaw, scope, theme));
+      look.addAll(<String, Object>{
+        'fill': <double>[0.0, 0.0, 0.0, 0.0],
+        'stroke': <double>[0.0, 0.0, 0.0, 0.0],
+        'strokeWidth': 0.0,
+        'cornerRadius': <double>[0.0, 0.0, 0.0, 0.0],
+        'shadowColor': <double>[0.0, 0.0, 0.0, 0.0],
+        'shadowOpacity': 0.0,
+        'shadowRadius': 0.0,
+        'shadowOffsetX': 0.0,
+        'shadowOffsetY': 0.0,
+        'extrude': 0.0,
+        'extrudeFill': <double>[0.0, 0.0, 0.0, 0.0],
+        'extrudeRest': restExtrude,
+        'clip': 0.0,
+        'trim': 1.0,
+        'trimStart': 0.0,
+        'gradient': <double>[],
+        'strokeAlign': 'center',
+      });
+    } else if (type == 'path') {
+      look.addAll(<String, Object>{
+        'fill': <double>[0.0, 0.0, 0.0, 0.0],
+        'd': '',
+        'viewBox': <double>[0.0, 0.0, 0.0, 0.0],
+        'stroke': <double>[0.0, 0.0, 0.0, 0.0],
+        'strokeWidth': 0.0,
+        'trim': 1.0,
+        'trimStart': 0.0,
+        'gradient': <double>[],
+      });
+    } else if (type == 'text') {
+      look.addAll(<String, Object>{
+        'text': '',
+        'style': '',
+        'color': <double>[0.0, 0.0, 0.0, 1.0],
+        'textAlign': 'center',
+        'maxLines': 0.0,
+        'minScale': 1.0,
+      });
+    }
+
+    final shadowRaw = fields['shadow'];
+    if (shadowRaw is String && shadowRaw.startsWith('token:') && theme != null) {
+      final preset = theme.shadows[shadowRaw.substring('token:'.length)];
+      if (preset != null) {
+        look['shadowColor'] = preset.color.startsWith('#')
+            ? parseHexColor(preset.color)
+            : resolveColorRef(preset.color, resolveColor, '$name.shadow');
+        look['shadowOpacity'] = preset.opacity;
+        look['shadowRadius'] = preset.radius;
+        look['shadowOffsetX'] = preset.offsetX;
+        look['shadowOffsetY'] = preset.offsetY;
+      }
+    }
+
+    for (final fieldEntry in fields.entries) {
+      final field = fieldEntry.key;
+      final raw = fieldEntry.value;
+      if (field == 'shadow' || raw == null) continue;
+      if (_numberFields.contains(field)) {
+        look[field] = _evalCompNumber(raw, scope, theme);
+      } else if (_colorFields.contains(field)) {
+        try {
+          look[field] = resolveColorRef(raw, resolveColor, '$name.$field');
+        } catch (_) {
+          look[field] = <double>[0.0, 0.0, 0.0, 0.0];
+        }
+      } else if (field == 'cornerRadius') {
+        if (raw is List) {
+          look['cornerRadius'] = raw
+              .map((c) => _evalCompNumber(c, scope, theme))
+              .toList(growable: false);
+        } else {
+          final r = _evalCompNumber(raw, scope, theme);
+          look['cornerRadius'] = <double>[r, r, r, r];
+        }
+      } else if (field == 'text') {
+        look['text'] = _resolveTextValue(raw, props);
+      } else if (field == 'style' && raw is String) {
+        look['style'] = raw.startsWith('token:')
+            ? raw.substring('token:'.length)
+            : raw;
+      } else if (field == 'clip') {
+        look['clip'] = raw == true ? 1.0 : 0.0;
+      } else if (field == 'd') {
+        look['d'] = raw.toString();
+      } else if (field == 'viewBox' && raw is List && raw.length == 4) {
+        look['viewBox'] = raw
+            .map((v) => (v as num).toDouble())
+            .toList(growable: false);
+      } else if (field == 'gradient') {
+        try {
+          look['gradient'] = resolveGradient(raw, resolveColor, '$name.gradient');
+        } catch (_) {
+          look['gradient'] = <double>[];
+        }
+      } else if (field == 'textAlign') {
+        look['textAlign'] = raw.toString();
+      } else if (field == 'maxLines') {
+        look['maxLines'] = _evalCompNumber(raw, scope, theme);
+      } else if (field == 'strokeAlign') {
+        look['strokeAlign'] = raw.toString();
+      } else if (field == 'minScale') {
+        look['minScale'] = _evalCompNumber(raw, scope, theme, 1.0);
+      }
+    }
+
+    if (fields.containsKey('present') &&
+        _evalCompNumber(fields['present'], scope, theme, 1.0) <= 0.0) {
+      look['opacity'] = 0.0;
+    }
+    looks[name] = look;
+  }
+  return looks;
+}
+
+_ActiveTransition? _findTransition(
+  AgimComponent component,
+  String from,
+  String to,
+  double fps,
+  AgimTheme? theme,
+) {
+  if (from == to) return null;
+  for (final candidate in component.transitions) {
+    final fromMatch = candidate.from == null ||
+        candidate.from == '*' ||
+        candidate.from == from;
+    final toMatch =
+        candidate.to == null || candidate.to == '*' || candidate.to == to;
+    if (!fromMatch || !toMatch) continue;
+    AgimThemeMotionToken? preset;
+    if (candidate.motion != null &&
+        candidate.motion!.startsWith('token:') &&
+        theme != null) {
+      preset = theme.motion[candidate.motion!.substring('token:'.length)];
+    }
+    final frames = candidate.duration != null
+        ? _evalCompNumber(
+            candidate.duration,
+            <String, double>{'unit': 1.0, 'fps': fps},
+            theme,
+          )
+        : preset != null
+            ? preset.duration * fps
+            : 0.0;
+    if (frames > 0.0) {
+      return _ActiveTransition(
+        frames,
+        parseEasing(candidate.easing ?? preset?.easing),
+      );
+    }
+    return null;
+  }
+  return null;
+}
+
+Map<String, _PartLook> _blendLooks(
+  Map<String, _PartLook> from,
+  Map<String, _PartLook> to,
+  double progress,
+) {
+  final blended = <String, _PartLook>{};
+  for (final entry in to.entries) {
+    final target = entry.value;
+    final start = from[entry.key] ?? target;
+    final look = <String, Object>{};
+    for (final f in target.entries) {
+      final value = f.value;
+      final was = start[f.key];
+      if (value is double && was is double) {
+        look[f.key] = was + (value - was) * progress;
+      } else if (value is List<double> &&
+          was is List<double> &&
+          was.length == value.length) {
+        look[f.key] = List<double>.generate(
+          value.length,
+          (i) => was[i] + (value[i] - was[i]) * progress,
+          growable: false,
+        );
+      } else {
+        look[f.key] = value;
+      }
+    }
+    blended[entry.key] = look;
+  }
+  return blended;
+}
+
+// ---------------------------------------------------------------------------
+// Component Layout Engine (matches web/src/component.ts §4)
+// ---------------------------------------------------------------------------
+
+class _LayoutNode {
+  final String name;
+  final String type;
+  final Object width; // double | 'fill' | 'hug'
+  final Object height; // double | 'fill' | 'hug'
+  final double minWidth;
+  final double minHeight;
+  final Object? maxWidth;
+  final String alignX;
+  final String alignY;
+  final List<double> padding; // [top, right, bottom, left]
+  final String stack; // overlay | row | column
+  final double gap;
+  final double extrude;
+  final double outset;
+  final Size pathBox;
+  final String text;
+  final String style;
+  final int maxLines;
+  final bool hugLines;
+  final double minScale;
+  final bool present;
+  final List<_LayoutNode> children;
+
+  const _LayoutNode({
+    required this.name,
+    required this.type,
+    required this.width,
+    required this.height,
+    required this.minWidth,
+    required this.minHeight,
+    required this.maxWidth,
+    required this.alignX,
+    required this.alignY,
+    required this.padding,
+    required this.stack,
+    required this.gap,
+    required this.extrude,
+    required this.outset,
+    required this.pathBox,
+    required this.text,
+    required this.style,
+    required this.maxLines,
+    required this.hugLines,
+    required this.minScale,
+    required this.present,
+    required this.children,
+  });
+}
+
+Object _parseSizing(
+  Object? raw,
+  Object fallback,
+  Map<String, double> scope,
+  AgimTheme? theme,
+) {
+  if (raw == null) return fallback;
+  if (raw == 'fill' || raw == 'hug') return raw;
+  return _evalCompNumber(raw, scope, theme);
+}
+
+List<double> _parsePadding(
+  Object? raw,
+  Map<String, double> scope,
+  AgimTheme? theme,
+) {
+  if (raw == null) return const <double>[0.0, 0.0, 0.0, 0.0];
+  if (raw is List && raw.length == 4) {
+    return raw
+        .map((s) => _evalCompNumber(s, scope, theme))
+        .toList(growable: false);
+  }
+  final all = _evalCompNumber(raw, scope, theme);
+  return <double>[all, all, all, all];
+}
+
+double _alignOffset(String mode, double space, double size) {
+  if (mode == 'start') return 0.0;
+  if (mode == 'end') return space - size;
+  return (space - size) / 2.0;
+}
+
+class _LayoutResult {
+  final double width;
+  final double height;
+  final Map<String, Rect> frames;
+
+  const _LayoutResult(this.width, this.height, this.frames);
+}
+
+FontWeight _fontWeightFromInt(int weight) {
+  if (weight <= 150) return FontWeight.w100;
+  if (weight <= 250) return FontWeight.w200;
+  if (weight <= 350) return FontWeight.w300;
+  if (weight <= 450) return FontWeight.w400;
+  if (weight <= 550) return FontWeight.w500;
+  if (weight <= 650) return FontWeight.w600;
+  if (weight <= 750) return FontWeight.w700;
+  if (weight <= 850) return FontWeight.w800;
+  return FontWeight.w900;
+}
+
+TextStyle _resolveTextStyle(
+  String styleToken,
+  AgimTheme? theme,
+  ui.Color color, {
+  double scale = 1.0,
+}) {
+  final style = theme?.textStyles[styleToken];
+  if (style == null) {
+    return TextStyle(
+      color: color,
+      fontSize: 16.0 * scale,
+      fontWeight: FontWeight.w600,
+    );
+  }
+  final family = theme?.fontFamilyFor(style.font);
+  return TextStyle(
+    color: color,
+    fontFamily: (family != null && family.isNotEmpty) ? family : null,
+    fontSize: style.size * scale,
+    fontWeight: _fontWeightFromInt(style.weight),
+    height: style.size > 0 ? style.lineHeight / style.size : null,
+    letterSpacing: style.tracking,
+  );
+}
+
+Size _measureText(
+  String text,
+  String styleToken,
+  double maxWidth,
+  AgimTheme? theme, {
+  bool hugLines = false,
+}) {
+  final tp = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: _resolveTextStyle(styleToken, theme, const ui.Color(0xff000000)),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout(maxWidth: maxWidth.isFinite && maxWidth > 0 ? maxWidth : double.infinity);
+
+  if (hugLines) {
+    var widest = 0.0;
+    for (final line in tp.computeLineMetrics()) {
+      if (line.width > widest) widest = line.width;
+    }
+    return Size(widest, tp.height);
+  }
+  return tp.size;
+}
+
+_LayoutResult _layoutComponent(
+  AgimComponent component,
+  Map<String, Object?> props,
+  double offerW,
+  double offerH,
+  AgimTheme? theme,
+) {
+  final scope = _propScope(props);
+  final fields = _componentFields(component, props, null);
+  final parts = _expandComponentParts(component);
+
+  _LayoutNode build(String name) {
+    final info = parts[name]!;
+    final own = fields[name]!;
+    final fallback =
+        (info.type == 'text' || info.type == 'path') ? 'hug' : 'fill';
+    final vb = own['viewBox'];
+    final pathBox = (info.type == 'path' && vb is List && vb.length == 4)
+        ? Size((vb[2] as num).toDouble(), (vb[3] as num).toDouble())
+        : Size.zero;
+
+    return _LayoutNode(
+      name: name,
+      type: info.type,
+      width: _parseSizing(own['width'], fallback, scope, theme),
+      height: _parseSizing(own['height'], fallback, scope, theme),
+      minWidth: own['minWidth'] == null
+          ? 0.0
+          : _evalCompNumber(own['minWidth'], scope, theme),
+      minHeight: own['minHeight'] == null
+          ? 0.0
+          : _evalCompNumber(own['minHeight'], scope, theme),
+      maxWidth: own['maxWidth'] == null
+          ? null
+          : _parseSizing(own['maxWidth'], 'fill', scope, theme),
+      alignX: own['alignX'] as String? ?? 'center',
+      alignY: own['alignY'] as String? ?? 'center',
+      padding: _parsePadding(own['padding'], scope, theme),
+      stack: own['stack'] as String? ?? 'overlay',
+      gap: own['gap'] == null ? 0.0 : _evalCompNumber(own['gap'], scope, theme),
+      extrude: _isSolid(info.type) && own['extrude'] != null
+          ? math.max(0.0, _evalCompNumber(own['extrude'], scope, theme))
+          : 0.0,
+      outset: _isSolid(info.type) && own['outset'] != null
+          ? _evalCompNumber(own['outset'], scope, theme)
+          : 0.0,
+      pathBox: pathBox,
+      text: _resolveTextValue(own['text'], props),
+      style: own['style'] is String
+          ? (own['style'] as String).replaceFirst('token:', '')
+          : '',
+      maxLines: own['maxLines'] == null
+          ? 0
+          : _evalCompNumber(own['maxLines'], scope, theme).round(),
+      hugLines: own['hugLines'] == true,
+      minScale: own['minScale'] == null
+          ? 1.0
+          : _evalCompNumber(own['minScale'], scope, theme, 1.0),
+      present: own['present'] == null
+          ? true
+          : _evalCompNumber(own['present'], scope, theme, 1.0) > 0.0,
+      children: info.children.map(build).toList(growable: false),
+    );
+  }
+
+  Object? rootW = component.width;
+  Object? rootH = component.height;
+  for (final v in _variantEntries(component, props)) {
+    if (v.entry.containsKey('width')) rootW = v.entry['width'];
+    if (v.entry.containsKey('height')) rootH = v.entry['height'];
+  }
+
+  final expandedRoots = _expandPartsMap(component.parts);
+  final root = _LayoutNode(
+    name: '',
+    type: 'root',
+    width: _parseSizing(rootW, 'fill', scope, theme),
+    height: _parseSizing(rootH, 'hug', scope, theme),
+    minWidth: 0.0,
+    minHeight: 0.0,
+    maxWidth: null,
+    alignX: 'center',
+    alignY: 'center',
+    padding: const <double>[0.0, 0.0, 0.0, 0.0],
+    stack: 'overlay',
+    gap: 0.0,
+    extrude: 0.0,
+    outset: 0.0,
+    pathBox: Size.zero,
+    text: '',
+    style: '',
+    maxLines: 0,
+    hugLines: false,
+    minScale: 1.0,
+    present: true,
+    children: expandedRoots.keys.map(build).toList(growable: false),
+  );
+
+  final frames = <String, Rect>{};
+
+  late Size Function(_LayoutNode node, double oW, double oH) sizeOf;
+
+  List<Size?> nonFillSizes(
+    _LayoutNode node,
+    List<_LayoutNode> active,
+    double innerW,
+    double innerH,
+    bool Function(_LayoutNode) fills,
+  ) {
+    final row = node.stack == 'row';
+    var used = 0.0;
+    final out = <Size?>[];
+    for (var i = 0; i < active.length; i += 1) {
+      final child = active[i];
+      if (fills(child)) {
+        out.add(null);
+      } else {
+        final offer = row ? math.max(0.0, innerW - used - node.gap * i) : innerW;
+        final sz = sizeOf(child, offer, innerH);
+        used += sz.width;
+        out.add(sz);
+      }
+    }
+    return out;
+  }
+
+  List<Size> stackSizes(
+    _LayoutNode node,
+    List<_LayoutNode> active,
+    double innerW,
+    double innerH,
+    double gaps,
+  ) {
+    final row = node.stack == 'row';
+    bool fills(_LayoutNode c) =>
+        (node.stack == 'row' || node.stack == 'column') &&
+        (row ? c.width : c.height) == 'fill';
+    final fixed = nonFillSizes(node, active, innerW, innerH, fills);
+    final fillCount = active.where(fills).length;
+    if (fillCount == 0) {
+      return fixed.map((s) => s!).toList(growable: false);
+    }
+    var used = 0.0;
+    for (final s in fixed) {
+      if (s != null) used += row ? s.width : s.height;
+    }
+    final share =
+        math.max(0.0, (row ? innerW : innerH) - used - gaps) / fillCount;
+    return List<Size>.generate(active.length, (i) {
+      return fixed[i] ??
+          (row
+              ? sizeOf(active[i], share, innerH)
+              : sizeOf(active[i], innerW, share));
+    }, growable: false);
+  }
+
+  Size contentOf(_LayoutNode node, double innerW, double innerH) {
+    if (node.type == 'text') {
+      if (node.minScale < 1.0) {
+        final sz = _measureText(node.text, node.style, 100000.0, theme);
+        return Size(math.min(sz.width, innerW), sz.height);
+      }
+      final sz = _measureText(
+        node.text,
+        node.style,
+        innerW,
+        theme,
+        hugLines: node.hugLines,
+      );
+      if (node.maxLines <= 0) return sz;
+      final singleLine = _measureText(node.text, node.style, 100000.0, theme);
+      return Size(sz.width, math.min(sz.height, node.maxLines * singleLine.height));
+    }
+    if (node.type == 'path') return node.pathBox;
+    final active = node.children.where((c) => c.present).toList(growable: false);
+    if (active.isEmpty) return Size.zero;
+    final gaps = node.gap * (active.length - 1);
+    final sizes = stackSizes(node, active, innerW, innerH, gaps);
+    double sumMain(bool isWidth) {
+      var total = 0.0;
+      for (var i = 0; i < sizes.length; i += 1) {
+        if ((isWidth ? active[i].width : active[i].height) != 'fill') {
+          total += isWidth ? sizes[i].width : sizes[i].height;
+        }
+      }
+      return total;
+    }
+
+    double maxAxis(bool isWidth) {
+      var largest = 0.0;
+      for (var i = 0; i < sizes.length; i += 1) {
+        if ((isWidth ? active[i].width : active[i].height) != 'fill') {
+          largest = math.max(largest, isWidth ? sizes[i].width : sizes[i].height);
+        }
+      }
+      return largest;
+    }
+
+    if (node.stack == 'row') return Size(sumMain(true) + gaps, maxAxis(false));
+    if (node.stack == 'column') return Size(maxAxis(true), sumMain(false) + gaps);
+    return Size(maxAxis(true), maxAxis(false));
+  }
+
+  Size naturalSize(_LayoutNode node, double oW, double oH) {
+    final double? fixedW = node.width is double
+        ? node.width as double
+        : node.width == 'fill'
+            ? oW
+            : null;
+    final double? fixedH = node.height is double
+        ? node.height as double
+        : node.height == 'fill'
+            ? oH
+            : null;
+    if (fixedW != null && fixedH != null) return Size(fixedW, fixedH);
+    final top = node.padding[0];
+    final right = node.padding[1];
+    final bottom = node.padding[2];
+    final left = node.padding[3];
+    final content = contentOf(
+      node,
+      math.max(0.0, (fixedW ?? oW) - left - right),
+      math.max(0.0, (fixedH ?? oH) - top - bottom),
+    );
+    return Size(
+      fixedW ?? content.width + left + right,
+      fixedH ?? content.height + top + bottom,
+    );
+  }
+
+  sizeOf = (_LayoutNode node, double oW, double oH) {
+    if (!node.present) return Size.zero;
+    final natural = naturalSize(node, oW, math.max(0.0, oH - node.extrude));
+    final limit = node.maxWidth == null
+        ? double.infinity
+        : node.maxWidth == 'fill'
+            ? oW
+            : node.maxWidth == 'hug'
+                ? double.infinity
+                : node.maxWidth as double;
+    return Size(
+      math.max(math.min(natural.width, limit), node.minWidth),
+      math.max(natural.height, node.minHeight) + node.extrude,
+    );
+  };
+
+  void zeroTree(_LayoutNode node) {
+    frames[node.name] = Rect.zero;
+    for (final child in node.children) {
+      zeroTree(child);
+    }
+  }
+
+  void place(_LayoutNode node, double width, double height) {
+    for (final child in node.children) {
+      if (!child.present) zeroTree(child);
+    }
+    final active = node.children.where((c) => c.present).toList(growable: false);
+    final top = node.padding[0];
+    final right = node.padding[1];
+    final bottom = node.padding[2];
+    final left = node.padding[3];
+    final innerW = math.max(0.0, width - left - right);
+    final innerH = math.max(0.0, height - top - bottom);
+
+    void put(_LayoutNode child, double x, double y, Size sz) {
+      final faceHeight = math.max(0.0, sz.height - child.extrude);
+      final o = child.outset;
+      frames[child.name] = Rect.fromLTWH(
+        x - o,
+        y - o,
+        sz.width + 2.0 * o,
+        faceHeight + 2.0 * o,
+      );
+      place(child, sz.width, faceHeight);
+    }
+
+    if (node.stack == 'row' || node.stack == 'column') {
+      final row = node.stack == 'row';
+      final main = row ? innerW : innerH;
+      final gaps = node.gap * math.max(0, active.length - 1);
+      bool fills(_LayoutNode c) => (row ? c.width : c.height) == 'fill';
+      final sizes = nonFillSizes(node, active, innerW, innerH, fills);
+      var fixedTotal = 0.0;
+      for (final s in sizes) {
+        if (s != null) fixedTotal += row ? s.width : s.height;
+      }
+      final fillCount = active.where(fills).length;
+      final share = fillCount > 0
+          ? math.max(0.0, main - fixedTotal - gaps) / fillCount
+          : 0.0;
+      var cursor = 0.0;
+      for (var i = 0; i < active.length; i += 1) {
+        final child = active[i];
+        final sz = sizes[i] ??
+            (row ? sizeOf(child, share, innerH) : sizeOf(child, innerW, share));
+        if (row) {
+          put(child, left + cursor, top + _alignOffset(child.alignY, innerH, sz.height), sz);
+          cursor += sz.width + node.gap;
+        } else {
+          put(child, left + _alignOffset(child.alignX, innerW, sz.width), top + cursor, sz);
+          cursor += sz.height + node.gap;
+        }
+      }
+      return;
+    }
+
+    for (final child in active) {
+      final sz = sizeOf(child, innerW, innerH);
+      put(
+        child,
+        left + _alignOffset(child.alignX, innerW, sz.width),
+        top + _alignOffset(child.alignY, innerH, sz.height),
+        sz,
+      );
+    }
+  }
+
+  final rootSize = sizeOf(root, offerW, offerH);
+  place(root, rootSize.width, rootSize.height);
+  return _LayoutResult(rootSize.width, rootSize.height, frames);
+}
+
+// ---------------------------------------------------------------------------
+// Component CustomPainter
+// ---------------------------------------------------------------------------
+
+ui.Color _rgbaToColor(List<double> rgba, [double alphaScale = 1.0]) {
+  if (rgba.length < 3) return const ui.Color(0x00000000);
+  int ch(double v) => (v.clamp(0.0, 1.0) * 255.0).round() & 0xff;
+  final a = (rgba.length >= 4 ? rgba[3] : 1.0) * alphaScale;
+  return ui.Color.fromARGB(ch(a), ch(rgba[0]), ch(rgba[1]), ch(rgba[2]));
+}
+
+double _lookDouble(_PartLook look, String key, [double fallback = 0.0]) {
+  final v = look[key];
+  return v is double ? v : fallback;
+}
+
+List<double> _lookList(_PartLook look, String key) {
+  final v = look[key];
+  return v is List<double> ? v : const <double>[];
+}
+
+class _AgimComponentPainter extends CustomPainter {
+  final Map<String, _PartInfo> parts;
+  final Map<String, Rect> frames;
+  final Map<String, _PartLook> looks;
+  final AgimTheme? theme;
+
+  const _AgimComponentPainter({
+    required this.parts,
+    required this.frames,
+    required this.looks,
+    required this.theme,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final entry in parts.entries) {
+      if (entry.value.parent == null) {
+        _paintPart(canvas, entry.value);
+      }
+    }
+  }
+
+  void _paintPart(Canvas canvas, _PartInfo info) {
+    final frame = frames[info.name] ?? Rect.zero;
+    final look = looks[info.name];
+    if (look == null) return;
+
+    final opacity = _lookDouble(look, 'opacity', 1.0).clamp(0.0, 1.0);
+    if (opacity <= 0.001) return;
+
+    final tx = _lookDouble(look, 'translateX');
+    final ty = _lookDouble(look, 'translateY');
+    final scale = _lookDouble(look, 'scale', 1.0);
+    final sx = scale * _lookDouble(look, 'scaleX', 1.0);
+    final sy = scale * _lookDouble(look, 'scaleY', 1.0);
+    final rotate = _lookDouble(look, 'rotate');
+    final anchorX = _lookDouble(look, 'anchorX', 0.5);
+    final anchorY = _lookDouble(look, 'anchorY', 0.5);
+
+    final extrude = _lookDouble(look, 'extrude');
+    final extrudeRest = _lookDouble(look, 'extrudeRest');
+    final extrudeShiftY = math.max(0.0, extrudeRest - extrude);
+
+    final useLayer = opacity < 0.999;
+    if (useLayer) {
+      canvas.saveLayer(
+        null,
+        Paint()
+          ..color = ui.Color.fromARGB((opacity * 255.0).round(), 255, 255, 255),
+      );
+    } else {
+      canvas.save();
+    }
+
+    canvas.translate(frame.left + tx, frame.top + ty + extrudeShiftY);
+
+    final pivotX = frame.width * anchorX;
+    final pivotY = frame.height * anchorY;
+    if (rotate != 0.0 || sx != 1.0 || sy != 1.0) {
+      canvas.translate(pivotX, pivotY);
+      if (rotate != 0.0) canvas.rotate(rotate);
+      if (sx != 1.0 || sy != 1.0) canvas.scale(sx, sy);
+      canvas.translate(-pivotX, -pivotY);
+    }
+
+    final localRect = Rect.fromLTWH(0, 0, frame.width, frame.height);
+    final clip = _lookDouble(look, 'clip') > 0.5;
+
+    switch (info.type) {
+      case 'rect':
+        _paintRect(canvas, localRect, look, extrude);
+      case 'ellipse':
+        _paintEllipse(canvas, localRect, look, extrude);
+      case 'path':
+        _paintPath(canvas, localRect, look);
+      case 'text':
+        _paintText(canvas, localRect, look);
+      case 'group':
+      case 'image':
+        break;
+    }
+
+    if (info.children.isNotEmpty) {
+      if (clip) {
+        canvas.save();
+        if (info.type == 'ellipse') {
+          canvas.clipPath(Path()..addOval(localRect));
+        } else {
+          canvas.clipRRect(_rrectFromLook(localRect, look));
+        }
+      }
+      for (final childName in info.children) {
+        final child = parts[childName];
+        if (child != null) _paintPart(canvas, child);
+      }
+      if (clip) {
+        canvas.restore();
+      }
+    }
+
+    canvas.restore();
+  }
+
+  RRect _rrectFromLook(Rect rect, _PartLook look) {
+    final cr = _lookList(look, 'cornerRadius');
+    final tl = cr.isNotEmpty ? cr[0] : 0.0;
+    final tr = cr.length > 1 ? cr[1] : tl;
+    final br = cr.length > 2 ? cr[2] : tl;
+    final bl = cr.length > 3 ? cr[3] : tr;
+    return RRect.fromRectAndCorners(
+      rect,
+      topLeft: Radius.circular(math.max(0.0, tl)),
+      topRight: Radius.circular(math.max(0.0, tr)),
+      bottomRight: Radius.circular(math.max(0.0, br)),
+      bottomLeft: Radius.circular(math.max(0.0, bl)),
+    );
+  }
+
+  ui.Shader? _shaderFromGradient(List<double> gradient, Rect rect) {
+    if (gradient.length < 15) return null; // 5 header + >=2 stops (5 each)
+    final isRadial = gradient[0] > 0.5;
+    final start = Offset(
+      rect.left + gradient[1] * rect.width,
+      rect.top + gradient[2] * rect.height,
+    );
+    final end = Offset(
+      rect.left + gradient[3] * rect.width,
+      rect.top + gradient[4] * rect.height,
+    );
+    final colors = <ui.Color>[];
+    final stops = <double>[];
+    for (var i = 5; i + 4 < gradient.length; i += 5) {
+      stops.add(gradient[i].clamp(0.0, 1.0));
+      colors.add(_rgbaToColor(gradient.sublist(i + 1, i + 5)));
+    }
+    if (colors.length < 2) return null;
+    if (isRadial) {
+      final radius = math.max(1.0, (end - start).distance);
+      return ui.Gradient.radial(start, radius, colors, stops);
+    }
+    return ui.Gradient.linear(start, end, colors, stops);
+  }
+
+  void _paintShadow(Canvas canvas, Path shapePath, _PartLook look, double extrude) {
+    final shadowOpacity = _lookDouble(look, 'shadowOpacity');
+    if (shadowOpacity <= 0.001) return;
+    final shadowRgba = _lookList(look, 'shadowColor');
+    final radius = _lookDouble(look, 'shadowRadius');
+    final ox = _lookDouble(look, 'shadowOffsetX');
+    final oy = _lookDouble(look, 'shadowOffsetY') + extrude;
+    final paint = Paint()
+      ..color = _rgbaToColor(shadowRgba, shadowOpacity)
+      ..style = PaintingStyle.fill;
+    if (radius > 0.0) {
+      paint.maskFilter = MaskFilter.blur(BlurStyle.normal, radius * 0.5);
+    }
+    canvas.save();
+    canvas.translate(ox, oy);
+    canvas.drawPath(shapePath, paint);
+    canvas.restore();
+  }
+
+  void _paintRect(Canvas canvas, Rect rect, _PartLook look, double extrude) {
+    final rrect = _rrectFromLook(rect, look);
+    final basePath = Path()..addRRect(rrect);
+
+    _paintShadow(canvas, basePath, look, extrude);
+
+    // 2.5D Extrude side wall beneath the face
+    if (extrude > 0.001) {
+      final extrudeRgba = _lookList(look, 'extrudeFill');
+      final fillRgba = _lookList(look, 'fill');
+      final sideColor = (extrudeRgba.length >= 4 && extrudeRgba[3] > 0.0)
+          ? _rgbaToColor(extrudeRgba)
+          : (fillRgba.length >= 4 && fillRgba[3] > 0.0)
+              ? _rgbaToColor(
+                  AgimRgba.fromList(fillRgba)
+                      .withAdjustments(brightness: -0.18)
+                      .toList(),
+                )
+              : const ui.Color(0x00000000);
+      if (sideColor != const ui.Color(0x00000000)) {
+        final sideRect = Rect.fromLTWH(
+          rect.left,
+          rect.top,
+          rect.width,
+          rect.height + extrude,
+        );
+        final sideRRect = _rrectFromLook(sideRect, look);
+        canvas.drawRRect(sideRRect, Paint()..color = sideColor);
+      }
+    }
+
+    // Face fill or gradient
+    final gradient = _lookList(look, 'gradient');
+    final shader = _shaderFromGradient(gradient, rect);
+    final fillRgba = _lookList(look, 'fill');
+    if (shader != null) {
+      canvas.drawRRect(rrect, Paint()..shader = shader);
+    } else if (fillRgba.length >= 4 && fillRgba[3] > 0.001) {
+      canvas.drawRRect(rrect, Paint()..color = _rgbaToColor(fillRgba));
+    }
+
+    // Stroke
+    final strokeWidth = _lookDouble(look, 'strokeWidth');
+    final strokeRgba = _lookList(look, 'stroke');
+    if (strokeWidth > 0.0 && strokeRgba.length >= 4 && strokeRgba[3] > 0.001) {
+      final align = look['strokeAlign'] as String? ?? 'center';
+      final inset = align == 'inside'
+          ? strokeWidth / 2.0
+          : align == 'outside'
+              ? -strokeWidth / 2.0
+              : 0.0;
+      final strokeRect = rect.deflate(inset);
+      final cr = _lookList(look, 'cornerRadius');
+      final tl = math.max(0.0, (cr.isNotEmpty ? cr[0] : 0.0) - inset);
+      final tr = math.max(0.0, (cr.length > 1 ? cr[1] : tl) - inset);
+      final br = math.max(0.0, (cr.length > 2 ? cr[2] : tl) - inset);
+      final bl = math.max(0.0, (cr.length > 3 ? cr[3] : tr) - inset);
+      final strokeRRect = RRect.fromRectAndCorners(
+        strokeRect,
+        topLeft: Radius.circular(tl),
+        topRight: Radius.circular(tr),
+        bottomRight: Radius.circular(br),
+        bottomLeft: Radius.circular(bl),
+      );
+      final strokePaint = Paint()
+        ..color = _rgbaToColor(strokeRgba)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth;
+      final trim = _lookDouble(look, 'trim', 1.0);
+      final trimStart = _lookDouble(look, 'trimStart', 0.0);
+      if (trim < 0.999 || trimStart > 0.001) {
+        final trimmed = _trimPath(Path()..addRRect(strokeRRect), trimStart, trim);
+        canvas.drawPath(trimmed, strokePaint);
+      } else {
+        canvas.drawRRect(strokeRRect, strokePaint);
+      }
+    }
+  }
+
+  void _paintEllipse(Canvas canvas, Rect rect, _PartLook look, double extrude) {
+    final ovalPath = Path()..addOval(rect);
+    _paintShadow(canvas, ovalPath, look, extrude);
+
+    if (extrude > 0.001) {
+      final extrudeRgba = _lookList(look, 'extrudeFill');
+      final fillRgba = _lookList(look, 'fill');
+      final sideColor = (extrudeRgba.length >= 4 && extrudeRgba[3] > 0.0)
+          ? _rgbaToColor(extrudeRgba)
+          : (fillRgba.length >= 4 && fillRgba[3] > 0.0)
+              ? _rgbaToColor(
+                  AgimRgba.fromList(fillRgba)
+                      .withAdjustments(brightness: -0.18)
+                      .toList(),
+                )
+              : const ui.Color(0x00000000);
+      if (sideColor != const ui.Color(0x00000000)) {
+        canvas.drawOval(rect.shift(Offset(0, extrude)), Paint()..color = sideColor);
+        canvas.drawRect(
+          Rect.fromLTWH(rect.left, rect.center.dy, rect.width, extrude),
+          Paint()..color = sideColor,
+        );
+      }
+    }
+
+    final gradient = _lookList(look, 'gradient');
+    final shader = _shaderFromGradient(gradient, rect);
+    final fillRgba = _lookList(look, 'fill');
+    if (shader != null) {
+      canvas.drawOval(rect, Paint()..shader = shader);
+    } else if (fillRgba.length >= 4 && fillRgba[3] > 0.001) {
+      canvas.drawOval(rect, Paint()..color = _rgbaToColor(fillRgba));
+    }
+
+    final strokeWidth = _lookDouble(look, 'strokeWidth');
+    final strokeRgba = _lookList(look, 'stroke');
+    if (strokeWidth > 0.0 && strokeRgba.length >= 4 && strokeRgba[3] > 0.001) {
+      final align = look['strokeAlign'] as String? ?? 'center';
+      final inset = align == 'inside'
+          ? strokeWidth / 2.0
+          : align == 'outside'
+              ? -strokeWidth / 2.0
+              : 0.0;
+      final strokeRect = rect.deflate(inset);
+      final strokePaint = Paint()
+        ..color = _rgbaToColor(strokeRgba)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth;
+      final trim = _lookDouble(look, 'trim', 1.0);
+      final trimStart = _lookDouble(look, 'trimStart', 0.0);
+      if (trim < 0.999 || trimStart > 0.001) {
+        canvas.drawPath(
+          _trimPath(Path()..addOval(strokeRect), trimStart, trim),
+          strokePaint,
+        );
+      } else {
+        canvas.drawOval(strokeRect, strokePaint);
+      }
+    }
+  }
+
+  void _paintPath(Canvas canvas, Rect rect, _PartLook look) {
+    final d = look['d'] as String? ?? '';
+    if (d.isEmpty) return;
+    final rawPath = _parseSvgPath(d);
+    final vb = _lookList(look, 'viewBox');
+
+    canvas.save();
+    if (vb.length == 4 && vb[2] > 0.0 && vb[3] > 0.0) {
+      final sx = rect.width / vb[2];
+      final sy = rect.height / vb[3];
+      canvas.scale(sx, sy);
+      canvas.translate(-vb[0], -vb[1]);
+    }
+
+    final gradient = _lookList(look, 'gradient');
+    final shaderRect = (vb.length == 4 && vb[2] > 0.0 && vb[3] > 0.0)
+        ? Rect.fromLTWH(vb[0], vb[1], vb[2], vb[3])
+        : rect;
+    final shader = _shaderFromGradient(gradient, shaderRect);
+    final fillRgba = _lookList(look, 'fill');
+    if (shader != null) {
+      canvas.drawPath(rawPath, Paint()..shader = shader);
+    } else if (fillRgba.length >= 4 && fillRgba[3] > 0.001) {
+      canvas.drawPath(rawPath, Paint()..color = _rgbaToColor(fillRgba));
+    }
+
+    final strokeWidth = _lookDouble(look, 'strokeWidth');
+    final strokeRgba = _lookList(look, 'stroke');
+    if (strokeWidth > 0.0 && strokeRgba.length >= 4 && strokeRgba[3] > 0.001) {
+      final strokePaint = Paint()
+        ..color = _rgbaToColor(strokeRgba)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      final trim = _lookDouble(look, 'trim', 1.0);
+      final trimStart = _lookDouble(look, 'trimStart', 0.0);
+      final drawPath = (trim < 0.999 || trimStart > 0.001)
+          ? _trimPath(rawPath, trimStart, trim)
+          : rawPath;
+      canvas.drawPath(drawPath, strokePaint);
+    }
+    canvas.restore();
+  }
+
+  void _paintText(Canvas canvas, Rect rect, _PartLook look) {
+    final text = look['text'] as String? ?? '';
+    if (text.isEmpty) return;
+    final styleToken = look['style'] as String? ?? '';
+    final colorRgba = _lookList(look, 'color');
+    final color = colorRgba.length >= 3
+        ? _rgbaToColor(colorRgba)
+        : const ui.Color(0xff000000);
+    final alignStr = look['textAlign'] as String? ?? 'center';
+    final textAlign = switch (alignStr) {
+      'start' || 'left' => TextAlign.left,
+      'end' || 'right' => TextAlign.right,
+      _ => TextAlign.center,
+    };
+    final maxLines = _lookDouble(look, 'maxLines').round();
+    final minScale = _lookDouble(look, 'minScale', 1.0).clamp(0.1, 1.0);
+
+    var scale = 1.0;
+    if (minScale < 1.0 && rect.width > 0.0) {
+      final full = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: _resolveTextStyle(styleToken, theme, color),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      if (full.width > rect.width && full.width > 0.0) {
+        scale = math.max(minScale, rect.width / full.width);
+      }
+    }
+
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: _resolveTextStyle(styleToken, theme, color, scale: scale),
+      ),
+      textAlign: textAlign,
+      textDirection: TextDirection.ltr,
+      maxLines: maxLines > 0 ? maxLines : (minScale < 1.0 ? 1 : null),
+      ellipsis: maxLines > 0 ? '\u2026' : null,
+    )..layout(minWidth: rect.width, maxWidth: math.max(rect.width, 0.0));
+
+    final dy = (rect.height - tp.height) / 2.0;
+    tp.paint(canvas, Offset(0.0, dy));
+  }
+
+  @override
+  bool shouldRepaint(covariant _AgimComponentPainter oldDelegate) => true;
+}
+
+Path _trimPath(Path source, double startFraction, double endFraction) {
+  final startF = startFraction.clamp(0.0, 1.0);
+  final endF = endFraction.clamp(0.0, 1.0);
+  if (endF <= startF) return Path();
+  final out = Path();
+  final metrics = source.computeMetrics().toList(growable: false);
+  var totalLength = 0.0;
+  for (final m in metrics) {
+    totalLength += m.length;
+  }
+  final targetStart = totalLength * startF;
+  final targetEnd = totalLength * endF;
+  var cursor = 0.0;
+  for (final m in metrics) {
+    final segStart = cursor;
+    final segEnd = cursor + m.length;
+    if (segEnd > targetStart && segStart < targetEnd) {
+      final localStart = math.max(0.0, targetStart - segStart);
+      final localEnd = math.min(m.length, targetEnd - segStart);
+      out.addPath(m.extractPath(localStart, localEnd), Offset.zero);
+    }
+    cursor = segEnd;
+  }
+  return out;
+}
+
+final RegExp _svgTokenPattern = RegExp(
+  r'([MmLlHhVvCcSsQqTtAaZz])|([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)',
+);
+
+/// Minimal SVG path `d` parser supporting M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t, A/a, Z/z.
+Path _parseSvgPath(String d) {
+  final path = Path();
+  final tokens = _svgTokenPattern
+      .allMatches(d)
+      .map((m) => m.group(0)!)
+      .toList(growable: false);
+  var index = 0;
+  var cmd = '';
+  var cx = 0.0;
+  var cy = 0.0;
+  var sx = 0.0;
+  var sy = 0.0;
+  double? lastCtrlX;
+  double? lastCtrlY;
+  String lastCmd = '';
+
+  bool isCommand(String token) =>
+      token.length == 1 && 'MmLlHhVvCcSsQqTtAaZz'.contains(token);
+
+  double nextNum() {
+    if (index >= tokens.length) return 0.0;
+    return double.tryParse(tokens[index++]) ?? 0.0;
+  }
+
+  while (index < tokens.length) {
+    if (isCommand(tokens[index])) {
+      cmd = tokens[index++];
+    } else if (cmd.isEmpty) {
+      index += 1;
+      continue;
+    }
+
+    switch (cmd) {
+      case 'M':
+      case 'm':
+        final x = nextNum() + (cmd == 'm' ? cx : 0.0);
+        final y = nextNum() + (cmd == 'm' ? cy : 0.0);
+        path.moveTo(x, y);
+        cx = sx = x;
+        cy = sy = y;
+        lastCtrlX = lastCtrlY = null;
+        lastCmd = cmd;
+        cmd = cmd == 'M' ? 'L' : 'l';
+      case 'L':
+      case 'l':
+        final x = nextNum() + (cmd == 'l' ? cx : 0.0);
+        final y = nextNum() + (cmd == 'l' ? cy : 0.0);
+        path.lineTo(x, y);
+        cx = x;
+        cy = y;
+        lastCtrlX = lastCtrlY = null;
+        lastCmd = cmd;
+      case 'H':
+      case 'h':
+        final x = nextNum() + (cmd == 'h' ? cx : 0.0);
+        path.lineTo(x, cy);
+        cx = x;
+        lastCtrlX = lastCtrlY = null;
+        lastCmd = cmd;
+      case 'V':
+      case 'v':
+        final y = nextNum() + (cmd == 'v' ? cy : 0.0);
+        path.lineTo(cx, y);
+        cy = y;
+        lastCtrlX = lastCtrlY = null;
+        lastCmd = cmd;
+      case 'C':
+      case 'c':
+        final rel = cmd == 'c';
+        final x1 = nextNum() + (rel ? cx : 0.0);
+        final y1 = nextNum() + (rel ? cy : 0.0);
+        final x2 = nextNum() + (rel ? cx : 0.0);
+        final y2 = nextNum() + (rel ? cy : 0.0);
+        final x = nextNum() + (rel ? cx : 0.0);
+        final y = nextNum() + (rel ? cy : 0.0);
+        path.cubicTo(x1, y1, x2, y2, x, y);
+        lastCtrlX = x2;
+        lastCtrlY = y2;
+        cx = x;
+        cy = y;
+        lastCmd = cmd;
+      case 'S':
+      case 's':
+        final rel = cmd == 's';
+        final hasCubic = 'CcSs'.contains(lastCmd) && lastCtrlX != null;
+        final x1 = hasCubic ? 2.0 * cx - lastCtrlX : cx;
+        final y1 = hasCubic ? 2.0 * cy - lastCtrlY! : cy;
+        final x2 = nextNum() + (rel ? cx : 0.0);
+        final y2 = nextNum() + (rel ? cy : 0.0);
+        final x = nextNum() + (rel ? cx : 0.0);
+        final y = nextNum() + (rel ? cy : 0.0);
+        path.cubicTo(x1, y1, x2, y2, x, y);
+        lastCtrlX = x2;
+        lastCtrlY = y2;
+        cx = x;
+        cy = y;
+        lastCmd = cmd;
+      case 'Q':
+      case 'q':
+        final rel = cmd == 'q';
+        final x1 = nextNum() + (rel ? cx : 0.0);
+        final y1 = nextNum() + (rel ? cy : 0.0);
+        final x = nextNum() + (rel ? cx : 0.0);
+        final y = nextNum() + (rel ? cy : 0.0);
+        path.quadraticBezierTo(x1, y1, x, y);
+        lastCtrlX = x1;
+        lastCtrlY = y1;
+        cx = x;
+        cy = y;
+        lastCmd = cmd;
+      case 'T':
+      case 't':
+        final rel = cmd == 't';
+        final hasQuad = 'QqTt'.contains(lastCmd) && lastCtrlX != null;
+        final x1 = hasQuad ? 2.0 * cx - lastCtrlX : cx;
+        final y1 = hasQuad ? 2.0 * cy - lastCtrlY! : cy;
+        final x = nextNum() + (rel ? cx : 0.0);
+        final y = nextNum() + (rel ? cy : 0.0);
+        path.quadraticBezierTo(x1, y1, x, y);
+        lastCtrlX = x1;
+        lastCtrlY = y1;
+        cx = x;
+        cy = y;
+        lastCmd = cmd;
+      case 'A':
+      case 'a':
+        final rel = cmd == 'a';
+        final rx = nextNum();
+        final ry = nextNum();
+        final rot = nextNum();
+        final largeArc = nextNum() != 0.0;
+        final sweep = nextNum() != 0.0;
+        final x = nextNum() + (rel ? cx : 0.0);
+        final y = nextNum() + (rel ? cy : 0.0);
+        path.arcToPoint(
+          Offset(x, y),
+          radius: Radius.elliptical(rx, ry),
+          rotation: rot,
+          largeArc: largeArc,
+          clockwise: sweep,
+        );
+        cx = x;
+        cy = y;
+        lastCtrlX = lastCtrlY = null;
+        lastCmd = cmd;
+      case 'Z':
+      case 'z':
+        path.close();
+        cx = sx;
+        cy = sy;
+        lastCtrlX = lastCtrlY = null;
+        lastCmd = cmd;
+        cmd = '';
+      default:
+        index += 1;
+    }
+  }
+  return path;
+}

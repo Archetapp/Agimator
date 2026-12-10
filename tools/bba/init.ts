@@ -1,5 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { loadDocument } from "../../web/src/index.js";
+import { flutterWrapperSource } from "./codegen-flutter.js";
+import { reactNativeWrapperSource } from "./codegen-react-native.js";
+import { reactWrapperSource } from "./codegen-react.js";
+import { swiftUIWrapperSource } from "./codegen-swiftui.js";
+import { vueWrapperSource } from "./codegen-vue.js";
 import { formatDocumentText } from "./format.js";
 
 const STARTER_THEME = {
@@ -226,17 +232,66 @@ const STARTER_ANIMATION = {
   reduceMotion: "skip",
 };
 
+export type InitTemplate = "web" | "react" | "vue" | "ios" | "swiftui" | "android" | "react-native" | "flutter" | "all";
+
+const VALID_TEMPLATES = new Set<InitTemplate>(["web", "react", "vue", "ios", "swiftui", "android", "react-native", "flutter", "all"]);
+
+function detectTemplates(targetDir: string): InitTemplate[] {
+  const found: InitTemplate[] = [];
+  const pkgPath = join(targetDir, "package.json");
+  if (existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+      const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+      if (deps["react-native"]) found.push("react-native");
+      else if (deps.react) found.push("react");
+      else if (deps.vue) found.push("vue");
+      else found.push("web");
+    } catch {
+      found.push("web");
+    }
+  }
+  if (existsSync(join(targetDir, "Package.swift"))) found.push("swiftui");
+  if (existsSync(join(targetDir, "build.gradle.kts")) || existsSync(join(targetDir, "settings.gradle.kts")) || existsSync(join(targetDir, "android"))) {
+    found.push("android");
+  }
+  if (existsSync(join(targetDir, "pubspec.yaml"))) found.push("flutter");
+  return found.length > 0 ? found : ["web"];
+}
+
 /**
- * `agimator init [dir] [--force] [--no-mcp]`
+ * `agimator init [dir] [--template web|react|vue|ios|swiftui|android|react-native|flutter|all] [--force] [--no-mcp]`
  * Scaffolds a standalone Agimator workspace (`agimator.config.json`, starter theme,
- * starter 2.5D component, starter particle animation, and `.mcp.json`).
+ * starter 2.5D component, starter particle animation, platform starter template(s), and `.mcp.json`).
  */
 export function initWorkspace(args: string[]): number {
   const force = args.includes("--force");
   const skipMcp = args.includes("--no-mcp");
-  const targetArg = args.find((a) => !a.startsWith("--"));
+  const templateIdx = args.indexOf("--template");
+  const templateFlag = templateIdx >= 0 ? args[templateIdx + 1]?.toLowerCase() : undefined;
+  const positionalArgs: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i]!;
+    if (a === "--template") {
+      i += 1;
+      continue;
+    }
+    if (!a.startsWith("--")) positionalArgs.push(a);
+  }
+  const targetArg = positionalArgs[0];
   const targetDir = resolve(targetArg ?? process.cwd());
   const projectName = basename(targetDir) || "agimator-project";
+
+  if (templateFlag && !VALID_TEMPLATES.has(templateFlag as InitTemplate)) {
+    console.error(`Unknown --template "${templateFlag}". Use: web, react, vue, ios, swiftui, android, react-native, flutter, or all.`);
+    return 1;
+  }
+
+  const templates: InitTemplate[] = templateFlag
+    ? templateFlag === "all"
+      ? ["web", "react", "vue", "swiftui", "android", "react-native", "flutter"]
+      : [templateFlag === "ios" ? "swiftui" : (templateFlag as InitTemplate)]
+    : detectTemplates(targetDir);
 
   mkdirSync(join(targetDir, "theme"), { recursive: true });
   mkdirSync(join(targetDir, "components"), { recursive: true });
@@ -251,9 +306,14 @@ export function initWorkspace(args: string[]): number {
       skipped.push(relPath);
       return;
     }
+    mkdirSync(resolve(abs, ".."), { recursive: true });
     writeFileSync(abs, content);
     created.push(relPath);
   };
+
+  const buttonText = formatDocumentText(JSON.stringify(STARTER_BUTTON));
+  const animationText = formatDocumentText(JSON.stringify(STARTER_ANIMATION));
+  const buttonDoc = loadDocument(buttonText);
 
   write(
     "agimator.config.json",
@@ -262,14 +322,67 @@ export function initWorkspace(args: string[]): number {
         name: projectName,
         theme: "theme/agimator.theme.json",
         bundle: "dist/agimator.bundle.json",
+        templates,
       },
       null,
       2,
     )}\n`,
   );
   write("theme/agimator.theme.json", `${JSON.stringify(STARTER_THEME, null, 2)}\n`);
-  write("components/primaryButton.agim", formatDocumentText(JSON.stringify(STARTER_BUTTON)));
-  write("animations/celebrationBurst.agim", formatDocumentText(JSON.stringify(STARTER_ANIMATION)));
+  write("components/primaryButton.agim", buttonText);
+  write("animations/celebrationBurst.agim", animationText);
+
+  for (const tpl of templates) {
+    if (tpl === "web") {
+      write(
+        "starters/web/mountPrimaryButton.ts",
+        `import { DomComponent, checkTheme, loadDocument, themeColorResolver } from "agimator";
+import themeJson from "../../theme/agimator.theme.json" with { type: "json" };
+import buttonJson from "../../components/primaryButton.agim" with { type: "json" };
+
+export function mountPrimaryButton(container: HTMLElement, onTap: () => void) {
+  const theme = checkTheme(themeJson).theme!;
+  const doc = loadDocument(JSON.stringify(buttonJson));
+  const button = new DomComponent(doc, {
+    props: { title: "GET STARTED", role: "primary" },
+    theme,
+    resolveColor: themeColorResolver(theme, "light"),
+  });
+  button.on("tap", onTap);
+  button.mount(container);
+  return button;
+}
+`,
+      );
+    } else if (tpl === "react") {
+      write("starters/react/PrimaryButton.tsx", reactWrapperSource(buttonDoc, "components/primaryButton.agim", buttonText));
+    } else if (tpl === "vue") {
+      write("starters/vue/PrimaryButton.vue", vueWrapperSource(buttonDoc, "components/primaryButton.agim", buttonText));
+    } else if (tpl === "swiftui" || tpl === "ios") {
+      write("starters/ios/PrimaryButtonView.swift", swiftUIWrapperSource(buttonDoc, "components/primaryButton.agim", buttonText));
+      write(
+        "starters/ios/Package.snippet.swift",
+        `// Add Agimator v0.1 to your Package.swift dependencies:
+//   .package(url: "https://github.com/Archetapp/Agimator.git", from: "0.1.0")
+// And add .product(name: "Agimator", package: "Agimator") to your target dependencies.
+`,
+      );
+    } else if (tpl === "android") {
+      write(
+        "starters/android/PrimaryButtonUsage.kt",
+        `// Add to build.gradle.kts:
+//   implementation("com.agimator:agimator-compose:0.1.0")
+//
+// Generate Kotlin bindings from your .agim file:
+//   npx agimator codegen-file components/primaryButton.agim --lang kotlin --out app/src/main/java/PrimaryButton.kt
+`,
+      );
+    } else if (tpl === "react-native") {
+      write("starters/react-native/PrimaryButton.tsx", reactNativeWrapperSource(buttonDoc, "components/primaryButton.agim", buttonText));
+    } else if (tpl === "flutter") {
+      write("starters/flutter/primary_button.dart", flutterWrapperSource(buttonDoc, "components/primaryButton.agim", buttonText));
+    }
+  }
 
   if (!skipMcp) {
     const mcpPath = join(targetDir, ".mcp.json");
@@ -297,12 +410,13 @@ export function initWorkspace(args: string[]): number {
     }
   }
 
-  console.log(`Initialized Agimator workspace in ${targetDir}\n`);
+  console.log(`Initialized Agimator workspace in ${targetDir} (templates: ${templates.join(", ")})\n`);
   if (created.length > 0) console.log(`Created:\n${created.map((f) => `  + ${f}`).join("\n")}`);
   if (skipped.length > 0) console.log(`Kept existing (pass --force to overwrite):\n${skipped.map((f) => `  · ${f}`).join("\n")}`);
   console.log(`\nNext steps:
-  1. npx agimator validate     # Validate your .agim files & theme tokens
-  2. npx agimator studio       # Open Agimator Studio at http://127.0.0.1:4142
-  3. npx agimator mcp          # Connect your AI coding agent via MCP`);
+  1. npx agimator validate              # Validate your .agim files & theme tokens
+  2. npx agimator studio                # Open Agimator Studio at http://127.0.0.1:4142
+  3. npx agimator mcp                   # Connect local stdio MCP coding agents
+  4. npx agimator mcp --http            # Or start Streamable HTTP MCP at http://127.0.0.1:4143/mcp`);
   return 0;
 }

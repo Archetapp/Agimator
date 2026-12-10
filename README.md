@@ -133,15 +133,20 @@ See [docs/ONBOARDING.md](docs/ONBOARDING.md) for the complete integration & MCP 
 ## CLI Reference
 
 ```bash
-agimator init [dir] [--force] [--no-mcp]            # Scaffold a new Agimator workspace
-agimator studio [--port 4142]                       # Launch Agimator Studio locally
+agimator init [dir] [--template web|react|vue|ios|swiftui|android|react-native|flutter|all] [--force] [--no-mcp]
+                                                    # Scaffold a workspace with platform starters
+agimator studio [--port 4142]                       # Launch Agimator Studio locally (+ /mcp HTTP endpoint)
 agimator validate [files]                           # Validate .agim files & theme tokens
 agimator fmt [--check] [files]                      # Format .agim files canonically
 agimator build [--check]                            # Build workspace bundle (theme + docs)
-agimator codegen-file <file> --lang ts|swift|kotlin # Generate typed bindings for one file
+agimator codegen-file <file> --lang swift|swiftui|ts|react|vue|kotlin|react-native|flutter [--out <path>]
+                                                    # Generate typed bindings or framework wrappers
+agimator import <file.svg|figma.json|figma-url> [--name <name>] [--out <path>]
+                                                    # Convert SVG / Figma into theme-token-backed .agim
 agimator commands [--json] [area]                   # List Studio/MCP commands
 agimator run <command> '<json>' [--dry-run]         # Run a command from the shell
 agimator mcp                                        # Run MCP server over stdio
+agimator mcp --http [--port 4143] [--token <tok>]   # Run Streamable HTTP MCP server for remote/cloud agents
 agimator mcp --list                                 # List MCP tools + schemas
 agimator mcp --call <tool> '<json>' [--out a.png]   # Invoke one MCP tool from the shell
 ```
@@ -156,7 +161,9 @@ Pass `--root <dir>` (or set `AGIMATOR_ROOT`) to target a specific workspace from
 |---|---|
 | `web/src/` | TypeScript runtime (`DomComponent`, `WebAnimationsPlayer`, `WebScene3DController`) & reference evaluator |
 | `swift/Sources/Agimator/` | Swift runtime (evaluator, Core Animation driver, `UIControl` components, SceneKit 3D) |
-| `android/library/` | Kotlin & Jetpack Compose runtime + JVM conformance tests |
+| `android/library/` | Kotlin & Jetpack Compose runtime + Maven Central publishing + JVM conformance tests |
+| `react-native/` | Conformance-tested React Native evaluator & component/timeline runtime (`@agimator/react-native`) |
+| `flutter/` | Conformance-tested pure-Dart evaluator & Flutter widget runtime (`agimator_flutter`) |
 | `studio/core/` | Shared command registry, undo history, workspace loader & agent staging |
 | `studio/app/` | Agimator Studio visual editor (React) |
 | `tools/bba/` | `agimator` CLI, `init` scaffolder, Studio server, MCP server, codegen & headless Chrome renderer |

@@ -1,10 +1,12 @@
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("maven-publish")
+    id("signing")
 }
 
-group = "com.brainblast"
-version = "0.1.0"
+group = (findProperty("agimatorGroup") as String?) ?: "com.agimator"
+version = (findProperty("agimatorVersion") as String?) ?: "0.1.0"
 
 android {
     namespace = "com.brainblast.animator"
@@ -18,9 +20,76 @@ android {
         compose = true
     }
 
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+            withJavadocJar()
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+publishing {
+    publications {
+        register<MavenPublication>("release") {
+            groupId = project.group.toString()
+            artifactId = "agimator-compose"
+            version = project.version.toString()
+
+            afterEvaluate {
+                from(components["release"])
+            }
+
+            pom {
+                name.set("Agimator Compose")
+                description.set("Agent-first declarative 2D, 2.5D & 3D animation and interactive component runtime (.agim) for Android Jetpack Compose.")
+                url.set("https://agimator.com")
+                licenses {
+                    license {
+                        name.set("MIT License")
+                        url.set("https://opensource.org/licenses/MIT")
+                    }
+                }
+                developers {
+                    developer {
+                        id.set("archetapp")
+                        name.set("Agimator Contributors")
+                        url.set("https://github.com/Archetapp/Agimator")
+                    }
+                }
+                scm {
+                    connection.set("scm:git:git://github.com/Archetapp/Agimator.git")
+                    developerConnection.set("scm:git:ssh://github.com:Archetapp/Agimator.git")
+                    url.set("https://github.com/Archetapp/Agimator")
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = "MavenCentral"
+            url = uri(
+                (findProperty("mavenCentralUrl") as String?)
+                    ?: "https://ossrh-staging-api.central.sonatype.com/service/local/staging/deploy/maven2/",
+            )
+            credentials {
+                username = (findProperty("mavenCentralUsername") as String?) ?: System.getenv("MAVEN_CENTRAL_USERNAME")
+                password = (findProperty("mavenCentralPassword") as String?) ?: System.getenv("MAVEN_CENTRAL_PASSWORD")
+            }
+        }
+    }
+}
+
+signing {
+    val signingKey = (findProperty("signingInMemoryKey") as String?) ?: System.getenv("MAVEN_SIGNING_KEY")
+    val signingPassword = (findProperty("signingInMemoryKeyPassword") as String?) ?: System.getenv("MAVEN_SIGNING_PASSWORD")
+    if (!signingKey.isNullOrBlank() && !signingPassword.isNullOrBlank()) {
+        useInMemoryPgpKeys(signingKey, signingPassword)
+        sign(publishing.publications)
     }
 }
 

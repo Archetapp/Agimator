@@ -10,3 +10,5 @@ studio/app/build/
 site/build/
 site/dist/
 .agents/mcp_config.json
+flutter/.dart_tool/
+flutter/pubspec.lock

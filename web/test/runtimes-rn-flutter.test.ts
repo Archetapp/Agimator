@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { checkTheme, loadDocument, type RGBA } from "../src/index.js";
+import { evaluateRnComponent, RnTimelineSession } from "../../react-native/src/index.js";
+import { reactNativeWrapperSource } from "../../tools/bba/codegen-react-native.js";
+import { flutterWrapperSource } from "../../tools/bba/codegen-flutter.js";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const FIXTURES = join(ROOT, "fixtures");
+const TOLERANCE = 1e-4;
+
+function close(actual: unknown, expected: unknown, where: string): void {
+  if (typeof expected === "number") {
+    assert.equal(typeof actual, "number", `${where}: expected number`);
+    assert.ok(Math.abs((actual as number) - expected) <= TOLERANCE, `${where}: got ${actual}, expected ${expected}`);
+    return;
+  }
+  const parts = expected as unknown[];
+  assert.ok(Array.isArray(actual) && actual.length === parts.length, `${where}: expected ${parts.length} parts`);
+  parts.forEach((p, idx) => close((actual as unknown[])[idx], p, `${where}[${idx}]`));
+}
+
+test("React Native runtime passes every Agimator timeline conformance fixture within 1e-4", () => {
+  const files = readdirSync(FIXTURES).filter((f) => f.endsWith(".bba.json")).sort();
+  assert.ok(files.length > 0);
+  for (const file of files) {
+    const doc = loadDocument(readFileSync(join(FIXTURES, file), "utf8"));
+    const expected = JSON.parse(readFileSync(join(FIXTURES, file.replace(".bba.json", ".expected.json")), "utf8")) as {
+      params?: Record<string, number>;
+      tokens?: Record<string, RGBA>;
+      timelines: Record<string, { samples: Array<{ frame: number; values: Record<string, number | number[]> }>; cues: Array<[number, string, number?]> }>;
+    };
+    for (const [tlName, want] of Object.entries(expected.timelines)) {
+      const session = new RnTimelineSession(doc, tlName, {
+        params: expected.params,
+        resolveColor: (token) => expected.tokens?.[token] ?? [0, 0, 0, 1],
+      });
+      for (const sample of want.samples) {
+        const frame = session.sample(sample.frame);
+        for (const [key, val] of Object.entries(sample.values)) {
+          const dot = key.indexOf(".");
+          const target = key.slice(0, dot);
+          const prop = key.slice(dot + 1);
+          close(frame.values[target]?.[prop], val, `${file} ${tlName}@${sample.frame} ${key}`);
+        }
+      }
+      session.reset();
+      const allCues: string[] = [];
+      for (let f = 0; f <= session.timeline.duration; f += 1) {
+        allCues.push(...session.sample(f).cues.map((c) => c.emit));
+      }
+      assert.deepEqual(allCues, want.cues.map((c) => c[1]), `${file} ${tlName}: cue order`);
+    }
+  }
+});
+
+test("React Native component evaluator resolves 2.5D extrusion, press states, theme colors, and accessibility", () => {
+  const doc = loadDocument(readFileSync(join(ROOT, "components/depthButton.bba.json"), "utf8"));
+  const theme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/brainblast.theme.json"), "utf8"))).theme!;
+
+  const idle = evaluateRnComponent(doc, { props: { title: "CONTINUE" }, input: { pressed: false }, theme, appearance: "light" });
+  const pressed = evaluateRnComponent(doc, { props: { title: "CONTINUE" }, input: { pressed: true }, theme, appearance: "light" });
+
+  assert.equal(idle.state, "idle");
+  assert.equal(pressed.state, "pressed");
+  assert.equal(idle.accessibilityRole, "button");
+  assert.equal(idle.accessibilityLabel, "CONTINUE");
+  assert.ok(idle.width > 0 && idle.height > 0);
+
+  const idleFace = idle.nodes.find((n) => n.name === "face");
+  const pressedFace = pressed.nodes.find((n) => n.name === "face");
+  assert.ok(idleFace?.extrudePlate, "idle button has 2.5D extrude plate");
+  assert.equal(pressedFace?.extrudePlate, undefined, "pressed button compresses 2.5D extrude plate");
+});
+
+test("CLI `agimator codegen-file` emits typed React Native (.tsx) and Flutter (.dart) wrappers", () => {
+  const buttonPath = join(ROOT, "components/depthButton.bba.json");
+  const buttonText = readFileSync(buttonPath, "utf8");
+  const buttonDoc = loadDocument(buttonText);
+
+  const rn = reactNativeWrapperSource(buttonDoc, "components/depthButton.bba.json", buttonText);
+  assert.match(rn, /from "react-native"/);
+  assert.match(rn, /evaluateRnComponent/);
+  assert.match(rn, /onTap\?: \(\) => void;/);
+
+  const dart = flutterWrapperSource(buttonDoc, "components/depthButton.bba.json", buttonText);
+  assert.match(dart, /package:agimator_flutter\/agimator\.dart/);
+  assert.match(dart, /class DepthButtonWidget extends StatelessWidget/);
+  assert.match(dart, /AgimatorComponentWidget/);
+
+  const cli = join(ROOT, "build/tools/bba/cli.js");
+  assert.match(execFileSync(process.execPath, [cli, "codegen-file", buttonPath, "--lang", "react-native"], { encoding: "utf8" }), /export function DepthButton/);
+  assert.match(execFileSync(process.execPath, [cli, "codegen-file", buttonPath, "--lang", "flutter"], { encoding: "utf8" }), /class DepthButtonWidget/);
+});

@@ -14,6 +14,8 @@ import { typescriptScene3DSource } from "./codegen-ts-scene3d.js";
 import { reactWrapperSource } from "./codegen-react.js";
 import { vueWrapperSource } from "./codegen-vue.js";
 import { swiftUIWrapperSource } from "./codegen-swiftui.js";
+import { reactNativeWrapperSource } from "./codegen-react-native.js";
+import { flutterWrapperSource } from "./codegen-flutter.js";
 import { swiftComponentSource } from "./codegen-swift-component.js";
 import { swiftScene3DSource } from "./codegen-swift-scene3d.js";
 import { swiftLibrarySource, swiftSource, typeName } from "./codegen-swift.js";
@@ -400,14 +402,14 @@ function catalog(args: string[]): number {
 
 const USAGE = `agimator <command> [options]
 
-  init [dir] [--force] [--no-mcp]
-                          Scaffold a new Agimator workspace (config, theme, starter component & animation, .mcp.json)
+  init [dir] [--template web|react|vue|ios|swiftui|android|react-native|flutter|all] [--force] [--no-mcp]
+                          Scaffold a new Agimator workspace with starter templates and .mcp.json
   studio [--port 4142]    Launch Agimator Studio locally for the current workspace
   validate [files]        Check .agim / .bba.json files against schema and theme tokens
   fmt [--check] [files]   Write files in canonical form, or list files that need formatting
   fixtures [--check]      Regenerate fixtures/*.expected.json from the reference evaluator
   codegen [--check]       Write typed Swift, TypeScript and Kotlin bindings
-  codegen-file <file> --lang swift|swiftui|ts|react|vue|kotlin [--out <path>]
+  codegen-file <file> --lang swift|swiftui|ts|react|vue|kotlin|react-native|flutter [--out <path>]
                           Generate standalone typed bindings or framework wrappers for one .agim file
   import <file.svg|figma.json|figma-url> [--name <name>] [--node <id>] [--out <path>] [--theme <file>]
                           Convert SVG vector artwork or Figma frames into theme-token-backed .agim components
@@ -486,6 +488,10 @@ function codegenFile(args: string[]): number {
     output = vueWrapperSource(doc, basename(absPath), text);
   } else if (lang === "swiftui") {
     output = swiftUIWrapperSource(doc, basename(absPath), text);
+  } else if (lang === "react-native" || lang === "rn") {
+    output = reactNativeWrapperSource(doc, basename(absPath), text);
+  } else if (lang === "flutter" || lang === "dart") {
+    output = flutterWrapperSource(doc, basename(absPath), text);
   } else if (doc.scene3d) {
     if (lang === "ts" || lang === "typescript") output = typescriptScene3DSource(doc, basename(absPath));
     else if (lang === "kotlin") output = kotlinScene3DSource(doc, basename(absPath));

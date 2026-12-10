@@ -23,6 +23,10 @@
       "types": "./build/studio/core/index.d.ts",
       "import": "./build/studio/core/index.js"
     },
+    "./react-native": {
+      "types": "./build/react-native/src/index.d.ts",
+      "import": "./build/react-native/src/index.js"
+    },
     "./schema": "./spec/bba.schema.json"
   },
   "bin": {
@@ -30,6 +34,7 @@
   },
   "files": [
     "build/web/src",
+    "build/react-native/src",
     "build/studio/core",
     "build/tools/bba",
     "studio/app/index.html",
