@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object DepthButton {
     const val NAME: String = "depthButton"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** primary is the filled call to action; secondary the bordered card fill; neutral the borderless surfaces.grouped fill; destructive the wrong-answer red fill with a 28% darker ledge, as the question feedback Continue button (iOS regularTinted depthDarkeningOpacity 0.28); success the green CHECK or correct-answer fill */

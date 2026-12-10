@@ -17,7 +17,7 @@ import {
 } from "../src/index.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const APP_THEME = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/brainblast.theme.json"), "utf8"))).theme!;
+const APP_THEME = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"))).theme!;
 const component = (name: string): RawComponent => (JSON.parse(readFileSync(join(ROOT, "components", `${name}.bba.json`), "utf8")) as { component: RawComponent }).component;
 const measure = (text: string, style: string, maxWidth: number): [number, number] => {
   const lineHeight = { "type.chatChip": 18, "type.widgetSlot": 20.29, "type.widgetPill": 14.32, "type.chatBody": 20.29, "type.chatRowCaption": 13.13, "type.chatRowValue": 17.9 }[style] ?? 20;

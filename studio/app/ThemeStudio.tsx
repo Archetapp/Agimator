@@ -256,7 +256,7 @@ export function ThemeSidebar(): ReactElement {
       </div>
       <div style={{ padding: "8px 12px", borderTop: "1px solid var(--s-border-subtle)" }}>
         <div className="note" style={{ fontSize: 10 }}>
-          <code>theme/brainblast.theme.json</code>
+          <code>theme/agimator.theme.json</code>
         </div>
       </div>
     </aside>
@@ -986,7 +986,7 @@ export function ThemeInspector(): ReactElement {
           <b>{theme.name} Theme</b>
         </div>
         <div className="note">
-          Click any color, font, text style, radius, spacing, shadow, or motion preset to edit it live. Changes immediately update every component preview and save to <code>theme/brainblast.theme.json</code> on ⌘S.
+          Click any color, font, text style, radius, spacing, shadow, or motion preset to edit it live. Changes immediately update every component preview and save to <code>theme/agimator.theme.json</code> on ⌘S.
         </div>
         <div className="chips">
           <span className="code-pill">{Object.keys(theme.colors).length} colors</span>

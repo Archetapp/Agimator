@@ -9,7 +9,7 @@ import { CHROME } from "../../tools/bba/render-frame.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const source = (name: string) => readFileSync(join(ROOT, "components", `${name}.bba.json`), "utf8");
-const themeJson = () => JSON.parse(readFileSync(join(ROOT, "theme/brainblast.theme.json"), "utf8"));
+const themeJson = () => JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"));
 
 /** Mounts real DomComponents in headless Chrome and reports what the page shows. */
 async function inBrowser<T>(script: string, after?: (page: import("puppeteer-core").Page, value: T) => Promise<T>): Promise<T> {

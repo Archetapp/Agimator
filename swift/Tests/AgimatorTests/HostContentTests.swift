@@ -9,7 +9,7 @@
   final class HostContentTests: XCTestCase {
     private func document(_ name: String) throws -> BBADocument {
       let url = ConformanceTests.root.appendingPathComponent("components/\(name).bba.json")
-      let themeURL = ConformanceTests.root.appendingPathComponent("theme/brainblast.theme.json")
+      let themeURL = ConformanceTests.root.appendingPathComponent("theme/agimator.theme.json")
       let theme = try BBATheme(json: String(contentsOf: themeURL, encoding: .utf8))
       return try BBADocument(json: String(contentsOf: url, encoding: .utf8)).themed(theme)
     }

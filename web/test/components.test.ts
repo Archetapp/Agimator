@@ -50,7 +50,7 @@ function closeLooks(actual: Record<string, Look>, expected: Record<string, Look>
 }
 
 const APP_FIXTURES = join(ROOT, "fixtures/app-components");
-const APP_THEME = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/brainblast.theme.json"), "utf8"))).theme!;
+const APP_THEME = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"))).theme!;
 
 test("mobile trial banners contain every visible call to action and clip inactive variants", () => {
   const component = loadDocument(readFileSync(join(ROOT, "components/trialBanner.bba.json"), "utf8")).component!;

@@ -6,7 +6,7 @@ import Foundation
 public enum TvStand {
   public static let documentName = "tvStand"
 
-  /// The file as bundled in `brainblast.bba`.
+  /// The file as bundled in `agimator.bundle.json`.
   public static var bundled: Result<BBADocument, any Error> { BBALibrary.bundled(named: "tvStand") }
 
   /// The file to build from: a live edit pushed in by a DEBUG editor link, else the bundled copy.

@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object TierLogo {
     const val NAME: String = "tierLogo"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** SAT pillar tier displayed by the logo. */

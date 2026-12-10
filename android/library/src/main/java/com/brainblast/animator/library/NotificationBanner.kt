@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object NotificationBanner {
     const val NAME: String = "notificationBanner"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** invite shows the avatar and the Decline and Accept buttons */

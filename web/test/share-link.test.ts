@@ -18,7 +18,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
 test("shareable Studio links compress and round-trip components and 3D scenes cleanly", async () => {
   const buttonRaw = JSON.parse(readFileSync(join(ROOT, "components/depthButton.bba.json"), "utf8")) as JsonObject;
-  const themeRaw = JSON.parse(readFileSync(join(ROOT, "theme/brainblast.theme.json"), "utf8")) as JsonObject;
+  const themeRaw = JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8")) as JsonObject;
 
   const token = await encodeSharePayload({
     v: 1,

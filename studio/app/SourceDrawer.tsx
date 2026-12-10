@@ -6,7 +6,7 @@ import { run, toast, update, updateTheme, useStudio } from "./store.js";
 
 /**
  * Slide-over JSON Source Inspector & Editor (⌘E): lets a human inspect and edit
- * 100% of any document (or `brainblast.theme.json` when in Theme) with live validation and one-click Apply.
+ * 100% of any document (or `agimator.theme.json` when in Theme) with live validation and one-click Apply.
  */
 export function SourceDrawer(): ReactElement | null {
   const { sourceOpen, area, selection, documents, themeRaw } = useStudio();
@@ -102,7 +102,7 @@ export function SourceDrawer(): ReactElement | null {
   };
 
   const close = () => update({ sourceOpen: false });
-  const title = isTheme ? "theme/brainblast.theme.json" : document ? `${document.name}.bba.json` : "JSON Source";
+  const title = isTheme ? "theme/agimator.theme.json" : document ? `${document.name}.agim` : "JSON Source";
 
   return (
     <div

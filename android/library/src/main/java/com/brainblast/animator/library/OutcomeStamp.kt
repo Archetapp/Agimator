@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object OutcomeStamp {
     const val NAME: String = "outcomeStamp"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** The component's states, for `forcedState`. */

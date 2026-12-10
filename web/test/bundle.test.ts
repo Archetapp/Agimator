@@ -8,8 +8,8 @@ import { checkTheme, componentLooks, componentTransition, layoutComponent, loadB
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
-test("dist/brainblast.bba is current and loads with every document", () => {
-  const text = readFileSync(join(ROOT, "dist/brainblast.bba"), "utf8");
+test("dist/agimator.bundle.json is current and loads with every document", () => {
+  const text = readFileSync(join(ROOT, "dist/agimator.bundle.json"), "utf8");
   assert.equal(text, bundleText(ROOT), "run `npm run bba -- build`");
   const bundle = loadBundle(text);
   for (const name of ["depthButton", "pathCoinDropIn", "cardConfetti", "coinLightning", "levelUpBurst"]) {
@@ -19,7 +19,7 @@ test("dist/brainblast.bba is current and loads with every document", () => {
 });
 
 test("theme colors resolve per appearance", () => {
-  const { theme } = loadBundle(readFileSync(join(ROOT, "dist/brainblast.bba"), "utf8"));
+  const { theme } = loadBundle(readFileSync(join(ROOT, "dist/agimator.bundle.json"), "utf8"));
   assert.deepEqual(themeColor(theme, "shared.button.primaryBackground", "light"), [42 / 255, 107 / 255, 1, 1]);
   assert.deepEqual(themeColor(theme, "shared.surfaces.page", "dark"), [23 / 255, 23 / 255, 26 / 255, 1]);
   assert.equal(themeColor(theme, "shared.border.default", "dark")![3], 0x2e / 255);
@@ -36,7 +36,7 @@ test("theme colors resolve per appearance", () => {
 });
 
 test("bundled timelines take their colors from the theme in the current appearance", () => {
-  const { documents } = loadBundle(readFileSync(join(ROOT, "dist/brainblast.bba"), "utf8"));
+  const { documents } = loadBundle(readFileSync(join(ROOT, "dist/agimator.bundle.json"), "utf8"));
   const lightning = (appearance: "light" | "dark") => {
     setAppearance(appearance);
     return prepareTimeline(documents.coinLightning!, "strike0").nodes[0]!.shape.fill;
@@ -52,7 +52,7 @@ test("themes report bad colors with paths", () => {
 });
 
 test("theme radii, spacing, shadows, and motion tokens drive components live", () => {
-  const { theme, documents } = loadBundle(readFileSync(join(ROOT, "dist/brainblast.bba"), "utf8"));
+  const { theme, documents } = loadBundle(readFileSync(join(ROOT, "dist/agimator.bundle.json"), "utf8"));
   const button = documents.depthButton!.component!;
   const props = resolveProps(button, { title: "PLAY" });
   const colors = themeColorResolver(theme, "light");

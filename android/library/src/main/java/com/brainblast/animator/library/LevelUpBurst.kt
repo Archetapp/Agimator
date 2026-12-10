@@ -14,7 +14,7 @@ import com.brainblast.animator.rememberAnimatorPlayer
 object LevelUpBurst {
     const val NAME: String = "levelUpBurst"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** The file's timelines. */

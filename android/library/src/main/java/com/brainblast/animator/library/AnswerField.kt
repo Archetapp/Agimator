@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object AnswerField {
     const val NAME: String = "answerField"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** typing: focused with text in it */

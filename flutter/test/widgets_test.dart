@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   testWidgets('AgimatorComponentWidget renders depthButton and fires tap event', (tester) async {
     final docText = File('../components/depthButton.bba.json').readAsStringSync();
-    final themeText = File('../theme/brainblast.theme.json').readAsStringSync();
+    final themeText = File('../theme/agimator.theme.json').readAsStringSync();
     final doc = loadAgimDocument(docText);
     final theme = parseAgimTheme(themeText);
 
@@ -36,7 +36,7 @@ void main() {
 
   testWidgets('AgimatorAnimationWidget plays confettiBurst and emits cues', (tester) async {
     final docText = File('../animations/confettiBurst.bba.json').readAsStringSync();
-    final themeText = File('../theme/brainblast.theme.json').readAsStringSync();
+    final themeText = File('../theme/agimator.theme.json').readAsStringSync();
     final doc = loadAgimDocument(docText);
     final theme = parseAgimTheme(themeText);
 

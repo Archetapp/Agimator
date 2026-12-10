@@ -127,7 +127,7 @@ final class Scene3DConformanceTests: XCTestCase {
 
     // Verify component-backed offscreen texture rendering (spec/scene3d.md §4 `component:<name>`).
     let compURL = Self.root.appendingPathComponent("components/depthButton.bba.json")
-    let themeURL = Self.root.appendingPathComponent("theme/brainblast.theme.json")
+    let themeURL = Self.root.appendingPathComponent("theme/agimator.theme.json")
     let theme = try BBATheme(json: String(contentsOf: themeURL, encoding: .utf8))
     let compDoc = try BBADocument(json: String(contentsOf: compURL, encoding: .utf8)).themed(theme)
     let compTexture = BBAComponentTextureRenderer.render(

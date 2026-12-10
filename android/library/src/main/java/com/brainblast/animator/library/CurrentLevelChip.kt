@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object CurrentLevelChip {
     const val NAME: String = "currentLevelChip"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** Which way the current level is */

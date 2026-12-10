@@ -76,7 +76,7 @@ export function kotlinComponentSource(doc: Document, sourcePath: string, sourceT
     `object ${type} {`,
     `    const val NAME: String = "${doc.name}"`,
     "",
-    "    /** The file as bundled in `brainblast.bba`. */",
+    "    /** The file as bundled in `agimator.bundle.json`. */",
     "    val document: Document by lazy { AnimatorLibrary.bundled(NAME) }",
     "",
     ...props

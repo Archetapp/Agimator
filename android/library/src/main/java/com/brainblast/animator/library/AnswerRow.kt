@@ -17,7 +17,7 @@ import com.brainblast.animator.TextStyleResolver
 object AnswerRow {
     const val NAME: String = "answerRow"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** right: the YOU row of a correct answer, and the ANSWER row. wrong: the YOU row of a wrong answer */

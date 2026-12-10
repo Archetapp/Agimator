@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object LevelButton {
     const val NAME: String = "levelButton"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** What the face shows instead of the number: lock for paywalled and other-day levels; glyph for the host's symbol in the glyph slot (a practice test's SF Symbol on iOS) */

@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object LockIcon {
     const val NAME: String = "lockIcon"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** neutral is accents.neutral.hare; selected is the option's button.selectedBackground; correct and incorrect are status.answer colors */

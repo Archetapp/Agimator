@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object StatsChip {
     const val NAME: String = "statsChip"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** stopwatch: the drawn study-time glyph; flame: the streak flame art (grey while not active); slot: the host's icon in the iconSlot part */

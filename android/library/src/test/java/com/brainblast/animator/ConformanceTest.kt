@@ -210,7 +210,7 @@ class GeneratedLibraryTest {
 
     @Test
     fun theEmbeddedBundleIsTheBuiltOne() {
-        assertEquals(File(root, "dist/brainblast.bba").readText().trimEnd(), com.brainblast.animator.library.AnimatorLibrary.bundleText)
+        assertEquals(File(root, "dist/agimator.bundle.json").readText().trimEnd(), com.brainblast.animator.library.AnimatorLibrary.bundleText)
     }
 
     @Test

@@ -1,10 +1,10 @@
 # BrainblastAnimator theme and bundle, version 0
 
-The app's colors, text styles, components and animations ship as **one file**, `brainblast.bba`, which every runtime reads. Hosts no longer resolve colors or fonts: a `token:` value resolves against the bundle's theme for the current appearance. This file extends [format.md](format.md) and [components.md](components.md).
+The app's colors, text styles, components and animations ship as **one file**, `agimator.bundle.json` (or legacy `.bba`), which every runtime reads. Hosts no longer resolve colors or fonts: a `token:` value resolves against the bundle's theme for the current appearance. This file extends [format.md](format.md) and [components.md](components.md).
 
 ## 1. Theme
 
-`theme/brainblast.theme.json` is the source of truth for the app's colors and text styles.
+`theme/agimator.theme.json` is the source of truth for the app's colors and text styles.
 
 ```json
 {
@@ -33,7 +33,7 @@ Each runtime has one appearance setting: `light`, `dark` or follow the system (t
 
 ## 3. Bundle
 
-`bba build` writes `dist/brainblast.bba`: one JSON object.
+`agimator build` writes `dist/agimator.bundle.json`: one JSON object.
 
 ```json
 { "bbaBundle": 0, "version": "0.2.0", "theme": { }, "documents": { "depthButton": { }, "pathCoinDropIn": { } } }

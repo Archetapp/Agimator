@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object ChatBubble {
     const val NAME: String = "chatBubble"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** sent: the student's message (chat.sentBubble, right). received: Tutor's text (gray, left) */

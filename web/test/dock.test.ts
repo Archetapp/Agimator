@@ -570,7 +570,7 @@ test("palette widget validates prefilled presets, scales, and custom palette mod
 });
 
 test("formatDesignSystemSnapshot exposes all 6 Brainblast design-system scales to the agent", () => {
-  const theme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/brainblast.theme.json"), "utf8"))).theme!;
+  const theme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"))).theme!;
   const snap = formatDesignSystemSnapshot(theme);
   assert.match(snap, /Corner Radii \(12\):.*radius\.button=14pt/);
   assert.match(snap, /Spacing \(12\):.*space\.card=14pt/);

@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object HeartsChip {
     const val NAME: String = "heartsChip"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** The component's states, for `forcedState`. */

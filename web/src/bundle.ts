@@ -35,7 +35,7 @@ export function checkBundle(json: unknown): Bundle {
   return { version: typeof raw.version === "string" ? raw.version : "", theme, documents };
 }
 
-/** Parses and checks a `brainblast.bba` file's text. */
+/** Parses and checks an `agimator.bundle.json` (or legacy `.bba`) file's text. */
 export function loadBundle(text: string): Bundle {
   return checkBundle(JSON.parse(text));
 }

@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object LevelPopover {
     const val NAME: String = "levelPopover"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** locked is the grey card with a disabled LOCKED action; every other look is tinted */

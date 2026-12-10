@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object TrialReminderPicker {
     const val NAME: String = "trialReminderPicker"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** Which reminder is picked; the continue button stays disabled until one is */

@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object GetStartedRing {
     const val NAME: String = "getStartedRing"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** card: the Home card's 36pt ring; sheet: the Get Started sheet header's 48pt ring */

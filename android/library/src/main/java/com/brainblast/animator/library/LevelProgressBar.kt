@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object LevelProgressBar {
     const val NAME: String = "levelProgressBar"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** continuous for levels of more than 10 questions, and for segmented runs past twenty */

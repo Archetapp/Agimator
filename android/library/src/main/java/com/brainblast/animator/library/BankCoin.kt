@@ -17,7 +17,7 @@ import com.brainblast.animator.TextStyleResolver
 object BankCoin {
     const val NAME: String = "bankCoin"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** The ring it banks into: its face once turned and its rim always */

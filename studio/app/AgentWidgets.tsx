@@ -3601,7 +3601,7 @@ function PaletteWidgetCard({ widget }: { widget: PaletteWidget }): ReactElement 
                 type="button"
                 className="w-btn quiet"
                 disabled={savingTheme}
-                title="Save custom hex colors as reusable Light/Dark tokens in brainblast.theme.json"
+                title="Save custom hex colors as reusable Light/Dark tokens in agimator.theme.json"
                 onClick={() => void saveCustomRolesToTheme()}
               >
                 {savingTheme ? "Saving…" : "Save to Theme"}

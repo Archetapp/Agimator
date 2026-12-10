@@ -17,7 +17,7 @@ import com.brainblast.animator.TextStyleResolver
 object TutorActionButton {
     const val NAME: String = "tutorActionButton"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** mic: nothing typed (also while a reply streams, since iOS can't send then). send: a draft to send. stop: listening, tap to stop and send */

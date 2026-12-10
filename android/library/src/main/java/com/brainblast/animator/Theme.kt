@@ -75,7 +75,7 @@ class AnimatorTheme internal constructor(
             return listOf(channel(16), channel(8), channel(0), if (hasAlpha) (value and 0xFF) / 255.0 else 1.0)
         }
 
-        /** Parses and checks a `brainblast.theme.json` file's text. Throws [LoadException]. */
+        /** Parses and checks an `agimator.theme.json` file's text. Throws [LoadException]. */
         fun load(text: String): AnimatorTheme {
             val json = try {
                 Json.parse(text)
@@ -156,7 +156,7 @@ class AnimatorBundle private constructor(val version: String, val theme: Animato
     fun document(name: String): Document? = documents[name]
 
     companion object {
-        /** Parses and checks a `brainblast.bba` file's text; every document gets the bundle's theme. Throws [LoadException]. */
+        /** Parses and checks an `agimator.bundle.json` file's text; every document gets the bundle's theme. Throws [LoadException]. */
         fun load(text: String): AnimatorBundle {
             val json = try {
                 Json.parse(text)

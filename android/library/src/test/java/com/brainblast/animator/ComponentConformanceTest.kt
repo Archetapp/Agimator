@@ -179,7 +179,7 @@ class ComponentConformanceTest {
 
     @Test
     fun theDepthButtonLoadsAndPresses() {
-        val theme = AnimatorTheme.load(File(root, "theme/brainblast.theme.json").readText())
+        val theme = AnimatorTheme.load(File(root, "theme/agimator.theme.json").readText())
         val component = Document.load(File(root, "components/depthButton.bba.json").readText()).component!!
         val props = ComponentResolver.resolveProps(component, mapOf("title" to PropValue.Text("UNLOCK NOW")))
         val layout = ComponentLayoutEngine.layout(component, props, 343.0, 800.0, theme) { text, _, _, _ -> text.length * 10.0 to 22.0 }

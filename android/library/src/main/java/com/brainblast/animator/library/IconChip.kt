@@ -17,7 +17,7 @@ import com.brainblast.animator.TextStyleResolver
 object IconChip {
     const val NAME: String = "iconChip"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** settings and subject draw their glyph; slot shows the host's icon in the iconSlot part */

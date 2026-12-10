@@ -17,7 +17,7 @@ import com.brainblast.animator.TextStyleResolver
 object LevelIcon {
     const val NAME: String = "levelIcon"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** Which flat section, prestige, or SAT topic logo to display. */

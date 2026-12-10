@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object WidgetCard {
     const val NAME: String = "widgetCard"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** The tag pill's tone dot (iOS makeTagPill callers): green successMark, red accents.red.deep, yellow accents.orange.deep (no yellow reaches 3:1 on grouped in Light), blue text.link; none hides the pill */

@@ -93,7 +93,7 @@ export function swiftScene3DSource(doc: Document, sourcePath: string, options: {
   const docLookupLines = options.standalone
     ? []
     : [
-        "  /// The file as bundled in `brainblast.bba`.",
+        "  /// The file as bundled in `agimator.bundle.json`.",
         `  public static var bundled: Result<BBADocument, any Error> { BBALibrary.bundled(named: ${JSON.stringify(doc.name)}) }`,
         "",
         "  /// The file to build from: a live edit pushed in by a DEBUG editor link, else the bundled copy.",

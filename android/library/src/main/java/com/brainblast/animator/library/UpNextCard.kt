@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object UpNextCard {
     const val NAME: String = "upNextCard"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** ribbon: the finish line while the day is open; card: TODAY DONE; header: the card over a PLAY AHEAD batch; block: a subject block's UP NEXT card (icon slot titleIcon, title, meta, JUMP TO); back: only the BACK TO button, a second instance under the card */

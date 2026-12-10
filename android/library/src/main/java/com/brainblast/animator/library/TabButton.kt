@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object TabButton {
     const val NAME: String = "tabButton"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** slot hides the drawn icon for the host's own glyph in iconSlot */

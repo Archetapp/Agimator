@@ -3,10 +3,10 @@ import AgimatorLibrary
 import Foundation
 import XCTest
 
-/// The embedded bundle matches `dist/brainblast.bba`, loads every document with its theme, and resolves colors per appearance.
+/// The embedded bundle matches `dist/agimator.bundle.json`, loads every document with its theme, and resolves colors per appearance.
 final class BundleTests: XCTestCase {
   func testTheEmbeddedBundleIsTheBuiltOne() throws {
-    let built = try String(contentsOf: ConformanceTests.root.appendingPathComponent("dist/brainblast.bba"), encoding: .utf8)
+    let built = try String(contentsOf: ConformanceTests.root.appendingPathComponent("dist/agimator.bundle.json"), encoding: .utf8)
     XCTAssertEqual(BBALibrary.bundleText, built.trimmingCharacters(in: .newlines))
   }
 

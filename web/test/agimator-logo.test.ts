@@ -23,7 +23,7 @@ test("components/agimatorLogo.agim stays in sync with AGIMATOR_LOGO_RAW and vali
   const fileRaw = JSON.parse(readFileSync(join(ROOT, "components/agimatorLogo.agim"), "utf8"));
   assert.deepEqual(fileRaw, AGIMATOR_LOGO_RAW);
 
-  const brainblastTheme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/brainblast.theme.json"), "utf8"))).theme;
+  const brainblastTheme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"))).theme;
   assert.ok(brainblastTheme, "workspace theme should be valid");
 
   const checked = checkDocument(fileRaw);
@@ -81,7 +81,7 @@ test("components/studioRailTab.agim stays in sync, validates, and drives all 3 w
   const fileRaw = JSON.parse(readFileSync(join(ROOT, "components/studioRailTab.agim"), "utf8"));
   assert.deepEqual(fileRaw, STUDIO_RAIL_TAB_RAW);
 
-  const brainblastTheme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/brainblast.theme.json"), "utf8"))).theme!;
+  const brainblastTheme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"))).theme!;
   const checked = checkDocument(fileRaw);
   assert.equal(checked.issues.length, 0, `unexpected issues: ${checked.issues.map((i) => `${i.path}: ${i.message}`).join("; ")}`);
 

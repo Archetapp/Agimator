@@ -1,6 +1,6 @@
 {
-  "name": "brainblast",
-  "doc": "Brainblast's design system tokens (colors, fonts, text styles, corner radii, spacing, shadows, and motion presets), the source every runtime resolves token: values from. Seeded from the Light and Dark values mirrored from iOS (shared.*), RainbowGradientTheme (brand.rainbow.*), and the component library scales.",
+  "name": "agimator",
+  "doc": "Agimator workspace design system tokens (colors, fonts, text styles, corner radii, spacing, shadows, and motion presets), the source every runtime resolves token: values from.",
   "bbaTheme": 0,
   "appearances": [
     "light",

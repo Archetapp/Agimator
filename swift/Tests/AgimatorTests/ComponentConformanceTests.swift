@@ -230,7 +230,7 @@ final class ComponentConformanceTests: XCTestCase {
 
   func testTheDepthButtonLoadsAndPresses() throws {
     let url = Self.root.appendingPathComponent("components/depthButton.bba.json")
-    let themeURL = Self.root.appendingPathComponent("theme/brainblast.theme.json")
+    let themeURL = Self.root.appendingPathComponent("theme/agimator.theme.json")
     let theme = try BBATheme(json: String(contentsOf: themeURL, encoding: .utf8))
     let component = try XCTUnwrap(
       try BBADocument(json: String(contentsOf: url, encoding: .utf8)).component)

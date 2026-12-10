@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object WidgetSlot {
     const val NAME: String = "widgetSlot"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** iOS WidgetSlotView.Fill: empty is the dashed 64 x 36 blank; filled a placed word in blue; right and wrong the checked word in green or red. Colors swap at once, as on iOS. */

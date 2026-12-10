@@ -90,7 +90,7 @@ function usedThemeTokens(raw: JsonObject, checked: Theme): {
  */
 export function appComponentHeader(doc: Document, raw: JsonObject, theme: unknown): ComponentExpected {
   const checked = checkTheme(theme).theme;
-  if (!checked) throw new Error("theme/brainblast.theme.json is not a valid theme");
+  if (!checked) throw new Error("theme/agimator.theme.json is not a valid theme");
   const component = doc.component!;
   const cases: ComponentCase[] = [];
   const seen = new Set<string>();

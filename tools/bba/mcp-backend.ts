@@ -193,12 +193,12 @@ export class AgentBackend {
     if ((await this.mode()) === "editor") {
       const { ok, json } = await post("/api/theme", { theme, label });
       if (!ok) return { ok: false, text: `Refused theme update: ${String(json.error ?? "")}\n${issuesText(json.issues as Array<{ path: string; message: string }>)}`.trim() };
-      return { ok: true, text: `Updated workspace theme live in Studio (${label}). Save in Studio (⌘S) to persist to theme/brainblast.theme.json.` };
+      return { ok: true, text: `Updated workspace theme live in Studio (${label}). Save in Studio (⌘S) to persist to theme/agimator.theme.json.` };
     }
     const workspace = loadWorkspace(this.root);
     const issues = workspace.setTheme(theme);
     if (issues.length > 0) return { ok: false, text: `Refused theme update:\n${issuesText(issues)}` };
     const savedPath = saveTheme(workspace, this.root);
-    return { ok: true, text: `Updated theme (${label}) and saved to ${savedPath ? savedPath.slice(this.root.length + 1) : "theme/brainblast.theme.json"}.` };
+    return { ok: true, text: `Updated theme (${label}) and saved to ${savedPath ? savedPath.slice(this.root.length + 1) : "theme/agimator.theme.json"}.` };
   }
 }

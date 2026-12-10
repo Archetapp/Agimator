@@ -60,7 +60,7 @@ test("React Native runtime passes every Agimator timeline conformance fixture wi
 
 test("React Native component evaluator resolves 2.5D extrusion, press states, theme colors, and accessibility", () => {
   const doc = loadDocument(readFileSync(join(ROOT, "components/depthButton.bba.json"), "utf8"));
-  const theme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/brainblast.theme.json"), "utf8"))).theme!;
+  const theme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"))).theme!;
 
   const idle = evaluateRnComponent(doc, { props: { title: "CONTINUE" }, input: { pressed: false }, theme, appearance: "light" });
   const pressed = evaluateRnComponent(doc, { props: { title: "CONTINUE" }, input: { pressed: true }, theme, appearance: "light" });

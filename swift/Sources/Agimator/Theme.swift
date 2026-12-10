@@ -223,7 +223,7 @@ extension BBATheme {
       textStyles: textStyles, radii: radii, spacing: spacing, shadows: shadows, motion: motion)
   }
 
-  /// Parses and checks a `brainblast.theme.json` file's text. Throws `BBALoadError`.
+  /// Parses and checks an `agimator.theme.json` file's text. Throws `BBALoadError`.
   public init(json text: String) throws {
     let json: JSONValue
     do {
@@ -251,7 +251,7 @@ public struct BBABundle: Sendable {
   public let theme: BBATheme
   public let documents: [String: BBADocument]
 
-  /// Parses and checks a `brainblast.bba` file's text; every document gets the bundle's theme. Throws `BBALoadError`.
+  /// Parses and checks an `agimator.bundle.json` file's text; every document gets the bundle's theme. Throws `BBALoadError`.
   public init(json text: String) throws {
     let json: JSONValue
     do {

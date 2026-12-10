@@ -191,7 +191,7 @@ const STARTERS: Record<string, StarterCard[]> = {
     },
     {
       label: "Add a custom accent palette",
-      desc: "Create new Light & Dark color tokens in brainblast.theme.json",
+      desc: "Create new Light & Dark color tokens in agimator.theme.json",
       icon: "sparkles",
       accent: "pink",
       prompt: "Help me craft a brand-new Light & Dark accent color palette for our design system. Present a customizable palette widget so I can pick or tweak the exact colors before saving them to the theme.",

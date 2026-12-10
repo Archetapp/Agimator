@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object LevelEndTab {
     const val NAME: String = "levelEndTab"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** Values of `kind`. */

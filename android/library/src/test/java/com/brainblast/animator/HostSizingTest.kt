@@ -7,7 +7,7 @@ import java.io.File
 /** A hugging component keeps its whole label when its container offers no width yet, and a host-sized slot sizes the chat bubble; ported from `web/test/dom-mount.test.ts` (the layout half: Compose hit-tests host slot content itself, as its part boxes take no pointer input). */
 class HostSizingTest {
     private val root = File(System.getProperty("bba.root") ?: "../..")
-    private val theme by lazy { AnimatorTheme.load(File(root, "theme/brainblast.theme.json").readText()) }
+    private val theme by lazy { AnimatorTheme.load(File(root, "theme/agimator.theme.json").readText()) }
     private fun component(name: String) = Document.load(File(root, "components/$name.bba.json").readText()).component!!
     private val measure = ComponentTextMeasurer { text, _, maxWidth, _ ->
         val width = text.length * 8.0

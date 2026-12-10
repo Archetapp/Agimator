@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object TrialBanner {
     const val NAME: String = "trialBanner"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** freeLevels: blue play badge, text call to action, card tap; daysLeft: orange clock and the day meter; ended: red lock; announcement: blue badge with the host's symbol (these three with a small button); levelsUsed: red lock over a full-width button; countdown: the SAT flip clock under the title over a full-width button */

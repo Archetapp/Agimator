@@ -18,7 +18,7 @@ import com.brainblast.animator.TextStyleResolver
 object TutorComposer {
     const val NAME: String = "tutorComposer"
 
-    /** The file as bundled in `brainblast.bba`. */
+    /** The file as bundled in `agimator.bundle.json`. */
     val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** idle: at rest. focused: the keyboard is up (blue rim). listening: dictation is on (red rim, waveform, the text can't be edited). inert: the Ask a question field on the Explanation page, the idle look as a button that opens the chat */
