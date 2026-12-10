@@ -18,8 +18,18 @@ let rafId = 0;
 /** Makes `playable` the one the play button and Space drive; pass null when it goes away. */
 export function setActivePlayable(playable: Playable | null, owner?: Playable): void {
   if (playable === null && owner && active !== owner) return;
-  if (playable !== active) cancelAnimationFrame(rafId);
+  const changed = playable !== active;
+  if (changed && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
   active = playable;
+  if (playable && changed) {
+    const state = current();
+    if (state.playing) {
+      startPlayback(state.frame);
+    } else {
+      const clamped = typeof playable.duration === "number" ? Math.max(0, Math.min(state.frame, playable.duration)) : state.frame;
+      update({ frame: clamped });
+    }
+  }
 }
 
 /** Current active playable's duration and fps, if any. */

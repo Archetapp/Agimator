@@ -20,7 +20,16 @@ import {
 } from "./component.js";
 import { currentAppearance, onAppearanceChange } from "./appearance.js";
 import { createShapeStroke, createPathDrawing, createSolid, css, drawPath, drawSolid, type Solid } from "./component-dom-draw.js";
-import { applyComponentTimeline, componentTimelineCues, prepareComponentTimeline, sampleComponentTimeline, type ComponentTimeline } from "./component-timeline.js";
+import {
+  applyComponentTimeline,
+  componentTimelineCues,
+  hasRootTapTrigger,
+  prepareComponentTimeline,
+  resolveComponentTrigger,
+  sampleComponentTimeline,
+  type ComponentTapLocation,
+  type ComponentTimeline,
+} from "./component-timeline.js";
 import { imageUrl } from "./images.js";
 import { themeColorResolver, themeTextStyle, type Theme } from "./theme.js";
 import type { ColorResolver, Document, Easing } from "./types.js";
@@ -148,6 +157,7 @@ export class DomComponent {
   private pressedPart: { name: string; event: string } | null = null;
   private playbackGeneration = 0;
   private playing: { timeline: ComponentTimeline; params: Record<string, number>; start: number; frame: number; frameId: number } | null = null;
+  private timelineBlend: { from: Record<string, Look>; start: number; durationMs: number } | null = null;
   private readonly stateHandlers: Array<(state: string) => void> = [];
   private readonly resizeObserver: ResizeObserver;
   private props: Record<string, PropValue>;
@@ -261,6 +271,7 @@ export class DomComponent {
     cancelAnimationFrame(this.animation);
     if (this.playing) cancelAnimationFrame(this.playing.frameId);
     this.playing = null;
+    this.timelineBlend = null;
     this.stopAppearance?.();
     this.resizeObserver.disconnect();
     if (typeof document !== "undefined") document.fonts?.removeEventListener?.("loadingdone", this.fontsLoaded);
@@ -425,10 +436,43 @@ export class DomComponent {
     step();
   }
 
-  /** Puts looks on screen, with a playing or frozen timeline frame on top. */
-  private applyLooks(looks: Record<string, Look>): void {
+  private currentRenderedLooks(looks: Record<string, Look>): Record<string, Look> {
     const playing = this.playing;
-    this.draw(playing && playing.frame >= 0 ? applyComponentTimeline(looks, sampleComponentTimeline(playing.timeline, playing.frame)) : looks);
+    const target = playing && playing.frame >= 0
+      ? applyComponentTimeline(looks, sampleComponentTimeline(playing.timeline, playing.frame))
+      : looks;
+    if (!this.timelineBlend) return target;
+    const elapsed = performance.now() - this.timelineBlend.start;
+    const rawT = this.timelineBlend.durationMs > 0 ? elapsed / this.timelineBlend.durationMs : 1;
+    if (rawT >= 1) {
+      this.timelineBlend = null;
+      return target;
+    }
+    const eased = 1 - Math.pow(1 - Math.max(0, rawT), 3);
+    return blendLooks(this.timelineBlend.from, target, eased);
+  }
+
+  /**
+   * Captures the currently rendered looks and smoothly eases into subsequent frames
+   * over `durationMs` (cubic ease-out), so switching animations mid-playback transitions
+   * cleanly instead of snapping. No-op under reduced motion.
+   */
+  blendFromCurrent(durationMs = 180): void {
+    if (this.reduceMotion || durationMs <= 0) {
+      this.timelineBlend = null;
+      return;
+    }
+    this.timelineBlend = { from: this.currentRenderedLooks(this.shown), start: performance.now(), durationMs };
+  }
+
+  /** Cancels any active timeline cross-fade immediately (for exact frame scrubbing). */
+  clearTimelineBlend(): void {
+    this.timelineBlend = null;
+  }
+
+  /** Puts looks on screen, with a playing or frozen timeline frame (and any active switch blend) on top. */
+  private applyLooks(looks: Record<string, Look>): void {
+    this.draw(this.currentRenderedLooks(looks));
   }
 
   private draw(looks: Record<string, Look>): void {
@@ -518,8 +562,12 @@ export class DomComponent {
 
   /** Shows a timeline frozen at `frame`, for previews and renders; `null` goes back to the state. */
   showTimelineFrame(name: string | null, frame = 0, params: Record<string, number> = {}): void {
-    this.stop();
-    if (name === null) return;
+    if (name === null) {
+      this.stop();
+      return;
+    }
+    this.playbackGeneration++;
+    if (this.playing) cancelAnimationFrame(this.playing.frameId);
     const timeline = prepareComponentTimeline(this.component, this.props, name, this.doc.fps, params, this.laidOutSize);
     this.playing = { timeline, params, start: 0, frame: Math.max(0, Math.min(frame, timeline.duration)), frameId: 0 };
     this.applyLooks(this.shown);
@@ -543,6 +591,7 @@ export class DomComponent {
   /** Stops a playing timeline where it is and shows the state's look. */
   stop(): void {
     this.playbackGeneration++;
+    this.timelineBlend = null;
     if (!this.playing) return;
     cancelAnimationFrame(this.playing.frameId);
     this.playing = null;
@@ -551,6 +600,27 @@ export class DomComponent {
 
   private emit(name: string, value?: number): void {
     for (const handler of this.handlers.get(name) ?? []) handler(value);
+  }
+
+  /** Emits an interaction event to host listeners and runs the first matching declarative trigger (spec §7.2). */
+  private fireInteractionEvent(name: string, tap?: ComponentTapLocation): void {
+    this.emit(name);
+    const resolved = resolveComponentTrigger(this.component, name, this.props, this.current, this.doc.fps, this.laidOutSize, tap);
+    if (resolved) this.play(resolved.timeline, resolved.params);
+  }
+
+  /** Normalized tap location `[0, 1]` within the component and optional tapped part bounds (spec §7.2). */
+  private tapLocation(clientX: number, clientY: number, partName?: string): ComponentTapLocation {
+    const clamp = (value: number) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0.5);
+    const rootBox = typeof this.element.getBoundingClientRect === "function" ? this.element.getBoundingClientRect() : null;
+    const x = rootBox && rootBox.width > 0 ? clamp((clientX - rootBox.left) / rootBox.width) : 0.5;
+    const y = rootBox && rootBox.height > 0 ? clamp((clientY - rootBox.top) / rootBox.height) : 0.5;
+    if (!partName) return { x, y, partX: x, partY: y };
+    const partEl = this.elements.get(partName);
+    const partBox = partEl && typeof partEl.getBoundingClientRect === "function" ? partEl.getBoundingClientRect() : null;
+    const partX = partBox && partBox.width > 0 ? clamp((clientX - partBox.left) / partBox.width) : x;
+    const partY = partBox && partBox.height > 0 ? clamp((clientY - partBox.top) / partBox.height) : y;
+    return { x, y, partX, partY };
   }
 
   /** Holds `part` as the pressed tap part and sets its `<event>Pressed` input, so the machine can sink that button. */
@@ -602,14 +672,14 @@ export class DomComponent {
       if (event.target !== el || (event.key !== "Enter" && event.key !== " ") || this.pressedPart?.name !== name) return;
       event.preventDefault();
       this.setPressedPart(null);
-      if (el.tabIndex === 0) this.emit(action);
+      if (el.tabIndex === 0) this.fireInteractionEvent(action);
     });
     el.addEventListener("blur", () => {
       if (this.pressedPart?.name === name) this.setPressedPart(null);
     });
     // Screen readers can activate an element by sending a click without a pointer sequence.
     el.addEventListener("click", event => {
-      if (event.detail === 0 && el.tabIndex === 0) this.emit(action);
+      if (event.detail === 0 && el.tabIndex === 0) this.fireInteractionEvent(action);
     });
   }
 
@@ -618,9 +688,11 @@ export class DomComponent {
     return target instanceof Node && target !== this.element && this.element.contains(target);
   }
 
-  /** The showing tap part under a point, if any. */
+  /** The top-most showing tap part under a point, if any (reverse drawing order, children before parents). */
   private tapPartAt(x: number, y: number): { name: string; event: string } | null {
-    for (const [name, event] of this.partTaps) {
+    const entries = [...this.partTaps];
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const [name, event] = entries[i]!;
       if (this.elements.get(name)?.tabIndex !== 0) continue;
       const box = this.elements.get(name)?.getBoundingClientRect();
       if (box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) return { name, event };
@@ -648,12 +720,14 @@ export class DomComponent {
       const part = this.pressedPart;
       if (part) {
         this.setPressedPart(null);
-        if (this.tapPartAt(event.clientX, event.clientY)?.name === part.name) this.emit(part.event);
+        if (this.tapPartAt(event.clientX, event.clientY)?.name === part.name) {
+          this.fireInteractionEvent(part.event, this.tapLocation(event.clientX, event.clientY, part.name));
+        }
         return;
       }
       if (!this.inputs.pressed) return;
       this.setInput("pressed", false);
-      if (!disabled()) this.emit("tap");
+      if (!disabled()) this.fireInteractionEvent("tap", this.tapLocation(event.clientX, event.clientY));
     });
     element.addEventListener("pointercancel", () => {
       this.setPressedPart(null);
@@ -677,7 +751,7 @@ export class DomComponent {
       this.setInput("pressed", false);
     });
     element.addEventListener("click", (event) => {
-      if (event.target === element && event.detail === 0 && this.hasRootAction() && !disabled()) this.emit("tap");
+      if (event.target === element && event.detail === 0 && this.hasRootAction() && !disabled()) this.fireInteractionEvent("tap");
     });
     element.addEventListener("keydown", (event) => {
       if (event.target !== element || !this.hasRootAction() || (event.key !== "Enter" && event.key !== " ") || event.repeat || disabled()) return;
@@ -687,11 +761,12 @@ export class DomComponent {
     element.addEventListener("keyup", (event) => {
       if (event.target !== element || (event.key !== "Enter" && event.key !== " ") || !this.inputs.pressed) return;
       this.setInput("pressed", false);
-      if (!disabled()) this.emit("tap");
+      if (!disabled()) this.fireInteractionEvent("tap");
     });
   }
 
   private hasRootAction(): boolean {
+    if (hasRootTapTrigger(this.component)) return true;
     if (!this.partTaps.size && this.component.events?.tap) return true;
     return this.component.machine.some(({ when }) => when?.pressed === true &&
       Object.entries(when).every(([key, value]) => key === "pressed" || this.props[key] === value));

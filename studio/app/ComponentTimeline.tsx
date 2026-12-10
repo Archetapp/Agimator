@@ -61,9 +61,13 @@ class ComponentTimelinePlayer implements Playable {
   private lastCue = -1;
 
   constructor(
-    private readonly components: DomComponent[],
-    private readonly timeline: ComponentTimeline,
+    private readonly getComponents: () => DomComponent[],
+    private timeline: ComponentTimeline,
   ) {}
+
+  setTimeline(next: ComponentTimeline): void {
+    this.timeline = next;
+  }
 
   get duration(): number {
     return this.timeline.duration;
@@ -73,9 +77,17 @@ class ComponentTimelinePlayer implements Playable {
     return this.timeline.fps;
   }
 
+  get loop(): boolean {
+    return this.timeline.loop;
+  }
+
   show(frame: number): void {
     this.frame = Math.max(0, Math.min(frame, this.timeline.duration));
-    for (const component of this.components) component.showTimelineFrame(this.timeline.name, this.frame);
+    const exactScrub = !current().playing;
+    for (const component of this.getComponents()) {
+      if (exactScrub) component.clearTimelineBlend();
+      component.showTimelineFrame(this.timeline.name, this.frame);
+    }
   }
 
   play(from: number, onEnd: () => void): void {
@@ -117,43 +129,89 @@ function surfaceColor(theme: Theme, token: string, appearance: "light" | "dark")
 
 /** A component's timeline on the canvas: Light and Dark live artboards at the playhead. */
 export function ComponentTimelineCanvas({ document, name }: { document: WorkspaceDocument; name: string }): ReactElement {
-  const { theme, frame, playing, previewProps: preview, componentZoom, draft } = useStudio();
+  const { theme, selection, frame, playing, previewProps: preview, componentZoom, draft } = useStudio();
   const slots = useRef<Array<HTMLDivElement | null>>([]);
+  const componentsRef = useRef<DomComponent[]>([]);
   const player = useRef<ComponentTimelinePlayer | null>(null);
+  const prevDocRef = useRef<string | null>(null);
+  const prevTimelineRef = useRef<string | null>(null);
   const rawDoc = draft?.doc === document.name ? { ...document, raw: draft.raw } : document;
   const source = JSON.stringify(rawDoc.raw);
   const allTimelines = Object.keys(componentTimelines(rawDoc));
   const compObj = isObject(rawDoc.raw.component) ? (rawDoc.raw.component as JsonObject) : undefined;
+  const states = isObject(compObj?.states) ? Object.keys(compObj.states as JsonObject) : [];
   const effectiveZoom = componentZoom ?? autoComponentZoom(compObj);
   const compact = isCompactComponent(compObj);
   const topPad = compact ? Math.max(36, Math.round(effectiveZoom * 20)) : HEADROOM;
+  const resolvedProps = previewProps(rawDoc, name);
+  const propsKey = JSON.stringify(resolvedProps);
 
+  // Mount live Light & Dark DomComponent instances once per (source, theme) so changing
+  // props, states, or switching timelines preserves real spring/easing state transitions.
   useEffect(() => {
     const { doc } = checkDocument(rawDoc.raw);
-    const timeline = prepare(rawDoc, name);
-    if (!doc || !theme || !timeline) return;
+    if (!doc || !theme) return;
     const components = (["light", "dark"] as const).map((appearance, index) => {
       const component = new DomComponent(doc as Document, {
         props: previewProps(rawDoc, name),
         theme,
         resolveColor: themeColorResolver(theme, appearance),
         resolveTextStyle: (token) => webTextStyle(theme, token),
-        reduceMotion: true,
+        reduceMotion: Boolean(draft),
       });
       component.mount(slots.current[index]!);
+      component.showState(current().selection.state);
       return component;
     });
-    const created = new ComponentTimelinePlayer(components, timeline);
+    componentsRef.current = components;
+    return () => {
+      for (const component of components) component.destroy();
+      if (componentsRef.current === components) componentsRef.current = [];
+    };
+  }, [source, theme]);
+
+  // Update props & forced state in place so Interactive Preview changes and state pills
+  // animate smoothly via declared transitions without remounting or stopping playback.
+  useEffect(() => {
+    const components = componentsRef.current;
+    if (components.length === 0) return;
+    for (const component of components) {
+      component.setProps(resolvedProps);
+      component.showState(selection.state);
+    }
+    const updatedTimeline = prepare(rawDoc, name);
+    if (updatedTimeline && player.current) {
+      player.current.setTimeline(updatedTimeline);
+      if (!current().playing) player.current.show(current().frame);
+    }
+  }, [propsKey, selection.state, source, name]);
+
+  // Register the active timeline Playable; when switching timelines mid-playback,
+  // smoothly cross-fade from the outgoing pose into the incoming animation.
+  useEffect(() => {
+    const timeline = prepare(rawDoc, name);
+    if (!timeline || !theme) return;
+    const switchedTimelineLive =
+      prevDocRef.current === document.name &&
+      prevTimelineRef.current !== null &&
+      prevTimelineRef.current !== name &&
+      current().playing;
+    if (switchedTimelineLive) {
+      for (const component of componentsRef.current) component.blendFromCurrent(180);
+    }
+    prevDocRef.current = document.name;
+    prevTimelineRef.current = name;
+
+    const created = new ComponentTimelinePlayer(() => componentsRef.current, timeline);
     player.current = created;
     setActivePlayable(created);
-    created.show(current().frame);
+    if (!current().playing) created.show(current().frame);
     return () => {
       created.pause();
-      for (const component of components) component.destroy();
       setActivePlayable(null, created);
       if (player.current === created) player.current = null;
     };
-  }, [source, name, theme, JSON.stringify(preview[document.name] ?? {})]);
+  }, [document.name, name, source, theme]);
 
   useEffect(() => {
     if (!playing) player.current?.show(frame);
@@ -189,6 +247,30 @@ export function ComponentTimelineCanvas({ document, name }: { document: Workspac
           <Icon name="components" size={12} /> Edit {document.name} Looks
         </button>
       </div>
+      {states.length > 1 ? (
+        <div className="variant-props-strip" aria-label="Component states and transitions">
+          <span className="variant-props-label">State</span>
+          <button
+            type="button"
+            className={`variant-bool-chip${selection.state === null ? " on" : ""}`}
+            title="Drive state live from props and pointer interaction"
+            onClick={() => select({ state: null })}
+          >
+            Live
+          </button>
+          {states.map((st) => (
+            <button
+              key={st}
+              type="button"
+              className={`variant-bool-chip${selection.state === st ? " on" : ""}`}
+              title={`Transition to "${st}" state`}
+              onClick={() => select({ state: st })}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div
         className="canvas-scroll"
         onPointerDown={() => select({ part: null, track: null, key: null, cue: null })}

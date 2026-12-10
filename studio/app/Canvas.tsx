@@ -546,10 +546,14 @@ class MultiDomTimelinePlayer implements Playable {
   show(frame: number): void {
     this.frame = Math.max(0, Math.min(frame, this.timeline.duration));
     const targetKey = this.getTargetKey();
+    const exactScrub = !current().playing;
     for (const [inst, tileKey] of this.getEntries()) {
       try {
         if (targetKey !== null && tileKey !== targetKey) inst.stop();
-        else inst.showTimelineFrame(this.timeline.name, this.frame);
+        else {
+          if (exactScrub) inst.clearTimelineBlend();
+          inst.showTimelineFrame(this.timeline.name, this.frame);
+        }
       } catch {
         // Ignore transient invalid state while editing
       }
@@ -604,6 +608,8 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
   const targetKeyRef = useRef<string | null>(null);
   const wasEngagedRef = useRef<boolean>(false);
   const lastRunIdRef = useRef<number>(0);
+  const prevDocNameRef = useRef<string | null>(null);
+  const prevTimelineNameRef = useRef<string | null>(null);
   const [showAllBoolProps, setShowAllBoolProps] = useState(false);
 
   useEffect(() => {
@@ -681,6 +687,17 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
       }
       return;
     }
+    const switchedTimelineLive =
+      prevDocNameRef.current === document.name &&
+      prevTimelineNameRef.current !== null &&
+      prevTimelineNameRef.current !== activeTimelineName &&
+      current().playing;
+    if (switchedTimelineLive) {
+      for (const inst of mountedRef.current.keys()) inst.blendFromCurrent(180);
+    }
+    prevDocNameRef.current = document.name;
+    prevTimelineNameRef.current = activeTimelineName;
+
     const player = new MultiDomTimelinePlayer(
       () => mountedRef.current.entries(),
       () => targetKeyRef.current,
@@ -688,7 +705,7 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
     );
     playerRef.current = player;
     setActivePlayable(player);
-    if (timelineEngaged) player.show(current().frame);
+    if (timelineEngaged && !current().playing) player.show(current().frame);
     return () => {
       player.pause();
       setActivePlayable(null, player);

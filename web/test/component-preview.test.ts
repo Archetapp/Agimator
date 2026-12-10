@@ -14,6 +14,11 @@ import {
   revealPartProps,
 } from "../../studio/app/component-preview.js";
 import {
+  activeDuration,
+  setActivePlayable,
+  type Playable,
+} from "../../studio/app/playback.js";
+import {
   current,
   defaultComponentBottomTab,
   extractPersistedView,
@@ -252,5 +257,109 @@ test("setComponentPreviewProp releases a forced state only when changing a machi
     assert.equal(current().previewProps.orbiTest, undefined);
   } finally {
     update({ documents: prev.documents, selection: prev.selection, previewProps: prev.previewProps });
+  }
+});
+
+test("switching animations while playing preserves playback and resumes on the new playable", () => {
+  const animComp = (name: string, timelines: JsonObject) => ({
+    name,
+    kind: "component" as const,
+    raw: {
+      bba: 0,
+      name,
+      fps: 60,
+      component: {
+        parts: { root: { type: "rect" } },
+        states: { idle: {} },
+        machine: [{ state: "idle" }],
+        timelines,
+      },
+    } as JsonObject,
+  });
+
+  const docA = animComp("orbiA", {
+    breathe: { duration: 180, loop: true, tracks: [] },
+    orbit: { duration: 150, tracks: [] },
+  });
+  const docB = animComp("orbiB", {
+    twist: { duration: 90, tracks: [] },
+  });
+
+  const prev = current();
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+  let nextRafId = 1;
+  globalThis.requestAnimationFrame = () => nextRafId++;
+  globalThis.cancelAnimationFrame = () => {};
+
+  const shownFrames: number[] = [];
+  const makePlayable = (duration: number, loop = false): Playable => ({
+    frame: 0,
+    duration,
+    fps: 60,
+    loop,
+    play() {},
+    pause() {},
+    show(f: number) {
+      shownFrames.push(f);
+    },
+  });
+
+  try {
+    update({
+      area: "animations",
+      loop: true,
+      playing: true,
+      frame: 42,
+      documents: { ...prev.documents, orbiA: docA, orbiB: docB },
+      selection: { doc: "orbiA", part: null, node: null, state: null, timeline: "breathe", track: null, key: null, cue: null },
+    });
+
+    // Switching timeline on the same component keeps playing and resets frame to 0.
+    select({ timeline: "orbit", track: null, key: null, cue: null });
+    assert.equal(current().playing, true);
+    assert.equal(current().frame, 0);
+    assert.equal(current().selection.timeline, "orbit");
+
+    // Registering the new playable immediately starts it from frame 0 and updates activeDuration.
+    const orbitPlayable = makePlayable(150);
+    setActivePlayable(orbitPlayable);
+    assert.equal(current().playing, true);
+    assert.equal(activeDuration()?.duration, 150);
+    assert.equal(shownFrames.at(-1), 0);
+
+    // Switching to a different animated document in Animations workspace also keeps playing.
+    update({ frame: 25 });
+    select({ doc: "orbiB", timeline: "twist" });
+    assert.equal(current().playing, true);
+    assert.equal(current().frame, 0);
+    const twistPlayable = makePlayable(90);
+    setActivePlayable(twistPlayable);
+    assert.equal(current().playing, true);
+    assert.equal(activeDuration()?.duration, 90);
+
+    // When paused, switching timelines stays paused and updates duration cleanly.
+    update({ playing: false, frame: 30 });
+    select({ doc: "orbiA", timeline: "breathe" });
+    assert.equal(current().playing, false);
+    assert.equal(current().frame, 0);
+    const breathePlayable = makePlayable(180, true);
+    setActivePlayable(breathePlayable);
+    assert.equal(current().playing, false);
+    assert.equal(activeDuration()?.duration, 180);
+
+    setActivePlayable(null);
+  } finally {
+    setActivePlayable(null);
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancelRaf;
+    update({
+      area: prev.area,
+      loop: prev.loop,
+      playing: prev.playing,
+      frame: prev.frame,
+      documents: prev.documents,
+      selection: prev.selection,
+    });
   }
 });

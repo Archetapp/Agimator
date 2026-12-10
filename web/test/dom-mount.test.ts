@@ -171,3 +171,161 @@ test("a chat bubble sizes to the host's rich content in its content part, and a 
   assert.deepEqual(result.size, [5 + 14 + 150 + 14, 10 + 44 + 10]);
   assert.equal(result.clicks, 1);
 });
+
+test("declarative tap-to-timeline triggers fire from part zones and root taps with normalized tapX/tapY", { skip: !existsSync(CHROME) && "Chrome not found" }, async () => {
+  const result = await inBrowser<Record<string, unknown>>(`(async () => {
+    ${SETUP}
+    const mascotDoc = BBA.loadDocument(JSON.stringify({
+      bba: 0,
+      name: "orbiTest",
+      fps: 60,
+      component: {
+        width: 200,
+        height: 200,
+        events: {
+          patHead: { doc: "Top tapped" },
+          pokeLeft: { doc: "Left tapped" },
+        },
+        parts: {
+          body: { type: "rect", width: 200, height: 200, fill: "token:shared.progress.fill" },
+          zoneHead: { type: "rect", width: 120, height: 50, alignX: "center", alignY: "start", tap: "patHead" },
+          zoneLeft: { type: "rect", width: 60, height: 100, alignX: "start", alignY: "center", tap: "pokeLeft" },
+        },
+        states: { idle: {} },
+        machine: [{ state: "idle" }],
+        timelines: {
+          celebrate: {
+            duration: 12,
+            hold: true,
+            tracks: [{ part: "body", field: "scale", keys: [[0, 1.25], [12, 1.25]] }],
+            cues: [{ at: 0, emit: "celebrated" }],
+          },
+          twist: {
+            duration: 12,
+            hold: true,
+            params: { dir: { default: 1 } },
+            tracks: [{ part: "body", field: "translateX", keys: [[0, "dir * 30"], [12, "dir * 30"]] }],
+            cues: [{ at: 0, emit: "twisted" }],
+          },
+          poke: {
+            duration: 12,
+            hold: true,
+            params: { tapX: { default: 0.5 }, tapY: { default: 0.5 }, dir: { default: 0 } },
+            tracks: [
+              { part: "body", field: "translateX", keys: [[0, "dir * 40"], [12, "dir * 40"]] },
+              { part: "body", field: "translateY", keys: [[0, "(tapY - 0.5) * 40"], [12, "(tapY - 0.5) * 40"]] },
+            ],
+            cues: [{ at: 0, emit: "poked" }],
+          },
+        },
+        triggers: [
+          { on: "patHead", play: "celebrate" },
+          { on: "pokeLeft", play: "twist", params: { dir: -1 } },
+          { on: "tap", play: "poke", params: { dir: "tapX * 2 - 1" } },
+        ],
+      },
+    }));
+
+    const box = document.createElement("div");
+    box.style.width = "200px";
+    document.body.append(box);
+    const orbi = new BBA.DomComponent(mascotDoc, {
+      theme: THEME,
+      resolveTextStyle: style,
+      resolveColor: () => [0.2, 0.6, 1, 1],
+      reduceMotion: true,
+    });
+    orbi.mount(box);
+    const log = [];
+    for (const ev of ["patHead", "pokeLeft", "tap", "celebrated", "twisted", "poked"]) {
+      orbi.on(ev, () => log.push(ev));
+    }
+    await frames();
+    const r = orbi.element.getBoundingClientRect();
+    window.readState = () => ({ log: log.slice(), bodyTransform: orbi.partElement("body").style.transform });
+    return {
+      headPt: [r.left + 100, r.top + 20],
+      leftPt: [r.left + 20, r.top + 100],
+      rootRightBottomPt: [r.left + 150, r.top + 150],
+    };
+  })()`, async (page, value) => {
+    const pt = (name: string) => value[name] as [number, number];
+    await page.mouse.click(...pt("headPt"));
+    const afterHead = await page.evaluate("window.readState()");
+    await page.mouse.click(...pt("leftPt"));
+    const afterLeft = await page.evaluate("window.readState()");
+    await page.mouse.click(...pt("rootRightBottomPt"));
+    const afterRoot = await page.evaluate("window.readState()");
+    return { afterHead, afterLeft, afterRoot };
+  });
+
+  const afterHead = result.afterHead as { log: string[]; bodyTransform: string };
+  const afterLeft = result.afterLeft as { log: string[]; bodyTransform: string };
+  const afterRoot = result.afterRoot as { log: string[]; bodyTransform: string };
+  assert.deepEqual(afterHead.log, ["patHead", "celebrated"]);
+  assert.ok(afterHead.bodyTransform.includes("scale(1.25, 1.25)"), `expected celebrate scale, got ${afterHead.bodyTransform}`);
+  assert.deepEqual(afterLeft.log, ["patHead", "celebrated", "pokeLeft", "twisted"]);
+  assert.ok(afterLeft.bodyTransform.includes("translate(-30px, 0px)"), `expected twist -30px, got ${afterLeft.bodyTransform}`);
+  assert.deepEqual(afterRoot.log, ["patHead", "celebrated", "pokeLeft", "twisted", "tap", "poked"]);
+  // tapX = 150/200 = 0.75 => dir = 0.5 => translateX = 20px; tapY = 150/200 = 0.75 => translateY = 10px
+  assert.ok(afterRoot.bodyTransform.includes("translate(20px, 10px)"), `expected directional poke (20px, 10px), got ${afterRoot.bodyTransform}`);
+});
+
+test("DomComponent.blendFromCurrent smoothly eases when switching timelines and clearTimelineBlend restores exact frames", { skip: !existsSync(CHROME) }, async () => {
+  const result = await inBrowser<{ atA: number; midBlend: number; exactB: number }>(`(async () => {
+    ${SETUP}
+    const doc = BBA.loadDocument(JSON.stringify({
+      bba: 0,
+      name: "blendSwitch",
+      fps: 60,
+      component: {
+        width: 100,
+        height: 100,
+        parts: { body: { type: "rect", width: 100, height: 100, fill: "token:shared.surfaces.card" } },
+        states: { idle: {} },
+        machine: [{ state: "idle" }],
+        timelines: {
+          a: { duration: 60, tracks: [{ part: "body", field: "translateX", keys: [[0, 100], [60, 100]] }] },
+          b: { duration: 60, tracks: [{ part: "body", field: "translateX", keys: [[0, 0], [60, 0]] }] },
+        },
+      },
+    }));
+
+    const box = document.createElement("div");
+    box.style.width = "100px";
+    document.body.append(box);
+    const comp = new BBA.DomComponent(doc, {
+      theme: THEME,
+      resolveTextStyle: style,
+      resolveColor: () => [0.2, 0.4, 0.9, 1],
+      reduceMotion: false,
+    });
+    comp.mount(box);
+    const readX = () => {
+      const m = comp.partElement("body").style.transform.match(/translate\\(([-0-9.]+)px/);
+      return m ? Number(m[1]) : NaN;
+    };
+
+    comp.showTimelineFrame("a", 30);
+    const atA = readX();
+
+    // Switch to timeline b with a 240ms cross-fade: mid-blend should be strictly between 0 and 100.
+    comp.blendFromCurrent(240);
+    await new Promise((r) => setTimeout(r, 40));
+    comp.showTimelineFrame("b", 2);
+    const midBlend = readX();
+
+    // Clearing the blend restores exact frame value (0).
+    comp.clearTimelineBlend();
+    comp.showTimelineFrame("b", 2);
+    const exactB = readX();
+
+    comp.destroy();
+    return { atA, midBlend, exactB };
+  })()`);
+
+  const { atA, midBlend, exactB } = result as { atA: number; midBlend: number; exactB: number };
+  assert.equal(atA, 100);
+  assert.ok(midBlend > 5 && midBlend < 95, `expected mid-blend translateX between 5 and 95, got ${midBlend}`);
+  assert.equal(exactB, 0);
+});

@@ -593,6 +593,16 @@ export function defaultComponentBottomTab(doc: WorkspaceDocument | undefined): "
   return "states";
 }
 
+/** True when a document has a playable timeline in the Animations workspace. */
+function hasPlayableTimeline(doc: WorkspaceDocument | undefined): boolean {
+  if (!doc) return false;
+  if (doc.kind === "animation") return true;
+  if (doc.kind === "component" && isObject(doc.raw.component) && isObject(doc.raw.component.timelines)) {
+    return Object.keys(doc.raw.component.timelines as JsonObject).length > 0;
+  }
+  return false;
+}
+
 /** Changes the selection; picking a different document resets the rest. Selecting a hidden variant layer automatically reveals its variant. */
 export function select(change: Partial<Selection>): void {
   update((previous) => {
@@ -617,6 +627,12 @@ export function select(change: Partial<Selection>): void {
 
     const nextDocObj = docChanged && nextSelection.doc ? previous.documents[nextSelection.doc] : undefined;
     const timelineChanged = !docChanged && change.timeline !== undefined && change.timeline !== previous.selection.timeline;
+    const keepPlayingOnDocSwitch =
+      docChanged &&
+      previous.area === "animations" &&
+      previous.playing &&
+      hasPlayableTimeline(nextDocObj);
+    const keepPlayingOnTimelineSwitch = timelineChanged && previous.playing;
     const nextBottomTab = docChanged
       ? change.timeline
         ? "timeline"
@@ -630,14 +646,14 @@ export function select(change: Partial<Selection>): void {
       ...(docChanged
         ? {
             frame: 0,
-            playing: false,
+            playing: keepPlayingOnDocSwitch,
             hoveredPart: null,
             componentPreview: null,
             componentBottomTab: nextBottomTab,
             scene3dStage: { mode: "pose", fromState: null, toState: null, action: null },
           }
         : timelineChanged
-          ? { frame: 0, playing: false }
+          ? { frame: 0, playing: keepPlayingOnTimelineSwitch }
           : {}),
     };
   });
