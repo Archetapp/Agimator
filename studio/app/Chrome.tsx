@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Icon } from "./icons.js";
 import { activeDuration, seekFrame, stepFrame, togglePlay } from "./playback.js";
-import { connectBridge, disconnectBridge, exportDocument, openPalette, redo, resetSandbox, save, select, toast, undo, update, updateDock, useStudio, type Area, type MenuItem } from "./store.js";
+import { connectBridge, createShareLink, disconnectBridge, exportDocument, openPalette, redo, resetSandbox, save, select, toast, undo, update, updateDock, useStudio, type Area, type MenuItem } from "./store.js";
 
 const AREAS: Array<{ area: Area; label: string; shortcut: string }> = [
   { area: "components", label: "Components", shortcut: "1" },
@@ -221,6 +221,74 @@ function BridgeMenu(): ReactElement | null {
   );
 }
 
+function ShareMenu({ docName }: { docName: string | null }): ReactElement {
+  const [open, setOpen] = useState(false);
+  const [includeTheme, setIncludeTheme] = useState(true);
+  const [lastUrl, setLastUrl] = useState<string | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const copyLink = async (hosted: boolean) => {
+    const res = await createShareLink({ doc: docName, includeTheme, hosted, copy: true });
+    if (res) setLastUrl(res.url);
+  };
+
+  return (
+    <div className="export-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className={`icon-button wide${open ? " on" : ""}`}
+        disabled={!docName}
+        title="Create a shareable Studio playground link with this .agim component or 3D scene embedded"
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Icon name="link" size={14} />
+        <span>Share</span>
+      </button>
+      {open ? (
+        <div className="export-pop bridge-pop" role="dialog" aria-label="Share Studio playground link">
+          <div className="export-section">Shareable Playground Link</div>
+          <p className="bridge-copy">
+            Embeds <b>{docName}</b> directly in a compressed URL hash — zero server storage, instant browser review at <code>agimator.com/studio</code>.
+          </p>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, padding: "4px 2px 8px", cursor: "pointer" }}>
+            <input type="checkbox" checked={includeTheme} onChange={(e) => setIncludeTheme(e.target.checked)} />
+            <span>Include active theme tokens</span>
+          </label>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button type="button" className="bridge-btn primary" style={{ flex: 1 }} onClick={() => void copyLink(true)}>
+              Copy agimator.com Link
+            </button>
+            <button type="button" className="bridge-mini" onClick={() => void copyLink(false)}>
+              This Origin
+            </button>
+          </div>
+          {lastUrl ? (
+            <div className="bridge-cmd" style={{ marginTop: 8 }}>
+              <code style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{lastUrl}</code>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function ExportMenu({ docName }: { docName: string | null }): ReactElement {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -241,7 +309,7 @@ function ExportMenu({ docName }: { docName: string | null }): ReactElement {
     };
   }, [open]);
 
-  const runExport = (format: "agim" | "agent" | "bundle" | "swift" | "typescript" | "kotlin", opts?: { doc?: string | null; copy?: boolean }) => {
+  const runExport = (format: "agim" | "agent" | "bundle" | "swift" | "swiftui" | "typescript" | "react" | "vue" | "kotlin", opts?: { doc?: string | null; copy?: boolean }) => {
     setOpen(false);
     void exportDocument(format, opts);
   };
@@ -325,6 +393,23 @@ function ExportMenu({ docName }: { docName: string | null }): ReactElement {
               <span className="export-row-sub">All docs + theme (agimator.agim.bundle)</span>
             </span>
           </button>
+
+          <div className="export-sep" />
+          <div className="export-section">Framework Wrappers</div>
+          <div className="export-code-grid">
+            <button type="button" className="export-code-btn" disabled={!docName} onClick={() => runExport("react", { doc: docName })}>
+              React
+              <span>.tsx</span>
+            </button>
+            <button type="button" className="export-code-btn" disabled={!docName} onClick={() => runExport("vue", { doc: docName })}>
+              Vue
+              <span>.vue</span>
+            </button>
+            <button type="button" className="export-code-btn" disabled={!docName} onClick={() => runExport("swiftui", { doc: docName })}>
+              SwiftUI
+              <span>.swift</span>
+            </button>
+          </div>
 
           <div className="export-sep" />
           <div className="export-section">Platform Bindings</div>
@@ -482,6 +567,8 @@ export function Toolbar(): ReactElement {
         </button>
 
         <BridgeMenu />
+
+        <ShareMenu docName={document?.name ?? null} />
 
         <ExportMenu docName={document?.name ?? null} />
 

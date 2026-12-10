@@ -1,10 +1,14 @@
 import { useSyncExternalStore } from "react";
-import { checkTheme, type Appearance, type Theme } from "../../web/src/index.js";
+import { checkDocument, checkTheme, type Appearance, type Theme } from "../../web/src/index.js";
 import { findPart, isObject, Workspace, type AgentWidget, type ArgSpec, type Json, type JsonObject, type StagedSummary, type WorkspaceDocument } from "../core/index.js";
 import { agentBriefForDocument, agentBriefForWorkspace } from "../../tools/bba/agent-export.js";
+import { reactWrapperSource } from "../../tools/bba/codegen-react.js";
+import { vueWrapperSource } from "../../tools/bba/codegen-vue.js";
+import { swiftUIWrapperSource } from "../../tools/bba/codegen-swiftui.js";
 import { formatDocumentText } from "../../tools/bba/format.js";
 import { BrowserSandbox } from "./browser-sandbox.js";
 import { revealPartProps } from "./component-preview.js";
+import { buildShareUrl, decodeSharePayload, encodeSharePayload, extractShareToken, HOSTED_STUDIO_URL } from "./share-link.js";
 
 /** Where Studio's workspace & MCP bridge live: same-origin local server, connected loopback bridge (from agimator.com/studio), or in-browser sandbox. */
 export interface BridgeConnection {
@@ -957,9 +961,42 @@ function enterSandboxMode(bridgeUrl: string, error: string | null = null): void 
   });
 }
 
-/** Loads the workspace: tries same-origin server, then local loopback bridge, then falls back cleanly to Browser Sandbox mode. */
+/** Loads the workspace: checks `#share=` playground links first, then local server, loopback bridge, or Browser Sandbox. */
 export async function load(): Promise<void> {
   const bridgeUrl = state.connection.url || DEFAULT_BRIDGE_URL;
+
+  // 0. If a shareable playground link (#share=... or ?share=...) is present, boot straight into it
+  if (typeof window !== "undefined") {
+    const shareToken = extractShareToken(window.location);
+    if (shareToken) {
+      try {
+        const shared = await decodeSharePayload(shareToken);
+        apiBase = "";
+        const snap = getSandbox().loadSharedDocument(shared.doc, shared.theme);
+        applyLoadedSnapshot(snap, { mode: "sandbox", url: bridgeUrl, connecting: false, error: null });
+        const targetArea: Area = shared.doc.kind === "component" ? "components" : "animations";
+        update({
+          area: targetArea,
+          ...(shared.appearance ? { appearance: shared.appearance } : {}),
+        });
+        select({
+          doc: shared.doc.name,
+          ...(shared.state ? { state: shared.state } : {}),
+          ...(shared.timeline ? { timeline: shared.timeline } : {}),
+        });
+        updateDock({
+          available: false,
+          reason: "Viewing a shared Studio playground link. Edit live in the sandbox or connect a local bridge.",
+          providersLoading: false,
+        });
+        toast(`Opened shared playground "${shared.doc.name}"`);
+        return;
+      } catch (error) {
+        toast(`Couldn't open share link: ${(error as Error).message}`, "error");
+      }
+    }
+  }
+
   const queryBridge = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("bridge") : null;
 
   // 1. If explicit ?bridge= was passed, try that first
@@ -1259,7 +1296,45 @@ export async function sendToDevice(doc: string): Promise<void> {
   toast(listeners > 0 ? `Sent ${doc} to ${listeners} device${listeners === 1 ? "" : "s"}` : `Sent ${doc} (no live devices listening)`);
 }
 
-export type ExportFormat = "agim" | "agent" | "bundle" | "swift" | "typescript" | "kotlin";
+export type ExportFormat = "agim" | "agent" | "bundle" | "swift" | "swiftui" | "typescript" | "react" | "vue" | "kotlin";
+
+/** Encodes the active `.agim` document (and optionally theme) into a shareable Studio playground URL. */
+export async function createShareLink(opts?: {
+  doc?: string | null;
+  includeTheme?: boolean;
+  hosted?: boolean;
+  copy?: boolean;
+}): Promise<{ url: string; length: number } | null> {
+  const docName = opts?.doc === undefined ? state.selection.doc : opts.doc;
+  const docObj = docName ? state.documents[docName] : undefined;
+  if (!docObj) {
+    toast("Select a component, animation, or 3D scene to share", "error");
+    return null;
+  }
+  try {
+    const token = await encodeSharePayload({
+      v: 1,
+      doc: docObj,
+      ...(opts?.includeTheme && state.themeRaw ? { theme: state.themeRaw } : {}),
+      appearance: state.appearance,
+      ...(state.selection.state ? { state: state.selection.state } : {}),
+      ...(state.selection.timeline ? { timeline: state.selection.timeline } : {}),
+    });
+    const base =
+      opts?.hosted !== false || typeof window === "undefined"
+        ? HOSTED_STUDIO_URL
+        : `${window.location.origin}${window.location.pathname}`;
+    const url = buildShareUrl(token, base);
+    if (opts?.copy !== false && typeof navigator !== "undefined" && navigator.clipboard) {
+      await navigator.clipboard.writeText(url);
+      toast(`Copied share link for ${docObj.name} (${url.length.toLocaleString()} chars)`);
+    }
+    return { url, length: url.length };
+  } catch (error) {
+    toast(`Couldn't build share link: ${(error as Error).message}`, "error");
+    return null;
+  }
+}
 
 /** Downloads or copies a `.agim` file, an agent handoff prompt, a portable `.agim.bundle`, or generated Swift/TypeScript/Kotlin bindings. */
 export async function exportDocument(
@@ -1312,6 +1387,64 @@ export async function exportDocument(
   }
 
   if (state.connection.mode === "sandbox") {
+    if (format === "agim" || format === "bundle" || format === "react" || format === "vue" || format === "swiftui") {
+      try {
+        let text: string;
+        let filename: string;
+        if (format === "bundle") {
+          const docs = doc ? { [doc]: state.documents[doc]!.raw } : Object.fromEntries(Object.values(state.documents).map((d) => [d.name, d.raw]));
+          text = `${JSON.stringify({ bbaBundle: 0, version: "0.1.0", theme: state.themeRaw, documents: docs })}\n`;
+          filename = doc ? `${doc}.agim.bundle` : "agimator.agim.bundle";
+        } else {
+          const docObj = doc ? state.documents[doc] : undefined;
+          if (!docObj) {
+            toast(`No document named "${String(doc)}"`, "error");
+            return;
+          }
+          const sourceText = formatDocumentText(JSON.stringify(docObj.raw));
+          if (format === "agim") {
+            text = sourceText;
+            filename = `${docObj.name}.agim`;
+          } else {
+            const checked = checkDocument(docObj.raw);
+            if (!checked.doc) {
+              toast(`Document "${docObj.name}" has validation issues`, "error");
+              return;
+            }
+            const src = `${docObj.kind === "component" ? "components" : "animations"}/${docObj.name}.agim`;
+            const pascal = docObj.name.replace(/(^|[-_])([a-zA-Z0-9])/g, (_, __, ch: string) => ch.toUpperCase());
+            if (format === "react") {
+              text = reactWrapperSource(checked.doc, src, sourceText);
+              filename = `${pascal}.tsx`;
+            } else if (format === "vue") {
+              text = vueWrapperSource(checked.doc, src, sourceText);
+              filename = `${pascal}.vue`;
+            } else {
+              text = swiftUIWrapperSource(checked.doc, src, sourceText);
+              filename = `${pascal}View.swift`;
+            }
+          }
+        }
+        if (opts?.copy) {
+          await navigator.clipboard.writeText(text);
+          toast(`Copied ${filename}`);
+          return;
+        }
+        const blob = new Blob([text], { type: "text/plain; charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = window.document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        window.document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        toast(`Exported ${filename}`);
+      } catch (error) {
+        toast(`Export failed: ${(error as Error).message}`, "error");
+      }
+      return;
+    }
     toast("Connect a local bridge (`npx agimator studio`) for Swift / TypeScript / Kotlin codegen export", "error");
     return;
   }

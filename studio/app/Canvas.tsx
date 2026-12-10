@@ -46,8 +46,19 @@ import { cssColor, webTextStyle } from "./theme-css.js";
 import { ThemeCanvas } from "./ThemeStudio.js";
 
 function surfaceColor(theme: Theme, token: string, appearance: Appearance): string {
-  const color = themeColor(theme, token, appearance);
-  return color ? cssColor(color) : "transparent";
+  const candidates =
+    token === "shared.surfaces.page"
+      ? [token, "surface.page"]
+      : token === "shared.text.slate"
+        ? [token, "text.secondary", "text.primary"]
+        : [token];
+  for (const candidate of candidates) {
+    const color = themeColor(theme, candidate, appearance);
+    if (color) return cssColor(color);
+  }
+  if (token === "shared.surfaces.page") return appearance === "dark" ? "#0b0e14" : "#f6f8fc";
+  if (token === "shared.text.slate") return appearance === "dark" ? "#94a3b8" : "#475569";
+  return "transparent";
 }
 
 function hexColor(theme: Theme, token: string, appearance: Appearance): string {

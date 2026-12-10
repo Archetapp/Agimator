@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { checkDocument, sampleTrack, tryPrepareTimeline, type Timeline } from "../../web/src/index.js";
 import { isObject, type Json, type JsonObject, type WorkspaceDocument } from "../core/index.js";
 import { ComponentTimelinePanel, componentTimelines } from "./ComponentTimeline.js";
+import { CurveGraphEditor } from "./EasingPicker.js";
 import { formatValue, parseValue } from "./fields.js";
 import { Icon } from "./icons.js";
 import { seekFrame, togglePlay } from "./playback.js";
@@ -383,9 +384,122 @@ function StatesPanel({ document }: { document: WorkspaceDocument }): ReactElemen
   );
 }
 
+/** Interactive Bézier & spring curve graph panel embedded directly inside Studio timelines. */
+function TimelineCurveGraphPanel({
+  document,
+  timelineName,
+  isCompTimeline,
+}: {
+  document: WorkspaceDocument;
+  timelineName: string;
+  isCompTimeline: boolean;
+}): ReactElement {
+  const { selection } = useStudio();
+  const fps = Math.max(1, Number(document.raw.fps ?? 60));
+  const raw = isCompTimeline
+    ? componentTimelines(document)[timelineName]
+    : ((document.raw.timelines as Record<string, JsonObject> | undefined)?.[timelineName]);
+  const tracks = (raw?.tracks ?? []) as JsonObject[];
+
+  if (!raw || tracks.length === 0) {
+    return (
+      <div className="note" style={{ padding: 16 }}>
+        Add a track with at least two keyframes to edit Bézier &amp; spring curves directly.
+      </div>
+    );
+  }
+
+  const activeTrackIndex =
+    selection.track !== null && tracks[selection.track] ? selection.track : 0;
+  const activeTrack = tracks[activeTrackIndex]!;
+  const keys = (activeTrack.keys ?? []) as Json[][];
+  const activeKeyIndex =
+    selection.key !== null && keys[selection.key]
+      ? Math.min(selection.key, Math.max(0, keys.length - 2))
+      : 0;
+  const key = keys[activeKeyIndex];
+  const nextKey = keys[activeKeyIndex + 1];
+
+  const startFrame = typeof key?.[0] === "number" ? key[0] : 0;
+  const endFrame = typeof nextKey?.[0] === "number" ? nextKey[0] : startFrame + 30;
+  const segmentSeconds = Math.max(0.05, (endFrame - startFrame) / fps);
+  const currentEasing = String(key?.[2] ?? "");
+
+  const trackLabel = (t: JsonObject) =>
+    isCompTimeline ? `${String(t.part)}.${String(t.field)}` : `${String(t.target)}.${String(t.prop)}`;
+
+  const commitEasing = (nextEasing: string) => {
+    const base = { doc: document.name, timeline: timelineName };
+    if (isCompTimeline) {
+      const nextKeys = keys.map((entry) => [...entry]);
+      if (!nextKeys[activeKeyIndex]) return;
+      if (nextEasing === "" || nextEasing === "linear") {
+        nextKeys[activeKeyIndex] = nextKeys[activeKeyIndex]!.slice(0, 2);
+      } else {
+        nextKeys[activeKeyIndex]![2] = nextEasing;
+      }
+      void run("component.setTrack", { ...base, track: activeTrackIndex, keys: nextKeys });
+    } else {
+      void run("key.setEase", {
+        ...base,
+        track: activeTrackIndex,
+        key: activeKeyIndex,
+        easing: nextEasing === "linear" ? "" : nextEasing,
+      });
+    }
+  };
+
+  return (
+    <div className="timeline-curve-panel">
+      <div className="timeline-curve-sidebar">
+        <div className="timeline-curve-section-title">Segments</div>
+        {tracks.map((tr, tIdx) => {
+          const tKeys = (tr.keys ?? []) as Json[][];
+          return (
+            <div key={tIdx} className="timeline-curve-track-group">
+              <div className="timeline-curve-track-name">{trackLabel(tr)}</div>
+              <div className="timeline-curve-seg-list">
+                {tKeys.slice(0, -1).map((k, kIdx) => {
+                  const isSelected = tIdx === activeTrackIndex && kIdx === activeKeyIndex;
+                  const fA = k[0];
+                  const fB = tKeys[kIdx + 1]?.[0];
+                  return (
+                    <button
+                      key={kIdx}
+                      type="button"
+                      className={`timeline-curve-seg-btn${isSelected ? " on" : ""}`}
+                      onClick={() => select({ track: tIdx, key: kIdx, cue: null })}
+                    >
+                      <span>f{String(fA)} → f{String(fB)}</span>
+                      <code>{String(k[2] ?? "linear")}</code>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="timeline-curve-main">
+        {key ? (
+          <CurveGraphEditor
+            value={currentEasing}
+            onCommit={commitEasing}
+            segmentSeconds={segmentSeconds}
+            title={`${trackLabel(activeTrack)} · f${String(key[0])} → f${String(nextKey?.[0] ?? "end")} (${segmentSeconds.toFixed(2)}s)`}
+          />
+        ) : (
+          <div className="note" style={{ padding: 14 }}>Select a keyframe segment to edit its curve.</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** The resizable bottom panel: an animation's timeline (tracks + emitters + cues) or a component's states, transitions & inline timelines. */
 export function Bottom(): ReactElement | null {
   const { documents, selection, area, bottomHeight, playbackSpeed, frame, playing, loop, componentBottomTab } = useStudio();
+  const [timelineView, setTimelineView] = useState<"tracks" | "curves">("tracks");
   const document = selection.doc ? documents[selection.doc] : undefined;
   if (area === "theme") return null;
   if (!document) return <section className="bottom" style={{ height: 140 }} />;
@@ -477,6 +591,16 @@ export function Bottom(): ReactElement | null {
 
         {!isComponent ? (
           <>
+            {timeline ? (
+              <span className="seg small" title="Switch between Tracks dope sheet and interactive Curve Graph editor">
+                <button className={timelineView === "tracks" ? "on" : ""} onClick={() => setTimelineView("tracks")}>
+                  Tracks
+                </button>
+                <button className={timelineView === "curves" ? "on" : ""} onClick={() => setTimelineView("curves")}>
+                  Curves
+                </button>
+              </span>
+            ) : null}
             {isInlineCompTimeline && timeline ? (
               <span className="bottom-transport">
                 <button className="t-btn" onClick={() => seekFrame(0)} title="Jump to start">
@@ -523,7 +647,11 @@ export function Bottom(): ReactElement | null {
 
       {isCompTimeline ? (
         timeline ? (
-          <ComponentTimelinePanel document={document} name={timeline} />
+          timelineView === "curves" ? (
+            <TimelineCurveGraphPanel document={document} timelineName={timeline} isCompTimeline />
+          ) : (
+            <ComponentTimelinePanel document={document} name={timeline} />
+          )
         ) : (
           <div className="note" style={{ padding: 16 }}>
             No timelines yet. Click <b>+ Timeline</b> to add one for pops, shakes, or reveal animations.
@@ -531,6 +659,8 @@ export function Bottom(): ReactElement | null {
         )
       ) : isComponent ? (
         <StatesPanel document={document} />
+      ) : timelineView === "curves" && timeline ? (
+        <TimelineCurveGraphPanel document={document} timelineName={timeline} isCompTimeline={false} />
       ) : (
         <AnimationTimeline document={document} />
       )}

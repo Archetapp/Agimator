@@ -16,10 +16,14 @@ import { swiftSource } from "./codegen-swift.js";
 import { typescriptComponentSource } from "./codegen-ts-component.js";
 import { typescriptScene3DSource } from "./codegen-ts-scene3d.js";
 import { typescriptSource } from "./codegen-ts.js";
+import { reactWrapperSource } from "./codegen-react.js";
+import { vueWrapperSource } from "./codegen-vue.js";
+import { swiftUIWrapperSource } from "./codegen-swiftui.js";
 import { formatDocumentText } from "./format.js";
 import { AgentChat, sanitizeAttachments, type ChatAttachment } from "./agent-chat.js";
 import { captureLiveApp, discoverHostDevices, LiveClientRegistry, type LiveCaptureReport } from "./live-app.js";
 import { isProviderId, type AuthMethod } from "./provider-auth.js";
+import { createMcpHttpController } from "./mcp-http.js";
 
 /**
  * The editor's local server. It owns the workspace and its history: the
@@ -63,6 +67,13 @@ const chat = new AgentChat(
     onThreadsChange: (threads) => event(editors, "threads", threads),
   },
 );
+
+const mcpHttp = createMcpHttpController({
+  root: ROOT,
+  path: "/mcp",
+  ...(process.env.AGIMATOR_MCP_TOKEN ? { token: process.env.AGIMATOR_MCP_TOKEN } : {}),
+  ...(process.env.AGIMATOR_MCP_CORS_ORIGIN ? { corsOrigin: process.env.AGIMATOR_MCP_CORS_ORIGIN } : {}),
+});
 
 function allowedCorsOrigin(origin: string | undefined): string | null {
   if (!origin) return null;
@@ -279,7 +290,7 @@ function exportContent(url: URL): { status: number; filename?: string; contentTy
     };
   }
 
-  if (format === "swift" || format === "typescript" || format === "kotlin") {
+  if (format === "swift" || format === "swiftui" || format === "typescript" || format === "react" || format === "vue" || format === "kotlin") {
     const checked = checkDocument(document.raw);
     if (!checked.doc) {
       return { status: 422, contentType: TYPES[".json"]!, body: JSON.stringify({ error: `Document "${document.name}" has validation issues` }) };
@@ -287,6 +298,15 @@ function exportContent(url: URL): { status: number; filename?: string; contentTy
     const doc = checked.doc;
     const src = `${document.kind === "component" ? "components" : "animations"}/${document.name}.agim`;
     const pascal = document.name.replace(/(^|[-_])([a-zA-Z0-9])/g, (_, __, ch: string) => ch.toUpperCase());
+    if (format === "react") {
+      return { status: 200, filename: `${pascal}.tsx`, contentType: "text/plain; charset=utf-8", body: reactWrapperSource(doc, src, sourceText) };
+    }
+    if (format === "vue") {
+      return { status: 200, filename: `${pascal}.vue`, contentType: "text/plain; charset=utf-8", body: vueWrapperSource(doc, src, sourceText) };
+    }
+    if (format === "swiftui") {
+      return { status: 200, filename: `${pascal}View.swift`, contentType: "text/plain; charset=utf-8", body: swiftUIWrapperSource(doc, src, sourceText) };
+    }
     if (format === "swift") {
       const code = doc.scene3d ? swiftScene3DSource(doc, src, { standalone: true }) : doc.component ? swiftComponentSource(doc, src, sourceText) : swiftSource(doc, src, sourceText);
       return { status: 200, filename: `${pascal}.swift`, contentType: "text/plain; charset=utf-8", body: code };
@@ -299,13 +319,17 @@ function exportContent(url: URL): { status: number; filename?: string; contentTy
     return { status: 200, filename: `${pascal}.kt`, contentType: "text/plain; charset=utf-8", body: code };
   }
 
-  return { status: 400, contentType: TYPES[".json"]!, body: JSON.stringify({ error: `Unknown export format "${format}". Use agim, agent, bundle, swift, typescript, or kotlin.` }) };
+  return { status: 400, contentType: TYPES[".json"]!, body: JSON.stringify({ error: `Unknown export format "${format}". Use agim, agent, bundle, swift, swiftui, typescript, react, vue, or kotlin.` }) };
 }
 
 async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
-  applyCorsHeaders(request, response);
   const url = new URL(request.url ?? "/", "http://localhost");
   const path = url.pathname;
+  if (path === "/mcp") {
+    await mcpHttp.handle(request, response);
+    return;
+  }
+  applyCorsHeaders(request, response);
   const method = request.method ?? "GET";
   if (method === "OPTIONS") {
     response.writeHead(204);
@@ -592,6 +616,6 @@ createServer((request, response) => {
 }).listen(PORT, "127.0.0.1", () => {
   console.log(`Agimator Studio bridge ready on http://127.0.0.1:${PORT}/`);
   console.log(`  Open hosted: https://agimator.com/studio?bridge=http://127.0.0.1:${PORT}`);
-  console.log(`  Open local:  http://127.0.0.1:${PORT}/  (devices listen at /live)`);
+  console.log(`  Open local:  http://127.0.0.1:${PORT}/  (devices listen at /live, HTTP MCP at /mcp)`);
 });
 

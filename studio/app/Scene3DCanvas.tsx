@@ -22,8 +22,13 @@ import { openPalette, run, select, toast, update, useStudio } from "./store.js";
 import { cssColor } from "./theme-css.js";
 
 function surfaceColor(theme: Theme, token: string, appearance: Appearance): string {
-  const color = themeColor(theme, token, appearance);
-  return color ? cssColor(color) : "transparent";
+  const candidates = token === "shared.surfaces.page" ? [token, "surface.page"] : [token];
+  for (const candidate of candidates) {
+    const color = themeColor(theme, candidate, appearance);
+    if (color) return cssColor(color);
+  }
+  if (token === "shared.surfaces.page") return appearance === "dark" ? "#0b0e14" : "#f6f8fc";
+  return "transparent";
 }
 
 function capitalize(str: string): string {

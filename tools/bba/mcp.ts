@@ -8,61 +8,86 @@ import { AgentBackend } from "./mcp-backend.js";
 import { INSTRUCTIONS, PROMPTS, TOOLS } from "./mcp-tools.js";
 import { closeRenderer } from "./render-frame.js";
 
-interface Message {
+export interface McpMessage {
   jsonrpc: "2.0";
-  id?: number | string;
+  id?: number | string | null;
   method?: string;
   params?: Record<string, unknown>;
 }
 
-const SUPPORTED_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-
-function reply(id: number | string, result: unknown): void {
-  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`);
+export interface McpResponse {
+  jsonrpc: "2.0";
+  id: number | string | null;
+  result?: unknown;
+  error?: { code: number; message: string; data?: unknown };
 }
 
-function fail(id: number | string, code: number, message: string): void {
-  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } })}\n`);
+export const SUPPORTED_MCP_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
+
+export function mcpPackageVersion(): string {
+  const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  return (JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")) as { version: string }).version;
 }
 
-async function handle(message: Message, backend: AgentBackend, root: string, version: string): Promise<void> {
-  if (message.id === undefined) return;
+/**
+ * Transport-agnostic JSON-RPC dispatcher shared by both stdio (`agimator mcp`)
+ * and Streamable HTTP (`agimator mcp --http` / Studio `/mcp`).
+ * Returns `null` for JSON-RPC notifications (messages without an `id`).
+ */
+export async function dispatchMcpMessage(
+  message: McpMessage,
+  backend: AgentBackend,
+  root: string,
+  version: string,
+): Promise<McpResponse | null> {
+  if (message.id === undefined) return null;
   const { id, method, params = {} } = message;
+  const ok = (result: unknown): McpResponse => ({ jsonrpc: "2.0", id, result });
+  const err = (code: number, text: string): McpResponse => ({ jsonrpc: "2.0", id, error: { code, message: text } });
+
   switch (method) {
     case "initialize": {
       const requested = String(params.protocolVersion ?? "");
-      return reply(id, {
-        protocolVersion: SUPPORTED_VERSIONS.includes(requested) ? requested : SUPPORTED_VERSIONS[0],
+      return ok({
+        protocolVersion: (SUPPORTED_MCP_VERSIONS as readonly string[]).includes(requested)
+          ? requested
+          : SUPPORTED_MCP_VERSIONS[0],
         capabilities: { tools: {}, prompts: {} },
         serverInfo: { name: "agimator", version },
         instructions: INSTRUCTIONS,
       });
     }
     case "ping":
-      return reply(id, {});
+      return ok({});
     case "tools/list":
-      return reply(id, { tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+      return ok({ tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
     case "tools/call": {
       const tool = TOOLS.find((candidate) => candidate.name === params.name);
-      if (!tool) return fail(id, -32602, `Unknown tool ${String(params.name)}`);
+      if (!tool) return err(-32602, `Unknown tool ${String(params.name)}`);
       try {
-        return reply(id, await tool.call((params.arguments ?? {}) as Record<string, Json>, backend, root));
+        return ok(await tool.call((params.arguments ?? {}) as Record<string, Json>, backend, root));
       } catch (error) {
-        return reply(id, { content: [{ type: "text", text: `Failed: ${(error as Error).message}` }], isError: true });
+        return ok({ content: [{ type: "text", text: `Failed: ${(error as Error).message}` }], isError: true });
       }
     }
     case "prompts/list":
-      return reply(id, { prompts: PROMPTS.map(({ name, description, arguments: args }) => ({ name, description, ...(args ? { arguments: args } : {}) })) });
+      return ok({
+        prompts: PROMPTS.map(({ name, description, arguments: args }) => ({
+          name,
+          description,
+          ...(args ? { arguments: args } : {}),
+        })),
+      });
     case "prompts/get": {
       const prompt = PROMPTS.find((candidate) => candidate.name === params.name);
-      if (!prompt) return fail(id, -32602, `Unknown prompt ${String(params.name)}`);
+      if (!prompt) return err(-32602, `Unknown prompt ${String(params.name)}`);
       const rawArgs = (params.arguments ?? {}) as Record<string, unknown>;
       const stringArgs: Record<string, string> = {};
       for (const [k, v] of Object.entries(rawArgs)) stringArgs[k] = String(v ?? "");
-      return reply(id, { description: prompt.description, messages: prompt.messages(stringArgs) });
+      return ok({ description: prompt.description, messages: prompt.messages(stringArgs) });
     }
     default:
-      return fail(id, -32601, `Method not found: ${String(method)}`);
+      return err(-32601, `Method not found: ${String(method)}`);
   }
 }
 
@@ -73,20 +98,24 @@ async function handle(message: Message, backend: AgentBackend, root: string, ver
  */
 export function startMcp(root: string): void {
   const backend = new AgentBackend(root);
-  const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-  const version = (JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")) as { version: string }).version;
+  const version = mcpPackageVersion();
   const lines = createInterface({ input: process.stdin });
   let queue = Promise.resolve();
   lines.on("line", (line) => {
     if (!line.trim()) return;
-    let message: Message;
+    let message: McpMessage;
     try {
-      message = JSON.parse(line) as Message;
+      message = JSON.parse(line) as McpMessage;
     } catch {
       process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } })}\n`);
       return;
     }
-    queue = queue.then(() => handle(message, backend, root, version)).catch((error: unknown) => console.error(error));
+    queue = queue
+      .then(async () => {
+        const response = await dispatchMcpMessage(message, backend, root, version);
+        if (response) process.stdout.write(`${JSON.stringify(response)}\n`);
+      })
+      .catch((error: unknown) => console.error(error));
   });
   lines.on("close", () => {
     void queue.then(() => closeRenderer()).then(() => process.exit(0));

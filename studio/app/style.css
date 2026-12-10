@@ -3682,3 +3682,194 @@ textarea.code:focus { outline: none; border-color: var(--s-accent); background: 
   background: var(--s-bg-control);
   border: 1px solid var(--s-border-subtle);
 }
+
+/* ── Interactive Bézier & Spring Curve Graph Editor ────────────────────── */
+.curve-graph {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--s-bg-surface);
+  border: 1px solid var(--s-border);
+}
+.curve-graph.compact { padding: 7px; gap: 6px; }
+.curve-graph-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.curve-graph-title {
+  font: 600 11px var(--s-mono);
+  color: var(--s-text);
+  margin-right: auto;
+}
+.curve-play-btn {
+  width: 24px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid var(--s-border);
+  background: var(--s-bg-subtle);
+  color: var(--s-text);
+  font-size: 10px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.curve-play-btn.on {
+  border-color: var(--s-accent);
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+}
+.curve-svg-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.curve-graph-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 6px;
+  background: var(--s-bg);
+  border: 1px solid var(--s-border);
+  user-select: none;
+  touch-action: none;
+}
+.curve-axis-label {
+  font: 500 9px var(--s-mono);
+  fill: var(--s-text-muted);
+}
+.curve-handle {
+  cursor: grab;
+  stroke: #ffffff;
+  stroke-width: 1.8;
+  transition: r 0.08s ease;
+}
+.curve-handle:active { cursor: grabbing; }
+.curve-handle.p1 { fill: var(--s-accent); }
+.curve-handle.p2 { fill: #f59e0b; }
+.curve-motion-strip {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--s-bg);
+  border: 1px solid var(--s-border);
+  overflow: hidden;
+}
+.curve-motion-dot {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #22c55e;
+  transform: translate(-50%, -50%);
+}
+.curve-metrics-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.curve-chip {
+  font: 600 10px var(--s-mono);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--s-bg-subtle);
+  border: 1px solid var(--s-border);
+}
+.curve-chip.p1 { color: var(--s-accent); }
+.curve-chip.p2 { color: #f59e0b; }
+.curve-badge {
+  font: 600 10px var(--s-mono);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+}
+.curve-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.curve-slider-row {
+  display: grid;
+  grid-template-columns: 76px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--s-text-muted);
+}
+.curve-slider-row code {
+  font: 600 10.5px var(--s-mono);
+  color: var(--s-text);
+  text-align: right;
+}
+.timeline-curve-panel {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  gap: 10px;
+  padding: 8px 10px;
+  overflow: auto;
+  height: calc(100% - 34px);
+}
+.timeline-curve-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding-right: 6px;
+  border-right: 1px solid var(--s-border);
+}
+.timeline-curve-section-title {
+  font: 700 10px var(--s-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--s-text-muted);
+}
+.timeline-curve-track-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.timeline-curve-track-name {
+  font: 600 11px var(--s-mono);
+  color: var(--s-text);
+}
+.timeline-curve-seg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.timeline-curve-seg-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--s-border);
+  background: var(--s-bg-surface);
+  color: var(--s-text-muted);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.timeline-curve-seg-btn code {
+  font: 600 10px var(--s-mono);
+  color: var(--s-text);
+  max-width: 115px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.timeline-curve-seg-btn.on {
+  border-color: var(--s-accent);
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+}
+.timeline-curve-main {
+  min-width: 0;
+  max-width: 520px;
+}

@@ -11,6 +11,9 @@ import { kotlinComponentSource } from "./codegen-kotlin-component.js";
 import { kotlinScene3DSource } from "./codegen-kotlin-scene3d.js";
 import { typescriptComponentSource } from "./codegen-ts-component.js";
 import { typescriptScene3DSource } from "./codegen-ts-scene3d.js";
+import { reactWrapperSource } from "./codegen-react.js";
+import { vueWrapperSource } from "./codegen-vue.js";
+import { swiftUIWrapperSource } from "./codegen-swiftui.js";
 import { swiftComponentSource } from "./codegen-swift-component.js";
 import { swiftScene3DSource } from "./codegen-swift-scene3d.js";
 import { swiftLibrarySource, swiftSource, typeName } from "./codegen-swift.js";
@@ -25,6 +28,9 @@ import { appComponentHeader } from "./app-component-fixtures.js";
 import { roundedRectOutline, type CornerStyle } from "../../web/src/corners.js";
 import type { JsonObject } from "../../studio/core/index.js";
 import { callMcpTool, startMcp } from "./mcp.js";
+import { runMcpHttpCli } from "./mcp-http.js";
+import { importSvgToAgim } from "./import-svg.js";
+import { fetchFigmaNode, importFigmaToAgim, parseFigmaUrl } from "./import-figma.js";
 
 function stripRootArg(argv: string[]): { rootArg?: string; args: string[] } {
   const out: string[] = [];
@@ -401,14 +407,18 @@ const USAGE = `agimator <command> [options]
   fmt [--check] [files]   Write files in canonical form, or list files that need formatting
   fixtures [--check]      Regenerate fixtures/*.expected.json from the reference evaluator
   codegen [--check]       Write typed Swift, TypeScript and Kotlin bindings
-  codegen-file <file> --lang swift|ts|kotlin [--out <path>]
-                          Generate standalone typed bindings for a single .agim file
+  codegen-file <file> --lang swift|swiftui|ts|react|vue|kotlin [--out <path>]
+                          Generate standalone typed bindings or framework wrappers for one .agim file
+  import <file.svg|figma.json|figma-url> [--name <name>] [--node <id>] [--out <path>] [--theme <file>]
+                          Convert SVG vector artwork or Figma frames into theme-token-backed .agim components
   build [--check]         Write the workspace bundle (theme + components + animations)
   commands [--json] [area]
                           List the Studio/MCP commands and their arguments
   run <command> '<json>' [--dry-run]
                           Run one command on workspace files and save what changed
   mcp                     Start the Agimator MCP server over stdio for AI coding agents
+  mcp --http [--port 4143] [--host 127.0.0.1] [--path /mcp] [--token <secret>]
+                          Start the Streamable HTTP MCP server for remote/cloud coding agents
   mcp --list              List all MCP tools and their schemas
   mcp --call <tool> '<json>' [--out file.png]
                           Call one MCP tool directly from the shell
@@ -454,15 +464,15 @@ function launchStudio(args: string[]): void {
   child.on("exit", (code) => process.exit(code ?? 0));
 }
 
-/** Generates standalone typed Swift, TypeScript, or Kotlin bindings for a single external `.bba.json` file (such as a `scene3d` file). */
+/** Generates standalone typed Swift, SwiftUI, TypeScript, React, Vue, or Kotlin bindings for a single `.agim` / `.bba.json` file. */
 function codegenFile(args: string[]): number {
   const filePath = args.find((a) => !a.startsWith("--"));
   if (!filePath) {
-    console.error("Usage: bba codegen-file <file.bba.json> --lang swift|ts|kotlin [--out <path>]");
+    console.error("Usage: agimator codegen-file <file.agim> --lang swift|swiftui|ts|react|vue|kotlin [--out <path>]");
     return 1;
   }
   const langIdx = args.indexOf("--lang");
-  const lang = langIdx >= 0 && args[langIdx + 1] ? args[langIdx + 1]! : "swift";
+  const lang = (langIdx >= 0 && args[langIdx + 1] ? args[langIdx + 1]! : "swift").toLowerCase();
   const outIdx = args.indexOf("--out");
   const outPath = outIdx >= 0 && args[outIdx + 1] ? resolve(args[outIdx + 1]!) : undefined;
 
@@ -470,16 +480,22 @@ function codegenFile(args: string[]): number {
   const text = readFileSync(absPath, "utf8");
   const doc = loadDocument(text);
   let output: string;
-  if (doc.scene3d) {
-    if (lang === "ts") output = typescriptScene3DSource(doc, basename(absPath));
+  if (lang === "react" || lang === "tsx") {
+    output = reactWrapperSource(doc, basename(absPath), text);
+  } else if (lang === "vue") {
+    output = vueWrapperSource(doc, basename(absPath), text);
+  } else if (lang === "swiftui") {
+    output = swiftUIWrapperSource(doc, basename(absPath), text);
+  } else if (doc.scene3d) {
+    if (lang === "ts" || lang === "typescript") output = typescriptScene3DSource(doc, basename(absPath));
     else if (lang === "kotlin") output = kotlinScene3DSource(doc, basename(absPath));
     else output = swiftScene3DSource(doc, basename(absPath), { standalone: true });
   } else if (doc.component) {
-    if (lang === "ts") output = typescriptComponentSource(doc, basename(absPath), text);
+    if (lang === "ts" || lang === "typescript") output = typescriptComponentSource(doc, basename(absPath), text);
     else if (lang === "kotlin") output = kotlinComponentSource(doc, basename(absPath), text);
     else output = swiftComponentSource(doc, basename(absPath), text);
   } else {
-    if (lang === "ts") output = typescriptSource(doc, basename(absPath), text);
+    if (lang === "ts" || lang === "typescript") output = typescriptSource(doc, basename(absPath), text);
     else if (lang === "kotlin") output = kotlinSource(doc, basename(absPath), text);
     else output = swiftSource(doc, basename(absPath), text);
   }
@@ -494,6 +510,80 @@ function codegenFile(args: string[]): number {
   return 0;
 }
 
+async function runImport(args: string[]): Promise<number> {
+  const flag = (name: string): string | undefined => {
+    const idx = args.indexOf(name);
+    return idx >= 0 && args[idx + 1] ? args[idx + 1] : undefined;
+  };
+  const source = args.find((a) => !a.startsWith("--"));
+  const figmaFileFlag = flag("--figma-file");
+  if (!source && !figmaFileFlag) {
+    console.error("Usage: agimator import <file.svg|figma.json|figma-url> [--name <name>] [--node <id>] [--out <path>] [--theme <theme.json>] [--token <figma-token>]");
+    return 1;
+  }
+  const themePath = flag("--theme");
+  let theme: Record<string, unknown> | null = null;
+  if (themePath) {
+    theme = JSON.parse(readFileSync(resolve(themePath), "utf8")) as Record<string, unknown>;
+  } else {
+    try {
+      theme = (readTheme(ROOT) as unknown as Record<string, unknown>) ?? null;
+    } catch {
+      theme = null;
+    }
+  }
+  const nameOpt = flag("--name");
+  const nodeOpt = flag("--node");
+  const outOpt = flag("--out");
+
+  let result;
+  const figmaUrl = source && /^https?:\/\//i.test(source) ? parseFigmaUrl(source) : null;
+  if (figmaFileFlag || figmaUrl) {
+    const token = flag("--token") ?? process.env.FIGMA_TOKEN;
+    if (!token) {
+      console.error("Importing from the Figma REST API requires --token <personal-access-token> or FIGMA_TOKEN env var.");
+      return 1;
+    }
+    const fileKey = figmaFileFlag ?? figmaUrl!.fileKey;
+    const nodeId = nodeOpt ?? figmaUrl?.nodeId;
+    const payload = await fetchFigmaNode(fileKey, { ...(nodeId ? { nodeId } : {}), token });
+    result = importFigmaToAgim(payload, { ...(nameOpt ? { name: nameOpt } : {}), ...(nodeId ? { nodeId } : {}), theme });
+  } else {
+    const abs = resolve(source!);
+    const rawText = readFileSync(abs, "utf8");
+    const inferredName = nameOpt ?? basename(abs).replace(/\.(svg|json)$/i, "");
+    if (abs.toLowerCase().endsWith(".svg") || rawText.trimStart().startsWith("<svg") || rawText.trimStart().startsWith("<?xml")) {
+      result = importSvgToAgim(rawText, { name: inferredName, theme });
+    } else {
+      const payload = JSON.parse(rawText) as unknown;
+      result = importFigmaToAgim(payload, { name: inferredName, ...(nodeOpt ? { nodeId: nodeOpt } : {}), theme });
+    }
+  }
+
+  if (result.issues.length > 0) {
+    console.error(`Import produced ${result.issues.length} validation issue(s):`);
+    for (const issue of result.issues) console.error(`  ${issue.path}: ${issue.message}`);
+  }
+
+  if (outOpt) {
+    const dest = resolve(outOpt);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, result.formatted);
+    console.log(`Imported "${result.name}" (${result.partCount} parts) -> ${display(dest)}`);
+  } else {
+    process.stdout.write(result.formatted);
+  }
+
+  const suggested = Object.entries(result.tokens.suggestedColors);
+  if (suggested.length > 0 && outOpt) {
+    console.log(`Suggested new theme colors (${suggested.length}):`);
+    for (const [tokenName, pair] of suggested) {
+      console.log(`  "${tokenName}": { "light": "${pair.light}", "dark": "${pair.dark}" }`);
+    }
+  }
+  return result.issues.length === 0 ? 0 : 1;
+}
+
 const COMMANDS: Record<string, (args: string[]) => number> = {
   init: initWorkspace,
   validate, fmt: format, fixtures, codegen, "codegen-file": codegenFile, sync, catalog, build,
@@ -504,10 +594,20 @@ const COMMANDS: Record<string, (args: string[]) => number> = {
 const [command, ...rest] = PARSED_ARGV.args;
 if (command === "mcp" && (rest[0] === "--call" || rest[0] === "--list")) {
   void callMcpTool(ROOT, rest[0] === "--list" ? ["--list"] : rest.slice(1)).then((code) => process.exit(code));
+} else if (command === "mcp" && rest.includes("--http")) {
+  void runMcpHttpCli(ROOT, rest).catch((error: unknown) => {
+    console.error((error as Error).message);
+    process.exit(1);
+  });
 } else if (command === "mcp") {
   startMcp(ROOT);
 } else if (command === "studio" || command === "editor") {
   launchStudio(rest);
+} else if (command === "import") {
+  void runImport(rest).then((code) => process.exit(code)).catch((error: unknown) => {
+    console.error((error as Error).message);
+    process.exit(1);
+  });
 } else {
   const run = command ? COMMANDS[command] : undefined;
   if (!run) {

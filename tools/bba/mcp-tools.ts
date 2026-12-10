@@ -30,6 +30,11 @@ import { swiftSource } from "./codegen-swift.js";
 import { typescriptComponentSource } from "./codegen-ts-component.js";
 import { typescriptScene3DSource } from "./codegen-ts-scene3d.js";
 import { typescriptSource } from "./codegen-ts.js";
+import { reactWrapperSource } from "./codegen-react.js";
+import { vueWrapperSource } from "./codegen-vue.js";
+import { swiftUIWrapperSource } from "./codegen-swiftui.js";
+import { importSvgToAgim } from "./import-svg.js";
+import { importFigmaToAgim } from "./import-figma.js";
 import { formatDocumentText } from "./format.js";
 import { formatLiveAppsList } from "./live-app.js";
 import type { AgentBackend } from "./mcp-backend.js";
@@ -394,10 +399,10 @@ const readTools: Tool[] = [
   },
   {
     name: "codegen_preview",
-    description: "Generates typed Swift, TypeScript, or Kotlin host integration code for any workspace document (component, animation, or scene3d) without writing to disk.",
+    description: "Generates typed Swift, SwiftUI, TypeScript, React, Vue, or Kotlin host integration code for any workspace document (component, animation, or scene3d) without writing to disk.",
     inputSchema: schema({
       doc: docProperty,
-      target: { type: "string", enum: ["swift", "typescript", "kotlin"], description: "Target language" },
+      target: { type: "string", enum: ["swift", "swiftui", "typescript", "react", "vue", "kotlin"], description: "Target language or framework wrapper" },
     }, ["doc", "target"]),
     async call(args, backend) {
       const { document, missing } = await documentOrError(backend, args.doc);
@@ -405,9 +410,12 @@ const readTools: Tool[] = [
       const checked = checkDocument(document!.raw);
       if (!checked.doc) return text(`Document "${document!.name}" has validation issues.`, true);
       const doc = checked.doc;
-      const src = `${document!.kind === "component" ? "components" : "animations"}/${document!.name}.bba.json`;
+      const src = `${document!.kind === "component" ? "components" : "animations"}/${document!.name}.agim`;
       const sourceText = formatDocumentText(JSON.stringify(document!.raw));
       const target = String(args.target);
+      if (target === "react") return text(reactWrapperSource(doc, src, sourceText));
+      if (target === "vue") return text(vueWrapperSource(doc, src, sourceText));
+      if (target === "swiftui") return text(swiftUIWrapperSource(doc, src, sourceText));
       if (doc.scene3d) {
         if (target === "swift") return text(swiftScene3DSource(doc, src, { standalone: true }));
         if (target === "typescript") return text(typescriptScene3DSource(doc, src));
@@ -969,6 +977,76 @@ const writeTools: Tool[] = [
           "",
           `Title: ${title}`,
           `Labels: ${labels.join(", ")}`,
+        ].join("\n"),
+      );
+    },
+  },
+  {
+    name: "import_svg",
+    description: "Converts SVG vector markup into a validated, theme-token-backed .agim component. Optionally creates/updates the component directly in the workspace.",
+    inputSchema: schema({
+      svg: { type: "string", description: "Raw <svg>…</svg> XML markup" },
+      name: { type: "string", description: "CamelCase component name (e.g. 'badgeIcon')" },
+      save: { type: "boolean", description: "When true, creates the imported component in the active workspace via document.create + apply_patch" },
+    }, ["svg"]),
+    async call(args, backend) {
+      const workspace = await backend.workspace();
+      const theme = workspace.theme ? checkTheme(workspace.theme).theme : null;
+      const result = importSvgToAgim(String(args.svg ?? ""), {
+        ...(typeof args.name === "string" && args.name.trim() ? { name: args.name.trim() } : {}),
+        theme,
+      });
+      if (result.issues.length > 0) {
+        return text(`SVG import had validation issues:\n${result.issues.map((i) => `- ${i.path}: ${i.message}`).join("\n")}`, true);
+      }
+      if (args.save === true) {
+        const res = await backend.run("document.create", { name: result.name, kind: "component", doc: String(result.raw.doc ?? "") });
+        if (!res.ok) return text(res.text, true);
+        const patchRes = await backend.run("document.patch", { doc: result.name, patch: { component: result.raw.component as Json } });
+        if (!patchRes.ok) return text(patchRes.text, true);
+      }
+      const suggested = Object.keys(result.tokens.suggestedColors);
+      return text(
+        [
+          `Imported SVG "${result.name}" (${result.partCount} parts, ${Object.keys(result.tokens.matchedColors).length} matched theme colors${suggested.length > 0 ? `, ${suggested.length} suggested new tokens: ${suggested.join(", ")}` : ""}).`,
+          "",
+          result.formatted,
+        ].join("\n"),
+      );
+    },
+  },
+  {
+    name: "import_figma",
+    description: "Converts a Figma frame, component, or component set JSON payload (from Figma REST API or plugin export) into a validated, theme-token-backed .agim component.",
+    inputSchema: schema({
+      figma: { type: "object", description: "Figma REST API JSON (file, nodes map, or single FRAME/COMPONENT/COMPONENT_SET node)" },
+      name: { type: "string", description: "CamelCase component name" },
+      nodeId: { type: "string", description: "Optional Figma node ID to extract" },
+      save: { type: "boolean", description: "When true, creates the imported component in the active workspace" },
+    }, ["figma"]),
+    async call(args, backend) {
+      const workspace = await backend.workspace();
+      const theme = workspace.theme ? checkTheme(workspace.theme).theme : null;
+      const result = importFigmaToAgim(args.figma, {
+        ...(typeof args.name === "string" && args.name.trim() ? { name: args.name.trim() } : {}),
+        ...(typeof args.nodeId === "string" && args.nodeId.trim() ? { nodeId: args.nodeId.trim() } : {}),
+        theme,
+      });
+      if (result.issues.length > 0) {
+        return text(`Figma import had validation issues:\n${result.issues.map((i) => `- ${i.path}: ${i.message}`).join("\n")}`, true);
+      }
+      if (args.save === true) {
+        const res = await backend.run("document.create", { name: result.name, kind: "component", doc: String(result.raw.doc ?? "") });
+        if (!res.ok) return text(res.text, true);
+        const patchRes = await backend.run("document.patch", { doc: result.name, patch: { component: result.raw.component as Json } });
+        if (!patchRes.ok) return text(patchRes.text, true);
+      }
+      const suggested = Object.keys(result.tokens.suggestedColors);
+      return text(
+        [
+          `Imported Figma "${result.name}" (${result.partCount} parts, ${Object.keys(result.tokens.matchedColors).length} matched theme colors${suggested.length > 0 ? `, ${suggested.length} suggested new tokens: ${suggested.join(", ")}` : ""}).`,
+          "",
+          result.formatted,
         ].join("\n"),
       );
     },
