@@ -27,6 +27,14 @@
       "scalesWith": "headline",
       "doc": "Depth button titles"
     },
+    "type.railLabel": {
+      "font": "text",
+      "size": 9.5,
+      "weight": 600,
+      "lineHeight": 11,
+      "tracking": 0.1,
+      "doc": "Agimator Studio left navigation rail tab label"
+    },
     "type.buttonCompact": {
       "font": "rounded",
       "size": 15,
@@ -1136,6 +1144,31 @@
       "light": "#93c5fd",
       "dark": "#93c5fd",
       "doc": "Agimator Motion Echo timeline playhead glow"
+    },
+    "studio.rail.control": {
+      "light": "#eef0f4",
+      "dark": "#202531",
+      "doc": "Studio nav rail button hover surface"
+    },
+    "studio.rail.accent": {
+      "light": "#2563eb",
+      "dark": "#3b82f6",
+      "doc": "Studio nav rail active icon and label color"
+    },
+    "studio.rail.accentSoft": {
+      "light": "#2563eb1a",
+      "dark": "#3b82f629",
+      "doc": "Studio nav rail active pill fill"
+    },
+    "studio.rail.muted": {
+      "light": "#6b7280",
+      "dark": "#94a3b8",
+      "doc": "Studio nav rail resting icon and label color"
+    },
+    "studio.rail.ink": {
+      "light": "#111827",
+      "dark": "#f3f4f6",
+      "doc": "Studio nav rail hovered icon and label color"
     }
   },
   "radii": {

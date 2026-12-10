@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { renderShareOgSvg } from "../../tools/bba/og-render.js";
 import { AgimatorLogo } from "./AgimatorLogo.js";
+import { StudioRailTab } from "./StudioRailTab.js";
 import { Icon } from "./icons.js";
 import { STUDIO_SHORTCUT_GROUPS } from "./keyboard.js";
 import { activeDuration, seekFrame, stepFrame, togglePlay } from "./playback.js";
@@ -29,7 +30,7 @@ export function RightTabs(): ReactElement {
 
 /** Compact left navigation rail: workspaces at top, utility toggles at bottom. */
 export function NavRail(): ReactElement {
-  const { area, shortcutsOpen, dock, connection } = useStudio();
+  const { area, shortcutsOpen, dock, connection, appearance, playing } = useStudio();
   const logoMode = dock.busy ? "thinking" : connection.connecting ? "playhead" : "idle";
   return (
     <nav className="rail" aria-label="Studio workspaces">
@@ -38,16 +39,16 @@ export function NavRail(): ReactElement {
       </div>
       <div className="rail-group">
         {AREAS.map((item) => (
-          <button
+          <StudioRailTab
             key={item.area}
-            className={`rail-btn${item.area === area ? " on" : ""}`}
+            icon={item.area}
+            label={item.label}
+            selected={item.area === area}
+            appearance={appearance}
+            playing={item.area === "animations" && playing}
             title={`${item.label} (${item.shortcut})`}
-            aria-current={item.area === area ? "page" : undefined}
-            onClick={() => switchArea(item.area)}
-          >
-            <Icon name={item.area} size={18} />
-            <span className="rail-label">{item.label}</span>
-          </button>
+            onSelect={() => switchArea(item.area)}
+          />
         ))}
       </div>
       <span className="grow" />

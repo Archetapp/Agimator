@@ -49,6 +49,14 @@ export const DEMO_THEME_RAW = {
       lineHeight: 16,
       doc: "Secondary helper line inside button",
     },
+    "type.railLabel": {
+      font: "text",
+      size: 9.5,
+      weight: 600,
+      lineHeight: 11,
+      tracking: 0.1,
+      doc: "Agimator Studio left navigation rail tab label",
+    },
   },
   motion: {
     "motion.press": { duration: 0.09, easing: "easeOut" },
@@ -87,6 +95,11 @@ export const DEMO_THEME_RAW = {
     "brand.agimator.inkEnd": { light: "#0e1015", dark: "#0e1015" },
     "brand.agimator.foreground": { light: "#ffffff", dark: "#ffffff" },
     "brand.agimator.beam": { light: "#93c5fd", dark: "#93c5fd" },
+    "studio.rail.control": { light: "#eef0f4", dark: "#202531" },
+    "studio.rail.accent": { light: "#2563eb", dark: "#3b82f6" },
+    "studio.rail.accentSoft": { light: "#2563eb1a", dark: "#3b82f629" },
+    "studio.rail.muted": { light: "#6b7280", dark: "#94a3b8" },
+    "studio.rail.ink": { light: "#111827", dark: "#f3f4f6" },
   },
 };
 

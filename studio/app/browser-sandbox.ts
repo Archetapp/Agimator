@@ -17,6 +17,7 @@ import {
   TACTILE_BUTTON_RAW,
 } from "../../site/demos.js";
 import { AGIMATOR_LOGO_RAW } from "./agimator-logo-doc.js";
+import { STUDIO_RAIL_TAB_RAW } from "./studio-rail-tab-doc.js";
 import type { CommandSpec, Status } from "./store.js";
 
 const SANDBOX_STORAGE_KEY = "agimator.studio.sandbox.v1";
@@ -26,6 +27,7 @@ function starterDocuments(): WorkspaceDocument[] {
   return [
     { name: "tactileButton", kind: "component", raw: JSON.parse(JSON.stringify(TACTILE_BUTTON_RAW)) as JsonObject },
     { name: "agimatorLogo", kind: "component", raw: JSON.parse(JSON.stringify(AGIMATOR_LOGO_RAW)) as JsonObject },
+    { name: "studioRailTab", kind: "component", raw: JSON.parse(JSON.stringify(STUDIO_RAIL_TAB_RAW)) as JsonObject },
     { name: "agimatorFieldGuide", kind: "animation", raw: JSON.parse(JSON.stringify(HARDCOVER_BOOK_RAW)) as JsonObject },
     { name: "agimatorMedallion", kind: "animation", raw: JSON.parse(JSON.stringify(HERO_MEDALLION_RAW)) as JsonObject },
     { name: "releaseConfetti", kind: "animation", raw: JSON.parse(JSON.stringify(CONFETTI_BURST_RAW)) as JsonObject },
