@@ -36,9 +36,23 @@ class Component internal constructor(
     internal val states: Map<String, List<Pair<String, Json>>>,
     internal val transitions: List<Transition>,
     internal val timelines: List<Pair<String, RawTimeline>> = emptyList(),
+    val triggers: List<Trigger> = emptyList(),
 ) {
     /** The names of the component's own timelines (spec §7.1), in file order. */
     val timelineNames: List<String> get() = timelines.map { it.first }
+
+    /** True when any declarative trigger binds the root `"tap"` event (spec §7.2). */
+    val hasRootTapTrigger: Boolean get() = triggers.any { it.on == "tap" }
+
+    /** A declarative event-to-timeline trigger (spec §7.2). */
+    data class Trigger(
+        val on: String,
+        val play: String,
+        val `when`: List<Pair<String, PropValue>>?,
+        val space: String,
+        internal val params: List<Pair<String, Json>>,
+        val doc: String?,
+    )
 
     /** A timeline as written; [ComponentTimeline.prepare] resolves it. */
     internal data class RawTimeline(val duration: Json, val params: List<Pair<String, Double>>, val tracks: List<RawTrack>, val cues: List<RawCue>, val loop: Boolean = false, val hold: Boolean = false)
@@ -100,6 +114,7 @@ class Component internal constructor(
                 is Json.Bool -> name to PropValue.Bool(value.value)
                 is Json.Num -> name to PropValue.Number(value.value)
                 is Json.Str -> name to PropValue.Text(value.value)
+                is Json.Arr -> name to PropValue.ListValue(value.items.mapNotNull { it.str })
                 else -> null
             }
         }
@@ -313,12 +328,48 @@ class Component internal constructor(
             val accessibility = Accessibility(access?.get("role")?.str ?: "none", access?.get("label")?.str, whenMap(access?.get("disabledWhen")), ring)
 
             val timelines = loadTimelines(root["timelines"], partNames, ::fail)
+            val eventNames = root["events"]?.obj?.keys ?: emptyList()
+            val timelineNameSet = timelines.map { it.first }.toSet()
+            val allowedEvents = setOf("tap") + eventNames
+            val triggers = mutableListOf<Trigger>()
+            root["triggers"]?.let { rawTriggers ->
+                val list = rawTriggers.arr
+                if (list == null) {
+                    fail("component.triggers", "Must be a list")
+                } else {
+                    list.forEachIndexed { index, entry ->
+                        val path = "component.triggers[$index]"
+                        val obj = entry.obj
+                        if (obj == null) {
+                            fail(path, "Must be an object")
+                            return@forEachIndexed
+                        }
+                        val on = obj["on"]?.str
+                        if (on == null || on !in allowedEvents) {
+                            fail("$path.on", "Must be \"tap\" or a declared event")
+                            return@forEachIndexed
+                        }
+                        val play = obj["play"]?.str
+                        if (play == null || play !in timelineNameSet) {
+                            fail("$path.play", "Needs a known timeline name")
+                            return@forEachIndexed
+                        }
+                        val space = obj["space"]?.str ?: "component"
+                        if (space != "component" && space != "part") {
+                            fail("$path.space", "Must be \"component\" or \"part\"")
+                            return@forEachIndexed
+                        }
+                        val params = obj["params"]?.obj?.entries ?: emptyList()
+                        triggers += Trigger(on, play, whenMap(obj["when"]), space, params, obj["doc"]?.str)
+                    }
+                }
+            }
 
             if (issues.size != before) return null
             return Component(
                 props, parts, rootParts, stateEntries.map { it.first }, machine,
-                root["events"]?.obj?.keys ?: emptyList(), accessibility, root["width"], root["height"], variants, states, transitions,
-                timelines,
+                eventNames, accessibility, root["width"], root["height"], variants, states, transitions,
+                timelines, triggers,
             )
         }
 

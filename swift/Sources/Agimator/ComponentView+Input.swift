@@ -37,9 +37,9 @@
       }
     }
 
-    /// The showing part under `point` that is a button of its own, if any.
+    /// The top-most showing part under `point` that is a button of its own, if any.
     func tapPart(at point: CGPoint) -> (name: String, event: String)? {
-      for part in component.parts {
+      for part in component.parts.reversed() {
         guard let event = part.tap, let view = partViews[part.name] else { continue }
         if let opacity = shown[part.name]?["opacity"]?.number, opacity <= 0.01 { continue }
         if view.convert(view.bounds, to: self).contains(point) { return (part.name, event) }
@@ -47,18 +47,47 @@
       return nil
     }
 
+    /// Normalized tap coordinates `[0, 1]` within component bounds and optional tapped part bounds (spec §7.2).
+    func tapLocation(at point: CGPoint, partName: String? = nil) -> BBATapLocation {
+      func clamp(_ value: Double) -> Double { value.isFinite ? min(1, max(0, value)) : 0.5 }
+      let x = bounds.width > 0 ? clamp(Double(point.x / bounds.width)) : 0.5
+      let y = bounds.height > 0 ? clamp(Double(point.y / bounds.height)) : 0.5
+      guard let partName, let view = partViews[partName] else {
+        return BBATapLocation(x: x, y: y, partX: x, partY: y)
+      }
+      let rect = view.convert(view.bounds, to: self)
+      let partX = rect.width > 0 ? clamp(Double((point.x - rect.minX) / rect.width)) : x
+      let partY = rect.height > 0 ? clamp(Double((point.y - rect.minY) / rect.height)) : y
+      return BBATapLocation(x: x, y: y, partX: partX, partY: partY)
+    }
+
+    /// Emits an interaction event to host listeners and plays the first matching declarative trigger (spec §7.2).
+    func fireInteractionEvent(_ name: String, tap: BBATapLocation = BBATapLocation()) {
+      emit(name)
+      if let resolved = try? component.resolveTrigger(
+        for: name, props: props, state: current, fps: document.fps, size: laidOutSize, tap: tap)
+      {
+        try? play(resolved.timeline, params: resolved.params)
+      }
+    }
+
     public override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
       guard !isComponentDisabled else { return false }
       setPressedPart(tapPart(at: touch.location(in: self)))
       if pressedPart != nil { return true }
-      guard readsPressed else { return false }
+      guard handlesRootTap else { return false }
       setInput("pressed", true)
       return true
     }
 
-    /// True when the machine reads `pressed`: only then does a touch press the component itself (spec §7).
+    /// True when the machine reads `pressed`: only then does a touch change root pressed state (spec §6).
     var readsPressed: Bool {
       component.machine.contains { $0.when?.contains { $0.name == "pressed" } ?? false }
+    }
+
+    /// True when a root touch can press or trigger a root `"tap"` event.
+    var handlesRootTap: Bool {
+      readsPressed || component.hasRootTapTrigger
     }
 
     public override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
@@ -70,13 +99,19 @@
     public override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
       if let part = pressedPart {
         setPressedPart(nil)
-        if let touch, tapPart(at: touch.location(in: self))?.name == part.name { emit(part.event) }
+        if let touch {
+          let point = touch.location(in: self)
+          if tapPart(at: point)?.name == part.name {
+            fireInteractionEvent(part.event, tap: tapLocation(at: point, partName: part.name))
+          }
+        }
         return
       }
       let tapped = inputs["pressed"] == true && isTouchInside
       setInput("pressed", false)
       if tapped, !isComponentDisabled {
-        emit("tap")
+        let tap = touch.map { tapLocation(at: $0.location(in: self)) } ?? BBATapLocation()
+        fireInteractionEvent("tap", tap: tap)
         sendActions(for: .primaryActionTriggered)
       }
     }
@@ -179,7 +214,7 @@
 
     public override func accessibilityActivate() -> Bool {
       guard !isComponentDisabled else { return false }
-      emit("tap")
+      fireInteractionEvent("tap")
       sendActions(for: .primaryActionTriggered)
       return true
     }

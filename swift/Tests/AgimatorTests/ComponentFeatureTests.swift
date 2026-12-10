@@ -138,4 +138,103 @@ final class ComponentFeatureTests: XCTestCase {
     XCTAssertEqual(fit.scale, 1.25)
     XCTAssertEqual(fit.ty, 5, "fitted inside and centered")
   }
+
+  func testDeclarativeTriggersAndTapLocationParams() throws {
+    let json = """
+      {
+        "bba": 0, "name": "orbi", "fps": 60,
+        "component": {
+          "width": 200, "height": 200,
+          "props": {
+            "locked": { "type": "bool", "default": false },
+            "strength": { "type": "number", "default": 2 }
+          },
+          "events": {
+            "patHead": { "doc": "Top tapped" },
+            "pokeLeft": { "doc": "Left cheek tapped" },
+            "pokeCheek": { "doc": "Cheek tapped" }
+          },
+          "parts": {
+            "body": { "type": "ellipse", "width": 200, "height": 200, "fill": "token:shared.progress.fill" },
+            "zoneHead": { "type": "rect", "width": 120, "height": 60, "alignY": "start", "tap": "patHead" },
+            "zoneLeft": { "type": "rect", "width": 60, "height": 100, "alignX": "start", "tap": "pokeLeft" },
+            "zoneCheek": { "type": "rect", "width": 80, "height": 80, "alignX": "end", "alignY": "end", "tap": "pokeCheek" }
+          },
+          "states": { "idle": {}, "happy": { "body.scale": 1.05 } },
+          "machine": [{ "state": "idle" }],
+          "timelines": {
+            "celebrate": {
+              "duration": 20,
+              "tracks": [{ "part": "body", "field": "scale", "keys": [[0, 1], [10, 1.2], [20, 1]] }]
+            },
+            "twist": {
+              "duration": 24,
+              "params": { "dir": { "default": 1 } },
+              "tracks": [{ "part": "body", "field": "rotate", "keys": [[0, 0], [12, "dir * 0.5"], [24, 0]] }]
+            },
+            "poke": {
+              "duration": 18,
+              "params": {
+                "tapX": { "default": 0.5 },
+                "tapY": { "default": 0.5 },
+                "partTapX": { "default": 0.5 },
+                "dir": { "default": 0 }
+              },
+              "tracks": [
+                { "part": "body", "field": "translateX", "keys": [[0, 0], [9, "dir * 20"], [18, 0]] },
+                { "part": "body", "field": "translateY", "keys": [[0, 0], [9, "(tapY - 0.5) * 40"], [18, 0]] }
+              ]
+            },
+            "shake": {
+              "duration": 12,
+              "tracks": [{ "part": "body", "field": "translateX", "keys": [[0, 0], [6, 8], [12, 0]] }]
+            }
+          },
+          "triggers": [
+            { "on": "patHead", "play": "celebrate" },
+            { "on": "pokeLeft", "play": "twist", "params": { "dir": -1 } },
+            { "on": "pokeCheek", "play": "poke", "space": "part", "params": { "dir": "(tapX - 0.5) * strength" } },
+            { "on": "tap", "when": { "locked": true }, "play": "shake" },
+            { "on": "tap", "when": { "state": "happy" }, "play": "celebrate" },
+            { "on": "tap", "play": "poke", "params": { "dir": "tapX * 2 - 1" } }
+          ]
+        }
+      }
+      """
+    let component = try XCTUnwrap(try BBADocument(json: json).component)
+    XCTAssertTrue(component.hasRootTapTrigger)
+    let props = try component.resolveProps()
+
+    let head = try component.resolveTrigger(for: "patHead", props: props, state: "idle", fps: 60, size: (200, 200))
+    XCTAssertEqual(head, BBAResolvedTrigger(timeline: "celebrate", params: [:]))
+
+    let left = try component.resolveTrigger(for: "pokeLeft", props: props, state: "idle", fps: 60, size: (200, 200))
+    XCTAssertEqual(left, BBAResolvedTrigger(timeline: "twist", params: ["dir": -1]))
+
+    let rightTap = try component.resolveTrigger(
+      for: "tap", props: props, state: "idle", fps: 60, size: (200, 200),
+      tap: BBATapLocation(x: 0.75, y: 0.25))
+    XCTAssertEqual(
+      rightTap,
+      BBAResolvedTrigger(timeline: "poke", params: ["tapX": 0.75, "tapY": 0.25, "partTapX": 0.75, "dir": 0.5]))
+    let pokeTl = try component.prepareTimeline(
+      rightTap!.timeline, props: props, fps: 60, params: rightTap!.params, size: (200, 200))
+    XCTAssertEqual(pokeTl.sample(atFrame: 9)["body"]?["translateX"] ?? 0, 10, accuracy: 1e-12)
+    XCTAssertEqual(pokeTl.sample(atFrame: 9)["body"]?["translateY"] ?? 0, -10, accuracy: 1e-12)
+
+    let cheek = try component.resolveTrigger(
+      for: "pokeCheek", props: props, state: "idle", fps: 60, size: (200, 200),
+      tap: BBATapLocation(x: 0.9, y: 0.8, partX: 0.25, partY: 0.75))
+    XCTAssertEqual(
+      cheek,
+      BBAResolvedTrigger(timeline: "poke", params: ["tapX": 0.25, "tapY": 0.75, "partTapX": 0.25, "dir": -0.5]))
+
+    let lockedProps = try component.resolveProps(["locked": .bool(true)])
+    XCTAssertEqual(
+      try component.resolveTrigger(for: "tap", props: lockedProps, state: "idle", fps: 60, size: (200, 200)),
+      BBAResolvedTrigger(timeline: "shake", params: [:]))
+    XCTAssertEqual(
+      try component.resolveTrigger(for: "tap", props: props, state: "happy", fps: 60, size: (200, 200)),
+      BBAResolvedTrigger(timeline: "celebrate", params: [:]))
+  }
 }

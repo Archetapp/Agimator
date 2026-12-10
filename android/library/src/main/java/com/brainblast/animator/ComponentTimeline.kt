@@ -34,6 +34,12 @@ class ComponentTimeline internal constructor(
     /** Cues in `(from, to]`; pass `from = -1` at the start so frame-0 cues fire. */
     fun cues(from: Double, to: Double): List<Cue> = cues.filter { it.frame > from && it.frame <= to }
 
+    /** Normalized tap location passed to trigger resolution (spec §7.2). */
+    data class TapLocation(val x: Double = 0.5, val y: Double = 0.5, val partX: Double = x, val partY: Double = y)
+
+    /** A matched declarative trigger ready to pass to [ComponentTimelineController.play] (spec §7.2). */
+    data class ResolvedTrigger(val timeline: String, val params: Map<String, Double>)
+
     companion object {
         private val ADDS = setOf("translateX", "translateY")
         private val MULTIPLIES = setOf("scale", "scaleX", "scaleY")
@@ -130,6 +136,59 @@ class ComponentTimeline internal constructor(
                 )
             }
             next
+        }
+
+        private fun clampUnit(value: Double): Double = if (value.isFinite()) value.coerceIn(0.0, 1.0) else 0.5
+
+        /** Resolves the first matching declarative trigger for [event] (spec §7.2). */
+        fun resolveTrigger(
+            component: Component,
+            event: String,
+            props: Map<String, PropValue>,
+            state: String,
+            fps: Double,
+            size: Pair<Double, Double> = 0.0 to 0.0,
+            tap: TapLocation = TapLocation(),
+        ): ResolvedTrigger? {
+            if (component.triggers.isEmpty()) return null
+            val compX = clampUnit(tap.x)
+            val compY = clampUnit(tap.y)
+            val partX = clampUnit(tap.partX)
+            val partY = clampUnit(tap.partY)
+
+            component.triggers.forEachIndexed { index, trigger ->
+                if (trigger.on != event) return@forEachIndexed
+                val condition = trigger.`when`
+                if (condition != null) {
+                    val matched = condition.all { (name, expected) ->
+                        if (name == "state") expected is PropValue.Text && expected.value == state
+                        else props[name] == expected
+                    }
+                    if (!matched) return@forEachIndexed
+                }
+                val rawTimeline = component.timelines.firstOrNull { it.first == trigger.play }?.second ?: return@forEachIndexed
+                val tapX = if (trigger.space == "part") partX else compX
+                val tapY = if (trigger.space == "part") partY else compY
+                val scope = LinkedHashMap(ComponentResolver.scope(props))
+                scope["fps"] = fps
+                scope["width"] = size.first
+                scope["height"] = size.second
+                scope["tapX"] = tapX
+                scope["tapY"] = tapY
+                scope["partTapX"] = partX
+                scope["partTapY"] = partY
+
+                val resolvedParams = LinkedHashMap<String, Double>()
+                val declared = rawTimeline.params.map { it.first }.toSet()
+                for (key in listOf("tapX", "tapY", "partTapX", "partTapY")) {
+                    if (key in declared) resolvedParams[key] = scope[key]!!
+                }
+                for ((paramName, rawVal) in trigger.params) {
+                    resolvedParams[paramName] = ComponentResolver.number(rawVal, scope, "component.triggers[$index].params.$paramName")
+                }
+                return ResolvedTrigger(trigger.play, resolvedParams)
+            }
+            return null
         }
     }
 }

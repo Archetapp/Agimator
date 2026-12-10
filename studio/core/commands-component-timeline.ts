@@ -111,6 +111,11 @@ export const componentTimelineCommands: Command[] = [
         const entries = Object.entries(all).map(([key, value]) => [key === args.timeline ? to : key, value] as const);
         for (const key of Object.keys(all)) delete all[key];
         for (const [key, value] of entries) all[key] = value;
+        if (Array.isArray(component.triggers)) {
+          for (const trigger of component.triggers) {
+            if (isObject(trigger) && trigger.play === args.timeline) trigger.play = to;
+          }
+        }
       });
     },
   },
@@ -125,6 +130,10 @@ export const componentTimelineCommands: Command[] = [
         requireTimeline(component, args.timeline);
         delete timelines(component)[String(args.timeline)];
         if (Object.keys(timelines(component)).length === 0) delete component.timelines;
+        if (Array.isArray(component.triggers)) {
+          component.triggers = component.triggers.filter((trigger) => !isObject(trigger) || trigger.play !== args.timeline);
+          if (component.triggers.length === 0) delete component.triggers;
+        }
       });
     },
   },
@@ -259,6 +268,87 @@ export const componentTimelineCommands: Command[] = [
         const cues = Array.isArray(timeline.cues) ? timeline.cues : [];
         if (typeof args.cue !== "number" || !isObject(cues[args.cue])) throw new CommandError(`No cue ${String(args.cue)}`);
         cues.splice(args.cue, 1);
+      });
+    },
+  },
+  {
+    name: "component.addTrigger",
+    title: "Add timeline trigger",
+    area: "component",
+    doc: "Adds a declarative event-to-timeline trigger (spec/components.md §7.2): when an event fires, plays a component timeline with optional static or tap-location param expressions. Returns its index.",
+    args: {
+      doc: docArg,
+      on: { type: "string", doc: 'Event name ("tap" or a declared event in component.events)' },
+      play: { type: "string", doc: "Component timeline name to play" },
+      when: { type: "json", doc: 'Optional prop/state filter object, e.g. {"state": "idle"}', optional: true },
+      space: { type: "string", doc: 'Tap coordinate space: "component" (default) or "part"', optional: true },
+      params: { type: "json", doc: 'Optional map of timeline param names to numbers or expressions (e.g. {"dir": "tapX * 2 - 1"})', optional: true },
+      about: { type: "string", doc: "Optional description", optional: true },
+    },
+    run(context, args) {
+      return edit(context, args.doc, (component) => {
+        const list = Array.isArray(component.triggers) ? component.triggers : (component.triggers = []);
+        const entry: JsonObject = {
+          on: String(args.on ?? "tap"),
+          play: String(args.play ?? ""),
+          ...(args.when !== undefined && args.when !== null ? { when: args.when } : {}),
+          ...(args.space !== undefined && args.space !== null && String(args.space) !== "component" ? { space: String(args.space) } : {}),
+          ...(args.params !== undefined && args.params !== null ? { params: args.params } : {}),
+          ...(args.about ? { doc: String(args.about) } : {}),
+        };
+        list.push(entry);
+        return list.length - 1;
+      });
+    },
+  },
+  {
+    name: "component.setTrigger",
+    title: "Edit timeline trigger",
+    area: "component",
+    doc: "Edits a declarative trigger at index; pass null for when, space, params or about to clear that field.",
+    args: {
+      doc: docArg,
+      index: { type: "number", doc: "Trigger index (from describe)" },
+      on: { type: "string", doc: "Event name", optional: true },
+      play: { type: "string", doc: "Timeline name", optional: true },
+      when: { type: "json", doc: "Filter object, or null to clear", optional: true },
+      space: { type: "json", doc: '"component", "part", or null to reset', optional: true },
+      params: { type: "json", doc: "Params map, or null to clear", optional: true },
+      about: { type: "json", doc: "Description string, or null to clear", optional: true },
+    },
+    run(context, args) {
+      edit(context, args.doc, (component) => {
+        const list = Array.isArray(component.triggers) ? component.triggers : [];
+        const entry = typeof args.index === "number" ? list[args.index] : undefined;
+        if (!isObject(entry)) throw new CommandError(`No trigger at ${String(args.index)}`);
+        if (args.on !== undefined) entry.on = String(args.on);
+        if (args.play !== undefined) entry.play = String(args.play);
+        if (args.when === null) delete entry.when;
+        else if (args.when !== undefined) entry.when = args.when;
+        if (args.space === null || args.space === "component") delete entry.space;
+        else if (args.space !== undefined) entry.space = String(args.space);
+        if (args.params === null) delete entry.params;
+        else if (args.params !== undefined) entry.params = args.params;
+        if (args.about === null) delete entry.doc;
+        else if (args.about !== undefined) entry.doc = String(args.about);
+      });
+    },
+  },
+  {
+    name: "component.removeTrigger",
+    title: "Remove timeline trigger",
+    area: "component",
+    doc: "Removes a declarative trigger at index.",
+    args: {
+      doc: docArg,
+      index: { type: "number", doc: "Trigger index (from describe)" },
+    },
+    run(context, args) {
+      edit(context, args.doc, (component) => {
+        const list = Array.isArray(component.triggers) ? component.triggers : [];
+        if (typeof args.index !== "number" || !isObject(list[args.index])) throw new CommandError(`No trigger at ${String(args.index)}`);
+        list.splice(args.index, 1);
+        if (list.length === 0) delete component.triggers;
       });
     },
   },

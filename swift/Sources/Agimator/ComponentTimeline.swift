@@ -160,4 +160,83 @@ extension BBAComponent {
       name: name, fps: fps, duration: try Self.number(raw.duration, scope, "\(path).duration"),
       loop: raw.loop, hold: raw.hold, tracks: tracks, cues: cues)
   }
+
+  /// Resolves the first matching declarative trigger for `event` (spec §7.2).
+  public func resolveTrigger(
+    for event: String, props: [String: BBAPropValue], state: String, fps: Double,
+    size: (width: Double, height: Double) = (0, 0), tap: BBATapLocation = BBATapLocation()
+  ) throws -> BBAResolvedTrigger? {
+    func clampUnit(_ value: Double) -> Double {
+      value.isFinite ? min(1, max(0, value)) : 0.5
+    }
+    let compX = clampUnit(tap.x)
+    let compY = clampUnit(tap.y)
+    let partX = clampUnit(tap.partX)
+    let partY = clampUnit(tap.partY)
+
+    for (index, trigger) in triggers.enumerated() {
+      guard trigger.on == event else { continue }
+      if let when = trigger.when {
+        let matched = when.allSatisfy { name, expected in
+          if name == "state" {
+            if case .text(let s) = expected { return state == s }
+            return false
+          }
+          return props[name] == expected
+        }
+        if !matched { continue }
+      }
+      guard let rawTimeline = timelines.first(where: { $0.name == trigger.play })?.timeline else {
+        continue
+      }
+      let tapX = trigger.space == "part" ? partX : compX
+      let tapY = trigger.space == "part" ? partY : compY
+      var scope = Self.scope(props)
+      scope["fps"] = fps
+      scope["width"] = size.width
+      scope["height"] = size.height
+      scope["tapX"] = tapX
+      scope["tapY"] = tapY
+      scope["partTapX"] = partX
+      scope["partTapY"] = partY
+
+      var resolvedParams: [String: Double] = [:]
+      let declared = Set(rawTimeline.params.map(\.name))
+      for key in ["tapX", "tapY", "partTapX", "partTapY"] where declared.contains(key) {
+        resolvedParams[key] = scope[key]
+      }
+      for (paramName, rawVal) in trigger.params {
+        resolvedParams[paramName] = try Self.number(
+          rawVal, scope, "component.triggers[\(index)].params.\(paramName)")
+      }
+      return BBAResolvedTrigger(timeline: trigger.play, params: resolvedParams)
+    }
+    return nil
+  }
+}
+
+/// Normalized tap location passed to trigger resolution (spec §7.2).
+public struct BBATapLocation: Sendable, Equatable {
+  public let x: Double
+  public let y: Double
+  public let partX: Double
+  public let partY: Double
+
+  public init(x: Double = 0.5, y: Double = 0.5, partX: Double? = nil, partY: Double? = nil) {
+    self.x = x
+    self.y = y
+    self.partX = partX ?? x
+    self.partY = partY ?? y
+  }
+}
+
+/// A matched declarative trigger ready to pass to `BBAComponentView.play(_:params:)` (spec §7.2).
+public struct BBAResolvedTrigger: Sendable, Equatable {
+  public let timeline: String
+  public let params: [String: Double]
+
+  public init(timeline: String, params: [String: Double]) {
+    self.timeline = timeline
+    self.params = params
+  }
 }

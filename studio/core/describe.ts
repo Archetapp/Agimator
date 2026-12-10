@@ -52,6 +52,17 @@ function describeComponent(component: JsonObject, lines: string[]): void {
     if (isObject(entry)) lines.push(`- [${index}] ${String(entry.from ?? "any")} → ${String(entry.to ?? "any")}: ${show(entry.duration)} frames, ${String(entry.easing ?? "linear")}`);
   });
   describeComponentTimelines(component, lines);
+  const triggers = Array.isArray(component.triggers) ? component.triggers : [];
+  if (triggers.length > 0) {
+    lines.push("", "Triggers (declarative event → timeline rules; first match wins):");
+    triggers.forEach((entry, index) => {
+      if (!isObject(entry)) return;
+      const when = isObject(entry.when) ? ` when ${Object.entries(entry.when).map(([k, v]) => `${k}=${show(v)}`).join(" and ")}` : "";
+      const space = entry.space === "part" ? " [part space]" : "";
+      const params = isObject(entry.params) ? ` (${Object.entries(entry.params).map(([k, v]) => `${k}=${show(v)}`).join(", ")})` : "";
+      lines.push(`- [${index}] on ${String(entry.on)}${when} → play ${String(entry.play)}${space}${params}`);
+    });
+  }
   if (isObject(component.events)) lines.push("", `Events: ${Object.keys(component.events).join(", ")}`);
 }
 

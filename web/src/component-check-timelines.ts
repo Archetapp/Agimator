@@ -1,5 +1,6 @@
-import { FIELDS, IDENTIFIER, STATIC_FIELDS, type PartType } from "./component.js";
+import { FIELDS, IDENTIFIER, STATIC_FIELDS, propScope, resolveProps, type PartType, type RawComponent } from "./component.js";
 import { EasingError, parseEasing } from "./easing.js";
+import { ExpressionError, evaluateExpression } from "./expr.js";
 
 const ANIMATABLE = new Set([
   "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "strokeWidth", "shadowOpacity", "shadowRadius",
@@ -121,4 +122,90 @@ export function checkComponentTimelines(
       }
     }
   }
+}
+
+/** Checks `component.triggers` (spec §7.2): valid event names, target timelines, `when` filters, `space`, and param expressions. */
+export function checkComponentTriggers(
+  raw: unknown,
+  events: string[],
+  timelines: Record<string, unknown>,
+  props: Record<string, Record<string, unknown>>,
+  states: string[],
+  fail: (path: string, message: string) => void,
+): void {
+  if (raw === undefined) return;
+  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+  if (!Array.isArray(raw)) return fail("component.triggers", "Must be a list");
+  const allowedEvents = new Set(["tap", ...events]);
+  const sampleProps = resolveProps({ props } as unknown as RawComponent);
+  const sampleScope: Record<string, number> = {
+    ...propScope(sampleProps),
+    fps: 60,
+    width: 100,
+    height: 100,
+    tapX: 0.5,
+    tapY: 0.5,
+    partTapX: 0.5,
+    partTapY: 0.5,
+  };
+  raw.forEach((entry: unknown, index: number) => {
+    const path = `component.triggers[${index}]`;
+    if (!isObject(entry)) return fail(path, "Must be an object");
+    for (const key of Object.keys(entry)) {
+      if (!["on", "play", "when", "space", "params", "doc"].includes(key)) fail(`${path}.${key}`, `Unknown field "${key}"`);
+    }
+    if (typeof entry.on !== "string" || !allowedEvents.has(entry.on)) {
+      fail(`${path}.on`, `Must be "tap" or an event declared in events (${events.join(", ") || "none"})`);
+    }
+    const rawTarget = typeof entry.play === "string" ? timelines[entry.play] : undefined;
+    const targetTimeline = isObject(rawTarget) ? rawTarget : undefined;
+    if (typeof entry.play !== "string" || !targetTimeline) {
+      fail(`${path}.play`, `No timeline named ${JSON.stringify(entry.play)}`);
+    }
+    if (entry.space !== undefined && entry.space !== "component" && entry.space !== "part") {
+      fail(`${path}.space`, 'Must be "component" or "part"');
+    }
+    if (entry.doc !== undefined && typeof entry.doc !== "string") {
+      fail(`${path}.doc`, "Must be a string");
+    }
+    if (entry.when !== undefined) {
+      if (!isObject(entry.when)) {
+        fail(`${path}.when`, "Must be an object");
+      } else {
+        for (const [key, expected] of Object.entries(entry.when)) {
+          if (key === "state") {
+            if (typeof expected !== "string" || !states.includes(expected)) {
+              fail(`${path}.when.state`, `Must be one of the states: ${states.join(", ")}`);
+            }
+            continue;
+          }
+          if (!(key in props)) fail(`${path}.when.${key}`, `No prop named "${key}"`);
+        }
+      }
+    }
+    if (entry.params !== undefined) {
+      if (!isObject(entry.params)) {
+        fail(`${path}.params`, "Must be an object");
+      } else {
+        const declaredParams = targetTimeline && isObject(targetTimeline.params) ? targetTimeline.params : {};
+        for (const [paramName, paramVal] of Object.entries(entry.params)) {
+          if (targetTimeline && !(paramName in declaredParams)) {
+            fail(`${path}.params.${paramName}`, `Timeline "${String(entry.play)}" has no param "${paramName}"`);
+          }
+          if (typeof paramVal === "number") {
+            if (!Number.isFinite(paramVal)) fail(`${path}.params.${paramName}`, "Must be a finite number or expression");
+          } else if (typeof paramVal === "string" && paramVal.trim() !== "") {
+            try {
+              const result = evaluateExpression(paramVal, sampleScope);
+              if (!Number.isFinite(result)) fail(`${path}.params.${paramName}`, "Expression evaluated to a non-finite number");
+            } catch (error) {
+              fail(`${path}.params.${paramName}`, error instanceof ExpressionError ? error.message : String(error));
+            }
+          } else {
+            fail(`${path}.params.${paramName}`, "Must be a finite number or expression");
+          }
+        }
+      }
+    }
+  });
 }

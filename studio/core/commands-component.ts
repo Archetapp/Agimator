@@ -280,6 +280,10 @@ const stateCommands: Command[] = [
         delete all[state];
         if (Array.isArray(component.machine)) component.machine = component.machine.filter((rule) => !isObject(rule) || rule.state !== state);
         if (Array.isArray(component.transitions)) component.transitions = component.transitions.filter((entry) => !isObject(entry) || (entry.from !== state && entry.to !== state));
+        if (Array.isArray(component.triggers)) {
+          component.triggers = component.triggers.filter((entry) => !isObject(entry) || !isObject(entry.when) || entry.when.state !== state);
+          if (component.triggers.length === 0) delete component.triggers;
+        }
         if (isObject(component.variants)) {
           for (const byValue of Object.values(component.variants)) {
             if (!isObject(byValue)) continue;
@@ -308,6 +312,9 @@ const stateCommands: Command[] = [
           if (!isObject(entry)) continue;
           if (entry.from === from) entry.from = to;
           if (entry.to === from) entry.to = to;
+        }
+        for (const entry of Array.isArray(component.triggers) ? component.triggers : []) {
+          if (isObject(entry) && isObject(entry.when) && entry.when.state === from) entry.when.state = to;
         }
         if (isObject(component.variants)) {
           for (const byValue of Object.values(component.variants)) {

@@ -330,6 +330,168 @@
             "additionalProperties": false
           }
         },
+        "timelines": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "duration",
+              "tracks"
+            ],
+            "properties": {
+              "doc": {
+                "type": "string"
+              },
+              "duration": {
+                "$ref": "#/$defs/time"
+              },
+              "loop": {
+                "type": "boolean"
+              },
+              "hold": {
+                "type": "boolean"
+              },
+              "state": {
+                "type": "string"
+              },
+              "with": {
+                "type": "object"
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "required": [
+                    "default"
+                  ],
+                  "properties": {
+                    "default": {
+                      "type": "number"
+                    },
+                    "doc": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "tracks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "part",
+                    "field",
+                    "keys"
+                  ],
+                  "properties": {
+                    "part": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "keys": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 3
+                      }
+                    },
+                    "repeat": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "$ref": "#/$defs/scalar"
+                        },
+                        "to": {
+                          "$ref": "#/$defs/scalar"
+                        },
+                        "count": {
+                          "$ref": "#/$defs/scalar"
+                        },
+                        "as": {
+                          "$ref": "#/$defs/identifier"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "doc": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "cues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "at",
+                    "emit"
+                  ],
+                  "properties": {
+                    "at": {
+                      "$ref": "#/$defs/time"
+                    },
+                    "emit": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "doc": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "triggers": {
+          "type": "array",
+          "description": "Declarative event-to-timeline rules (spec/components.md §7.2). First matching rule plays its timeline.",
+          "items": {
+            "type": "object",
+            "required": [
+              "on",
+              "play"
+            ],
+            "properties": {
+              "on": {
+                "type": "string"
+              },
+              "play": {
+                "$ref": "#/$defs/identifier"
+              },
+              "when": {
+                "type": "object"
+              },
+              "space": {
+                "enum": [
+                  "component",
+                  "part"
+                ]
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/$defs/scalar"
+                }
+              },
+              "doc": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "accessibility": {
           "type": "object",
           "properties": {

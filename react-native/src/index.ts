@@ -1,21 +1,31 @@
 import {
+  applyComponentTimeline,
   componentLooks,
+  componentTimelineCues,
+  hasRootTapTrigger,
   layoutComponent,
   loadDocument,
+  prepareComponentTimeline,
   prepareTimeline,
+  resolveComponentTrigger,
   resolveProps,
+  sampleComponentTimeline,
   sampleParticle,
   sampleTimeline,
   cuesBetween,
   themeColorResolver,
   type Appearance,
   type ColorResolver,
+  type ComponentTapLocation,
+  type ComponentTimeline,
+  type ComponentTimelineFrame,
   type Document,
   type Frame,
   type LayoutFrame,
   type Look,
   type PropValue,
   type RawPart,
+  type ResolvedComponentTrigger,
   type RGBA,
   type Theme,
   type Timeline,
@@ -107,6 +117,8 @@ export interface RnComponentEvalOptions {
   appearance?: Appearance;
   resolveColor?: ColorResolver;
   availableWidth?: number;
+  /** Optional sampled component timeline frame to overlay onto the state's looks. */
+  timelineFrame?: ComponentTimelineFrame;
 }
 
 function buildTransforms(look: Look): RnViewStyle["transform"] {
@@ -179,7 +191,8 @@ export function evaluateRnComponent(doc: Document, options: RnComponentEvalOptio
     measureText,
     options.theme,
   );
-  const looks = componentLooks(comp, props, state, resolveColor, options.theme);
+  const baseLooks = componentLooks(comp, props, state, resolveColor, options.theme);
+  const looks = options.timelineFrame ? applyComponentTimeline(baseLooks, options.timelineFrame) : baseLooks;
   const rawParts = new Map<string, RawPart>();
   collectParts(comp.parts, rawParts);
 
@@ -390,4 +403,21 @@ export class RnTimelineSession {
   }
 }
 
-export { loadDocument, prepareTimeline, sampleTimeline, sampleParticle, cuesBetween, themeColorResolver };
+export {
+  applyComponentTimeline,
+  componentTimelineCues,
+  cuesBetween,
+  hasRootTapTrigger,
+  loadDocument,
+  prepareComponentTimeline,
+  prepareTimeline,
+  resolveComponentTrigger,
+  sampleComponentTimeline,
+  sampleParticle,
+  sampleTimeline,
+  themeColorResolver,
+  type ComponentTapLocation,
+  type ComponentTimeline,
+  type ComponentTimelineFrame,
+  type ResolvedComponentTrigger,
+};

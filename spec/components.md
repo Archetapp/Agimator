@@ -217,7 +217,7 @@ Variants may override any field, layout included. A variant entry may also set t
 | `hovered` | a pointer is over it (web and desktop only; false elsewhere) |
 | `focused` | it has keyboard or accessibility focus |
 
-A runtime tracks presses only when the machine reads `pressed`: otherwise a touch or click on the component itself does nothing (no `pressed`, no `tap`), while its part buttons, the keyboard and accessibility activation still work. A card whose only button is one part reads `<event>Pressed` instead, so tapping the card's body does not trigger it.
+A runtime tracks presses on the component root when the machine reads `pressed`, when `events` declares `tap` without part buttons, or when `triggers` binds `"on": "tap"`: otherwise a touch or click on the component itself does nothing (no `pressed`, no `tap`), while its part buttons, the keyboard and accessibility activation still work. A card whose only button is one part reads `<event>Pressed` instead, so tapping the card's body does not trigger it.
 
 ## 7. Transitions, events, accessibility
 
@@ -260,6 +260,26 @@ A runtime tracks presses only when the machine reads `pressed`: otherwise a touc
 - `with` (optional) maps props to the values the host sets as it plays the timeline: the look it is designed around and ends on (the level button's `complete` plays with `glints` on and `ring` none). Runtimes ignore it; previews and playgrounds apply it before playing, so a timeline shows as the app plays it.
 - `state` (optional) names the state the host shows while it plays the timeline, for one written relative to that state's look (the streak flame's `ignite` moves its fire strips against the `lit` state's offsets, so it ends exactly on that state). Runtimes ignore it like `with`; previews and playgrounds show that state before playing, and the component's live state for a timeline without one.
 - When the timeline ends the state's look is back, unless it has `"hold": true`: then its last frame stays on screen until the host plays a timeline or stops it, the way an exit (the toast leaving, the popover dismissing) leaves the element hidden until the host removes it. A looping timeline can't hold. Playing again restarts. Under Reduce Motion every cue fires at once and nothing moves; a holding timeline shows its last frame.
+
+### 7.2 Triggers
+
+`triggers` is an ordered list of declarative event-to-timeline rules that let a part tap or component tap play a component timeline directly across Studio, Web, Apple, Android, and Flutter with no host glue code:
+
+```json
+"triggers": [
+  { "on": "patHead", "play": "celebrate" },
+  { "on": "pokeLeft", "play": "twist", "params": { "dir": -1 } },
+  { "on": "tap", "when": { "state": "idle" }, "play": "tilt", "params": { "dir": "tapX * 2 - 1" } }
+]
+```
+
+- `on`: `"tap"` (the built-in root component tap) or an event name declared in `events` (such as a part's `"tap": "<event>"` zone). When a tap finishes on an enabled component or part, the component emits the event to any host listeners and then runs the **first** trigger whose `on` matches and whose optional `when` matches.
+- `when` (optional): a map of prop values (same as `machine`), plus `"state"` matching the component's current state. Every listed entry must match.
+- `play`: a timeline name declared in `timelines`.
+- `space` (optional): `"component"` (default) or `"part"`. Controls which bounding box normalizes `tapX` and `tapY` to `[0, 1]`. With `"component"`, `tapX` and `tapY` are relative to the component's bounds; with `"part"`, they are relative to the tapped part's bounds (falling back to the component's bounds for a root `"tap"`). Keyboard and accessibility activations default all tap coordinates to `0.5` (center).
+- `params` (optional): maps timeline param names (declared in `timelines[play].params`) to static numbers or expressions evaluated when the trigger fires, with number and bool props, `fps`, `width`, `height`, `tapX`, `tapY`, `partTapX`, and `partTapY` in scope (`partTapX`/`partTapY` are always normalized `[0, 1]` to the tapped part's bounds, or component bounds for root `"tap"`).
+- **Auto-bound tap params:** if the target timeline declares any of `tapX`, `tapY`, `partTapX`, or `partTapY` in its `params` and the trigger does not explicitly set that param in `trigger.params`, the runtime automatically passes the resolved tap coordinate. Explicit entries in `trigger.params` always take precedence.
+- Overlapping part tap zones hit-test top-most first (reverse drawing order, children before parents). Timeline cues do not re-fire `triggers`.
 
 ## 8. Conformance
 

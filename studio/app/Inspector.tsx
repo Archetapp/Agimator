@@ -145,6 +145,7 @@ function ComponentInspector({ document }: { document: WorkspaceDocument }): Reac
   const props = isObject(component.props) ? (component.props as Record<string, JsonObject>) : {};
   const states = isObject(component.states) ? Object.keys(component.states) : [];
   const rules = Array.isArray(component.machine) ? (component.machine as JsonObject[]) : [];
+  const triggers = Array.isArray(component.triggers) ? (component.triggers as JsonObject[]) : [];
   const timelines = componentTimelines(document);
   const fps = Number(document.raw.fps ?? 60);
   const [machineJson, setMachineJson] = useState<string | null>(null);
@@ -284,6 +285,64 @@ function ComponentInspector({ document }: { document: WorkspaceDocument }): Reac
           <div className="note">Click any timeline to preview it live on the canvas, or Edit to scrub keyframes below.</div>
         )}
       </Group>
+
+      {Object.keys(timelines).length > 0 || triggers.length > 0 ? (
+        <Group
+          title={`Triggers (${triggers.length})`}
+          action="+ Trigger"
+          onAction={() =>
+            openPalette("component.addTrigger", {
+              doc: document.name,
+              on: "tap",
+              play: Object.keys(timelines)[0] ?? "",
+            })
+          }
+          collapsible
+        >
+          {triggers.map((trigger, index) => {
+            const onName = String(trigger.on ?? "tap");
+            const playName = String(trigger.play ?? "");
+            const whenEntries = isObject(trigger.when) ? Object.entries(trigger.when as JsonObject) : [];
+            const paramEntries = isObject(trigger.params) ? Object.entries(trigger.params as JsonObject) : [];
+            const details = [
+              ...whenEntries.map(([k, v]) => `${k}=${String(v)}`),
+              ...(trigger.space === "part" ? ["part space"] : []),
+              ...paramEntries.map(([k, v]) => `${k}:${String(v)}`),
+            ].join(" · ");
+            return (
+              <div
+                key={index}
+                className="machine-rule"
+                title={details ? `${onName} → ${playName} (${details})` : `Click to preview "${playName}"`}
+                style={{ cursor: playName in timelines ? "pointer" : undefined }}
+                onClick={() => {
+                  if (playName in timelines) previewComponentTimeline(document.name, playName, { targetKey: null });
+                }}
+              >
+                <span className="machine-cond">
+                  {onName}
+                  {details ? ` (${details})` : ""}
+                </span>
+                <span className="machine-arrow">→</span>
+                <span className="machine-state">{playName}</span>
+                <button
+                  className="clear"
+                  title="Remove trigger"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void run("component.removeTrigger", { doc: document.name, index });
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })}
+          {triggers.length === 0 ? (
+            <div className="note">Bind tap or part tap events directly to timelines with optional static or tapX/tapY params.</div>
+          ) : null}
+        </Group>
+      ) : null}
 
       <Group
         title={`State Machine (${rules.length})`}

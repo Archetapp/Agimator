@@ -79,6 +79,21 @@ export interface RawComponentTimeline {
   cues?: Array<{ at: number | string; emit: string; value?: number; doc?: string }>;
 }
 
+/** A declarative event-to-timeline trigger (spec §7.2): plays a component timeline when an event fires. */
+export interface RawComponentTrigger {
+  /** Event name (`"tap"` or an event declared in `component.events`). */
+  on: string;
+  /** Timeline name in `component.timelines` to play. */
+  play: string;
+  /** Optional prop / state filter (`"state"` matches the component's current state). */
+  when?: Record<string, PropValue>;
+  /** Coordinate space for `tapX` / `tapY`: `"component"` (default) or `"part"` (tapped part bounds). */
+  space?: "component" | "part";
+  /** Optional static numbers or expressions evaluated with props, `fps`, `width`, `height`, `tapX`, `tapY`, `partTapX`, `partTapY`. */
+  params?: Record<string, number | string>;
+  doc?: string;
+}
+
 /** A `component` block as written. See `spec/components.md`. */
 export interface RawComponent {
   width?: number | string;
@@ -90,6 +105,7 @@ export interface RawComponent {
   machine: MachineEntry[];
   transitions?: RawTransition[];
   timelines?: Record<string, RawComponentTimeline>;
+  triggers?: RawComponentTrigger[];
   events?: Record<string, { doc?: string }>;
   accessibility?: {
     role?: string;

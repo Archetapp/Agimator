@@ -9,11 +9,13 @@ import {
   componentLooks,
   componentParts,
   componentTimelineCues,
+  hasRootTapTrigger,
   layoutComponent,
   loadDocument,
   prepareScene,
   prepareComponentTimeline,
   resolveColorRef,
+  resolveComponentTrigger,
   resolveProps,
   sampleComponentTimeline,
   solidGeometry,
@@ -337,4 +339,149 @@ test("repeated parts, present, list props and parameterized timelines drive leve
   assert.deepEqual(h3.frames.heart4, [0, 0, 0, 0]);
   const lose2 = prepareComponentTimeline(hearts, resolveProps(hearts, { count: 5, full: 2 }), "lose", 60, { index: 2 });
   assert.deepEqual(lose2.tracks.map((t) => `${t.target}.${t.prop}`), ["fullHeart2.opacity", "heart2.scale"]);
+});
+
+test("declarative tap-to-timeline triggers validate and resolve static, conditional, and tap-location params", () => {
+  const mascot = {
+    bba: 0,
+    name: "orbi",
+    fps: 60,
+    component: {
+      width: 200,
+      height: 200,
+      props: {
+        locked: { type: "bool", default: false },
+        strength: { type: "number", default: 2 },
+      },
+      events: {
+        patHead: { doc: "Top of Orbi tapped" },
+        pokeLeft: { doc: "Left cheek tapped" },
+        pokeCheek: { doc: "Cheek tapped" },
+      },
+      parts: {
+        body: { type: "ellipse", width: 200, height: 200, fill: "token:shared.progress.fill" },
+        zoneHead: { type: "rect", width: 120, height: 60, alignY: "start", tap: "patHead" },
+        zoneLeft: { type: "rect", width: 60, height: 100, alignX: "start", tap: "pokeLeft" },
+        zoneCheek: { type: "rect", width: 80, height: 80, alignX: "end", alignY: "end", tap: "pokeCheek" },
+      },
+      states: { idle: {}, happy: { "body.scale": 1.05 } },
+      machine: [{ state: "idle" }],
+      timelines: {
+        celebrate: {
+          duration: 20,
+          tracks: [{ part: "body", field: "scale", keys: [[0, 1], [10, 1.2], [20, 1]] }],
+          cues: [{ at: 0, emit: "haptic.celebrate" }],
+        },
+        twist: {
+          duration: 24,
+          params: { dir: { default: 1 } },
+          tracks: [{ part: "body", field: "rotate", keys: [[0, 0], [12, "dir * 0.5"], [24, 0]] }],
+        },
+        poke: {
+          duration: 18,
+          params: {
+            tapX: { default: 0.5 },
+            tapY: { default: 0.5 },
+            partTapX: { default: 0.5 },
+            dir: { default: 0 },
+          },
+          tracks: [
+            { part: "body", field: "translateX", keys: [[0, 0], [9, "dir * 20"], [18, 0]] },
+            { part: "body", field: "translateY", keys: [[0, 0], [9, "(tapY - 0.5) * 40"], [18, 0]] },
+          ],
+        },
+        shake: {
+          duration: 12,
+          tracks: [{ part: "body", field: "translateX", keys: [[0, 0], [6, 8], [12, 0]] }],
+        },
+      },
+      triggers: [
+        { on: "patHead", play: "celebrate" },
+        { on: "pokeLeft", play: "twist", params: { dir: -1 } },
+        { on: "pokeCheek", play: "poke", space: "part", params: { dir: "(tapX - 0.5) * strength" } },
+        { on: "tap", when: { locked: true }, play: "shake" },
+        { on: "tap", when: { state: "happy" }, play: "celebrate" },
+        { on: "tap", play: "poke", params: { dir: "tapX * 2 - 1" } },
+      ],
+    },
+  };
+
+  const checked = checkDocument(mascot);
+  assert.deepEqual(checked.issues, []);
+  const comp = checked.doc!.component!;
+  assert.equal(hasRootTapTrigger(comp), true);
+
+  const idleProps = resolveProps(comp);
+  // 1. Simple static event trigger
+  assert.deepEqual(resolveComponentTrigger(comp, "patHead", idleProps, "idle", 60, [200, 200]), {
+    timeline: "celebrate",
+    params: {},
+  });
+
+  // 2. Static numeric param override
+  const leftTwist = resolveComponentTrigger(comp, "pokeLeft", idleProps, "idle", 60, [200, 200]);
+  assert.deepEqual(leftTwist, { timeline: "twist", params: { dir: -1 } });
+  const twistTl = prepareComponentTimeline(comp, idleProps, leftTwist!.timeline, 60, leftTwist!.params, [200, 200]);
+  assert.ok(Math.abs(sampleComponentTimeline(twistTl, 12).body!.rotate! - -0.5) < 1e-12);
+
+  // 3. Root tap with auto-bound tapX/tapY/partTapX + expression param dir
+  const rightTap = resolveComponentTrigger(comp, "tap", idleProps, "idle", 60, [200, 200], { x: 0.75, y: 0.25 });
+  assert.deepEqual(rightTap, {
+    timeline: "poke",
+    params: { tapX: 0.75, tapY: 0.25, partTapX: 0.75, dir: 0.5 },
+  });
+  const pokeTl = prepareComponentTimeline(comp, idleProps, rightTap!.timeline, 60, rightTap!.params, [200, 200]);
+  assert.ok(Math.abs(sampleComponentTimeline(pokeTl, 9).body!.translateX! - 10) < 1e-12);
+  assert.ok(Math.abs(sampleComponentTimeline(pokeTl, 9).body!.translateY! - -10) < 1e-12);
+
+  // 4. Part-space trigger normalizes tapX/tapY to part bounds and reads numeric props
+  const cheekTap = resolveComponentTrigger(comp, "pokeCheek", idleProps, "idle", 60, [200, 200], {
+    x: 0.9,
+    y: 0.8,
+    partX: 0.25,
+    partY: 0.75,
+  });
+  assert.deepEqual(cheekTap, {
+    timeline: "poke",
+    params: { tapX: 0.25, tapY: 0.75, partTapX: 0.25, dir: -0.5 },
+  });
+
+  // 5. Conditional when filters (prop + state) and first-match-wins
+  const lockedProps = resolveProps(comp, { locked: true });
+  assert.deepEqual(resolveComponentTrigger(comp, "tap", lockedProps, "idle", 60, [200, 200]), {
+    timeline: "shake",
+    params: {},
+  });
+  assert.deepEqual(resolveComponentTrigger(comp, "tap", idleProps, "happy", 60, [200, 200]), {
+    timeline: "celebrate",
+    params: {},
+  });
+
+  // 6. Keyboard/accessibility default (center 0.5, 0.5) and out-of-range clamping
+  assert.deepEqual(resolveComponentTrigger(comp, "tap", idleProps, "idle", 60, [200, 200]), {
+    timeline: "poke",
+    params: { tapX: 0.5, tapY: 0.5, partTapX: 0.5, dir: 0 },
+  });
+  assert.deepEqual(resolveComponentTrigger(comp, "tap", idleProps, "idle", 60, [200, 200], { x: 2.5, y: -1 }), {
+    timeline: "poke",
+    params: { tapX: 1, tapY: 0, partTapX: 1, dir: 1 },
+  });
+
+  // 7. Validation errors on malformed triggers
+  const broken = structuredClone(mascot) as Record<string, any>;
+  broken.component.triggers = [
+    { on: "ghostEvent", play: "ghostTimeline", space: "world", extra: 1 },
+    { on: "tap", when: { missingProp: true, state: "ghostState" }, play: "twist", params: { unknownParam: 1, dir: "badVar + 1" } },
+  ];
+  const issuePaths = checkDocument(broken).issues.map((issue) => issue.path).sort();
+  assert.deepEqual(issuePaths, [
+    "component.triggers[0].extra",
+    "component.triggers[0].on",
+    "component.triggers[0].play",
+    "component.triggers[0].space",
+    "component.triggers[1].params.dir",
+    "component.triggers[1].params.unknownParam",
+    "component.triggers[1].when.missingProp",
+    "component.triggers[1].when.state",
+  ]);
 });

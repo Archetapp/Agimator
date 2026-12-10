@@ -116,6 +116,7 @@ fun AnimatorComponent(
     var pressedPart by remember { mutableStateOf<String?>(null) }
     var heldPart by remember { mutableStateOf<String?>(null) }
     val readsPressed = remember(component) { component.machine.any { entry -> entry.`when`?.any { it.first == "pressed" } == true } }
+    val handlesRootTap = remember(component) { readsPressed || component.hasRootTapTrigger }
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val partPress = heldPart?.let { component.part(it)?.tap }?.let { mapOf("${it}Pressed" to true) } ?: emptyMap()
     val state = forcedState ?: ComponentResolver.state(component, resolved, mapOf("pressed" to pressed, "hovered" to hovered, "focused" to focused) + partPress)
@@ -125,10 +126,21 @@ fun AnimatorComponent(
     val emit by rememberUpdatedState(onEvent)
     val cue by rememberUpdatedState(onCue)
     val stateChanged by rememberUpdatedState(onStateChange)
+    val currentState by rememberUpdatedState(state)
+    val currentProps by rememberUpdatedState(resolved)
     val overlay = remember(component) { mutableStateOf<Map<String, Map<String, Double>>?>(null) }
     val displayed = remember(component) { derivedStateOf { overlay.value?.let { ComponentTimeline.apply(it, shown.value) } ?: shown.value } }
-    val request = timelines?.request
+    val internalTimelines = remember(component) { ComponentTimelineController() }
+    val activeTimelines = timelines ?: internalTimelines
+    val request = activeTimelines.request
     val laidOutSize = remember(component) { mutableStateOf(0.0 to 0.0) }
+
+    fun fireInteractionEvent(event: String, tap: ComponentTimeline.TapLocation = ComponentTimeline.TapLocation()) {
+        emit(event)
+        ComponentTimeline.resolveTrigger(component, event, currentProps, currentState, document.fps, laidOutSize.value, tap)?.let { trigger ->
+            activeTimelines.play(trigger.timeline, trigger.params)
+        }
+    }
 
     LaunchedEffect(request, resolved) {
         val asked = request ?: run {
@@ -149,7 +161,7 @@ fun AnimatorComponent(
         }
         if (reduceMotion) {
             fire(timeline.cues(-1.0, timeline.duration))
-            if (timeline.hold) timelines?.held(asked, timeline.duration) else timelines?.finished(asked)
+            if (timeline.hold) activeTimelines.held(asked, timeline.duration) else activeTimelines.finished(asked)
             return@LaunchedEffect
         }
         var start = withFrameNanos { it }
@@ -173,7 +185,7 @@ fun AnimatorComponent(
             last = frame
             if (frame >= timeline.duration) break
         }
-        if (timeline.hold) timelines?.held(asked, timeline.duration) else timelines?.finished(asked)
+        if (timeline.hold) activeTimelines.held(asked, timeline.duration) else activeTimelines.finished(asked)
     }
 
     LaunchedEffect(state, target) {
@@ -220,7 +232,7 @@ fun AnimatorComponent(
                         KeyEventType.KeyDown -> pressed = true
                         KeyEventType.KeyUp -> if (pressed) {
                             pressed = false
-                            emit("tap")
+                            fireInteractionEvent("tap")
                         }
                     }
                     true
@@ -228,10 +240,10 @@ fun AnimatorComponent(
                 .pointerInput(disabled, layout) {
                     if (disabled) return@pointerInput
                     val pixelsPerPoint = this.density.toDouble()
-                    fun tapPartAt(offset: androidx.compose.ui.geometry.Offset): Component.Part? {
+                    fun tapPartAt(offset: androidx.compose.ui.geometry.Offset): Pair<Component.Part, PartFrame>? {
                         val x = offset.x.toDouble() / pixelsPerPoint
                         val y = offset.y.toDouble() / pixelsPerPoint
-                        for (part in component.parts) {
+                        for (part in component.parts.asReversed()) {
                             if (part.tap == null) continue
                             if (shown.value[part.name]?.num("opacity", 1.0)?.let { it <= 0.01 } == true) continue
                             val frame = layout.frames[part.name] ?: continue
@@ -244,20 +256,31 @@ fun AnimatorComponent(
                                 top += box.y
                                 parent = component.part(parent)?.parent
                             }
-                            if (x >= left && x <= left + frame.width && y >= top && y <= top + frame.height) return part
+                            if (x >= left && x <= left + frame.width && y >= top && y <= top + frame.height) {
+                                return part to PartFrame(left, top, frame.width, frame.height)
+                            }
                         }
                         return null
                     }
+                    fun tapLocation(offset: androidx.compose.ui.geometry.Offset, partRect: PartFrame? = null): ComponentTimeline.TapLocation {
+                        val xPt = offset.x.toDouble() / pixelsPerPoint
+                        val yPt = offset.y.toDouble() / pixelsPerPoint
+                        val x = if (layout.width > 0.0) (xPt / layout.width).coerceIn(0.0, 1.0) else 0.5
+                        val y = if (layout.height > 0.0) (yPt / layout.height).coerceIn(0.0, 1.0) else 0.5
+                        val partX = if (partRect != null && partRect.width > 0.0) ((xPt - partRect.x) / partRect.width).coerceIn(0.0, 1.0) else x
+                        val partY = if (partRect != null && partRect.height > 0.0) ((yPt - partRect.y) / partRect.height).coerceIn(0.0, 1.0) else y
+                        return ComponentTimeline.TapLocation(x, y, partX, partY)
+                    }
                     detectTapGestures(
                         onPress = { offset ->
-                            pressedPart = tapPartAt(offset)?.name
+                            pressedPart = tapPartAt(offset)?.first?.name
                             if (pressedPart != null) {
                                 heldPart = pressedPart
                                 tryAwaitRelease()
                                 heldPart = null
                                 return@detectTapGestures
                             }
-                            if (!readsPressed) return@detectTapGestures
+                            if (!handlesRootTap) return@detectTapGestures
                             pressed = true
                             tryAwaitRelease()
                             pressed = false
@@ -266,8 +289,12 @@ fun AnimatorComponent(
                             val part = pressedPart
                             pressedPart = null
                             if (part == null) {
-                                if (readsPressed) emit("tap")
-                            } else tapPartAt(offset)?.takeIf { it.name == part }?.tap?.let { emit(it) }
+                                if (handlesRootTap) fireInteractionEvent("tap", tapLocation(offset))
+                            } else {
+                                tapPartAt(offset)?.takeIf { it.first.name == part }?.let { (hitPart, rect) ->
+                                    hitPart.tap?.let { fireInteractionEvent(it, tapLocation(offset, rect)) }
+                                }
+                            }
                         },
                     )
                 }
@@ -281,7 +308,7 @@ fun AnimatorComponent(
                     }
                     if (disabled) disabled()
                     onClick {
-                        if (!disabled) emit("tap")
+                        if (!disabled) fireInteractionEvent("tap")
                         !disabled
                     }
                 },

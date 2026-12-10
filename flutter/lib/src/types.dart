@@ -1063,6 +1063,213 @@ class AgimComponentAccessibility {
   }
 }
 
+/// Repeat configuration for a component timeline track.
+class AgimComponentTrackRepeat {
+  final Object? from;
+  final Object? to;
+  final Object? count;
+  final String as;
+
+  const AgimComponentTrackRepeat({
+    this.from,
+    this.to,
+    this.count,
+    this.as = 'i',
+  });
+
+  factory AgimComponentTrackRepeat.fromJson(Map<String, dynamic> json) {
+    return AgimComponentTrackRepeat(
+      from: json['from'],
+      to: json['to'],
+      count: json['count'],
+      as: json['as'] as String? ?? 'i',
+    );
+  }
+}
+
+/// One keyframed track on a component timeline.
+class AgimComponentTrack {
+  final String part;
+  final String field;
+  final List<List<Object?>> keys;
+  final AgimComponentTrackRepeat? repeat;
+  final String? doc;
+
+  const AgimComponentTrack({
+    required this.part,
+    required this.field,
+    required this.keys,
+    this.repeat,
+    this.doc,
+  });
+
+  factory AgimComponentTrack.fromJson(Map<String, dynamic> json) {
+    final rawKeys = json['keys'];
+    final keys = <List<Object?>>[];
+    if (rawKeys is List) {
+      for (final item in rawKeys) {
+        if (item is List) {
+          keys.add(List<Object?>.from(item));
+        }
+      }
+    }
+    final repeatRaw = json['repeat'];
+    return AgimComponentTrack(
+      part: json['part'] as String,
+      field: json['field'] as String,
+      keys: keys,
+      repeat: repeatRaw is Map
+          ? AgimComponentTrackRepeat.fromJson(
+              Map<String, dynamic>.from(repeatRaw),
+            )
+          : null,
+      doc: json['doc'] as String?,
+    );
+  }
+}
+
+/// One cue on a component timeline.
+class AgimComponentCue {
+  final Object at;
+  final String emit;
+  final double? value;
+  final String? doc;
+
+  const AgimComponentCue({
+    required this.at,
+    required this.emit,
+    this.value,
+    this.doc,
+  });
+
+  factory AgimComponentCue.fromJson(Map<String, dynamic> json) {
+    return AgimComponentCue(
+      at: json['at'] ?? 0,
+      emit: json['emit'] as String,
+      value: (json['value'] as num?)?.toDouble(),
+      doc: json['doc'] as String?,
+    );
+  }
+}
+
+/// One named timeline on an [AgimComponent] (spec §7.1).
+class AgimComponentTimeline {
+  final Object duration;
+  final bool loop;
+  final bool hold;
+  final Map<String, double> params;
+  final List<AgimComponentTrack> tracks;
+  final List<AgimComponentCue> cues;
+  final String? doc;
+
+  const AgimComponentTimeline({
+    required this.duration,
+    this.loop = false,
+    this.hold = false,
+    this.params = const {},
+    this.tracks = const [],
+    this.cues = const [],
+    this.doc,
+  });
+
+  factory AgimComponentTimeline.fromJson(Map<String, dynamic> json) {
+    final params = <String, double>{};
+    if (json['params'] is Map) {
+      for (final entry in (json['params'] as Map).entries) {
+        if (entry.value is Map) {
+          final def = (entry.value as Map)['default'];
+          if (def is num) params[entry.key.toString()] = def.toDouble();
+        }
+      }
+    }
+    final tracks = <AgimComponentTrack>[];
+    if (json['tracks'] is List) {
+      for (final item in json['tracks'] as List) {
+        if (item is Map) {
+          tracks.add(
+            AgimComponentTrack.fromJson(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+    }
+    final cues = <AgimComponentCue>[];
+    if (json['cues'] is List) {
+      for (final item in json['cues'] as List) {
+        if (item is Map) {
+          cues.add(
+            AgimComponentCue.fromJson(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+    }
+    return AgimComponentTimeline(
+      duration: json['duration'] ?? 0,
+      loop: json['loop'] == true,
+      hold: json['hold'] == true,
+      params: params,
+      tracks: tracks,
+      cues: cues,
+      doc: json['doc'] as String?,
+    );
+  }
+}
+
+/// Declarative event-to-timeline trigger on an [AgimComponent] (spec §7.2).
+class AgimComponentTrigger {
+  final String on;
+  final String play;
+  final Map<String, Object?>? when;
+  final String space;
+  final Map<String, Object?> params;
+  final String? doc;
+
+  const AgimComponentTrigger({
+    required this.on,
+    required this.play,
+    this.when,
+    this.space = 'component',
+    this.params = const {},
+    this.doc,
+  });
+
+  factory AgimComponentTrigger.fromJson(Map<String, dynamic> json) {
+    final whenRaw = json['when'];
+    final paramsRaw = json['params'];
+    return AgimComponentTrigger(
+      on: json['on'] as String,
+      play: json['play'] as String,
+      when: whenRaw is Map ? Map<String, Object?>.from(whenRaw) : null,
+      space: json['space'] as String? ?? 'component',
+      params: paramsRaw is Map ? Map<String, Object?>.from(paramsRaw) : const {},
+      doc: json['doc'] as String?,
+    );
+  }
+}
+
+/// Normalized tap location passed to component trigger resolution (spec §7.2).
+class AgimTapLocation {
+  final double x;
+  final double y;
+  final double partX;
+  final double partY;
+
+  const AgimTapLocation({
+    this.x = 0.5,
+    this.y = 0.5,
+    double? partX,
+    double? partY,
+  })  : partX = partX ?? x,
+        partY = partY ?? y;
+}
+
+/// Resolved trigger result ready to play a component timeline (spec §7.2).
+class AgimResolvedTrigger {
+  final String timeline;
+  final Map<String, double> params;
+
+  const AgimResolvedTrigger({required this.timeline, required this.params});
+}
+
 /// Interactive UI component specification embedded inside an [AgimDocument].
 class AgimComponent {
   final Object? width;
@@ -1073,9 +1280,13 @@ class AgimComponent {
   final Map<String, Map<String, Object?>> states;
   final List<AgimMachineEntry> machine;
   final List<AgimTransition> transitions;
+  final Map<String, AgimComponentTimeline> timelines;
+  final List<AgimComponentTrigger> triggers;
   final Set<String> events;
   final AgimComponentAccessibility? accessibility;
   final String? doc;
+
+  bool get hasRootTapTrigger => triggers.any((t) => t.on == 'tap');
 
   const AgimComponent({
     this.width,
@@ -1086,6 +1297,8 @@ class AgimComponent {
     required this.states,
     required this.machine,
     this.transitions = const [],
+    this.timelines = const {},
+    this.triggers = const [],
     this.events = const {},
     this.accessibility,
     this.doc,
@@ -1162,6 +1375,28 @@ class AgimComponent {
       }
     }
 
+    final timelines = <String, AgimComponentTimeline>{};
+    if (json['timelines'] is Map) {
+      for (final entry in (json['timelines'] as Map).entries) {
+        if (entry.value is Map) {
+          timelines[entry.key.toString()] = AgimComponentTimeline.fromJson(
+            Map<String, dynamic>.from(entry.value as Map),
+          );
+        }
+      }
+    }
+
+    final triggers = <AgimComponentTrigger>[];
+    if (json['triggers'] is List) {
+      for (final item in json['triggers'] as List) {
+        if (item is Map) {
+          triggers.add(
+            AgimComponentTrigger.fromJson(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+    }
+
     final events = <String>{};
     if (json['events'] is Map) {
       for (final key in (json['events'] as Map).keys) {
@@ -1185,6 +1420,8 @@ class AgimComponent {
       states: states,
       machine: machine,
       transitions: transitions,
+      timelines: timelines,
+      triggers: triggers,
       events: events,
       accessibility: accessibility,
       doc: json['doc'] as String?,

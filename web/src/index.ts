@@ -38,6 +38,7 @@ export {
   type PropValue,
   type RawComponent,
   type RawComponentTrack,
+  type RawComponentTrigger,
   type RawPart,
   type RawProp,
   type RawTransition,
@@ -50,10 +51,14 @@ export { parseColorRef, resolveColorRef, rgbToHsb, hsbToRgb, type ColorAdjust } 
 export {
   applyComponentTimeline,
   componentTimelineCues,
+  hasRootTapTrigger,
   prepareComponentTimeline,
+  resolveComponentTrigger,
   sampleComponentTimeline,
+  type ComponentTapLocation,
   type ComponentTimeline,
   type ComponentTimelineFrame,
+  type ResolvedComponentTrigger,
 } from "./component-timeline.js";
 export { DomComponent, domTextMeasurer, type DomComponentOptions, type TextStyle, type TextStyleResolver } from "./component-dom.js";
 export {

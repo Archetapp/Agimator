@@ -1,6 +1,6 @@
 import { gradientProblem, parseColorRef } from "./component-color.js";
 import { CORNER_STYLES } from "./corners.js";
-import { checkComponentTimelines } from "./component-check-timelines.js";
+import { checkComponentTimelines, checkComponentTriggers } from "./component-check-timelines.js";
 import { EasingError, parseEasing } from "./easing.js";
 import {
   COMPONENT_INPUTS,
@@ -24,7 +24,7 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
   };
   const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
   if (!isObject(raw)) return fail("component", "Must be an object");
-  const allowed = new Set(["width", "height", "props", "parts", "variants", "states", "machine", "transitions", "timelines", "events", "accessibility", "doc"]);
+  const allowed = new Set(["width", "height", "props", "parts", "variants", "states", "machine", "transitions", "timelines", "triggers", "events", "accessibility", "doc"]);
   for (const key of Object.keys(raw)) if (!allowed.has(key)) fail(`component.${key}`, `Unknown field "${key}"`);
 
   const props = isObject(raw.props) ? raw.props : {};
@@ -268,6 +268,14 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
 
   const stateNames = typeof raw.states === "object" && raw.states !== null ? Object.keys(raw.states) : [];
   checkComponentTimelines(raw.timelines, partTypes, fail, props as Record<string, Record<string, unknown>>, stateNames);
+  checkComponentTriggers(
+    raw.triggers,
+    isObject(raw.events) ? Object.keys(raw.events) : [],
+    isObject(raw.timelines) ? raw.timelines : {},
+    props as Record<string, Record<string, unknown>>,
+    stateNames,
+    fail,
+  );
 
   const accessibility = raw.accessibility;
   if (accessibility !== undefined) {

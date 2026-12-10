@@ -182,3 +182,32 @@ test("discarding keeps the person's edits made while changes were staged", () =>
   assert.ok(!("probing" in states));
   assert.equal((states.pressed as JsonObject)["face.translateY"], 5);
 });
+
+test("trigger commands add, edit, rename with timelines/states, describe, and remove triggers", () => {
+  const env = setup();
+  registry.run(env.workspace, env.history, "component.addTimeline", { doc: "depthButton", timeline: "twist", duration: 24 });
+  registry.run(env.workspace, env.history, "component.setTimeline", { doc: "depthButton", timeline: "twist", param: "dir", default: 1 });
+  const added = registry.run(env.workspace, env.history, "component.addTrigger", {
+    doc: "depthButton",
+    on: "tap",
+    play: "twist",
+    when: { state: "idle" },
+    params: { dir: "tapX * 2 - 1" },
+  });
+  assert.equal(added.result, 0);
+  const summary = describeDocument(env.workspace.get("depthButton")!);
+  assert.ok(summary.includes("Triggers"), "describe includes Triggers section");
+  assert.ok(summary.includes("on tap when state=idle → play twist"), `summary lists trigger:\n${summary}`);
+
+  registry.run(env.workspace, env.history, "component.setTrigger", { doc: "depthButton", index: 0, space: "part" });
+  assert.equal(((component(env, "depthButton").triggers as JsonObject[])[0] as JsonObject).space, "part");
+
+  registry.run(env.workspace, env.history, "component.renameTimeline", { doc: "depthButton", timeline: "twist", to: "wiggle" });
+  assert.equal(((component(env, "depthButton").triggers as JsonObject[])[0] as JsonObject).play, "wiggle");
+
+  registry.run(env.workspace, env.history, "component.renameState", { doc: "depthButton", state: "idle", to: "rest" });
+  assert.equal((((component(env, "depthButton").triggers as JsonObject[])[0] as JsonObject).when as JsonObject).state, "rest");
+
+  registry.run(env.workspace, env.history, "component.removeTrigger", { doc: "depthButton", index: 0 });
+  assert.equal(component(env, "depthButton").triggers, undefined);
+});

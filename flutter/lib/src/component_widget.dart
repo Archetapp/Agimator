@@ -63,17 +63,29 @@ class AgimatorComponentWidget extends StatefulWidget {
 }
 
 class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   bool _pressed = false;
   bool _hovered = false;
   bool _focused = false;
+  String? _pressedPart;
+  String? _heldPart;
 
   Ticker? _ticker;
+  Ticker? _timelineTicker;
   String? _currentState;
   Map<String, _PartLook>? _currentLooks;
   Map<String, _PartLook>? _fromLooks;
   Map<String, _PartLook>? _toLooks;
   _ActiveTransition? _transition;
+
+  _PreparedComponentTimeline? _activeTimeline;
+  double _timelineFrame = -1.0;
+  bool _timelineHeld = false;
+  Map<String, Map<String, double>>? _timelineOverlay;
+  Size _laidOutSize = Size.zero;
+  Map<String, _PartInfo> _expandedParts = const {};
+  Map<String, Rect> _laidOutFrames = const {};
+  Map<String, Object?> _resolvedProps = const {};
 
   AgimComponent get _component {
     final comp = widget.document.component;
@@ -108,22 +120,189 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
     return widget.reduceMotion ?? MediaQuery.disableAnimationsOf(context);
   }
 
-  Map<String, bool> get _inputs => <String, bool>{
-        'pressed': _pressed,
-        'hovered': _hovered,
-        'focused': _focused,
-      };
+  Map<String, bool> get _inputs {
+    final map = <String, bool>{
+      'pressed': _pressed,
+      'hovered': _hovered,
+      'focused': _focused,
+    };
+    final held = _heldPart;
+    if (held != null) {
+      final tapEvent = _expandedParts[held]?.fields['tap'];
+      if (tapEvent is String) map['${tapEvent}Pressed'] = true;
+    }
+    return map;
+  }
 
   @override
   void initState() {
     super.initState();
     _ticker = createTicker(_onTick);
+    _timelineTicker = createTicker(_onTimelineTick);
   }
 
   @override
   void dispose() {
     _ticker?.dispose();
+    _timelineTicker?.dispose();
     super.dispose();
+  }
+
+  void _onTimelineTick(Duration elapsed) {
+    final timeline = _activeTimeline;
+    if (timeline == null || _timelineHeld) {
+      _timelineTicker?.stop();
+      return;
+    }
+    final elapsedSeconds = elapsed.inMicroseconds / 1000000.0;
+    var frame = elapsedSeconds * timeline.fps;
+    var cues = _componentTimelineCues(timeline, _timelineFrame, frame);
+    if (timeline.loop && timeline.duration > 0 && frame >= timeline.duration) {
+      final wrapped = frame % timeline.duration;
+      cues = [
+        ..._componentTimelineCues(timeline, _timelineFrame, timeline.duration),
+        ..._componentTimelineCues(timeline, -1.0, wrapped),
+      ];
+      frame = wrapped;
+    } else if (frame > timeline.duration) {
+      frame = timeline.duration;
+    }
+    _timelineFrame = frame;
+    final finished = !timeline.loop && frame >= timeline.duration;
+    setState(() {
+      if (finished && !timeline.hold) {
+        _activeTimeline = null;
+        _timelineOverlay = null;
+        _timelineTicker?.stop();
+      } else {
+        _timelineOverlay = _sampleComponentTimeline(timeline, frame);
+        if (finished && timeline.hold) {
+          _timelineHeld = true;
+          _timelineTicker?.stop();
+        }
+      }
+    });
+    for (final cue in cues) {
+      widget.onEvent?.call(cue.emit);
+    }
+  }
+
+  void _playComponentTimeline(
+    String name,
+    Map<String, double> params,
+    bool reduceMotion,
+  ) {
+    final timeline = _prepareComponentTimeline(
+      _component,
+      _resolvedProps,
+      name,
+      widget.document.fps,
+      params,
+      _laidOutSize,
+    );
+    _timelineTicker?.stop();
+    _timelineHeld = false;
+    if (reduceMotion) {
+      if (timeline.hold) {
+        setState(() {
+          _activeTimeline = timeline;
+          _timelineHeld = true;
+          _timelineFrame = timeline.duration;
+          _timelineOverlay = _sampleComponentTimeline(timeline, timeline.duration);
+        });
+      } else {
+        setState(() {
+          _activeTimeline = null;
+          _timelineOverlay = null;
+        });
+      }
+      for (final cue in _componentTimelineCues(timeline, -1.0, timeline.duration)) {
+        widget.onEvent?.call(cue.emit);
+      }
+      return;
+    }
+    setState(() {
+      _activeTimeline = timeline;
+      _timelineFrame = -1.0;
+      _timelineOverlay = _sampleComponentTimeline(timeline, 0.0);
+    });
+    final initialCues = _componentTimelineCues(timeline, -1.0, 0.0);
+    _timelineFrame = 0.0;
+    if (!timeline.loop && timeline.duration <= 0) {
+      setState(() {
+        if (!timeline.hold) {
+          _activeTimeline = null;
+          _timelineOverlay = null;
+        } else {
+          _timelineHeld = true;
+        }
+      });
+    } else {
+      _timelineTicker?.start();
+    }
+    for (final cue in initialCues) {
+      widget.onEvent?.call(cue.emit);
+    }
+  }
+
+  void _fireInteractionEvent(
+    String event,
+    bool reduceMotion, [
+    AgimTapLocation tap = const AgimTapLocation(),
+  ]) {
+    widget.onEvent?.call(event);
+    final resolved = resolveAgimComponentTrigger(
+      _component,
+      event,
+      _resolvedProps,
+      _currentState ?? _component.states.keys.first,
+      widget.document.fps,
+      width: _laidOutSize.width,
+      height: _laidOutSize.height,
+      tap: tap,
+    );
+    if (resolved != null) {
+      _playComponentTimeline(resolved.timeline, resolved.params, reduceMotion);
+    }
+  }
+
+  ({String name, String event, Rect rect})? _tapPartAt(Offset local) {
+    final looks = _currentLooks ?? const <String, _PartLook>{};
+    final entries = _expandedParts.values.toList(growable: false);
+    for (var i = entries.length - 1; i >= 0; i -= 1) {
+      final part = entries[i];
+      final tapEvent = part.fields['tap'];
+      if (tapEvent is! String) continue;
+      final opacity = looks[part.name]?['opacity'];
+      if (opacity is num && opacity <= 0.01) continue;
+      final frame = _laidOutFrames[part.name];
+      if (frame == null || frame.width <= 0 || frame.height <= 0) continue;
+      var left = frame.left;
+      var top = frame.top;
+      var parent = part.parent;
+      while (parent != null) {
+        final parentFrame = _laidOutFrames[parent];
+        if (parentFrame == null) break;
+        left += parentFrame.left;
+        top += parentFrame.top;
+        parent = _expandedParts[parent]?.parent;
+      }
+      final rect = Rect.fromLTWH(left, top, frame.width, frame.height);
+      if (rect.contains(local)) {
+        return (name: part.name, event: tapEvent, rect: rect);
+      }
+    }
+    return null;
+  }
+
+  AgimTapLocation _tapLocation(Offset local, [Rect? partRect]) {
+    double clamp(double v) => v.isFinite ? v.clamp(0.0, 1.0) : 0.5;
+    final x = _laidOutSize.width > 0 ? clamp(local.dx / _laidOutSize.width) : 0.5;
+    final y = _laidOutSize.height > 0 ? clamp(local.dy / _laidOutSize.height) : 0.5;
+    if (partRect == null) return AgimTapLocation(x: x, y: y, partX: x, partY: y);
+    final partX = partRect.width > 0 ? clamp((local.dx - partRect.left) / partRect.width) : x;
+    final partY = partRect.height > 0 ? clamp((local.dy - partRect.top) / partRect.height) : y;
+    return AgimTapLocation(x: x, y: y, partX: partX, partY: partY);
   }
 
   void _onTick(Duration elapsed) {
@@ -230,15 +409,28 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
   Widget build(BuildContext context) {
     final comp = _component;
     final resolvedProps = _resolveProps(comp, widget.props);
+    _resolvedProps = resolvedProps;
+    final expandedParts = _expandComponentParts(comp);
+    _expandedParts = expandedParts;
     final disabled = _componentDisabled(comp, resolvedProps);
     final colorResolver = _effectiveColorResolver(context);
     final theme = _effectiveTheme;
+    final reduceMotion = _isReduceMotion(context);
 
     _syncState(context, resolvedProps, colorResolver);
 
-    final looks = _currentLooks!;
-    final interactive =
-        !disabled && (comp.events.contains('tap') || widget.onEvent != null);
+    final baseLooks = _currentLooks!;
+    final overlay = _timelineOverlay;
+    final looks = overlay != null
+        ? _applyComponentTimeline(baseLooks, overlay)
+        : baseLooks;
+    final hasPartTaps = expandedParts.values.any((p) => p.fields['tap'] is String);
+    final readsPressed = comp.machine.any((m) => m.when?.containsKey('pressed') == true);
+    final handlesRootTap = !disabled &&
+        (readsPressed ||
+            comp.hasRootTapTrigger ||
+            (!hasPartTaps && (comp.events.contains('tap') || widget.onEvent != null)));
+    final interactive = !disabled && (handlesRootTap || hasPartTaps);
     final acc = comp.accessibility;
     final resolvedLabel = _resolveTextValue(acc?.label, resolvedProps);
 
@@ -259,17 +451,18 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
 
         final paintWidth = widget.width ?? layout.width;
         final paintHeight = widget.height ?? layout.height;
+        final safeW = paintWidth.isFinite ? paintWidth : 0.0;
+        final safeH = paintHeight.isFinite ? paintHeight : 0.0;
+        _laidOutSize = Size(safeW, safeH);
+        _laidOutFrames = layout.frames;
 
         return SizedBox(
-          width: paintWidth.isFinite ? paintWidth : 0.0,
-          height: paintHeight.isFinite ? paintHeight : 0.0,
+          width: safeW,
+          height: safeH,
           child: CustomPaint(
-            size: Size(
-              paintWidth.isFinite ? paintWidth : 0.0,
-              paintHeight.isFinite ? paintHeight : 0.0,
-            ),
+            size: Size(safeW, safeH),
             painter: _AgimComponentPainter(
-              parts: _expandComponentParts(comp),
+              parts: expandedParts,
               frames: layout.frames,
               looks: looks,
               theme: theme,
@@ -279,7 +472,7 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
       },
     );
 
-    if (interactive || comp.events.isNotEmpty) {
+    if (interactive || comp.events.isNotEmpty || comp.triggers.isNotEmpty) {
       content = Focus(
         onFocusChange: _setFocused,
         child: MouseRegion(
@@ -290,17 +483,68 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
           onExit: (_) {
             _setHovered(false);
             if (_pressed) _setPressed(false);
+            if (_heldPart != null) {
+              setState(() {
+                _pressedPart = null;
+                _heldPart = null;
+              });
+            }
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapDown: disabled ? null : (_) => _setPressed(true),
+            onTapDown: disabled
+                ? null
+                : (details) {
+                    final hit = _tapPartAt(details.localPosition);
+                    if (hit != null) {
+                      setState(() {
+                        _pressedPart = hit.name;
+                        _heldPart = hit.name;
+                      });
+                      return;
+                    }
+                    if (handlesRootTap) _setPressed(true);
+                  },
             onTapUp: disabled
                 ? null
-                : (_) {
+                : (details) {
+                    final partName = _pressedPart;
+                    if (partName != null) {
+                      setState(() {
+                        _pressedPart = null;
+                        _heldPart = null;
+                      });
+                      final hit = _tapPartAt(details.localPosition);
+                      if (hit != null && hit.name == partName) {
+                        _fireInteractionEvent(
+                          hit.event,
+                          reduceMotion,
+                          _tapLocation(details.localPosition, hit.rect),
+                        );
+                      }
+                      return;
+                    }
+                    if (!_pressed && !handlesRootTap) return;
                     _setPressed(false);
-                    widget.onEvent?.call('tap');
+                    if (handlesRootTap) {
+                      _fireInteractionEvent(
+                        'tap',
+                        reduceMotion,
+                        _tapLocation(details.localPosition),
+                      );
+                    }
                   },
-            onTapCancel: disabled ? null : () => _setPressed(false),
+            onTapCancel: disabled
+                ? null
+                : () {
+                    if (_pressedPart != null || _heldPart != null) {
+                      setState(() {
+                        _pressedPart = null;
+                        _heldPart = null;
+                      });
+                    }
+                    _setPressed(false);
+                  },
             child: content,
           ),
         ),
@@ -312,7 +556,7 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
       label: resolvedLabel.isNotEmpty ? resolvedLabel : null,
       enabled: !disabled,
       selected: resolvedProps['selected'] == true,
-      onTap: interactive ? () => widget.onEvent?.call('tap') : null,
+      onTap: handlesRootTap ? () => _fireInteractionEvent('tap', reduceMotion) : null,
       child: content,
     );
   }
@@ -323,6 +567,303 @@ class _ActiveTransition {
   final AgimEasing easing;
 
   const _ActiveTransition(this.frames, this.easing);
+}
+
+class _PreparedComponentKey {
+  final double frame;
+  final double value;
+  final AgimEasing easing;
+
+  const _PreparedComponentKey(this.frame, this.value, this.easing);
+}
+
+class _PreparedComponentTrack {
+  final String target;
+  final String field;
+  final List<_PreparedComponentKey> keys;
+
+  const _PreparedComponentTrack(this.target, this.field, this.keys);
+}
+
+class _PreparedComponentCue {
+  final double frame;
+  final String emit;
+  final double? value;
+  final int order;
+
+  const _PreparedComponentCue(this.frame, this.emit, this.value, this.order);
+}
+
+class _PreparedComponentTimeline {
+  final String name;
+  final double fps;
+  final double duration;
+  final bool loop;
+  final bool hold;
+  final List<_PreparedComponentTrack> tracks;
+  final List<_PreparedComponentCue> cues;
+
+  const _PreparedComponentTimeline({
+    required this.name,
+    required this.fps,
+    required this.duration,
+    required this.loop,
+    required this.hold,
+    required this.tracks,
+    required this.cues,
+  });
+}
+
+const Set<String> _timelineAdds = {'translateX', 'translateY'};
+const Set<String> _timelineMultiplies = {'scale', 'scaleX', 'scaleY'};
+
+double _evalTimelineNumber(Object? raw, Map<String, double> scope) {
+  if (raw is num) return raw.toDouble();
+  if (raw is String) return evaluateExpression(raw, scope);
+  return 0.0;
+}
+
+String _interpolateTrackPart(String template, Map<String, double> scope) {
+  return template.replaceAllMapped(RegExp(r'\{([^}]+)\}'), (match) {
+    final evaluated = evaluateExpression(match.group(1)!.trim(), scope);
+    return evaluated.round().toString();
+  });
+}
+
+_PreparedComponentTimeline _prepareComponentTimeline(
+  AgimComponent component,
+  Map<String, Object?> props,
+  String name,
+  double fps,
+  Map<String, double> params,
+  Size size,
+) {
+  final raw = component.timelines[name];
+  if (raw == null) {
+    throw StateError('No timeline named "$name"');
+  }
+  final scope = <String, double>{
+    ..._propScope(props),
+    'fps': fps,
+    'width': size.width,
+    'height': size.height,
+  };
+  for (final entry in raw.params.entries) {
+    scope[entry.key] = params[entry.key] ?? entry.value;
+  }
+  final partNames = _expandComponentParts(component).keys.toSet();
+  final tracks = <_PreparedComponentTrack>[];
+  for (final track in raw.tracks) {
+    void emitTrack(Map<String, double> iterScope) {
+      final dynamicPart = track.part.contains('{');
+      final target = dynamicPart
+          ? _interpolateTrackPart(track.part, iterScope)
+          : track.part;
+      if (dynamicPart && !partNames.contains(target)) return;
+      final keys = <_PreparedComponentKey>[];
+      for (final rawKey in track.keys) {
+        if (rawKey.length < 2) continue;
+        keys.add(
+          _PreparedComponentKey(
+            _evalTimelineNumber(rawKey[0], iterScope),
+            _evalTimelineNumber(rawKey[1], iterScope),
+            parseEasing(rawKey.length > 2 ? rawKey[2] as String? : null),
+          ),
+        );
+      }
+      keys.sort((a, b) => a.frame.compareTo(b.frame));
+      tracks.add(_PreparedComponentTrack(target, track.field, keys));
+    }
+
+    final rep = track.repeat;
+    if (rep != null) {
+      final from = rep.from == null
+          ? 1
+          : _evalTimelineNumber(rep.from, scope).round();
+      final to = rep.to != null
+          ? _evalTimelineNumber(rep.to, scope).round()
+          : (rep.count != null
+              ? from + _evalTimelineNumber(rep.count, scope).round() - 1
+              : from - 1);
+      final limit = math.min(to, from + 199);
+      for (var v = from; v <= limit; v += 1) {
+        emitTrack(<String, double>{...scope, rep.as: v.toDouble()});
+      }
+    } else {
+      emitTrack(scope);
+    }
+  }
+  final cues = <_PreparedComponentCue>[];
+  for (var i = 0; i < raw.cues.length; i += 1) {
+    final cue = raw.cues[i];
+    cues.add(
+      _PreparedComponentCue(
+        _evalTimelineNumber(cue.at, scope),
+        cue.emit,
+        cue.value,
+        i,
+      ),
+    );
+  }
+  cues.sort((a, b) {
+    final cmp = a.frame.compareTo(b.frame);
+    return cmp != 0 ? cmp : a.order.compareTo(b.order);
+  });
+  return _PreparedComponentTimeline(
+    name: name,
+    fps: fps,
+    duration: _evalTimelineNumber(raw.duration, scope),
+    loop: raw.loop,
+    hold: raw.hold,
+    tracks: tracks,
+    cues: cues,
+  );
+}
+
+double _sampleComponentTrack(_PreparedComponentTrack track, double frame, double fps) {
+  final keys = track.keys;
+  if (keys.isEmpty) return 0.0;
+  if (frame <= keys.first.frame) return keys.first.value;
+  var leftIndex = 0;
+  for (var i = 0; i < keys.length; i += 1) {
+    if (keys[i].frame <= frame) {
+      leftIndex = i;
+    } else {
+      break;
+    }
+  }
+  if (leftIndex >= keys.length - 1) return keys.last.value;
+  final a = keys[leftIndex];
+  final b = keys[leftIndex + 1];
+  final span = b.frame - a.frame;
+  if (span <= 0) return b.value;
+  final t = ((frame - a.frame) / span).clamp(0.0, 1.0);
+  final eased = a.easing.progress(t, span / fps);
+  return a.value + (b.value - a.value) * eased;
+}
+
+Map<String, Map<String, double>> _sampleComponentTimeline(
+  _PreparedComponentTimeline timeline,
+  double frame,
+) {
+  final values = <String, Map<String, double>>{};
+  for (final track in timeline.tracks) {
+    final part = values.putIfAbsent(track.target, () => <String, double>{});
+    final next = _sampleComponentTrack(track, frame, timeline.fps);
+    final prev = part[track.field];
+    if (prev == null) {
+      part[track.field] = next;
+    } else if (_timelineAdds.contains(track.field)) {
+      part[track.field] = prev + next;
+    } else if (_timelineMultiplies.contains(track.field)) {
+      part[track.field] = prev * next;
+    } else {
+      part[track.field] = next;
+    }
+  }
+  return values;
+}
+
+Map<String, _PartLook> _applyComponentTimeline(
+  Map<String, _PartLook> looks,
+  Map<String, Map<String, double>> frame,
+) {
+  final result = <String, _PartLook>{};
+  for (final entry in looks.entries) {
+    final values = frame[entry.key];
+    if (values == null) {
+      result[entry.key] = entry.value;
+      continue;
+    }
+    final next = _PartLook.from(entry.value);
+    for (final change in values.entries) {
+      final base = entry.value[change.key];
+      final baseNum = base is num ? base.toDouble() : null;
+      if (_timelineAdds.contains(change.key)) {
+        next[change.key] = (baseNum ?? 0.0) + change.value;
+      } else if (_timelineMultiplies.contains(change.key)) {
+        next[change.key] = (baseNum ?? 1.0) * change.value;
+      } else {
+        next[change.key] = change.value;
+      }
+    }
+    result[entry.key] = next;
+  }
+  return result;
+}
+
+List<_PreparedComponentCue> _componentTimelineCues(
+  _PreparedComponentTimeline timeline,
+  double from,
+  double to,
+) {
+  return timeline.cues
+      .where((c) => c.frame > from && c.frame <= to)
+      .toList(growable: false);
+}
+
+/// Resolves the first matching declarative trigger for [event] (spec §7.2).
+AgimResolvedTrigger? resolveAgimComponentTrigger(
+  AgimComponent component,
+  String event,
+  Map<String, Object?> props,
+  String state,
+  double fps, {
+  double width = 0.0,
+  double height = 0.0,
+  AgimTapLocation tap = const AgimTapLocation(),
+}) {
+  if (component.triggers.isEmpty) return null;
+  double clampUnit(double value) => value.isFinite ? value.clamp(0.0, 1.0) : 0.5;
+  final compX = clampUnit(tap.x);
+  final compY = clampUnit(tap.y);
+  final partX = clampUnit(tap.partX);
+  final partY = clampUnit(tap.partY);
+
+  for (final trigger in component.triggers) {
+    if (trigger.on != event) continue;
+    final condition = trigger.when;
+    if (condition != null) {
+      var matched = true;
+      for (final entry in condition.entries) {
+        if (entry.key == 'state') {
+          if (state != entry.value) {
+            matched = false;
+            break;
+          }
+        } else if (!_propValuesEqual(props[entry.key], entry.value)) {
+          matched = false;
+          break;
+        }
+      }
+      if (!matched) continue;
+    }
+    final rawTimeline = component.timelines[trigger.play];
+    if (rawTimeline == null) continue;
+    final tapX = trigger.space == 'part' ? partX : compX;
+    final tapY = trigger.space == 'part' ? partY : compY;
+    final scope = <String, double>{
+      ..._propScope(props),
+      'fps': fps,
+      'width': width,
+      'height': height,
+      'tapX': tapX,
+      'tapY': tapY,
+      'partTapX': partX,
+      'partTapY': partY,
+    };
+    final resolvedParams = <String, double>{};
+    for (final key in const ['tapX', 'tapY', 'partTapX', 'partTapY']) {
+      if (rawTimeline.params.containsKey(key)) {
+        resolvedParams[key] = scope[key]!;
+      }
+    }
+    for (final entry in trigger.params.entries) {
+      resolvedParams[entry.key] = _evalTimelineNumber(entry.value, scope);
+    }
+    return AgimResolvedTrigger(timeline: trigger.play, params: resolvedParams);
+  }
+  return null;
 }
 
 class _PartInfo {

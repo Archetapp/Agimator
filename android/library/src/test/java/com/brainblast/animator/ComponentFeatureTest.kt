@@ -123,4 +123,106 @@ class ComponentFeatureTest {
         assertEquals(1.25, scale, 1e-12)
         assertEquals("fitted inside and centered", 5.0, ty, 1e-12)
     }
+
+    @Test
+    fun declarativeTriggersAndTapLocationParams() {
+        val json = """
+            {
+              "bba": 0, "name": "orbi", "fps": 60,
+              "component": {
+                "width": 200, "height": 200,
+                "props": {
+                  "locked": { "type": "bool", "default": false },
+                  "strength": { "type": "number", "default": 2 }
+                },
+                "events": {
+                  "patHead": { "doc": "Top tapped" },
+                  "pokeLeft": { "doc": "Left cheek tapped" },
+                  "pokeCheek": { "doc": "Cheek tapped" }
+                },
+                "parts": {
+                  "body": { "type": "ellipse", "width": 200, "height": 200, "fill": "token:shared.progress.fill" },
+                  "zoneHead": { "type": "rect", "width": 120, "height": 60, "alignY": "start", "tap": "patHead" },
+                  "zoneLeft": { "type": "rect", "width": 60, "height": 100, "alignX": "start", "tap": "pokeLeft" },
+                  "zoneCheek": { "type": "rect", "width": 80, "height": 80, "alignX": "end", "alignY": "end", "tap": "pokeCheek" }
+                },
+                "states": { "idle": {}, "happy": { "body.scale": 1.05 } },
+                "machine": [{ "state": "idle" }],
+                "timelines": {
+                  "celebrate": {
+                    "duration": 20,
+                    "tracks": [{ "part": "body", "field": "scale", "keys": [[0, 1], [10, 1.2], [20, 1]] }]
+                  },
+                  "twist": {
+                    "duration": 24,
+                    "params": { "dir": { "default": 1 } },
+                    "tracks": [{ "part": "body", "field": "rotate", "keys": [[0, 0], [12, "dir * 0.5"], [24, 0]] }]
+                  },
+                  "poke": {
+                    "duration": 18,
+                    "params": {
+                      "tapX": { "default": 0.5 },
+                      "tapY": { "default": 0.5 },
+                      "partTapX": { "default": 0.5 },
+                      "dir": { "default": 0 }
+                    },
+                    "tracks": [
+                      { "part": "body", "field": "translateX", "keys": [[0, 0], [9, "dir * 20"], [18, 0]] },
+                      { "part": "body", "field": "translateY", "keys": [[0, 0], [9, "(tapY - 0.5) * 40"], [18, 0]] }
+                    ]
+                  },
+                  "shake": {
+                    "duration": 12,
+                    "tracks": [{ "part": "body", "field": "translateX", "keys": [[0, 0], [6, 8], [12, 0]] }]
+                  }
+                },
+                "triggers": [
+                  { "on": "patHead", "play": "celebrate" },
+                  { "on": "pokeLeft", "play": "twist", "params": { "dir": -1 } },
+                  { "on": "pokeCheek", "play": "poke", "space": "part", "params": { "dir": "(tapX - 0.5) * strength" } },
+                  { "on": "tap", "when": { "locked": true }, "play": "shake" },
+                  { "on": "tap", "when": { "state": "happy" }, "play": "celebrate" },
+                  { "on": "tap", "play": "poke", "params": { "dir": "tapX * 2 - 1" } }
+                ]
+              }
+            }
+        """
+        val component = Document.load(json).component!!
+        assertTrue(component.hasRootTapTrigger)
+        val props = ComponentResolver.resolveProps(component)
+
+        assertEquals(
+            ComponentTimeline.ResolvedTrigger("celebrate", emptyMap()),
+            ComponentTimeline.resolveTrigger(component, "patHead", props, "idle", 60.0, 200.0 to 200.0),
+        )
+        assertEquals(
+            ComponentTimeline.ResolvedTrigger("twist", mapOf("dir" to -1.0)),
+            ComponentTimeline.resolveTrigger(component, "pokeLeft", props, "idle", 60.0, 200.0 to 200.0),
+        )
+        val rightTap = ComponentTimeline.resolveTrigger(
+            component, "tap", props, "idle", 60.0, 200.0 to 200.0,
+            ComponentTimeline.TapLocation(0.75, 0.25),
+        )!!
+        assertEquals("poke", rightTap.timeline)
+        assertEquals(mapOf("tapX" to 0.75, "tapY" to 0.25, "partTapX" to 0.75, "dir" to 0.5), rightTap.params)
+        val pokeTl = ComponentTimeline.prepare(component, props, rightTap.timeline, 60.0, rightTap.params, 200.0 to 200.0)
+        assertEquals(10.0, pokeTl.sample(9.0)["body"]!!["translateX"]!!, 1e-12)
+        assertEquals(-10.0, pokeTl.sample(9.0)["body"]!!["translateY"]!!, 1e-12)
+
+        val cheek = ComponentTimeline.resolveTrigger(
+            component, "pokeCheek", props, "idle", 60.0, 200.0 to 200.0,
+            ComponentTimeline.TapLocation(0.9, 0.8, 0.25, 0.75),
+        )!!
+        assertEquals(mapOf("tapX" to 0.25, "tapY" to 0.75, "partTapX" to 0.25, "dir" to -0.5), cheek.params)
+
+        val lockedProps = ComponentResolver.resolveProps(component, mapOf("locked" to PropValue.Bool(true)))
+        assertEquals(
+            ComponentTimeline.ResolvedTrigger("shake", emptyMap()),
+            ComponentTimeline.resolveTrigger(component, "tap", lockedProps, "idle", 60.0, 200.0 to 200.0),
+        )
+        assertEquals(
+            ComponentTimeline.ResolvedTrigger("celebrate", emptyMap()),
+            ComponentTimeline.resolveTrigger(component, "tap", props, "happy", 60.0, 200.0 to 200.0),
+        )
+    }
 }

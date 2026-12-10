@@ -129,6 +129,16 @@ public struct BBAComponent: Sendable {
     let cues: [Cue]
   }
 
+  /// A declarative event-to-timeline trigger (spec §7.2): plays a component timeline when an event fires.
+  public struct Trigger: Sendable {
+    public let on: String
+    public let play: String
+    public let when: [(name: String, value: BBAPropValue)]?
+    public let space: String
+    let params: [(name: String, value: JSONValue)]
+    public let doc: String?
+  }
+
   public let props: [Prop]
   /// Every part, parents before children, in file order.
   public let parts: [Part]
@@ -137,6 +147,7 @@ public struct BBAComponent: Sendable {
   public let stateNames: [String]
   public let machine: [MachineEntry]
   public let events: [String]
+  public let triggers: [Trigger]
   public let accessibility: Accessibility
   let width: JSONValue?
   let height: JSONValue?
@@ -149,6 +160,9 @@ public struct BBAComponent: Sendable {
 
   /// The names of the component's timelines, in file order.
   public var timelineNames: [String] { timelines.map(\.name) }
+
+  /// True when any declarative trigger binds the root `"tap"` event.
+  public var hasRootTapTrigger: Bool { triggers.contains { $0.on == "tap" } }
 
   /// The part named `name`.
   public func part(_ name: String) -> Part? {
@@ -384,6 +398,7 @@ extension BBAComponent {
         case .bool(let flag): return (name, .bool(flag))
         case .number(let number): return (name, .number(number))
         case .string(let text): return (name, .text(text))
+        case .array(let items): return (name, .list(items.compactMap(\.string)))
         default: return nil
         }
       }
@@ -436,12 +451,47 @@ extension BBAComponent {
       disabledWhen: whenMap(access?["disabledWhen"]), focusRing: ring)
 
     let timelines = loadTimelines(root["timelines"], partIndex: partIndex, fail: fail)
+    let eventNames = (root["events"]?.entries ?? []).map(\.key)
+    let timelineNameSet = Set(timelines.map(\.name))
+    let allowedEvents = Set(["tap"] + eventNames)
+    var triggers: [Trigger] = []
+    if let rawTriggers = root["triggers"] {
+      if let list = rawTriggers.array {
+        for (index, entry) in list.enumerated() {
+          let path = "component.triggers[\(index)]"
+          guard let obj = entry.object else {
+            fail(path, "Must be an object")
+            continue
+          }
+          guard let on = obj["on"]?.string, allowedEvents.contains(on) else {
+            fail("\(path).on", "Must be \"tap\" or a declared event")
+            continue
+          }
+          guard let play = obj["play"]?.string, timelineNameSet.contains(play) else {
+            fail("\(path).play", "Needs a known timeline name")
+            continue
+          }
+          let space = obj["space"]?.string ?? "component"
+          if space != "component" && space != "part" {
+            fail("\(path).space", "Must be \"component\" or \"part\"")
+            continue
+          }
+          let params = (obj["params"]?.entries ?? []).map { (name: $0.key, value: $0.value) }
+          triggers.append(
+            Trigger(
+              on: on, play: play, when: whenMap(obj["when"]), space: space, params: params,
+              doc: obj["doc"]?.string))
+        }
+      } else {
+        fail("component.triggers", "Must be a list")
+      }
+    }
 
     guard issues.count == before else { return nil }
     return BBAComponent(
       props: props, parts: parts, rootParts: rootParts, stateNames: stateEntries.map(\.key),
       machine: machine,
-      events: (root["events"]?.entries ?? []).map(\.key), accessibility: accessibility,
+      events: eventNames, triggers: triggers, accessibility: accessibility,
       width: root["width"],
       height: root["height"], variants: variants, states: states, transitions: transitions,
       partIndex: partIndex, timelines: timelines)

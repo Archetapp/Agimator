@@ -141,3 +141,100 @@ export function applyComponentTimeline(looks: Record<string, Look>, frame: Compo
 export function componentTimelineCues(timeline: ComponentTimeline, from: number, to: number): Cue[] {
   return cuesBetween({ cues: timeline.cues } as Parameters<typeof cuesBetween>[0], from, to);
 }
+
+/** Normalized tap location passed to trigger resolution (spec §7.2). */
+export interface ComponentTapLocation {
+  /** Normalized X within the component bounds `[0, 1]` (defaults to `0.5`). */
+  x: number;
+  /** Normalized Y within the component bounds `[0, 1]` (defaults to `0.5`). */
+  y: number;
+  /** Normalized X within the tapped part's bounds `[0, 1]` (defaults to `x`). */
+  partX?: number;
+  /** Normalized Y within the tapped part's bounds `[0, 1]` (defaults to `y`). */
+  partY?: number;
+}
+
+/** A matched declarative trigger ready to pass to `play(timeline, params)` (spec §7.2). */
+export interface ResolvedComponentTrigger {
+  timeline: string;
+  params: Record<string, number>;
+}
+
+const AUTO_TAP_PARAMS = ["tapX", "tapY", "partTapX", "partTapY"] as const;
+
+function clampUnit(value: number | undefined, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(1, Math.max(0, value));
+}
+
+function triggerValueMatches(actual: PropValue | undefined, expected: PropValue): boolean {
+  if (actual === expected) return true;
+  if (Array.isArray(actual) && Array.isArray(expected)) {
+    return actual.length === expected.length && actual.every((item, index) => item === expected[index]);
+  }
+  return false;
+}
+
+/** True when `component.triggers` binds the root `"tap"` event. */
+export function hasRootTapTrigger(component: RawComponent): boolean {
+  return (component.triggers ?? []).some((trigger) => trigger.on === "tap");
+}
+
+/**
+ * Resolves the first matching declarative trigger for `event` (spec §7.2).
+ * Evaluates any static or expression `params` with props, `fps`, `width`, `height`,
+ * `tapX`, `tapY`, `partTapX`, and `partTapY` in scope, and auto-binds declared tap
+ * params on the target timeline unless overridden by `trigger.params`.
+ */
+export function resolveComponentTrigger(
+  component: RawComponent,
+  event: string,
+  props: Record<string, PropValue>,
+  state: string,
+  fps: number,
+  size: [number, number] = [0, 0],
+  tap?: ComponentTapLocation,
+): ResolvedComponentTrigger | null {
+  const triggers = component.triggers;
+  if (!triggers || triggers.length === 0) return null;
+  const compX = clampUnit(tap?.x, 0.5);
+  const compY = clampUnit(tap?.y, 0.5);
+  const partX = clampUnit(tap?.partX, compX);
+  const partY = clampUnit(tap?.partY, compY);
+
+  for (let index = 0; index < triggers.length; index++) {
+    const trigger = triggers[index]!;
+    if (trigger.on !== event) continue;
+    if (trigger.when) {
+      const ok = Object.entries(trigger.when).every(([key, expected]) =>
+        key === "state" ? state === expected : triggerValueMatches(props[key], expected),
+      );
+      if (!ok) continue;
+    }
+    const rawTimeline = component.timelines?.[trigger.play];
+    if (!rawTimeline) continue;
+
+    const tapX = trigger.space === "part" ? partX : compX;
+    const tapY = trigger.space === "part" ? partY : compY;
+    const scope: Record<string, number> = {
+      ...propScope(props),
+      fps,
+      width: size[0],
+      height: size[1],
+      tapX,
+      tapY,
+      partTapX: partX,
+      partTapY: partY,
+    };
+    const resolvedParams: Record<string, number> = {};
+    const declaredParams = rawTimeline.params ?? {};
+    for (const key of AUTO_TAP_PARAMS) {
+      if (key in declaredParams) resolvedParams[key] = scope[key]!;
+    }
+    for (const [paramName, rawVal] of Object.entries(trigger.params ?? {})) {
+      resolvedParams[paramName] = value(rawVal, scope, `component.triggers[${index}].params.${paramName}`);
+    }
+    return { timeline: trigger.play, params: resolvedParams };
+  }
+  return null;
+}
