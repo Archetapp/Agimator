@@ -8,7 +8,7 @@ import { swiftUIWrapperSource } from "../../tools/bba/codegen-swiftui.js";
 import { formatDocumentText } from "../../tools/bba/format.js";
 import { BrowserSandbox } from "./browser-sandbox.js";
 import { revealPartProps } from "./component-preview.js";
-import { buildShareUrl, decodeSharePayload, encodeSharePayload, extractShareToken, HOSTED_STUDIO_URL } from "./share-link.js";
+import { buildShareUrl, decodeSharePayload, encodeSharePayload, extractShareToken, HOSTED_STUDIO_URL, pruneThemeForDocument } from "./share-link.js";
 
 /** Where Studio's workspace & MCP bridge live: same-origin local server, connected loopback bridge (from agimator.com/studio), or in-browser sandbox. */
 export interface BridgeConnection {
@@ -1405,10 +1405,11 @@ export async function createShareLink(opts?: {
     return null;
   }
   try {
+    const prunedTheme = opts?.includeTheme ? pruneThemeForDocument(docObj.raw, state.themeRaw) : null;
     const token = await encodeSharePayload({
       v: 1,
       doc: docObj,
-      ...(opts?.includeTheme && state.themeRaw ? { theme: state.themeRaw } : {}),
+      ...(prunedTheme ? { theme: prunedTheme } : {}),
       appearance: state.appearance,
       ...(state.selection.state ? { state: state.selection.state } : {}),
       ...(state.selection.timeline ? { timeline: state.selection.timeline } : {}),

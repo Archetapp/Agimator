@@ -165,6 +165,68 @@ export function extractShareToken(locationLike: { hash?: string; search?: string
   return null;
 }
 
+/**
+ * Trims a workspace theme down to only the tokens referenced by `docRaw`
+ * (keeping canvas backdrop tokens if any component tokens are used).
+ * Returns `null` when the document references no theme tokens (e.g. standalone 3D scenes).
+ */
+export function pruneThemeForDocument(docRaw: JsonObject, themeRaw: JsonObject | null | undefined): JsonObject | null {
+  if (!themeRaw || typeof themeRaw !== "object") return null;
+  const serialized = JSON.stringify(docRaw);
+  const refs = new Set<string>();
+  const tokenRe = /token:([a-zA-Z0-9._-]+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = tokenRe.exec(serialized)) !== null) {
+    refs.add(m[1]!);
+  }
+  if (refs.size === 0) return null;
+
+  const pickRecord = (section: unknown, extraKeys: string[] = []): Record<string, unknown> | undefined => {
+    if (!section || typeof section !== "object" || Array.isArray(section)) return undefined;
+    const rec = section as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(rec)) {
+      if (refs.has(k) || extraKeys.includes(k)) out[k] = v;
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  };
+
+  const colors = pickRecord(themeRaw.colors, ["surface.page", "shared.surfaces.page", "shared.text.slate"]);
+  const textStyles = pickRecord(themeRaw.textStyles);
+  const radii = pickRecord(themeRaw.radii);
+  const spacing = pickRecord(themeRaw.spacing);
+  const shadows = pickRecord(themeRaw.shadows);
+  const motion = pickRecord(themeRaw.motion);
+
+  const neededFonts = new Set<string>();
+  if (textStyles) {
+    for (const style of Object.values(textStyles)) {
+      if (style && typeof style === "object" && typeof (style as { font?: unknown }).font === "string") {
+        neededFonts.add((style as { font: string }).font);
+      }
+    }
+  }
+  const fonts = pickRecord(themeRaw.fonts, [...neededFonts]);
+
+  if (!colors && !textStyles && !radii && !spacing && !shadows && !motion && !fonts) return null;
+
+  const pruned: JsonObject = {
+    name: typeof themeRaw.name === "string" ? themeRaw.name : "shared",
+    bbaTheme: typeof themeRaw.bbaTheme === "number" ? themeRaw.bbaTheme : 0,
+    appearances: Array.isArray(themeRaw.appearances) ? (themeRaw.appearances as JsonObject["appearances"]) : ["light", "dark"],
+    colors: (colors ?? {}) as JsonObject,
+    ...(fonts ? { fonts: fonts as JsonObject } : {}),
+    ...(textStyles ? { textStyles: textStyles as JsonObject } : {}),
+    ...(radii ? { radii: radii as JsonObject } : {}),
+    ...(spacing ? { spacing: spacing as JsonObject } : {}),
+    ...(shadows ? { shadows: shadows as JsonObject } : {}),
+    ...(motion ? { motion: motion as JsonObject } : {}),
+  };
+
+  const checked = checkTheme(pruned);
+  return checked.issues.length === 0 ? pruned : themeRaw;
+}
+
 /** Builds a shareable Studio playground URL embedding the encoded `.agim` token in the URL hash. */
 export function buildShareUrl(token: string, baseUrl = HOSTED_STUDIO_URL): string {
   const cleanBase = baseUrl.split("#")[0]!.split("?")[0]!;

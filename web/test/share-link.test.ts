@@ -10,7 +10,9 @@ import {
   encodeSharePayload,
   extractShareToken,
   HOSTED_STUDIO_URL,
+  pruneThemeForDocument,
 } from "../../studio/app/share-link.js";
+import { BrowserSandbox } from "../../studio/app/browser-sandbox.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -45,6 +47,15 @@ test("shareable Studio links compress and round-trip components and 3D scenes cl
 
   // Also test a large 3D scene + full workspace theme (>32KB uncompressed) to guard against CompressionStream backpressure deadlocks
   const tvStandRaw = JSON.parse(readFileSync(join(ROOT, "animations/tvStand.agim"), "utf8")) as JsonObject;
+  assert.equal(pruneThemeForDocument(tvStandRaw, themeRaw), null, "tvStand uses no theme tokens so theme is omitted");
+  const prunedBtnTheme = pruneThemeForDocument(buttonRaw, themeRaw);
+  assert.ok(prunedBtnTheme, "component using theme tokens keeps only referenced tokens");
+  assert.ok(
+    Object.keys((prunedBtnTheme!.colors as Record<string, unknown>) ?? {}).length <
+      Object.keys((themeRaw.colors as Record<string, unknown>) ?? {}).length,
+    "pruned theme should be strictly smaller than full workspace theme",
+  );
+
   const tvToken = await encodeSharePayload({
     v: 1,
     doc: { name: "tvStand", kind: "animation", raw: tvStandRaw },
@@ -54,6 +65,11 @@ test("shareable Studio links compress and round-trip components and 3D scenes cl
   const decodedTv = await decodeSharePayload(tvToken);
   assert.equal(decodedTv.doc.name, "tvStand");
   assert.deepEqual(decodedTv.doc.raw, tvStandRaw);
+
+  // Opening a shared link in BrowserSandbox should load ONLY the shared document (not starter demos)
+  const sandbox = new BrowserSandbox();
+  const snap = sandbox.loadSharedDocument(decodedTv.doc, null);
+  assert.deepEqual(snap.documents.map((d) => d.name), ["tvStand"]);
 });
 
 test("shareable Studio links extract from ?share= query fallback and reject corrupt/invalid documents", async () => {

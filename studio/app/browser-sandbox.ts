@@ -205,12 +205,11 @@ export class BrowserSandbox {
     return { status: this.status() };
   }
 
-  /** Injects a shared `.agim` document (and optional theme) from a `#share=` URL into the sandbox. */
+  /** Loads ONLY the shared `.agim` document (and optional theme) from a `#share=` URL without mixing in starter demos. */
   loadSharedDocument(doc: WorkspaceDocument, theme?: JsonObject | null): Status & { documents: WorkspaceDocument[]; theme: JsonObject | null; commands: CommandSpec[] } {
-    const existing = this.allDocuments().filter((d) => d.name !== doc.name);
-    const nextDocs = [JSON.parse(JSON.stringify(doc)) as WorkspaceDocument, ...existing];
-    const nextTheme = theme ? (JSON.parse(JSON.stringify(theme)) as JsonObject) : this.workspace.theme;
-    this.workspace = new Workspace(nextDocs, nextTheme);
+    const clonedDoc = JSON.parse(JSON.stringify(doc)) as WorkspaceDocument;
+    const nextTheme = theme ? (JSON.parse(JSON.stringify(theme)) as JsonObject) : starterTheme();
+    this.workspace = new Workspace([clonedDoc], nextTheme);
     this.history = new History();
     this.themeUndo = [];
     this.themeRedo = [];
