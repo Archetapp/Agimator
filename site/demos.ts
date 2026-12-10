@@ -80,6 +80,13 @@ export const DEMO_THEME_RAW = {
     "confetti.amber": { light: "#f59e0b", dark: "#fbbf24" },
     "confetti.pink": { light: "#ec4899", dark: "#f472b6" },
     "confetti.cyan": { light: "#06b6d4", dark: "#22d3ee" },
+    "brand.agimator.start": { light: "#2563eb", dark: "#2563eb" },
+    "brand.agimator.mid": { light: "#4f46e5", dark: "#4f46e5" },
+    "brand.agimator.end": { light: "#7c3aed", dark: "#7c3aed" },
+    "brand.agimator.inkStart": { light: "#232732", dark: "#232732" },
+    "brand.agimator.inkEnd": { light: "#0e1015", dark: "#0e1015" },
+    "brand.agimator.foreground": { light: "#ffffff", dark: "#ffffff" },
+    "brand.agimator.beam": { light: "#93c5fd", dark: "#93c5fd" },
   },
 };
 

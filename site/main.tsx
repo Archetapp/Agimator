@@ -23,6 +23,7 @@ import {
   TACTILE_BUTTON_RAW,
   createBookTextures,
 } from "./demos.js";
+import { AgimatorLogo } from "../studio/app/AgimatorLogo.js";
 import {
   FALLBACK_ROADMAP,
   GITHUB_ISSUES_URL,
@@ -1009,7 +1010,8 @@ function App(): ReactElement {
       <header className="nav">
         <div className="wrap nav-inner">
           <a href="#" className="brand">
-            Agimator
+            <AgimatorLogo size={24} decorative={true} />
+            <span>Agimator</span>
           </a>
           <nav className="nav-links" aria-label="Main">
             <a href="#why">Why</a>

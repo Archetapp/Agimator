@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { renderShareOgSvg } from "../../tools/bba/og-render.js";
+import { AgimatorLogo } from "./AgimatorLogo.js";
 import { Icon } from "./icons.js";
 import { STUDIO_SHORTCUT_GROUPS } from "./keyboard.js";
 import { activeDuration, seekFrame, stepFrame, togglePlay } from "./playback.js";
@@ -28,11 +29,12 @@ export function RightTabs(): ReactElement {
 
 /** Compact left navigation rail: workspaces at top, utility toggles at bottom. */
 export function NavRail(): ReactElement {
-  const { area, shortcutsOpen } = useStudio();
+  const { area, shortcutsOpen, dock, connection } = useStudio();
+  const logoMode = dock.busy ? "thinking" : connection.connecting ? "playhead" : "idle";
   return (
     <nav className="rail" aria-label="Studio workspaces">
-      <div className="rail-brand" title="Agimator Studio">
-        <span className="brand-mark">A</span>
+      <div className="rail-brand" title={dock.busy ? "Agimator Studio — Agent working" : connection.connecting ? "Agimator Studio — Connecting bridge" : "Agimator Studio"}>
+        <AgimatorLogo size={28} mode={logoMode} className="brand-mark-logo" />
       </div>
       <div className="rail-group">
         {AREAS.map((item) => (

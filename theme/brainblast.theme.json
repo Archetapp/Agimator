@@ -1101,6 +1101,41 @@
       "light": "#cdf4ff",
       "dark": "#cdf4ff",
       "doc": "Mascot eye whites (pale blue)"
+    },
+    "brand.agimator.start": {
+      "light": "#2563eb",
+      "dark": "#2563eb",
+      "doc": "Agimator Motion Echo badge gradient start (cobalt blue)"
+    },
+    "brand.agimator.mid": {
+      "light": "#4f46e5",
+      "dark": "#4f46e5",
+      "doc": "Agimator Motion Echo badge gradient midpoint (indigo)"
+    },
+    "brand.agimator.end": {
+      "light": "#7c3aed",
+      "dark": "#7c3aed",
+      "doc": "Agimator Motion Echo badge gradient end (violet)"
+    },
+    "brand.agimator.inkStart": {
+      "light": "#232732",
+      "dark": "#232732",
+      "doc": "Agimator Motion Echo monochrome ink gradient start"
+    },
+    "brand.agimator.inkEnd": {
+      "light": "#0e1015",
+      "dark": "#0e1015",
+      "doc": "Agimator Motion Echo monochrome ink gradient end"
+    },
+    "brand.agimator.foreground": {
+      "light": "#ffffff",
+      "dark": "#ffffff",
+      "doc": "Agimator Motion Echo glyph foreground and specular sheen"
+    },
+    "brand.agimator.beam": {
+      "light": "#93c5fd",
+      "dark": "#93c5fd",
+      "doc": "Agimator Motion Echo timeline playhead glow"
     }
   },
   "radii": {

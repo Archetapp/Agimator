@@ -1841,15 +1841,22 @@ function renderAnimationStage(
 // Card Shell & Brand Mark
 // ============================================================================
 
-function agimatorMarkSvg(x: number, y: number, size: number, dark: boolean): string {
+function agimatorMarkSvg(x: number, y: number, size: number, _dark: boolean): string {
   const s = size / 32;
-  const bg = dark ? "#f4f4f5" : "#111318";
-  const stroke = dark ? "#111318" : "#fafafa";
   return (
     `<g transform="translate(${fmt(x)} ${fmt(y)}) scale(${fmt(s)})">` +
-    `<rect width="32" height="32" rx="7" fill="${bg}" />` +
-    `<path d="M16 6.5L24.5 11.25V20.75L16 25.5L7.5 20.75V11.25L16 6.5Z" fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linejoin="round" />` +
-    `<path d="M16 25.5V16M24.5 11.25L16 16L7.5 11.25" fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linejoin="round" />` +
+    `<defs>` +
+    `<linearGradient id="og-ag-grad" x1="2" y1="1" x2="30" y2="31" gradientUnits="userSpaceOnUse">` +
+    `<stop offset="0%" stop-color="#2563EB" />` +
+    `<stop offset="52%" stop-color="#4F46E5" />` +
+    `<stop offset="100%" stop-color="#7C3AED" />` +
+    `</linearGradient>` +
+    `</defs>` +
+    `<rect x="0.5" y="0.5" width="31" height="31" rx="8.5" fill="url(#og-ag-grad)" />` +
+    `<rect x="1" y="1" width="30" height="30" rx="8" fill="none" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="1" />` +
+    `<path d="M5.0 24.1L11.0 8.1H13.45L7.45 24.1H5.0Z" fill="#FFFFFF" opacity="0.34" />` +
+    `<path d="M8.4 24.1L14.4 8.1H16.85L10.85 24.1H8.4Z" fill="#FFFFFF" opacity="0.64" />` +
+    `<path d="M11.8 24.1L17.8 8.1H20.75L25.75 24.1H22.2L21.08 20.35H15.95L14.6 24.1H11.8ZM16.95 17.45H20.2L18.78 12.15L16.95 17.45Z" fill="#FFFFFF" />` +
     `</g>`
   );
 }
