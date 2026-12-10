@@ -176,9 +176,9 @@
       { "state": "idle" }
     ],
     "transitions": [
-      { "to": "pressed", "duration": 0.11, "easing": "easeOut" },
-      { "from": "pressed", "duration": 0.48, "easing": "springResponse(0.32, 0.56)" },
-      { "duration": 0.22, "easing": "springResponse(0.28, 0.72)" }
+      { "to": "pressed", "duration": "0.11 * fps", "easing": "easeOut" },
+      { "from": "pressed", "duration": "0.52 * fps", "easing": "springResponse(0.32, 0.56)" },
+      { "duration": "0.28 * fps", "easing": "springResponse(0.28, 0.78)" }
     ],
     "events": {
       "tap": {}

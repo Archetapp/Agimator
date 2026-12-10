@@ -100,6 +100,8 @@ export const DEMO_THEME_RAW = {
     "studio.rail.accentSoft": { light: "#2563eb1a", dark: "#3b82f629" },
     "studio.rail.muted": { light: "#6b7280", dark: "#94a3b8" },
     "studio.rail.ink": { light: "#111827", dark: "#f3f4f6" },
+    "studio.rail.cardSurface": { light: "#f8f9fb", dark: "#181c25" },
+    "studio.rail.cardActiveSurface": { light: "#e7effd", dark: "#1c2a44" },
   },
 };
 

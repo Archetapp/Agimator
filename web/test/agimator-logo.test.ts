@@ -8,6 +8,7 @@ import {
   checkTheme,
   componentLooks,
   componentState,
+  componentTransition,
   layoutComponent,
   prepareComponentTimeline,
   resolveProps,
@@ -23,20 +24,19 @@ test("components/agimatorLogo.agim stays in sync with AGIMATOR_LOGO_RAW and vali
   const fileRaw = JSON.parse(readFileSync(join(ROOT, "components/agimatorLogo.agim"), "utf8"));
   assert.deepEqual(fileRaw, AGIMATOR_LOGO_RAW);
 
-  const brainblastTheme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"))).theme;
-  assert.ok(brainblastTheme, "workspace theme should be valid");
+  const workspaceTheme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"))).theme;
+  assert.ok(workspaceTheme, "workspace theme should be valid");
 
   const checked = checkDocument(fileRaw);
   assert.equal(checked.issues.length, 0, `unexpected issues: ${checked.issues.map((i) => `${i.path}: ${i.message}`).join("; ")}`);
   assert.ok(checked.doc?.component);
-  // Also ensure every token resolves cleanly against workspace brainblast theme
-  const resolveWorkspace = themeColorResolver(brainblastTheme, "light");
+  const resolveWorkspace = themeColorResolver(workspaceTheme, "light");
   const props = resolveProps(checked.doc.component, { size: 28, variant: "gradient" });
-  const looks = componentLooks(checked.doc.component, props, "idle", resolveWorkspace, brainblastTheme);
+  const looks = componentLooks(checked.doc.component, props, "idle", resolveWorkspace, workspaceTheme);
   assert.ok(looks.tile);
 });
 
-test("agimatorLogo lays out at arbitrary sizes and collapses slices flush on press", () => {
+test("agimatorLogo lays out at arbitrary sizes, collapses slices flush on press, and uses real multi-frame transitions", () => {
   const component = AGIMATOR_LOGO_DOC.component!;
   const resolveColor = themeColorResolver(AGIMATOR_LOGO_THEME, "light");
   const measure = () => [0, 0] as [number, number];
@@ -55,6 +55,15 @@ test("agimatorLogo lays out at arbitrary sizes and collapses slices flush on pre
     assert.ok(Math.abs(Number(pressed.echo2!.translateX) - size * 0.10625) < 1e-4);
     assert.equal(pressed.echo1!.opacity, 0);
     assert.equal(pressed.echo2!.opacity, 0);
+  }
+
+  for (const [from, to, minFrames] of [
+    ["idle", "hovered", 12],
+    ["idle", "pressed", 5],
+    ["pressed", "idle", 24],
+  ] as const) {
+    const tr = componentTransition(component, from, to, AGIMATOR_LOGO_DOC.fps, AGIMATOR_LOGO_THEME);
+    assert.ok(tr && tr.frames >= minFrames, `agimatorLogo ${from}->${to} expected >= ${minFrames} frames, got ${tr?.frames}`);
   }
 });
 
@@ -77,11 +86,11 @@ test("agimatorLogo samples all 5 named timelines cleanly", () => {
   }
 });
 
-test("components/studioRailTab.agim stays in sync, validates, and drives all 3 workspace icons, states & timelines", () => {
+test("components/studioRailTab.agim stays in sync, validates, and drives all 3 icons with real multi-frame transitions", () => {
   const fileRaw = JSON.parse(readFileSync(join(ROOT, "components/studioRailTab.agim"), "utf8"));
   assert.deepEqual(fileRaw, STUDIO_RAIL_TAB_RAW);
 
-  const brainblastTheme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"))).theme!;
+  const workspaceTheme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"))).theme!;
   const checked = checkDocument(fileRaw);
   assert.equal(checked.issues.length, 0, `unexpected issues: ${checked.issues.map((i) => `${i.path}: ${i.message}`).join("; ")}`);
 
@@ -90,7 +99,7 @@ test("components/studioRailTab.agim stays in sync, validates, and drives all 3 w
 
   for (const appearance of ["light", "dark"] as const) {
     const resolveStudio = themeColorResolver(STUDIO_RAIL_THEME, appearance);
-    const resolveWorkspace = themeColorResolver(brainblastTheme, appearance);
+    const resolveWorkspace = themeColorResolver(workspaceTheme, appearance);
 
     for (const icon of ["components", "animations", "theme"] as const) {
       const props = resolveProps(component, { icon, label: icon, selected: true });
@@ -98,7 +107,6 @@ test("components/studioRailTab.agim stays in sync, validates, and drives all 3 w
       assert.equal(laid.size[0], 64);
       assert.ok(laid.size[1] > 30 && laid.size[1] < 60, `unexpected height ${laid.size[1]}`);
 
-      // Verify only the matching icon group is present
       const expectedPresent = icon === "components" ? "compGroup" : icon === "animations" ? "animGroup" : "themeGroup";
       for (const group of ["compGroup", "animGroup", "themeGroup"] as const) {
         const [, , w, h] = laid.frames[group]!;
@@ -116,20 +124,30 @@ test("components/studioRailTab.agim stays in sync, validates, and drives all 3 w
       assert.equal(componentState(component, props, { pressed: true, hovered: true }), "selectedPressed");
 
       assert.ok(componentLooks(component, props, "selected", resolveStudio, STUDIO_RAIL_THEME).surface);
-      assert.ok(componentLooks(component, props, "hovered", resolveWorkspace, brainblastTheme).surface);
+      assert.ok(componentLooks(component, props, "hovered", resolveWorkspace, workspaceTheme).surface);
     }
   }
 
+  // Verify every state transition uses real frame counts (>= 5 frames on press, >= 28 frames on hover/select)
+  for (const [from, to, minFrames] of [
+    ["idle", "hovered", 28],
+    ["idle", "selected", 28],
+    ["idle", "pressed", 5],
+    ["pressed", "selectedHovered", 28],
+    ["selected", "idle", 28],
+  ] as const) {
+    const tr = componentTransition(component, from, to, STUDIO_RAIL_TAB_DOC.fps, STUDIO_RAIL_THEME);
+    assert.ok(tr && tr.frames >= minFrames, `studioRailTab ${from}->${to} expected >= ${minFrames} frames, got ${tr?.frames}`);
+  }
+
   const baseProps = resolveProps(component, { icon: "animations", label: "Animations", selected: true });
-  for (const name of ["playing"] as const) {
-    const tl = prepareComponentTimeline(component, baseProps, name, STUDIO_RAIL_TAB_DOC.fps, {}, [64, 49]);
-    assert.ok(tl.duration > 0);
-    for (const frac of [0, 0.25, 0.5, 0.75, 1]) {
-      const sample = sampleComponentTimeline(tl, tl.duration * frac);
-      for (const [part, fields] of Object.entries(sample)) {
-        for (const [field, val] of Object.entries(fields)) {
-          assert.ok(Number.isFinite(val), `${name} @ ${frac} ${part}.${field} must be finite`);
-        }
+  const tl = prepareComponentTimeline(component, baseProps, "playing", STUDIO_RAIL_TAB_DOC.fps, {}, [64, 49]);
+  assert.ok(tl.duration > 0);
+  for (const frac of [0, 0.25, 0.5, 0.75, 1]) {
+    const sample = sampleComponentTimeline(tl, tl.duration * frac);
+    for (const [part, fields] of Object.entries(sample)) {
+      for (const [field, val] of Object.entries(fields)) {
+        assert.ok(Number.isFinite(val), `playing @ ${frac} ${part}.${field} must be finite`);
       }
     }
   }

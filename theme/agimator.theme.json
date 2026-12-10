@@ -1169,6 +1169,16 @@
       "light": "#111827",
       "dark": "#f3f4f6",
       "doc": "Studio nav rail hovered icon and label color"
+    },
+    "studio.rail.cardSurface": {
+      "light": "#f8f9fb",
+      "dark": "#181c25",
+      "doc": "Studio nav rail opaque icon card fill at rest (masks stacked back card cleanly)"
+    },
+    "studio.rail.cardActiveSurface": {
+      "light": "#e7effd",
+      "dark": "#1c2a44",
+      "doc": "Studio nav rail opaque icon card fill when selected"
     }
   },
   "radii": {
