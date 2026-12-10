@@ -147,7 +147,19 @@ export function SourceDrawer(): ReactElement | null {
             spellCheck={false}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                close();
+                return;
+              }
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && validation.ok && dirty) {
+                e.preventDefault();
+                void apply();
+                return;
+              }
+              if (!(e.metaKey || e.ctrlKey)) e.stopPropagation();
+            }}
           />
         ) : (
           <div className="note" style={{ padding: 24 }}>

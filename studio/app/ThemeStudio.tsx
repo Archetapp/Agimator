@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
   parseEasing,
   parseHexColor,
@@ -17,6 +17,7 @@ import { isObject, type JsonObject } from "../core/index.js";
 import { EasingCurveSvg, EasingPicker } from "./EasingPicker.js";
 import { Group, Head } from "./fields.js";
 import { Icon } from "./icons.js";
+import { stepPrimaryList } from "./keyboard.js";
 import { select, toast, update, updateTheme, useStudio, type ThemeSection } from "./store.js";
 import { cssColor, webTextStyle } from "./theme-css.js";
 
@@ -163,6 +164,12 @@ const DYNAMIC_SCALES = ["", "largeTitle", "title1", "title2", "title3", "headlin
 
 export function ThemeSidebar(): ReactElement {
   const { theme, themeSection, themeNamespace } = useStudio();
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const active = scrollRef.current?.querySelectorAll<HTMLElement>(".row.on");
+    active?.[active.length - 1]?.scrollIntoView({ block: "nearest" });
+  }, [themeSection, themeNamespace]);
 
   const counts: Record<ThemeSection, number> = {
     colors: theme ? Object.keys(theme.colors).length : 0,
@@ -200,7 +207,7 @@ export function ThemeSidebar(): ReactElement {
 
   return (
     <aside className="panel left">
-      <div className="sidebar-scroll" style={{ paddingTop: 10 }}>
+      <div className="sidebar-scroll" ref={scrollRef} style={{ paddingTop: 10 }}>
         <Head title="Design System" />
         {SECTIONS.map((sec) => (
           <div
@@ -305,8 +312,8 @@ function MotionBallPreview({ duration, easing }: { duration: number; easing: str
    ========================================================================== */
 
 export function ThemeCanvas(): ReactElement {
-  const { theme, themeSection, themeSelection, themeNamespace, themePreviewText } = useStudio();
-  const [query, setQuery] = useState("");
+  const { theme, themeSection, themeSelection, themeNamespace, themePreviewText, themeQuery } = useStudio();
+  const browserRef = useRef<HTMLDivElement>(null);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [newLight, setNewLight] = useState("#2563eb");
@@ -321,7 +328,11 @@ export function ThemeCanvas(): ReactElement {
     setNewName("");
   }, [themeSection]);
 
-  const needle = query.trim().toLowerCase();
+  useEffect(() => {
+    browserRef.current?.querySelector<HTMLElement>(".theme-card.on, .type-card.on")?.scrollIntoView({ block: "nearest" });
+  }, [themeSelection, themeSection, themeNamespace]);
+
+  const needle = themeQuery.trim().toLowerCase();
 
   const groupedColors = useMemo(() => {
     if (!theme) return [];
@@ -463,16 +474,47 @@ export function ThemeCanvas(): ReactElement {
         <div className="sidebar-search" style={{ margin: 0, width: 220 }}>
           <Icon name="search" size={13} />
           <input
-            value={query}
-            placeholder={`Filter ${themeSection}…`}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.stopPropagation()}
+            data-studio-search="theme"
+            value={themeQuery}
+            placeholder={`Filter ${themeSection}… (/)`}
+            onChange={(e) => update({ themeQuery: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.metaKey || e.ctrlKey) return;
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                e.stopPropagation();
+                stepPrimaryList(1);
+                return;
+              }
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                e.stopPropagation();
+                stepPrimaryList(-1);
+                return;
+              }
+              if (e.key === "Enter") {
+                e.preventDefault();
+                e.stopPropagation();
+                (e.target as HTMLInputElement).blur();
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                if (themeQuery) update({ themeQuery: "" });
+                else (e.target as HTMLInputElement).blur();
+                return;
+              }
+              e.stopPropagation();
+            }}
           />
-          {query ? (
-            <button className="clear-search" onClick={() => setQuery("")}>
+          {themeQuery ? (
+            <button className="clear-search" onClick={() => update({ themeQuery: "" })} title="Clear filter (Esc)">
               <Icon name="close" size={12} />
             </button>
-          ) : null}
+          ) : (
+            <kbd className="kbd search-kbd" title="Press / to filter">/</kbd>
+          )}
         </div>
 
         {themeSection === "textStyles" ? (
@@ -562,7 +604,7 @@ export function ThemeCanvas(): ReactElement {
         </div>
       ) : null}
 
-      <div className="theme-browser">
+      <div className="theme-browser" ref={browserRef}>
         {themeSection === "colors" ? (
           groupedColors.map(([group, tokens]) => (
             <div key={group}>

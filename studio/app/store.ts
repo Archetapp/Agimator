@@ -18,6 +18,14 @@ export interface BridgeConnection {
   error: string | null;
 }
 
+export interface StudioUpdateInfo {
+  current: string;
+  latest: string;
+  updateAvailable: boolean;
+  releaseUrl?: string;
+  upgradeCommand?: string;
+}
+
 /** A command as the server describes it (everything but `run`). */
 export interface CommandSpec {
   name: string;
@@ -39,6 +47,9 @@ export interface Status {
 
 /** The editor's main areas, matching the nav rail. */
 export type Area = "components" | "animations" | "theme";
+
+/** Filter pill in the Animations library sidebar. */
+export type AnimFilter = "all" | "standalone" | "3d" | "component";
 
 /** Categories inside the Theme & Design System Studio. */
 export type ThemeSection = "colors" | "fonts" | "textStyles" | "radii" | "spacing" | "shadows" | "motion";
@@ -182,6 +193,7 @@ export interface ComponentTimelinePreview {
 export interface StudioState {
   loaded: boolean;
   connection: BridgeConnection;
+  updateInfo: StudioUpdateInfo | null;
   documents: Record<string, WorkspaceDocument>;
   theme: Theme | null;
   themeRaw: JsonObject | null;
@@ -239,6 +251,14 @@ export interface StudioState {
   componentBottomTab: "states" | "timeline";
   /** Active in-place timeline preview on the Components canvas (without leaving Components). */
   componentPreview: ComponentTimelinePreview | null;
+  /** Active library sidebar search query (shared with keyboard navigation). */
+  sidebarQuery: string;
+  /** Active filter pill in the Animations library sidebar. */
+  animFilter: AnimFilter;
+  /** Active Theme gallery filter query (shared with keyboard navigation). */
+  themeQuery: string;
+  /** Whether the Keyboard Shortcuts overlay (`?`) is open. */
+  shortcutsOpen: boolean;
 }
 
 const EMPTY_SELECTION: Selection = { doc: null, part: null, node: null, state: null, timeline: null, track: null, key: null, cue: null };
@@ -451,6 +471,7 @@ const initialBridgeUrl = readInitialBridgeUrl();
 let state: StudioState = {
   loaded: false,
   connection: { mode: "local-server", url: initialBridgeUrl, connecting: true, error: null },
+  updateInfo: null,
   documents: {},
   theme: null,
   themeRaw: null,
@@ -510,6 +531,10 @@ let state: StudioState = {
   componentZoom: initialView.componentZoom ?? null,
   componentBottomTab: "states",
   componentPreview: null,
+  sidebarQuery: "",
+  animFilter: "all",
+  themeQuery: "",
+  shortcutsOpen: false,
 };
 const listeners = new Set<() => void>();
 let toastTimer = 0;
@@ -579,6 +604,7 @@ export function select(change: Partial<Selection>): void {
     }
 
     const nextDocObj = docChanged && nextSelection.doc ? previous.documents[nextSelection.doc] : undefined;
+    const timelineChanged = !docChanged && change.timeline !== undefined && change.timeline !== previous.selection.timeline;
     const nextBottomTab = docChanged
       ? change.timeline
         ? "timeline"
@@ -598,9 +624,39 @@ export function select(change: Partial<Selection>): void {
             componentBottomTab: nextBottomTab,
             scene3dStage: { mode: "pose", fromState: null, toState: null, action: null },
           }
-        : {}),
+        : timelineChanged
+          ? { frame: 0, playing: false }
+          : {}),
     };
   });
+}
+
+/** Switches between Components, Animations, and Theme workspaces while preserving relevant context. */
+export function switchArea(targetArea: Area): void {
+  const { documents, selection } = state;
+  const currentDoc = selection.doc ? documents[selection.doc] : undefined;
+  const currentCompTimelines =
+    currentDoc?.kind === "component" && isObject(currentDoc.raw.component) && isObject(currentDoc.raw.component.timelines)
+      ? Object.keys(currentDoc.raw.component.timelines)
+      : [];
+  if (targetArea === "animations" && currentDoc?.kind === "component" && currentCompTimelines.length > 0) {
+    update({ area: "animations", frame: 0, playing: false, componentPreview: null, sidebarQuery: "" });
+    select({ timeline: selection.timeline ?? currentCompTimelines[0]!, track: null, key: null, cue: null });
+    return;
+  }
+  if (targetArea === "components" && currentDoc?.kind === "component") {
+    update({ area: "components", playing: false, sidebarQuery: "" });
+    return;
+  }
+  const kind = targetArea === "components" ? "component" : targetArea === "animations" ? "animation" : null;
+  const first = kind
+    ? Object.values(documents)
+        .filter((document) => document.kind === kind)
+        .map((document) => document.name)
+        .sort()[0] ?? null
+    : null;
+  update({ area: targetArea, sidebarQuery: "" });
+  if (targetArea !== "theme") select({ doc: first });
 }
 
 let previewRunSeq = 1;
@@ -866,6 +922,7 @@ type WorkspaceSnapshot = Status & {
   documents: WorkspaceDocument[];
   theme: JsonObject | null;
   commands: CommandSpec[];
+  update?: StudioUpdateInfo | null;
 };
 
 function applyLoadedSnapshot(snapshot: WorkspaceSnapshot, connection: BridgeConnection): void {
@@ -876,6 +933,7 @@ function applyLoadedSnapshot(snapshot: WorkspaceSnapshot, connection: BridgeConn
   update({
     loaded: true,
     connection,
+    updateInfo: snapshot.update?.updateAvailable ? snapshot.update : null,
     documents,
     theme,
     themeRaw: snapshot.theme,
@@ -922,6 +980,10 @@ function attachEvents(): void {
       themeRaw: payload.theme,
       status: { canUndo: payload.canUndo, canRedo: payload.canRedo, undoLabel: payload.undoLabel, dirty: payload.dirty, staged: payload.staged },
     });
+  });
+  events.addEventListener("update", (message) => {
+    const payload = JSON.parse((message as MessageEvent<string>).data) as StudioUpdateInfo;
+    if (payload.updateAvailable) update({ updateInfo: payload });
   });
   events.addEventListener("workspace", (message) => {
     const payload = JSON.parse((message as MessageEvent<string>).data) as Status & { source?: string; documents: Record<string, WorkspaceDocument | null>; theme?: JsonObject | null };

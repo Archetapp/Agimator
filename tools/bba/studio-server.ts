@@ -23,6 +23,7 @@ import { formatDocumentText } from "./format.js";
 import { AgentChat, sanitizeAttachments, type ChatAttachment } from "./agent-chat.js";
 import { captureLiveApp, discoverHostDevices, LiveClientRegistry, type LiveCaptureReport } from "./live-app.js";
 import { isProviderId, type AuthMethod } from "./provider-auth.js";
+import { checkForUpdate, formatUpdateNotice, type UpdateInfo } from "./update-check.js";
 import { createMcpHttpController } from "./mcp-http.js";
 
 /**
@@ -58,6 +59,7 @@ const editors = new Set<ServerResponse>();
 const liveClients = new LiveClientRegistry((clients) => {
   event(editors, "live", { listeners: clients.length, clients });
 });
+let latestUpdate: UpdateInfo | null = null;
 const chat = new AgentChat(
   ROOT,
   (payload) => event(editors, "chat", payload),
@@ -146,6 +148,7 @@ function snapshot(): unknown {
     documents: workspace.names().map((name) => workspace.get(name)),
     theme: workspace.theme,
     commands: registry.list().map(({ run: _run, ...spec }) => spec),
+    ...(latestUpdate?.updateAvailable ? { update: latestUpdate } : {}),
     ...status(),
   };
 }
@@ -611,11 +614,33 @@ setInterval(() => {
   liveClients.keepAlive();
 }, 15000);
 
-createServer((request, response) => {
+const server = createServer((request, response) => {
   handle(request, response).catch((error: unknown) => send(response, 500, { error: String(error) }));
-}).listen(PORT, "127.0.0.1", () => {
+});
+
+server.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code === "EADDRINUSE") {
+    console.error(`Port 127.0.0.1:${PORT} is already in use (another Agimator Studio server is likely running).`);
+    console.error(`  Connect to it:  https://agimator.com/studio?bridge=http://127.0.0.1:${PORT}`);
+    console.error(`  Or pick a port: npx agimator studio --port ${PORT + 1}`);
+    console.error(`  Or stop it:     lsof -tiTCP:${PORT} -sTCP:LISTEN | xargs kill`);
+    process.exit(1);
+  }
+  console.error(error);
+  process.exit(1);
+});
+
+server.listen(PORT, "127.0.0.1", () => {
   console.log(`Agimator Studio bridge ready on http://127.0.0.1:${PORT}/`);
   console.log(`  Open hosted: https://agimator.com/studio?bridge=http://127.0.0.1:${PORT}`);
   console.log(`  Open local:  http://127.0.0.1:${PORT}/  (devices listen at /live, HTTP MCP at /mcp)`);
+  void checkForUpdate(PACKAGE_ROOT).then((info) => {
+    if (!info) return;
+    latestUpdate = info;
+    if (info.updateAvailable) {
+      console.log(`\n${formatUpdateNotice(info)}\n`);
+      event(editors, "update", info);
+    }
+  });
 });
 

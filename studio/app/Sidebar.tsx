@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, type ReactElement } from "react";
 import { componentParts, type RawComponent } from "../../web/src/index.js";
 import { isObject, type JsonObject, type WorkspaceDocument } from "../core/index.js";
 import { Head } from "./fields.js";
 import { Icon } from "./icons.js";
+import { getAnimationsList, getComponentAnimRows, getComponentsList, stepPrimaryList } from "./keyboard.js";
 import {
   askAgent,
   openComponentTimelineEditor,
@@ -13,6 +14,7 @@ import {
   select,
   update,
   useStudio,
+  type AnimFilter,
   type MenuItem,
 } from "./store.js";
 import { togglePlay } from "./playback.js";
@@ -70,6 +72,7 @@ function nodeIcon(type: string): string {
 
 function ComponentOutline({ document }: { document: WorkspaceDocument }): ReactElement {
   const { selection, hoveredPart, playing, componentBottomTab } = useStudio();
+  const scrollRef = useRef<HTMLDivElement>(null);
   const parts = componentParts(document.raw.component as unknown as RawComponent);
   const timelinesMap = componentTimelines(document);
   const timelines = Object.keys(timelinesMap);
@@ -78,6 +81,9 @@ function ComponentOutline({ document }: { document: WorkspaceDocument }): ReactE
     const parent = parts.get(name)?.parent;
     return parent ? depth(parent) + 1 : 0;
   };
+  useEffect(() => {
+    scrollRef.current?.querySelector<HTMLElement>(".row.on")?.scrollIntoView({ block: "nearest" });
+  }, [selection.part, document.name]);
   return (
     <div className="sidebar-outline">
       <div className="outline-header">
@@ -91,7 +97,7 @@ function ComponentOutline({ document }: { document: WorkspaceDocument }): ReactE
           <Icon name="plus" size={13} />
         </button>
       </div>
-      <div className="outline-scroll">
+      <div className="outline-scroll" ref={scrollRef}>
         <div
           className={`row${selection.part === null ? " on" : ""}`}
           onClick={() => select({ part: null })}
@@ -160,6 +166,7 @@ function ComponentOutline({ document }: { document: WorkspaceDocument }): ReactE
 
 function AnimationOutline({ document }: { document: WorkspaceDocument }): ReactElement {
   const { selection, scene3dStage } = useStudio();
+  const scrollRef = useRef<HTMLDivElement>(null);
   const targets = isObject(document.raw.targets) ? Object.keys(document.raw.targets) : [];
   const nodes = isObject(document.raw.nodes) ? Object.entries(document.raw.nodes as JsonObject) : [];
   const timelines = isObject(document.raw.timelines) ? Object.keys(document.raw.timelines) : [];
@@ -177,6 +184,10 @@ function AnimationOutline({ document }: { document: WorkspaceDocument }): ReactE
   };
   const nodes3d = scene3d ? collect3D(scene3d.nodes) : [];
 
+  useEffect(() => {
+    scrollRef.current?.querySelector<HTMLElement>(".row.on")?.scrollIntoView({ block: "nearest" });
+  }, [selection.state, selection.part, selection.timeline, selection.node, document.name]);
+
   return (
     <div className="sidebar-outline">
       <div className="outline-header">
@@ -190,7 +201,7 @@ function AnimationOutline({ document }: { document: WorkspaceDocument }): ReactE
           <Icon name="sliders" size={12} />
         </button>
       </div>
-      <div className="outline-scroll">
+      <div className="outline-scroll" ref={scrollRef}>
         {scene3d ? (
           <>
             <Head title="3D States" action="+" onAction={() => openPalette("scene3d.setState", { doc: document.name })} />
@@ -301,7 +312,11 @@ function AnimationOutline({ document }: { document: WorkspaceDocument }): ReactE
 
 function ComponentTimelineOutline({ document }: { document: WorkspaceDocument }): ReactElement {
   const { selection } = useStudio();
+  const scrollRef = useRef<HTMLDivElement>(null);
   const names = Object.keys(componentTimelines(document));
+  useEffect(() => {
+    scrollRef.current?.querySelector<HTMLElement>(".row.on")?.scrollIntoView({ block: "nearest" });
+  }, [selection.timeline, document.name]);
   return (
     <div className="sidebar-outline">
       <div className="outline-header">
@@ -315,7 +330,7 @@ function ComponentTimelineOutline({ document }: { document: WorkspaceDocument })
           <Icon name="plus" size={13} />
         </button>
       </div>
-      <div className="outline-scroll">
+      <div className="outline-scroll" ref={scrollRef}>
         {names.map((name) => (
           <div
             key={name}
@@ -341,51 +356,29 @@ function ComponentTimelineOutline({ document }: { document: WorkspaceDocument })
   );
 }
 
-type AnimFilter = "all" | "standalone" | "3d" | "component";
-
 /** The left column: searchable Library (top) + pinned Outline for the active document (bottom). */
 export function Sidebar(): ReactElement {
-  const { documents, area, selection, status } = useStudio();
-  const [query, setQuery] = useState("");
-  const [animFilter, setAnimFilter] = useState<AnimFilter>("all");
-
-  const needle = query.trim().toLowerCase();
+  const { documents, area, selection, status, sidebarQuery, animFilter } = useStudio();
+  const libraryScrollRef = useRef<HTMLDivElement>(null);
 
   const componentsList = useMemo(
-    () =>
-      Object.values(documents)
-        .filter((d) => d.kind === "component" && (!needle || d.name.toLowerCase().includes(needle)))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [documents, needle],
+    () => getComponentsList(documents, sidebarQuery),
+    [documents, sidebarQuery],
   );
 
   const animationsList = useMemo(
-    () =>
-      Object.values(documents)
-        .filter((d) => {
-          if (d.kind !== "animation") return false;
-          if (needle && !d.name.toLowerCase().includes(needle)) return false;
-          const is3d = isObject(d.raw.scene3d);
-          if (animFilter === "3d") return is3d;
-          if (animFilter === "standalone") return !is3d;
-          if (animFilter === "component") return false;
-          return true;
-        })
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [documents, needle, animFilter],
+    () => getAnimationsList(documents, sidebarQuery, animFilter),
+    [documents, sidebarQuery, animFilter],
   );
 
-  const componentAnimRows = useMemo(() => {
-    if (animFilter === "3d" || animFilter === "standalone") return [];
-    return Object.values(documents)
-      .filter((d) => d.kind === "component")
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .flatMap((document) =>
-        Object.keys(componentTimelines(document))
-          .filter((timeline) => !needle || `${document.name} ${timeline}`.toLowerCase().includes(needle))
-          .map((timeline) => ({ document, timeline })),
-      );
-  }, [documents, needle, animFilter]);
+  const componentAnimRows = useMemo(
+    () => getComponentAnimRows(documents, sidebarQuery, animFilter),
+    [documents, sidebarQuery, animFilter],
+  );
+
+  useEffect(() => {
+    libraryScrollRef.current?.querySelector<HTMLElement>(".row.on")?.scrollIntoView({ block: "nearest" });
+  }, [selection.doc, selection.timeline, area, animFilter, sidebarQuery]);
 
   if (area === "theme") {
     return <ThemeSidebar />;
@@ -399,20 +392,51 @@ export function Sidebar(): ReactElement {
         <div className="sidebar-search">
           <Icon name="search" size={13} />
           <input
-            value={query}
-            placeholder={area === "components" ? "Filter components…" : "Filter animations…"}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.stopPropagation()}
+            data-studio-search="library"
+            value={sidebarQuery}
+            placeholder={area === "components" ? "Filter components… (/)" : "Filter animations… (/)"}
+            onChange={(e) => update({ sidebarQuery: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.metaKey || e.ctrlKey) return;
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                e.stopPropagation();
+                stepPrimaryList(1);
+                return;
+              }
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                e.stopPropagation();
+                stepPrimaryList(-1);
+                return;
+              }
+              if (e.key === "Enter") {
+                e.preventDefault();
+                e.stopPropagation();
+                (e.target as HTMLInputElement).blur();
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                if (sidebarQuery) update({ sidebarQuery: "" });
+                else (e.target as HTMLInputElement).blur();
+                return;
+              }
+              e.stopPropagation();
+            }}
           />
-          {query ? (
-            <button className="clear-search" onClick={() => setQuery("")} title="Clear filter">
+          {sidebarQuery ? (
+            <button className="clear-search" onClick={() => update({ sidebarQuery: "" })} title="Clear filter (Esc)">
               <Icon name="close" size={12} />
             </button>
-          ) : null}
+          ) : (
+            <kbd className="kbd search-kbd" title="Press / to filter">/</kbd>
+          )}
         </div>
 
         {area === "animations" ? (
-          <div className="sidebar-filters">
+          <div className="sidebar-filters" title="Cycle filter with F">
             {([
               ["all", "All"],
               ["standalone", "2D"],
@@ -422,7 +446,7 @@ export function Sidebar(): ReactElement {
               <button
                 key={key}
                 className={`filter-pill${animFilter === key ? " on" : ""}`}
-                onClick={() => setAnimFilter(key)}
+                onClick={() => update({ animFilter: key })}
               >
                 {label}
               </button>
@@ -430,7 +454,7 @@ export function Sidebar(): ReactElement {
           </div>
         ) : null}
 
-        <div className="sidebar-scroll">
+        <div className="sidebar-scroll" ref={libraryScrollRef} role="listbox" aria-label={area === "components" ? "Components" : "Animations"}>
           {area === "components" ? (
             <>
               <Head

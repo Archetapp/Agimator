@@ -3,7 +3,7 @@ import type { Json } from "../core/index.js";
 import { imageFilesFromClipboard, MAX_ATTACHMENTS, readImageFiles } from "./attachments.js";
 import { formatValue, parseValue } from "./fields.js";
 import { Icon } from "./icons.js";
-import { askAgent, createWithAgent, current, exportDocument, redo, run, save, select, toast, undo, update, useStudio, type Area, type ChatAttachment, type CommandSpec, type CreateKind } from "./store.js";
+import { askAgent, createWithAgent, current, exportDocument, redo, run, save, select, switchArea, toast, undo, update, useStudio, type Area, type ChatAttachment, type CommandSpec, type CreateKind } from "./store.js";
 
 interface Result {
   section: string;
@@ -508,10 +508,14 @@ export function Palette(): ReactElement | null {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setQuery("");
     setActive(0);
   }, [palette.open, palette.command]);
+  useEffect(() => {
+    resultsRef.current?.querySelector<HTMLElement>(".result.on")?.scrollIntoView({ block: "nearest" });
+  }, [active, query]);
   const results = useMemo<Result[]>(() => {
     const text = query.trim().toLowerCase();
     const match = (...parts: string[]) => !text || parts.some((part) => part.toLowerCase().includes(text));
@@ -576,8 +580,12 @@ export function Palette(): ReactElement | null {
             ["Copy workspace for agent", "", "sparkles", () => void exportDocument("agent", { doc: null, copy: true })],
           ] as Array<[string, string, string, () => void]>)),
       ["Export full workspace .agim.bundle", "", "bundle", () => void exportDocument("bundle", { doc: null })],
+      ["Go to Components", "1", "components", () => switchArea("components")],
+      ["Go to Animations", "2", "animations", () => switchArea("animations")],
+      ["Go to Theme", "3", "theme", () => switchArea("theme")],
+      ["Keyboard shortcuts", "?", "keyboard", () => update({ shortcutsOpen: true })],
       ["Toggle JSON source inspector", "⌘E", "code", () => update((s) => ({ sourceOpen: !s.sourceOpen }))],
-      ["Switch Light / Dark appearance", "", "sun", () => update((s) => ({ appearance: s.appearance === "light" ? "dark" : "light" }))],
+      ["Switch Light / Dark appearance", "D", "sun", () => update((s) => ({ appearance: s.appearance === "light" ? "dark" : "light" }))],
     ];
     for (const [label, shortcut, icon, act] of actions) {
       if (match(label)) list.push({ section: "Studio", label, shortcut, icon, choose: () => { act(); close(); } });
@@ -617,12 +625,16 @@ export function Palette(): ReactElement | null {
                   if (event.key === "ArrowDown") {
                     event.preventDefault();
                     setActive(Math.min(active + 1, results.length - 1));
-                  }
-                  if (event.key === "ArrowUp") {
+                  } else if (event.key === "ArrowUp") {
                     event.preventDefault();
                     setActive(Math.max(active - 1, 0));
-                  }
-                  if (event.key === "Enter" && results[active] && !results[active].disabled) {
+                  } else if (event.key === "Home") {
+                    event.preventDefault();
+                    setActive(0);
+                  } else if (event.key === "End" && results.length > 0) {
+                    event.preventDefault();
+                    setActive(results.length - 1);
+                  } else if (event.key === "Enter" && results[active] && !results[active].disabled) {
                     event.preventDefault();
                     const chosen = results[active];
                     window.setTimeout(() => chosen.choose(), 0);
@@ -631,7 +643,7 @@ export function Palette(): ReactElement | null {
               />
               <kbd className="kbd">ESC</kbd>
             </div>
-            <div className="results">
+            <div className="results" ref={resultsRef}>
               {results.length === 0 ? <div className="note" style={{ padding: "18px 12px", textAlign: "center" }}>No matches found.</div> : null}
               {results.map((result, index) => (
                 <div key={`${result.section}-${result.label}-${index}`}>

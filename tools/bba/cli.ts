@@ -7,6 +7,7 @@ import { checkDocument, loadDocument } from "../../web/src/index.js";
 import { readAgimatorConfig, resolveWorkspaceRoot } from "../../studio/core/files.js";
 import { bundleText, readTheme, unknownTokens } from "./bundle-build.js";
 import { initWorkspace } from "./init.js";
+import { checkForUpdate, formatUpdateNotice, readInstalledVersion } from "./update-check.js";
 import { kotlinComponentSource } from "./codegen-kotlin-component.js";
 import { kotlinScene3DSource } from "./codegen-kotlin-scene3d.js";
 import { typescriptComponentSource } from "./codegen-ts-component.js";
@@ -424,6 +425,8 @@ const USAGE = `agimator <command> [options]
   mcp --list              List all MCP tools and their schemas
   mcp --call <tool> '<json>' [--out file.png]
                           Call one MCP tool directly from the shell
+  update                  Check npm for a newer Agimator release
+  --version, -v           Print the installed Agimator version
 
 Global flags:
   --root <dir>            Target a specific workspace directory (default: auto-detected from cwd)`;
@@ -598,7 +601,23 @@ const COMMANDS: Record<string, (args: string[]) => number> = {
 };
 
 const [command, ...rest] = PARSED_ARGV.args;
-if (command === "mcp" && (rest[0] === "--call" || rest[0] === "--list")) {
+if (command === "--version" || command === "-v" || command === "version") {
+  console.log(`agimator v${readInstalledVersion(PACKAGE_ROOT)}`);
+  process.exit(0);
+} else if (command === "update" || command === "upgrade") {
+  void checkForUpdate(PACKAGE_ROOT, { force: true, timeoutMs: 6000 }).then((info) => {
+    if (!info) {
+      console.error("Could not reach npm registry to check for updates.");
+      process.exit(1);
+    }
+    if (info.updateAvailable) {
+      console.log(formatUpdateNotice(info));
+    } else {
+      console.log(`Agimator is up to date (v${info.current}).`);
+    }
+    process.exit(0);
+  });
+} else if (command === "mcp" && (rest[0] === "--call" || rest[0] === "--list")) {
   void callMcpTool(ROOT, rest[0] === "--list" ? ["--list"] : rest.slice(1)).then((code) => process.exit(code));
 } else if (command === "mcp" && rest.includes("--http")) {
   void runMcpHttpCli(ROOT, rest).catch((error: unknown) => {

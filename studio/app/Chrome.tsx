@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Icon } from "./icons.js";
+import { STUDIO_SHORTCUT_GROUPS } from "./keyboard.js";
 import { activeDuration, seekFrame, stepFrame, togglePlay } from "./playback.js";
-import { connectBridge, createShareLink, disconnectBridge, exportDocument, openPalette, redo, resetSandbox, save, select, toast, undo, update, updateDock, useStudio, type Area, type MenuItem } from "./store.js";
+import { connectBridge, createShareLink, disconnectBridge, exportDocument, openPalette, redo, resetSandbox, save, select, switchArea, toast, undo, update, updateDock, useStudio, type Area, type MenuItem } from "./store.js";
 
 const AREAS: Array<{ area: Area; label: string; shortcut: string }> = [
   { area: "components", label: "Components", shortcut: "1" },
@@ -26,7 +27,7 @@ export function RightTabs(): ReactElement {
 
 /** Compact left navigation rail: workspaces at top, utility toggles at bottom. */
 export function NavRail(): ReactElement {
-  const { area, documents, selection } = useStudio();
+  const { area, shortcutsOpen } = useStudio();
   return (
     <nav className="rail" aria-label="Studio workspaces">
       <div className="rail-brand" title="Agimator Studio">
@@ -38,31 +39,8 @@ export function NavRail(): ReactElement {
             key={item.area}
             className={`rail-btn${item.area === area ? " on" : ""}`}
             title={`${item.label} (${item.shortcut})`}
-            onClick={() => {
-              const currentDoc = selection.doc ? documents[selection.doc] : undefined;
-              const currentCompTimelines =
-                currentDoc?.kind === "component" && typeof currentDoc.raw.component === "object" && currentDoc.raw.component !== null
-                  ? Object.keys(((currentDoc.raw.component as { timelines?: Record<string, unknown> }).timelines) ?? {})
-                  : [];
-              if (item.area === "animations" && currentDoc?.kind === "component" && currentCompTimelines.length > 0) {
-                update({ area: "animations", frame: 0, playing: false, componentPreview: null });
-                select({ timeline: selection.timeline ?? currentCompTimelines[0]!, track: null, key: null, cue: null });
-                return;
-              }
-              if (item.area === "components" && currentDoc?.kind === "component") {
-                update({ area: "components", playing: false });
-                return;
-              }
-              const kind = item.area === "components" ? "component" : item.area === "animations" ? "animation" : null;
-              const first = kind
-                ? Object.values(documents)
-                    .filter((document) => document.kind === kind)
-                    .map((document) => document.name)
-                    .sort()[0] ?? null
-                : null;
-              update({ area: item.area });
-              select({ doc: first });
-            }}
+            aria-current={item.area === area ? "page" : undefined}
+            onClick={() => switchArea(item.area)}
           >
             <Icon name={item.area} size={18} />
             <span className="rail-label">{item.label}</span>
@@ -70,6 +48,18 @@ export function NavRail(): ReactElement {
         ))}
       </div>
       <span className="grow" />
+      <div className="rail-group">
+        <button
+          type="button"
+          className={`rail-btn${shortcutsOpen ? " on" : ""}`}
+          title="Keyboard shortcuts (?)"
+          aria-label="Keyboard shortcuts"
+          onClick={() => update({ shortcutsOpen: !shortcutsOpen })}
+        >
+          <Icon name="keyboard" size={16} />
+          <span className="rail-label">Keys</span>
+        </button>
+      </div>
     </nav>
   );
 }
@@ -435,7 +425,7 @@ function ExportMenu({ docName }: { docName: string | null }): ReactElement {
 
 /** The top studio bar: breadcrumb, save status, playback transport, ⌘K command bar, undo/redo, JSON source, Export, and Agent dock. */
 export function Toolbar(): ReactElement {
-  const { area, selection, documents, status, appearance, frame, playing, loop, dock, sourceOpen, componentBottomTab } = useStudio();
+  const { area, selection, documents, status, appearance, frame, playing, loop, dock, sourceOpen, componentBottomTab, updateInfo } = useStudio();
   const document = selection.doc ? documents[selection.doc] : undefined;
   const areaLabel = area === "components" ? "Components" : area === "animations" ? "Animations" : "Theme";
   const compTimelines =
@@ -509,22 +499,22 @@ export function Toolbar(): ReactElement {
       <div className="toolbar-center">
         {isAnimation ? (
           <div className="transport" aria-label="Playback transport">
-            <button className="t-btn" onClick={() => seekFrame(0)} title="Jump to start">
+            <button className="t-btn" onClick={() => seekFrame(0)} title="Jump to start (0 / Home)">
               <Icon name="skipStart" size={12} />
             </button>
-            <button className="t-btn" onClick={() => stepFrame(-1)} title="Previous frame (,)">
+            <button className="t-btn" onClick={() => stepFrame(-1)} title="Previous frame (← or ,)">
               <Icon name="stepBack" size={12} />
             </button>
             <button className={`t-btn primary${playing ? " active" : ""}`} onClick={togglePlay} title="Play / Pause (Space)">
               <Icon name={playing ? "pause" : "play"} size={12} />
             </button>
-            <button className="t-btn" onClick={() => stepFrame(1)} title="Next frame (.)">
+            <button className="t-btn" onClick={() => stepFrame(1)} title="Next frame (→ or .)">
               <Icon name="stepForward" size={12} />
             </button>
             <button
               className={`t-btn${loop ? " active" : ""}`}
               onClick={() => update({ loop: !loop })}
-              title={loop ? "Looping on" : "Loop playback"}
+              title={loop ? "Looping on (L)" : "Loop playback (L)"}
             >
               <Icon name="loop" size={12} />
             </button>
@@ -566,6 +556,22 @@ export function Toolbar(): ReactElement {
           <span>JSON</span>
         </button>
 
+        {updateInfo?.updateAvailable ? (
+          <button
+            type="button"
+            className="icon-button wide"
+            title={`Agimator ${updateInfo.latest} is available (installed: ${updateInfo.current}). Click to copy upgrade command.`}
+            onClick={() => {
+              const cmd = updateInfo.upgradeCommand ?? "npx agimator@latest studio";
+              void navigator.clipboard?.writeText(cmd);
+              toast(`Copied "${cmd}" (v${updateInfo.current} → v${updateInfo.latest})`);
+            }}
+          >
+            <span className="bridge-dot" />
+            <span>v{updateInfo.latest}</span>
+          </button>
+        ) : null}
+
         <BridgeMenu />
 
         <ShareMenu docName={document?.name ?? null} />
@@ -575,7 +581,7 @@ export function Toolbar(): ReactElement {
         <button
           type="button"
           className="icon-button"
-          title={`Switch to ${appearance === "light" ? "Dark" : "Light"} appearance`}
+          title={`Switch to ${appearance === "light" ? "Dark" : "Light"} appearance (D)`}
           onClick={() => update({ appearance: appearance === "light" ? "dark" : "light" })}
         >
           <Icon name={appearance === "light" ? "sun" : "moon"} size={14} />
@@ -598,16 +604,19 @@ export function Toolbar(): ReactElement {
   );
 }
 
-function MenuRows({ items, onDone }: { items: MenuItem[]; onDone: () => void }): ReactElement {
+function MenuRows({ items, activeIndex, onHover, onDone }: { items: MenuItem[]; activeIndex?: number; onHover?: (index: number) => void; onDone: () => void }): ReactElement {
   const [open, setOpen] = useState<number | null>(null);
   return (
     <>
       {items.map((item, index) => (
         <div
           key={item.label}
-          className={`item${item.disabled ? " disabled" : ""}${item.danger ? " danger" : ""}`}
+          className={`item${item.disabled ? " disabled" : ""}${item.danger ? " danger" : ""}${activeIndex === index ? " active" : ""}`}
           style={{ position: "relative" }}
-          onMouseEnter={() => setOpen(item.items ? index : null)}
+          onMouseEnter={() => {
+            setOpen(item.items ? index : null);
+            onHover?.(index);
+          }}
           onClick={() => {
             if (item.disabled || item.items) return;
             onDone();
@@ -628,9 +637,40 @@ function MenuRows({ items, onDone }: { items: MenuItem[]; onDone: () => void }):
   );
 }
 
-/** The open context menu, if any. Submenus open on hover. */
+/** The open context menu, if any. Supports keyboard navigation (↑/↓/Enter/Esc) and hover submenus. */
 export function ContextMenu(): ReactElement | null {
   const { menu } = useStudio();
+  const [active, setActive] = useState(0);
+
+  useEffect(() => {
+    setActive(0);
+  }, [menu]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        update({ menu: null });
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setActive((prev) => (prev + 1) % menu.items.length);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setActive((prev) => (prev - 1 + menu.items.length) % menu.items.length);
+      } else if (event.key === "Enter") {
+        const chosen = menu.items[active];
+        if (chosen && !chosen.disabled && !chosen.items) {
+          event.preventDefault();
+          update({ menu: null });
+          chosen.run?.();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu, active]);
+
   if (!menu) return null;
   const done = () => update({ menu: null });
   return (
@@ -645,13 +685,70 @@ export function ContextMenu(): ReactElement | null {
       />
       <div
         className="menu"
+        role="menu"
         style={{
           left: Math.min(menu.x, window.innerWidth - 240),
           top: Math.min(menu.y, window.innerHeight - menu.items.length * 30 - 16),
         }}
       >
-        <MenuRows items={menu.items} onDone={done} />
+        <MenuRows items={menu.items} activeIndex={active} onHover={setActive} onDone={done} />
       </div>
     </>
+  );
+}
+
+/** Keyboard Shortcuts cheat-sheet modal (`?`). */
+export function ShortcutsModal(): ReactElement | null {
+  const { shortcutsOpen } = useStudio();
+  if (!shortcutsOpen) return null;
+  const close = () => update({ shortcutsOpen: false });
+  return (
+    <div
+      className="palette-scrim"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Keyboard shortcuts"
+      onPointerDown={(event) => event.target === event.currentTarget && close()}
+    >
+      <div className="shortcuts-modal">
+        <div className="shortcuts-head">
+          <span className="title-icon">
+            <Icon name="keyboard" size={15} />
+          </span>
+          <div>
+            <b>Keyboard Navigation &amp; Shortcuts</b>
+            <div className="note">Navigate every panel, list, timeline, and theme token without leaving the keyboard.</div>
+          </div>
+          <span className="spacer" />
+          <button type="button" className="icon-button" onClick={close} title="Close (Esc)">
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+        <div className="shortcuts-grid">
+          {STUDIO_SHORTCUT_GROUPS.map((group) => (
+            <div key={group.title} className="shortcuts-group">
+              <div className="shortcuts-group-title">{group.title}</div>
+              {group.items.map((item) => (
+                <div key={item.label} className="shortcuts-row">
+                  <span className="shortcuts-label">{item.label}</span>
+                  <span className="shortcuts-keys">
+                    {item.keys.map((k) => (
+                      <kbd key={k} className="kbd">
+                        {k}
+                      </kbd>
+                    ))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="shortcuts-foot">
+          <span className="note">Tip: Press <kbd className="kbd">/</kbd> to filter, then <kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> right inside the filter box.</span>
+          <span className="spacer" />
+          <span className="note">Press <kbd className="kbd">?</kbd> or <kbd className="kbd">Esc</kbd> to close</span>
+        </div>
+      </div>
+    </div>
   );
 }
