@@ -14,15 +14,11 @@ export interface StudioRailTabProps {
   onSelect: () => void;
 }
 
-function selectionTimelineFor(icon: Area): string {
-  if (icon === "animations") return "selectAnimations";
-  if (icon === "theme") return "selectTheme";
-  return "selectComponents";
-}
-
 /**
  * Dogfooded Studio left-rail navigation tab (`Components`, `Animations`, `Theme`).
  * Mounted directly through Agimator's own `DomComponent` runtime using `studioRailTab.agim`.
+ * All hover, press, and selection transitions are driven purely by the component's settled
+ * spring state machine so interruptions glide smoothly with zero snaps.
  */
 export function StudioRailTab({
   icon,
@@ -37,8 +33,6 @@ export function StudioRailTab({
   const compRef = useRef<DomComponent | null>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
-  const prevSelectedRef = useRef(selected);
-  const prevAppearanceRef = useRef(appearance);
 
   // Mount DomComponent once per tab
   useEffect(() => {
@@ -62,7 +56,7 @@ export function StudioRailTab({
     };
   }, [icon]);
 
-  // Sync props + play bespoke selection timeline when becoming selected
+  // Sync props so DomComponent's own spring state machine eases smoothly to/from selected
   useEffect(() => {
     const comp = compRef.current;
     if (!comp) return;
@@ -72,23 +66,12 @@ export function StudioRailTab({
     } else {
       comp.element.removeAttribute("aria-current");
     }
-
-    if (selected && !prevSelectedRef.current) {
-      comp.play(selectionTimelineFor(icon));
-    }
-    prevSelectedRef.current = selected;
   }, [icon, label, selected]);
 
-  // Sync Light/Dark appearance cleanly + spin Theme icon on appearance flip
+  // Sync Light/Dark appearance cleanly
   useEffect(() => {
-    const comp = compRef.current;
-    if (!comp) return;
-    comp.setColorResolver(themeColorResolver(STUDIO_RAIL_THEME, appearance));
-    if (icon === "theme" && prevAppearanceRef.current !== appearance) {
-      comp.play("selectTheme");
-    }
-    prevAppearanceRef.current = appearance;
-  }, [appearance, icon]);
+    compRef.current?.setColorResolver(themeColorResolver(STUDIO_RAIL_THEME, appearance));
+  }, [appearance]);
 
   // Loop subtle Motion Echo playback pulse on Animations tab while playing
   useEffect(() => {

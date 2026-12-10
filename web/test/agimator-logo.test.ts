@@ -121,7 +121,7 @@ test("components/studioRailTab.agim stays in sync, validates, and drives all 3 w
   }
 
   const baseProps = resolveProps(component, { icon: "animations", label: "Animations", selected: true });
-  for (const name of ["selectComponents", "selectAnimations", "selectTheme", "playing"] as const) {
+  for (const name of ["playing"] as const) {
     const tl = prepareComponentTimeline(component, baseProps, name, STUDIO_RAIL_TAB_DOC.fps, {}, [64, 49]);
     assert.ok(tl.duration > 0);
     for (const frac of [0, 0.25, 0.5, 0.75, 1]) {

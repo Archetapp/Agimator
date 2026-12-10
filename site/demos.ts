@@ -54,7 +54,7 @@ export const DEMO_THEME_RAW = {
       size: 9.5,
       weight: 600,
       lineHeight: 11,
-      tracking: 0.1,
+      tracking: 0,
       doc: "Agimator Studio left navigation rail tab label",
     },
   },
