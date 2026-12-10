@@ -59,6 +59,17 @@ export function NavRail(): ReactElement {
           <Icon name="keyboard" size={16} />
           <span className="rail-label">Keys</span>
         </button>
+        <a
+          className="rail-btn"
+          href="https://github.com/Archetapp/Agimator/issues/new/choose"
+          target="_blank"
+          rel="noreferrer"
+          title="Report a bug or request a feature on GitHub"
+          aria-label="Support — open GitHub issue"
+        >
+          <Icon name="lifebuoy" size={16} />
+          <span className="rail-label">Support</span>
+        </a>
       </div>
     </nav>
   );

@@ -3965,3 +3965,12 @@ a:focus-visible,
   border-top: 1px solid var(--s-border);
   background: var(--s-bg-subtle);
 }
+
+/* Ensure anchor rail buttons (e.g. Support) match button rail items without underline */
+a.rail-btn {
+  text-decoration: none;
+  color: inherit;
+}
+a.rail-btn:hover {
+  text-decoration: none;
+}

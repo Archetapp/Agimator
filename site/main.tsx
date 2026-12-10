@@ -177,7 +177,7 @@ function JsonPane({
 /* ==========================================================================
    Demo 1: Declarative 3D Scene (Book & Medallion)
    ========================================================================== */
-function Scene3DDemo(): ReactElement {
+function Scene3DDemo({ trigger }: { trigger: number }): ReactElement {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const controllerRef = useRef<WebScene3DController | null>(null);
   const [preset, setPreset] = useState<"book" | "medallion">("book");
@@ -185,6 +185,20 @@ function Scene3DDemo(): ReactElement {
   const [medState, setMedState] = useState<"resting" | "showcase" | "exploded">("resting");
   const [pages, setPages] = useState(18);
   const [note, setNote] = useState("drag to orbit · click to open");
+
+  useEffect(() => {
+    if (trigger === 0) return;
+    if (preset === "book") {
+      if (bookState !== "opened") {
+        setBookState("opened");
+        controllerRef.current?.transition("opened");
+      } else {
+        controllerRef.current?.runAction("turnPage");
+      }
+    } else {
+      controllerRef.current?.runAction("spin");
+    }
+  }, [trigger]);
 
   const baseRaw = preset === "book" ? HARDCOVER_BOOK_RAW : HERO_MEDALLION_RAW;
   const baseDoc = preset === "book" ? HARDCOVER_BOOK_DOC : HERO_MEDALLION_DOC;
@@ -349,7 +363,7 @@ function Scene3DDemo(): ReactElement {
 /* ==========================================================================
    Demo 2: 2.5D Interactive Component (DomComponent)
    ========================================================================== */
-function ComponentDemo({ appearance }: { appearance: Appearance }): ReactElement {
+function ComponentDemo({ appearance, trigger }: { appearance: Appearance; trigger: number }): ReactElement {
   const mountRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<DomComponent | null>(null);
   const live = useLiveDoc(TACTILE_BUTTON_RAW, TACTILE_BUTTON_DOC);
@@ -360,6 +374,12 @@ function ComponentDemo({ appearance }: { appearance: Appearance }): ReactElement
   const [forcedState, setForcedState] = useState<string | null>(null);
   const [liveState, setLiveState] = useState("idle");
   const [taps, setTaps] = useState(0);
+
+  useEffect(() => {
+    if (trigger === 0) return;
+    const states: Array<string | null> = [null, "hovered", "pressed", "disabled"];
+    setForcedState((cur) => states[(states.indexOf(cur) + 1) % states.length] ?? null);
+  }, [trigger]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -450,7 +470,7 @@ function ComponentDemo({ appearance }: { appearance: Appearance }): ReactElement
 /* ==========================================================================
    Demo 3: 120Hz Particle & Cue Timeline (WebAnimationsPlayer)
    ========================================================================== */
-function ParticlesDemo({ appearance }: { appearance: Appearance }): ReactElement {
+function ParticlesDemo({ appearance, trigger }: { appearance: Appearance; trigger: number }): ReactElement {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<WebAnimationsPlayer | null>(null);
@@ -460,6 +480,11 @@ function ParticlesDemo({ appearance }: { appearance: Appearance }): ReactElement
   const [frame, setFrame] = useState<number | null>(null);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [lastCue, setLastCue] = useState("ready");
+
+  useEffect(() => {
+    if (trigger === 0) return;
+    setSeed((s) => (s % 98) + 1);
+  }, [trigger]);
 
   const play = (nextSeed = seed) => {
     const target = triggerRef.current;
@@ -767,11 +792,25 @@ function RoadmapSection(): ReactElement {
         </div>
 
         <div className="roadmap-bar">
-          <div className="seg" role="group" aria-label="Filter roadmap">
+          <div
+            className="seg"
+            role="group"
+            aria-label="Filter roadmap"
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+              e.preventDefault();
+              const order = ["all", "in-progress", "planned", "shipped"] as const;
+              const idx = order.indexOf(filter);
+              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : -1) + order.length) % order.length;
+              setFilter(order[nextIdx]!);
+              e.currentTarget.querySelectorAll<HTMLButtonElement>("button")[nextIdx]?.focus();
+            }}
+          >
             {(["all", "in-progress", "planned", "shipped"] as const).map((key) => (
               <button
                 key={key}
                 type="button"
+                aria-pressed={filter === key}
                 className={filter === key ? "active" : ""}
                 onClick={() => setFilter(key)}
               >
@@ -829,11 +868,25 @@ function CodeTabs({ tabs }: { tabs: Array<{ id: string; label: string; code: str
   return (
     <div className="code-box">
       <div className="code-head">
-        <div className="code-tabs">
+        <div
+          className="code-tabs"
+          role="tablist"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            e.preventDefault();
+            const idx = tabs.findIndex((t) => t.id === current.id);
+            const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+            setActive(tabs[nextIdx]!.id);
+            const btns = e.currentTarget.querySelectorAll<HTMLButtonElement>("button");
+            btns[nextIdx]?.focus();
+          }}
+        >
           {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={tab.id === current.id}
               className={`code-tab ${tab.id === current.id ? "active" : ""}`}
               onClick={() => setActive(tab.id)}
             >
@@ -849,15 +902,107 @@ function CodeTabs({ tabs }: { tabs: Array<{ id: string; label: string; code: str
 }
 
 /* ==========================================================================
-   Page
+   Page Keyboard Shortcuts & Navigation
    ========================================================================== */
+const WORKBENCH_TABS = ["scene3d", "component", "particles"] as const;
+const PAGE_SECTIONS = ["top", "why", "studio", "start", "roadmap"] as const;
+
+const SITE_SHORTCUTS: Array<{ keys: string[]; label: string }> = [
+  { keys: ["1", "2", "3"], label: "Switch Workbench demo (3D / 2.5D / Particles)" },
+  { keys: ["[", "]"], label: "Cycle Workbench demo tabs" },
+  { keys: ["R"], label: "Trigger / replay active Workbench demo" },
+  { keys: ["J", "K"], label: "Jump to next / previous page section" },
+  { keys: ["←", "→"], label: "Switch focused tablists & segmented controls" },
+  { keys: ["D"], label: "Toggle Light / Dark theme" },
+  { keys: ["?"], label: "Toggle this shortcuts overlay" },
+  { keys: ["Esc"], label: "Close overlay or leave focused editor" },
+];
+
+function isSiteEditable(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  );
+}
+
+function jumpSection(delta: number): void {
+  const els = PAGE_SECTIONS.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => el !== null);
+  if (els.length === 0) return;
+  const scrollY = window.scrollY + 96;
+  let currentIdx = 0;
+  for (let i = 0; i < els.length; i++) {
+    if (els[i]!.offsetTop <= scrollY) currentIdx = i;
+  }
+  const nextIdx = Math.max(0, Math.min(els.length - 1, currentIdx + delta));
+  const target = els[nextIdx]!;
+  if (target.id === "top") window.scrollTo({ top: 0, behavior: "smooth" });
+  else target.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 function App(): ReactElement {
   const [appearance, setAppearance] = useState<Appearance>("light");
-  const [tab, setTab] = useState<"scene3d" | "component" | "particles">("scene3d");
+  const [tab, setTab] = useState<(typeof WORKBENCH_TABS)[number]>("scene3d");
+  const [demoTrigger, setDemoTrigger] = useState(0);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = appearance;
   }, [appearance]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+
+      if (event.key === "Escape") {
+        if (shortcutsOpen) {
+          event.preventDefault();
+          setShortcutsOpen(false);
+        } else if (isSiteEditable(event.target) && event.target instanceof HTMLElement) {
+          event.target.blur();
+        }
+        return;
+      }
+
+      if (shortcutsOpen) {
+        if (event.key === "?") {
+          event.preventDefault();
+          setShortcutsOpen(false);
+        }
+        return;
+      }
+
+      if (isSiteEditable(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+
+      const lower = event.key.toLowerCase();
+      if (event.key === "?") {
+        event.preventDefault();
+        setShortcutsOpen(true);
+      } else if (event.key === "1" || event.key === "2" || event.key === "3") {
+        event.preventDefault();
+        setTab(WORKBENCH_TABS[Number(event.key) - 1]!);
+      } else if (event.key === "[" || event.key === "]") {
+        event.preventDefault();
+        const dir = event.key === "]" ? 1 : -1;
+        setTab((cur) => WORKBENCH_TABS[(WORKBENCH_TABS.indexOf(cur) + dir + WORKBENCH_TABS.length) % WORKBENCH_TABS.length]!);
+      } else if (lower === "j") {
+        event.preventDefault();
+        jumpSection(1);
+      } else if (lower === "k") {
+        event.preventDefault();
+        jumpSection(-1);
+      } else if (lower === "r") {
+        event.preventDefault();
+        setDemoTrigger((n) => n + 1);
+      } else if (lower === "d") {
+        event.preventDefault();
+        setAppearance((a) => (a === "light" ? "dark" : "light"));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [shortcutsOpen]);
 
   return (
     <>
@@ -876,6 +1021,7 @@ function App(): ReactElement {
             <button
               type="button"
               className="btn btn-sm btn-ghost"
+              title="Toggle Light / Dark theme (D)"
               onClick={() => setAppearance((a) => (a === "light" ? "dark" : "light"))}
             >
               {appearance === "light" ? "Dark" : "Light"}
@@ -889,7 +1035,7 @@ function App(): ReactElement {
 
       <main>
         {/* Hero + Live Workbench */}
-        <section className="hero">
+        <section id="top" className="hero">
           <div className="wrap">
             <div className="hero-top">
               <h1>Rich UI &amp; 3D, authored once in plain JSON.</h1>
@@ -914,12 +1060,25 @@ function App(): ReactElement {
 
             <div className="workbench">
               <div className="wb-bar">
-                <div className="tabs" role="tablist">
+                <div
+                  className="tabs"
+                  role="tablist"
+                  aria-label="Live runtime demos"
+                  onKeyDown={(e) => {
+                    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                    e.preventDefault();
+                    const idx = WORKBENCH_TABS.indexOf(tab);
+                    const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : -1) + WORKBENCH_TABS.length) % WORKBENCH_TABS.length;
+                    setTab(WORKBENCH_TABS[nextIdx]!);
+                    e.currentTarget.querySelectorAll<HTMLButtonElement>("button")[nextIdx]?.focus();
+                  }}
+                >
                   <button
                     type="button"
                     role="tab"
                     aria-selected={tab === "scene3d"}
                     className={`tab ${tab === "scene3d" ? "active" : ""}`}
+                    title="3D Scene (1)"
                     onClick={() => setTab("scene3d")}
                   >
                     3D Scene
@@ -929,6 +1088,7 @@ function App(): ReactElement {
                     role="tab"
                     aria-selected={tab === "component"}
                     className={`tab ${tab === "component" ? "active" : ""}`}
+                    title="2.5D Component (2)"
                     onClick={() => setTab("component")}
                   >
                     2.5D Component
@@ -938,17 +1098,18 @@ function App(): ReactElement {
                     role="tab"
                     aria-selected={tab === "particles"}
                     className={`tab ${tab === "particles" ? "active" : ""}`}
+                    title="Particles (3)"
                     onClick={() => setTab("particles")}
                   >
                     Particles
                   </button>
                 </div>
-                <span className="wb-meta">live runtime · editable .agim JSON</span>
+                <span className="wb-meta">live runtime · editable .agim JSON · press ? for keys</span>
               </div>
 
-              {tab === "scene3d" && <Scene3DDemo />}
-              {tab === "component" && <ComponentDemo appearance={appearance} />}
-              {tab === "particles" && <ParticlesDemo appearance={appearance} />}
+              {tab === "scene3d" && <Scene3DDemo trigger={demoTrigger} />}
+              {tab === "component" && <ComponentDemo appearance={appearance} trigger={demoTrigger} />}
+              {tab === "particles" && <ParticlesDemo appearance={appearance} trigger={demoTrigger} />}
             </div>
           </div>
         </section>
@@ -1185,6 +1346,14 @@ button.on(PrimaryButton.Event.tap.rawValue) { handleTap() }`,
         <div className="wrap footer-inner">
           <span>Agimator · MIT License</span>
           <div className="footer-links">
+            <button
+              type="button"
+              className="footer-key-btn"
+              onClick={() => setShortcutsOpen(true)}
+              title="Keyboard shortcuts (?)"
+            >
+              Shortcuts <kbd className="site-kbd">?</kbd>
+            </button>
             <a href="#why">Why</a>
             <a href="#studio">Studio &amp; MCP</a>
             <a href="#start">Quickstart</a>
@@ -1195,6 +1364,43 @@ button.on(PrimaryButton.Event.tap.rawValue) { handleTap() }`,
           </div>
         </div>
       </footer>
+
+      {shortcutsOpen ? (
+        <div
+          className="site-modal-scrim"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard shortcuts"
+          onPointerDown={(e) => e.target === e.currentTarget && setShortcutsOpen(false)}
+        >
+          <div className="site-modal">
+            <div className="site-modal-head">
+              <b>Keyboard Navigation</b>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setShortcutsOpen(false)}
+              >
+                Close <kbd className="site-kbd">Esc</kbd>
+              </button>
+            </div>
+            <div className="site-modal-list">
+              {SITE_SHORTCUTS.map((item) => (
+                <div key={item.label} className="site-modal-row">
+                  <span>{item.label}</span>
+                  <span className="site-modal-keys">
+                    {item.keys.map((k) => (
+                      <kbd key={k} className="site-kbd">
+                        {k}
+                      </kbd>
+                    ))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }
