@@ -1,0 +1,1582 @@
+{
+  "agim": 0,
+  "name": "tvStand",
+  "doc": "Mid-century modern wooden TV stand credenza with slatted doors, tapered brass-tipped legs, media shelves, and a sleek flat-screen TV on top",
+  "fps": 60,
+  "targets": { "transition": {} },
+  "scene3d": {
+    "camera": { "fov": 32, "position": [0, 0.68, 6.85], "lookAt": [0, 0.18, 0] },
+    "lights": [
+      { "name": "ambient", "type": "ambient", "color": "#fff8f0", "intensity": 520 },
+      { "name": "key", "type": "directional", "color": "#fff5e8", "intensity": 1080, "rotation": [-0.54, 0.48, 0] },
+      { "name": "rim", "type": "directional", "color": "#ffe8cf", "intensity": 420, "rotation": [-0.32, 2.65, 0] },
+      { "name": "fill", "type": "directional", "color": "#e4edff", "intensity": 680, "rotation": [-0.22, -0.88, 0] }
+    ],
+    "materials": {
+      "woodMain": {
+        "color": "#84502b",
+        "roughness": 0.44,
+        "metalness": 0.04,
+        "clearcoat": 0.16,
+        "texture": "procedural:brushedMetal"
+      },
+      "woodLight": {
+        "color": "#9e683d",
+        "roughness": 0.4,
+        "metalness": 0.04,
+        "clearcoat": 0.2,
+        "texture": "procedural:brushedMetal"
+      },
+      "woodDark": {
+        "color": "#4d2c15",
+        "roughness": 0.52,
+        "metalness": 0.03,
+        "clearcoat": 0.08,
+        "texture": "procedural:brushedMetal"
+      },
+      "brass": {
+        "color": "#d4af5a",
+        "roughness": 0.24,
+        "metalness": 0.88,
+        "clearcoat": 0.25,
+        "texture": "procedural:brushedMetal"
+      },
+      "tvFrame": {
+        "color": "#2b2f38",
+        "roughness": 0.28,
+        "metalness": 0.8,
+        "clearcoat": 0.2,
+        "texture": "procedural:brushedMetal"
+      },
+      "tvBack": { "color": "#22252b", "roughness": 0.52, "metalness": 0.22 },
+      "screenGlass": { "color": "#0b101b", "roughness": 0.08, "metalness": 0.12, "clearcoat": 0.96 },
+      "screenSky": {
+        "color": "#15254d",
+        "roughness": 0.12,
+        "metalness": 0,
+        "emissiveIntensity": 0.65,
+        "clearcoat": 0.85,
+        "emissive": "#182d60"
+      },
+      "screenSun": {
+        "color": "#ff8a47",
+        "roughness": 0.2,
+        "metalness": 0,
+        "emissiveIntensity": 0.85,
+        "emissive": "#ff6e30"
+      },
+      "screenMountainFar": {
+        "color": "#3a2f6e",
+        "roughness": 0.2,
+        "metalness": 0,
+        "emissiveIntensity": 0.52,
+        "emissive": "#3e3178"
+      },
+      "screenMountainNear": {
+        "color": "#19425a",
+        "roughness": 0.2,
+        "metalness": 0,
+        "emissiveIntensity": 0.48,
+        "emissive": "#154c6b"
+      },
+      "screenUi": {
+        "color": "#f4f7ff",
+        "roughness": 0.2,
+        "metalness": 0,
+        "emissiveIntensity": 0.9,
+        "emissive": "#dce8ff"
+      },
+      "screenUiTrack": {
+        "color": "#4a5d82",
+        "roughness": 0.25,
+        "metalness": 0,
+        "emissiveIntensity": 0.45,
+        "emissive": "#3b4c6e"
+      },
+      "speakerCloth": { "color": "#34373e", "roughness": 0.86, "metalness": 0.04, "texture": "procedural:linenCloth" },
+      "ledOn": { "color": "#34d399", "roughness": 0.2, "metalness": 0, "emissiveIntensity": 1.4, "emissive": "#22c55e" },
+      "ledOff": {
+        "color": "#ef4444",
+        "roughness": 0.2,
+        "metalness": 0,
+        "emissiveIntensity": 1.2,
+        "emissive": "#dc2626"
+      },
+      "ceramicCream": {
+        "color": "#ede6da",
+        "roughness": 0.62,
+        "metalness": 0.02,
+        "clearcoat": 0.15,
+        "texture": "procedural:paperGrain"
+      },
+      "foliage": { "color": "#4e7c59", "roughness": 0.58, "metalness": 0.02 },
+      "bookCoverTeal": { "color": "#2f6678", "roughness": 0.72, "metalness": 0.02, "texture": "procedural:linenCloth" },
+      "bookCoverTerracotta": {
+        "color": "#b85d43",
+        "roughness": 0.72,
+        "metalness": 0.02,
+        "texture": "procedural:linenCloth"
+      },
+      "bookPages": { "color": "#f3ead8", "roughness": 0.78, "metalness": 0, "texture": "procedural:pageEdges" },
+      "remoteBody": { "color": "#2b2e36", "roughness": 0.45, "metalness": 0.25 },
+      "silverAccent": { "color": "#c8ced8", "roughness": 0.22, "metalness": 0.85, "texture": "procedural:brushedMetal" }
+    },
+    "nodes": [
+      {
+        "name": "root",
+        "type": "group",
+        "children": [
+          {
+            "name": "standGroup",
+            "type": "group",
+            "children": [
+              {
+                "name": "standApron",
+                "type": "box",
+                "width": 2.86,
+                "height": 0.05,
+                "depth": 0.64,
+                "chamferRadius": 0.008,
+                "materials": ["woodDark"],
+                "position": [0, -0.71, 0],
+                "blendTrack": "x-cabinet"
+              },
+              {
+                "name": "legFL",
+                "type": "group",
+                "position": [-1.34, -0.69, 0.25],
+                "rotation": [-0.11, 0, -0.14],
+                "children": [
+                  {
+                    "name": "legFLShaft",
+                    "type": "lathe",
+                    "segments": 32,
+                    "profile": [[0.001, -0.305], [0.028, -0.305], [0.046, 0], [0.001, 0]],
+                    "materials": ["woodMain"]
+                  },
+                  {
+                    "name": "legFLFoot",
+                    "type": "lathe",
+                    "segments": 32,
+                    "profile": [[0.001, -0.372], [0.024, -0.372], [0.0285, -0.302], [0.001, -0.302]],
+                    "materials": ["brass"]
+                  }
+                ],
+                "blendTrack": "x-legs"
+              },
+              {
+                "name": "legFR",
+                "type": "group",
+                "position": [1.34, -0.69, 0.25],
+                "rotation": [-0.11, 0, 0.14],
+                "children": [
+                  {
+                    "name": "legFRShaft",
+                    "type": "lathe",
+                    "segments": 32,
+                    "profile": [[0.001, -0.305], [0.028, -0.305], [0.046, 0], [0.001, 0]],
+                    "materials": ["woodMain"]
+                  },
+                  {
+                    "name": "legFRFoot",
+                    "type": "lathe",
+                    "segments": 32,
+                    "profile": [[0.001, -0.372], [0.024, -0.372], [0.0285, -0.302], [0.001, -0.302]],
+                    "materials": ["brass"]
+                  }
+                ],
+                "blendTrack": "x-legs"
+              },
+              {
+                "name": "legBL",
+                "type": "group",
+                "position": [-1.34, -0.69, -0.25],
+                "rotation": [0.11, 0, -0.14],
+                "children": [
+                  {
+                    "name": "legBLShaft",
+                    "type": "lathe",
+                    "segments": 32,
+                    "profile": [[0.001, -0.305], [0.028, -0.305], [0.046, 0], [0.001, 0]],
+                    "materials": ["woodMain"]
+                  },
+                  {
+                    "name": "legBLFoot",
+                    "type": "lathe",
+                    "segments": 32,
+                    "profile": [[0.001, -0.372], [0.024, -0.372], [0.0285, -0.302], [0.001, -0.302]],
+                    "materials": ["brass"]
+                  }
+                ],
+                "blendTrack": "x-legs"
+              },
+              {
+                "name": "legBR",
+                "type": "group",
+                "position": [1.34, -0.69, -0.25],
+                "rotation": [0.11, 0, 0.14],
+                "children": [
+                  {
+                    "name": "legBRShaft",
+                    "type": "lathe",
+                    "segments": 32,
+                    "profile": [[0.001, -0.305], [0.028, -0.305], [0.046, 0], [0.001, 0]],
+                    "materials": ["woodMain"]
+                  },
+                  {
+                    "name": "legBRFoot",
+                    "type": "lathe",
+                    "segments": 32,
+                    "profile": [[0.001, -0.372], [0.024, -0.372], [0.0285, -0.302], [0.001, -0.302]],
+                    "materials": ["brass"]
+                  }
+                ],
+                "blendTrack": "x-legs"
+              },
+              {
+                "name": "standBottomSlab",
+                "type": "box",
+                "width": 3.4,
+                "height": 0.06,
+                "depth": 0.86,
+                "chamferRadius": 0.014,
+                "materials": ["woodMain"],
+                "position": [0, -0.66, 0],
+                "blendTrack": "x-cabinet"
+              },
+              {
+                "name": "standTopSlab",
+                "type": "box",
+                "width": 3.4,
+                "height": 0.065,
+                "depth": 0.88,
+                "chamferRadius": 0.016,
+                "materials": ["woodLight"],
+                "position": [0, -0.1625, 0],
+                "blendTrack": "x-topSlab"
+              },
+              {
+                "name": "standLeftSide",
+                "type": "box",
+                "width": 0.06,
+                "height": 0.45,
+                "depth": 0.84,
+                "chamferRadius": 0.012,
+                "materials": ["woodMain"],
+                "position": [-1.67, -0.415, 0],
+                "blendTrack": "x-cabinet"
+              },
+              {
+                "name": "standRightSide",
+                "type": "box",
+                "width": 0.06,
+                "height": 0.45,
+                "depth": 0.84,
+                "chamferRadius": 0.012,
+                "materials": ["woodMain"],
+                "position": [1.67, -0.415, 0],
+                "blendTrack": "x-cabinet"
+              },
+              {
+                "name": "standBackPanel",
+                "type": "box",
+                "width": 3.3,
+                "height": 0.45,
+                "depth": 0.04,
+                "chamferRadius": 0.004,
+                "materials": ["woodDark"],
+                "position": [0, -0.415, -0.39],
+                "blendTrack": "x-cabinet"
+              },
+              {
+                "name": "dividerLeft",
+                "type": "box",
+                "width": 0.045,
+                "height": 0.44,
+                "depth": 0.8,
+                "chamferRadius": 0.006,
+                "materials": ["woodMain"],
+                "position": [-0.58, -0.415, -0.01],
+                "blendTrack": "x-cabinet"
+              },
+              {
+                "name": "dividerRight",
+                "type": "box",
+                "width": 0.045,
+                "height": 0.44,
+                "depth": 0.8,
+                "chamferRadius": 0.006,
+                "materials": ["woodMain"],
+                "position": [0.58, -0.415, -0.01],
+                "blendTrack": "x-cabinet"
+              },
+              {
+                "name": "centerShelf",
+                "type": "box",
+                "width": 1.12,
+                "height": 0.036,
+                "depth": 0.76,
+                "chamferRadius": 0.008,
+                "materials": ["woodLight"],
+                "position": [0, -0.415, -0.01],
+                "blendTrack": "x-cabinet"
+              },
+              {
+                "name": "leftInnerShelf",
+                "type": "box",
+                "width": 1.02,
+                "height": 0.03,
+                "depth": 0.68,
+                "chamferRadius": 0.005,
+                "materials": ["woodLight"],
+                "position": [-1.12, -0.415, -0.04],
+                "blendTrack": "x-cabinet"
+              },
+              {
+                "name": "rightInnerShelf",
+                "type": "box",
+                "width": 1.02,
+                "height": 0.03,
+                "depth": 0.68,
+                "chamferRadius": 0.005,
+                "materials": ["woodLight"],
+                "position": [1.12, -0.415, -0.04],
+                "blendTrack": "x-cabinet"
+              },
+              {
+                "name": "leftDoorPivot",
+                "type": "group",
+                "position": [-1.625, -0.415, 0.395],
+                "children": [
+                  {
+                    "name": "leftDoorPanel",
+                    "type": "box",
+                    "width": 1.01,
+                    "height": 0.415,
+                    "depth": 0.028,
+                    "chamferRadius": 0.006,
+                    "materials": ["woodDark"],
+                    "position": [0.505, 0, 0]
+                  },
+                  {
+                    "name": "leftSlat1",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [0.07, 0, 0.02]
+                  },
+                  {
+                    "name": "leftSlat2",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [0.18, 0, 0.02]
+                  },
+                  {
+                    "name": "leftSlat3",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [0.29, 0, 0.02]
+                  },
+                  {
+                    "name": "leftSlat4",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [0.4, 0, 0.02]
+                  },
+                  {
+                    "name": "leftSlat5",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [0.51, 0, 0.02]
+                  },
+                  {
+                    "name": "leftSlat6",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [0.62, 0, 0.02]
+                  },
+                  {
+                    "name": "leftSlat7",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [0.73, 0, 0.02]
+                  },
+                  {
+                    "name": "leftSlat8",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [0.84, 0, 0.02]
+                  },
+                  {
+                    "name": "leftPullBar",
+                    "type": "box",
+                    "width": 0.022,
+                    "height": 0.16,
+                    "depth": 0.016,
+                    "chamferRadius": 0.006,
+                    "materials": ["brass"],
+                    "position": [0.935, 0, 0.042]
+                  },
+                  {
+                    "name": "leftPullTopPin",
+                    "type": "cylinder",
+                    "height": 0.028,
+                    "radius": 0.008,
+                    "segments": 20,
+                    "materials": ["brass"],
+                    "position": [0.935, 0.055, 0.025],
+                    "rotation": [1.5708, 0, 0]
+                  },
+                  {
+                    "name": "leftPullBotPin",
+                    "type": "cylinder",
+                    "height": 0.028,
+                    "radius": 0.008,
+                    "segments": 20,
+                    "materials": ["brass"],
+                    "position": [0.935, -0.055, 0.025],
+                    "rotation": [1.5708, 0, 0]
+                  }
+                ],
+                "blendTrack": "x-doors"
+              },
+              {
+                "name": "rightDoorPivot",
+                "type": "group",
+                "position": [1.625, -0.415, 0.395],
+                "children": [
+                  {
+                    "name": "rightDoorPanel",
+                    "type": "box",
+                    "width": 1.01,
+                    "height": 0.415,
+                    "depth": 0.028,
+                    "chamferRadius": 0.006,
+                    "materials": ["woodDark"],
+                    "position": [-0.505, 0, 0]
+                  },
+                  {
+                    "name": "rightSlat1",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [-0.07, 0, 0.02]
+                  },
+                  {
+                    "name": "rightSlat2",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [-0.18, 0, 0.02]
+                  },
+                  {
+                    "name": "rightSlat3",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [-0.29, 0, 0.02]
+                  },
+                  {
+                    "name": "rightSlat4",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [-0.4, 0, 0.02]
+                  },
+                  {
+                    "name": "rightSlat5",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [-0.51, 0, 0.02]
+                  },
+                  {
+                    "name": "rightSlat6",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [-0.62, 0, 0.02]
+                  },
+                  {
+                    "name": "rightSlat7",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [-0.73, 0, 0.02]
+                  },
+                  {
+                    "name": "rightSlat8",
+                    "type": "box",
+                    "width": 0.056,
+                    "height": 0.395,
+                    "depth": 0.018,
+                    "chamferRadius": 0.005,
+                    "materials": ["woodLight"],
+                    "position": [-0.84, 0, 0.02]
+                  },
+                  {
+                    "name": "rightPullBar",
+                    "type": "box",
+                    "width": 0.022,
+                    "height": 0.16,
+                    "depth": 0.016,
+                    "chamferRadius": 0.006,
+                    "materials": ["brass"],
+                    "position": [-0.935, 0, 0.042]
+                  },
+                  {
+                    "name": "rightPullTopPin",
+                    "type": "cylinder",
+                    "height": 0.028,
+                    "radius": 0.008,
+                    "segments": 20,
+                    "materials": ["brass"],
+                    "position": [-0.935, 0.055, 0.025],
+                    "rotation": [1.5708, 0, 0]
+                  },
+                  {
+                    "name": "rightPullBotPin",
+                    "type": "cylinder",
+                    "height": 0.028,
+                    "radius": 0.008,
+                    "segments": 20,
+                    "materials": ["brass"],
+                    "position": [-0.935, -0.055, 0.025],
+                    "rotation": [1.5708, 0, 0]
+                  }
+                ],
+                "blendTrack": "x-doors"
+              },
+              {
+                "name": "soundbarBody",
+                "type": "box",
+                "width": 0.94,
+                "height": 0.095,
+                "depth": 0.22,
+                "chamferRadius": 0.026,
+                "materials": ["speakerCloth"],
+                "position": [0, -0.349, 0.14],
+                "blendTrack": "x-media"
+              },
+              {
+                "name": "soundbarTrim",
+                "type": "box",
+                "width": 0.86,
+                "height": 0.012,
+                "depth": 0.025,
+                "chamferRadius": 0.004,
+                "materials": ["silverAccent"],
+                "position": [0, -0.302, 0.22],
+                "blendTrack": "x-media"
+              },
+              {
+                "name": "soundbarLed",
+                "type": "sphere",
+                "radius": 0.008,
+                "segments": 20,
+                "materials": ["ledOn"],
+                "position": [0, -0.349, 0.252],
+                "blendTrack": "x-media"
+              },
+              {
+                "name": "mediaBox",
+                "type": "box",
+                "width": 0.56,
+                "height": 0.068,
+                "depth": 0.34,
+                "chamferRadius": 0.014,
+                "materials": ["tvBack"],
+                "position": [-0.2, -0.596, 0.08],
+                "blendTrack": "x-media"
+              },
+              {
+                "name": "mediaBoxStrip",
+                "type": "box",
+                "width": 0.46,
+                "height": 0.01,
+                "depth": 0.01,
+                "chamferRadius": 0.003,
+                "materials": ["silverAccent"],
+                "position": [-0.2, -0.596, 0.248],
+                "blendTrack": "x-media"
+              },
+              {
+                "name": "mediaBoxLed",
+                "type": "sphere",
+                "radius": 0.007,
+                "segments": 20,
+                "materials": ["ledOn"],
+                "position": [-0.41, -0.596, 0.252],
+                "blendTrack": "x-media"
+              },
+              {
+                "name": "shelfBook1",
+                "type": "box",
+                "width": 0.34,
+                "height": 0.042,
+                "depth": 0.26,
+                "chamferRadius": 0.005,
+                "materials": [
+                  "bookPages",
+                  "bookPages",
+                  "bookCoverTeal",
+                  "bookCoverTeal",
+                  "bookCoverTeal",
+                  "bookCoverTeal"
+                ],
+                "position": [0.3, -0.609, 0.11],
+                "rotation": [0, -0.08, 0],
+                "blendTrack": "x-media"
+              },
+              {
+                "name": "shelfBook2",
+                "type": "box",
+                "width": 0.3,
+                "height": 0.036,
+                "depth": 0.23,
+                "chamferRadius": 0.005,
+                "materials": [
+                  "bookPages",
+                  "bookPages",
+                  "bookCoverTerracotta",
+                  "bookCoverTerracotta",
+                  "bookCoverTerracotta",
+                  "bookCoverTerracotta"
+                ],
+                "position": [0.29, -0.57, 0.1],
+                "rotation": [0, 0.12, 0],
+                "blendTrack": "x-media"
+              },
+              {
+                "name": "remoteGroup",
+                "type": "group",
+                "position": [-1.45, -0.118, 0.16],
+                "rotation": [0, 0.28, 0],
+                "children": [
+                  {
+                    "name": "remoteChassis",
+                    "type": "box",
+                    "width": 0.11,
+                    "height": 0.024,
+                    "depth": 0.34,
+                    "chamferRadius": 0.008,
+                    "materials": ["remoteBody"]
+                  },
+                  {
+                    "name": "remoteRing",
+                    "type": "torus",
+                    "radius": 0.028,
+                    "tubeRadius": 0.006,
+                    "segments": 32,
+                    "tubeSegments": 14,
+                    "materials": ["silverAccent"],
+                    "position": [0, 0.013, -0.05]
+                  },
+                  {
+                    "name": "remotePowerBtn",
+                    "type": "cylinder",
+                    "height": 0.008,
+                    "radius": 0.01,
+                    "segments": 20,
+                    "materials": ["ledOff"],
+                    "position": [-0.026, 0.013, -0.125]
+                  },
+                  {
+                    "name": "remoteClickGlint",
+                    "type": "sparkle",
+                    "size": 0.11,
+                    "phase": 0,
+                    "speed": 6,
+                    "materials": ["ledOff"],
+                    "position": [0, 0.018, -0.19],
+                    "scale": [0.001, 0.001, 0.001]
+                  }
+                ],
+                "blendTrack": "x-props"
+              },
+              {
+                "name": "vaseGroup",
+                "type": "group",
+                "position": [1.47, -0.13, 0.04],
+                "children": [
+                  {
+                    "name": "vasePot",
+                    "type": "lathe",
+                    "segments": 48,
+                    "profile": [
+                      [0.001, 0],
+                      [0.095, 0],
+                      [0.13, 0.08],
+                      [0.135, 0.17],
+                      [0.095, 0.25],
+                      [0.105, 0.27],
+                      [0.085, 0.27],
+                      [0.075, 0.23],
+                      [0.001, 0.23]
+                    ],
+                    "materials": ["ceramicCream"]
+                  },
+                  {
+                    "name": "vaseLeaf1",
+                    "type": "extrude",
+                    "depth": 0.012,
+                    "chamferRadius": 0.004,
+                    "d": "M 0 0 C -0.06 0.05 -0.08 0.16 0 0.26 C 0.08 0.16 0.06 0.05 0 0 Z",
+                    "materials": ["foliage", "foliage", "foliage"],
+                    "position": [0, 0.24, 0],
+                    "rotation": [0.18, 0.2, 0.28],
+                    "blendTrack": "x-leaves"
+                  },
+                  {
+                    "name": "vaseLeaf2",
+                    "type": "extrude",
+                    "depth": 0.012,
+                    "chamferRadius": 0.004,
+                    "d": "M 0 0 C -0.06 0.05 -0.08 0.16 0 0.26 C 0.08 0.16 0.06 0.05 0 0 Z",
+                    "materials": ["foliage", "foliage", "foliage"],
+                    "position": [0.01, 0.25, -0.01],
+                    "rotation": [-0.15, -0.4, -0.32],
+                    "scale": [0.9, 1.05, 1],
+                    "blendTrack": "x-leaves"
+                  },
+                  {
+                    "name": "vaseLeaf3",
+                    "type": "extrude",
+                    "depth": 0.012,
+                    "chamferRadius": 0.004,
+                    "d": "M 0 0 C -0.06 0.05 -0.08 0.16 0 0.26 C 0.08 0.16 0.06 0.05 0 0 Z",
+                    "materials": ["foliage", "foliage", "foliage"],
+                    "position": [-0.01, 0.24, 0.01],
+                    "rotation": [0.24, 1.1, -0.1],
+                    "scale": [0.82, 0.85, 1],
+                    "blendTrack": "x-leaves"
+                  }
+                ],
+                "blendTrack": "x-props"
+              }
+            ]
+          },
+          {
+            "name": "tvGroup",
+            "type": "group",
+            "children": [
+              {
+                "name": "tvBasePlate",
+                "type": "box",
+                "width": 1.04,
+                "height": 0.026,
+                "depth": 0.4,
+                "chamferRadius": 0.008,
+                "materials": ["tvFrame"],
+                "position": [0, -0.117, -0.02]
+              },
+              {
+                "name": "tvNeck",
+                "type": "box",
+                "width": 0.26,
+                "height": 0.26,
+                "depth": 0.08,
+                "chamferRadius": 0.014,
+                "materials": ["tvFrame"],
+                "position": [0, 0.015, -0.1]
+              },
+              {
+                "name": "tvRearHousing",
+                "type": "box",
+                "width": 2.02,
+                "height": 0.88,
+                "depth": 0.072,
+                "chamferRadius": 0.022,
+                "materials": ["tvBack"],
+                "position": [0, 0.62, -0.095]
+              },
+              {
+                "name": "tvChassis",
+                "type": "box",
+                "width": 2.54,
+                "height": 1.46,
+                "depth": 0.042,
+                "chamferRadius": 0.012,
+                "materials": ["tvFrame"],
+                "position": [0, 0.8, -0.042]
+              },
+              {
+                "name": "tvBezelTop",
+                "type": "box",
+                "width": 2.54,
+                "height": 0.042,
+                "depth": 0.038,
+                "chamferRadius": 0.008,
+                "materials": ["tvFrame"],
+                "position": [0, 1.509, -0.006]
+              },
+              {
+                "name": "tvBezelBottom",
+                "type": "box",
+                "width": 2.54,
+                "height": 0.052,
+                "depth": 0.038,
+                "chamferRadius": 0.008,
+                "materials": ["tvFrame"],
+                "position": [0, 0.096, -0.006]
+              },
+              {
+                "name": "tvBezelLeft",
+                "type": "box",
+                "width": 0.042,
+                "height": 1.45,
+                "depth": 0.038,
+                "chamferRadius": 0.008,
+                "materials": ["tvFrame"],
+                "position": [-1.249, 0.8, -0.006]
+              },
+              {
+                "name": "tvBezelRight",
+                "type": "box",
+                "width": 0.042,
+                "height": 1.45,
+                "depth": 0.038,
+                "chamferRadius": 0.008,
+                "materials": ["tvFrame"],
+                "position": [1.249, 0.8, -0.006]
+              },
+              {
+                "name": "tvChinBadge",
+                "type": "box",
+                "width": 0.18,
+                "height": 0.012,
+                "depth": 0.008,
+                "chamferRadius": 0.003,
+                "materials": ["silverAccent"],
+                "position": [0, 0.096, 0.015]
+              },
+              {
+                "name": "tvLedOn",
+                "type": "sphere",
+                "radius": 0.01,
+                "segments": 20,
+                "materials": ["ledOn"],
+                "position": [0.14, 0.096, 0.015]
+              },
+              {
+                "name": "tvLedOff",
+                "type": "sphere",
+                "radius": 0.01,
+                "segments": 20,
+                "materials": ["ledOff"],
+                "position": [0.14, 0.096, 0.015],
+                "visible": false
+              },
+              {
+                "name": "tvScreenGlass",
+                "type": "box",
+                "width": 2.46,
+                "height": 1.37,
+                "depth": 0.012,
+                "materials": ["screenGlass"],
+                "position": [0, 0.805, -0.016]
+              },
+              {
+                "name": "screenContent",
+                "type": "group",
+                "children": [
+                  {
+                    "name": "screenSkyPlane",
+                    "type": "plane",
+                    "width": 2.44,
+                    "height": 1.35,
+                    "materials": ["screenSky"],
+                    "position": [0, 0.805, -0.008]
+                  },
+                  {
+                    "name": "screenSunDisc",
+                    "type": "cylinder",
+                    "height": 0.004,
+                    "radius": 0.24,
+                    "segments": 48,
+                    "materials": ["screenSun"],
+                    "position": [0.46, 1.02, -0.005],
+                    "rotation": [1.5708, 0, 0]
+                  },
+                  {
+                    "name": "screenMtnFar",
+                    "type": "extrude",
+                    "depth": 0.004,
+                    "points": [
+                      [-1.22, 0],
+                      [1.22, 0],
+                      [1.22, 0.42],
+                      [0.85, 0.72],
+                      [0.42, 0.5],
+                      [-0.08, 0.88],
+                      [-0.58, 0.56],
+                      [-0.95, 0.7],
+                      [-1.22, 0.46]
+                    ],
+                    "materials": ["screenMountainFar", "screenMountainFar", "screenMountainFar"],
+                    "position": [0, 0.13, -0.003]
+                  },
+                  {
+                    "name": "screenMtnNear",
+                    "type": "extrude",
+                    "depth": 0.004,
+                    "points": [
+                      [-1.22, 0],
+                      [1.22, 0],
+                      [1.22, 0.3],
+                      [0.76, 0.54],
+                      [0.26, 0.28],
+                      [-0.36, 0.62],
+                      [-0.88, 0.34],
+                      [-1.22, 0.42]
+                    ],
+                    "materials": ["screenMountainNear", "screenMountainNear", "screenMountainNear"],
+                    "position": [0, 0.13, 0.001]
+                  },
+                  {
+                    "name": "screenBarBg",
+                    "type": "box",
+                    "width": 1.84,
+                    "height": 0.022,
+                    "depth": 0.004,
+                    "chamferRadius": 0.006,
+                    "materials": ["screenUiTrack"],
+                    "position": [0, 0.23, 0.005]
+                  },
+                  {
+                    "name": "screenBarFill",
+                    "type": "box",
+                    "width": 0.78,
+                    "height": 0.022,
+                    "depth": 0.005,
+                    "chamferRadius": 0.006,
+                    "materials": ["screenUi"],
+                    "position": [-0.53, 0.23, 0.006]
+                  },
+                  {
+                    "name": "screenBarKnob",
+                    "type": "sphere",
+                    "radius": 0.022,
+                    "segments": 24,
+                    "materials": ["screenUi"],
+                    "position": [-0.14, 0.23, 0.007]
+                  }
+                ],
+                "blendTrack": "x-screen"
+              }
+            ],
+            "blendTrack": "x-tv"
+          }
+        ]
+      }
+    ],
+    "initialState": "on",
+    "states": {
+      "on": {
+        "nodes": {
+          "leftDoorPivot": { "rotateY": 0 },
+          "rightDoorPivot": { "rotateY": 0 },
+          "root": { "rotateX": 0.03, "rotateY": -0.24 },
+          "screenContent": { "visible": true },
+          "tvLedOff": { "visible": false },
+          "tvLedOn": { "visible": true }
+        },
+        "camera": { "lookAt": [0, 0.18, 0], "position": [0, 0.68, 7.05] }
+      },
+      "off": {
+        "nodes": {
+          "leftDoorPivot": { "rotateY": 0 },
+          "rightDoorPivot": { "rotateY": 0 },
+          "root": { "rotateX": 0.03, "rotateY": -0.24 },
+          "screenContent": { "scaleY": 0.001, "translateY": 0.8042 },
+          "tvLedOff": { "visible": true },
+          "tvLedOn": { "visible": false }
+        },
+        "camera": { "lookAt": [0, 0.18, 0], "position": [0, 0.68, 7.05] }
+      },
+      "open": {
+        "nodes": {
+          "leftDoorPivot": { "rotateY": -1.08 },
+          "rightDoorPivot": { "rotateY": 1.08 },
+          "root": { "rotateX": 0.0698, "rotateY": 0 },
+          "screenContent": { "visible": true },
+          "tvLedOff": { "visible": false },
+          "tvLedOn": { "visible": true }
+        },
+        "camera": { "lookAt": [0, 0.16, 0], "position": [0, 0.56, 7.35] }
+      },
+      "front": {
+        "nodes": {
+          "leftDoorPivot": { "rotateY": 0 },
+          "rightDoorPivot": { "rotateY": 0 },
+          "root": { "rotateX": 0, "rotateY": 0 },
+          "screenContent": { "visible": true },
+          "tvLedOff": { "visible": false },
+          "tvLedOn": { "visible": true }
+        },
+        "camera": { "lookAt": [0, 0.2, 0], "position": [0, 0.46, 7] }
+      },
+      "empty": {
+        "nodes": {
+          "centerShelf": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateZ": 0.55 },
+          "dividerLeft": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.15 },
+          "dividerRight": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.15 },
+          "leftDoorPivot": { "rotateY": -1.65, "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001 },
+          "leftInnerShelf": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateZ": 0.45 },
+          "legBL": { "rotateY": 1.4, "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.95 },
+          "legBR": { "rotateY": -1.4, "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.95 },
+          "legFL": { "rotateY": -1.4, "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.95 },
+          "legFR": { "rotateY": 1.4, "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.95 },
+          "mediaBox": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.48, "translateZ": 0.88 },
+          "mediaBoxLed": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.48, "translateZ": 1.052 },
+          "mediaBoxStrip": {
+            "scaleX": 0.001,
+            "scaleY": 0.001,
+            "scaleZ": 0.001,
+            "translateY": -0.48,
+            "translateZ": 1.048
+          },
+          "remoteGroup": {
+            "rotateY": 1.35,
+            "rotateZ": -0.85,
+            "scaleX": 0.001,
+            "scaleY": 0.001,
+            "scaleZ": 0.001,
+            "translateY": 0.55
+          },
+          "rightDoorPivot": { "rotateY": 1.65, "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001 },
+          "rightInnerShelf": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateZ": 0.45 },
+          "root": { "rotateX": 0.03, "rotateY": -0.24 },
+          "screenContent": { "scaleY": 0.001, "translateY": 0.8042 },
+          "shelfBook1": {
+            "rotateY": -0.65,
+            "scaleX": 0.001,
+            "scaleY": 0.001,
+            "scaleZ": 0.001,
+            "translateY": -0.25,
+            "translateZ": 0.72
+          },
+          "shelfBook2": {
+            "rotateY": 0.75,
+            "scaleX": 0.001,
+            "scaleY": 0.001,
+            "scaleZ": 0.001,
+            "translateY": -0.14,
+            "translateZ": 0.76
+          },
+          "soundbarBody": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.22, "translateZ": 0.92 },
+          "soundbarLed": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.22, "translateZ": 1.03 },
+          "soundbarTrim": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.17, "translateZ": 1 },
+          "standApron": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.95 },
+          "standBackPanel": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateZ": -0.95 },
+          "standBottomSlab": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": -0.92 },
+          "standLeftSide": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateX": -1.98 },
+          "standRightSide": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateX": 1.98 },
+          "standTopSlab": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": 0.42 },
+          "tvGroup": { "rotateX": -0.26, "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": 1.25 },
+          "tvLedOff": { "visible": false },
+          "tvLedOn": { "visible": false },
+          "vaseGroup": { "rotateY": -0.95, "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001, "translateY": 0.62 },
+          "vaseLeaf1": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001 },
+          "vaseLeaf2": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001 },
+          "vaseLeaf3": { "scaleX": 0.001, "scaleY": 0.001, "scaleZ": 0.001 }
+        },
+        "camera": { "lookAt": [0, 0.18, 0], "position": [0, 0.68, 7.05] }
+      }
+    },
+    "transitions": [
+      { "from": "empty", "to": "*", "timeline": "buildIn", "target": "transition" },
+      { "from": "*", "to": "empty", "timeline": "buildOut", "target": "transition" },
+      { "from": "*", "to": "*", "timeline": "stateTransition", "target": "transition" }
+    ],
+    "environment": "dramaticDark",
+    "shadow": { "enabled": true, "opacity": 0.24, "radius": 2.35, "offsetY": -1.06, "liftScale": 0.3 },
+    "interaction": {
+      "orbit": {
+        "maxPitch": 0.45,
+        "minPitch": -0.32,
+        "pitchSensitivity": 0.35,
+        "target": "root",
+        "yawSensitivity": 0.55
+      },
+      "tap": [
+        { "action": "remoteClick", "maxX": 0.22, "minX": 0, "whenState": ["on", "off", "open", "front"] },
+        { "transitionTo": "on", "whenState": ["empty"] },
+        { "transitionTo": "off", "whenState": ["on"] },
+        { "transitionTo": "on", "whenState": ["off"] },
+        { "transitionTo": "on", "whenState": ["open", "front"] }
+      ]
+    },
+    "constraints": [
+      { "absGreaterThan": 0.02, "node": "legFL", "sourceNode": "legFL", "sourceProp": "scaleX", "type": "visibility" },
+      { "absGreaterThan": 0.02, "node": "legFR", "sourceNode": "legFR", "sourceProp": "scaleX", "type": "visibility" },
+      { "absGreaterThan": 0.02, "node": "legBL", "sourceNode": "legBL", "sourceProp": "scaleX", "type": "visibility" },
+      { "absGreaterThan": 0.02, "node": "legBR", "sourceNode": "legBR", "sourceProp": "scaleX", "type": "visibility" },
+      {
+        "absGreaterThan": 0.02,
+        "node": "standApron",
+        "sourceNode": "standApron",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "standBottomSlab",
+        "sourceNode": "standBottomSlab",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "standLeftSide",
+        "sourceNode": "standLeftSide",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "standRightSide",
+        "sourceNode": "standRightSide",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "standBackPanel",
+        "sourceNode": "standBackPanel",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "dividerLeft",
+        "sourceNode": "dividerLeft",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "dividerRight",
+        "sourceNode": "dividerRight",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "centerShelf",
+        "sourceNode": "centerShelf",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "leftInnerShelf",
+        "sourceNode": "leftInnerShelf",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "rightInnerShelf",
+        "sourceNode": "rightInnerShelf",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "standTopSlab",
+        "sourceNode": "standTopSlab",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "leftDoorPivot",
+        "sourceNode": "leftDoorPivot",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "rightDoorPivot",
+        "sourceNode": "rightDoorPivot",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "soundbarBody",
+        "sourceNode": "soundbarBody",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "soundbarTrim",
+        "sourceNode": "soundbarTrim",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "soundbarLed",
+        "sourceNode": "soundbarLed",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "mediaBox",
+        "sourceNode": "mediaBox",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "mediaBoxStrip",
+        "sourceNode": "mediaBoxStrip",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "mediaBoxLed",
+        "sourceNode": "mediaBoxLed",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "shelfBook1",
+        "sourceNode": "shelfBook1",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "shelfBook2",
+        "sourceNode": "shelfBook2",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "tvGroup",
+        "sourceNode": "tvGroup",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "screenContent",
+        "sourceNode": "screenContent",
+        "sourceProp": "scaleY",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "remoteGroup",
+        "sourceNode": "remoteGroup",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "vaseGroup",
+        "sourceNode": "vaseGroup",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "vaseLeaf1",
+        "sourceNode": "vaseLeaf1",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "vaseLeaf2",
+        "sourceNode": "vaseLeaf2",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.02,
+        "node": "vaseLeaf3",
+        "sourceNode": "vaseLeaf3",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      },
+      {
+        "absGreaterThan": 0.05,
+        "node": "remoteClickGlint",
+        "sourceNode": "remoteClickGlint",
+        "sourceProp": "scaleX",
+        "type": "visibility"
+      }
+    ],
+    "idle": { "timeline": "idleAmbient", "speed": 1, "whenState": ["on"] },
+    "actions": { "remoteClick": { "timeline": "remoteClick" } }
+  },
+  "timelines": {
+    "stateTransition": {
+      "duration": 33,
+      "tracks": [{ "target": "transition", "prop": "x-pose", "keys": [[0, 0, "spring(0.82, 0.42)"], [33, 1]] }]
+    },
+    "buildIn": {
+      "duration": 86,
+      "tracks": [
+        { "target": "transition", "prop": "x-pose", "keys": [[0, 0, "easeOut"], [86, 1]] },
+        { "target": "transition", "prop": "x-legs", "keys": [[0, 0, "spring(0.62, 0.2)"], [28, 1]] },
+        { "target": "transition", "prop": "x-cabinet", "keys": [[0, 0, "hold"], [6, 0, "spring(0.68, 0.15)"], [36, 1]] },
+        {
+          "target": "transition",
+          "prop": "x-topSlab",
+          "keys": [[0, 0, "hold"], [15, 0, "spring(0.58, 0.25)"], [44, 1]]
+        },
+        { "target": "transition", "prop": "x-doors", "keys": [[0, 0, "hold"], [22, 0, "spring(0.64, 0.15)"], [52, 1]] },
+        { "target": "transition", "prop": "x-media", "keys": [[0, 0, "hold"], [28, 0, "spring(0.66, 0.2)"], [58, 1]] },
+        { "target": "transition", "prop": "x-tv", "keys": [[0, 0, "hold"], [34, 0, "spring(0.6, 0.22)"], [68, 1]] },
+        { "target": "transition", "prop": "x-props", "keys": [[0, 0, "hold"], [46, 0, "spring(0.56, 0.3)"], [76, 1]] },
+        { "target": "transition", "prop": "x-leaves", "keys": [[0, 0, "hold"], [56, 0, "spring(0.5, 0.35)"], [84, 1]] },
+        { "target": "transition", "prop": "x-screen", "keys": [[0, 0, "hold"], [58, 0, "easeOut"], [78, 1]] }
+      ],
+      "cues": []
+    },
+    "buildOut": {
+      "duration": 64,
+      "tracks": [
+        { "target": "transition", "prop": "x-pose", "keys": [[0, 0, "easeInOut"], [64, 1]] },
+        { "target": "transition", "prop": "x-screen", "keys": [[0, 0, "easeIn"], [12, 1]] },
+        { "target": "transition", "prop": "x-leaves", "keys": [[0, 0, "hold"], [3, 0, "easeIn"], [18, 1]] },
+        {
+          "target": "transition",
+          "prop": "x-props",
+          "keys": [[0, 0, "hold"], [6, 0, "cubic(0.45, -0.35, 0.85, 0.9)"], [26, 1]]
+        },
+        {
+          "target": "transition",
+          "prop": "x-tv",
+          "keys": [[0, 0, "hold"], [12, 0, "cubic(0.42, -0.22, 0.85, 0.9)"], [36, 1]]
+        },
+        { "target": "transition", "prop": "x-media", "keys": [[0, 0, "hold"], [18, 0, "easeIn"], [42, 1]] },
+        { "target": "transition", "prop": "x-doors", "keys": [[0, 0, "hold"], [24, 0, "easeInOut"], [48, 1]] },
+        {
+          "target": "transition",
+          "prop": "x-topSlab",
+          "keys": [[0, 0, "hold"], [28, 0, "cubic(0.42, -0.25, 0.85, 0.9)"], [52, 1]]
+        },
+        { "target": "transition", "prop": "x-cabinet", "keys": [[0, 0, "hold"], [32, 0, "easeIn"], [58, 1]] },
+        { "target": "transition", "prop": "x-legs", "keys": [[0, 0, "hold"], [38, 0, "easeIn"], [64, 1]] }
+      ],
+      "cues": []
+    },
+    "idleAmbient": {
+      "duration": 360,
+      "tracks": [
+        {
+          "target": "screenBarKnob",
+          "prop": "translateX",
+          "keys": [[0, 0, "easeInOut"], [270, 0.468, "hold"], [294, 0.468, "easeInOut"], [360, 0]]
+        },
+        {
+          "target": "screenBarFill",
+          "prop": "translateX",
+          "keys": [[0, 0, "easeInOut"], [270, 0.234, "hold"], [294, 0.234, "easeInOut"], [360, 0]]
+        },
+        {
+          "target": "screenBarFill",
+          "prop": "scaleX",
+          "keys": [[0, 1, "easeInOut"], [270, 1.6, "hold"], [294, 1.6, "easeInOut"], [360, 1]]
+        },
+        {
+          "target": "screenSunDisc",
+          "prop": "scale",
+          "keys": [[0, 1, "easeInOut"], [180, 1.045, "easeInOut"], [360, 1]]
+        },
+        {
+          "target": "screenSunDisc",
+          "prop": "translateY",
+          "keys": [[0, 0, "easeInOut"], [180, 0.015, "easeInOut"], [360, 0]]
+        },
+        {
+          "target": "vaseLeaf1",
+          "prop": "rotate",
+          "keys": [
+            [0, 0, "easeInOut"],
+            [90, 0.065, "easeInOut"],
+            [180, 0, "easeInOut"],
+            [270, -0.055, "easeInOut"],
+            [360, 0]
+          ]
+        },
+        { "target": "vaseLeaf1", "prop": "rotateX", "keys": [[0, 0, "easeInOut"], [180, 0.04, "easeInOut"], [360, 0]] },
+        {
+          "target": "vaseLeaf2",
+          "prop": "rotate",
+          "keys": [
+            [0, 0.03, "easeInOut"],
+            [60, -0.055, "easeInOut"],
+            [180, 0.06, "easeInOut"],
+            [240, -0.045, "easeInOut"],
+            [360, 0.03]
+          ]
+        },
+        {
+          "target": "vaseLeaf2",
+          "prop": "rotateX",
+          "keys": [[0, -0.02, "easeInOut"], [120, 0.035, "easeInOut"], [240, -0.035, "easeInOut"], [360, -0.02]]
+        },
+        {
+          "target": "vaseLeaf3",
+          "prop": "rotate",
+          "keys": [[0, -0.02, "easeInOut"], [120, 0.055, "easeInOut"], [240, -0.05, "easeInOut"], [360, -0.02]]
+        },
+        {
+          "target": "vaseLeaf3",
+          "prop": "rotateX",
+          "keys": [[0, 0.02, "easeInOut"], [150, -0.035, "easeInOut"], [300, 0.035, "easeInOut"], [360, 0.02]]
+        }
+      ],
+      "cues": []
+    },
+    "remoteClick": {
+      "duration": 36,
+      "tracks": [
+        {
+          "target": "remoteGroup",
+          "prop": "translateY",
+          "keys": [
+            [0, 0, "easeIn"],
+            [5, -0.003, "easeOut"],
+            [14, 0.165, "cubic(0.55, 0, 0.9, 0.55)"],
+            [23, 0, "easeOut"],
+            [28, 0.028, "easeInOut"],
+            [34, 0],
+            [36, 0]
+          ]
+        },
+        {
+          "target": "remoteGroup",
+          "prop": "rotateX",
+          "keys": [
+            [0, 0, "easeIn"],
+            [5, -0.05, "easeOut"],
+            [14, 0.26, "easeInOut"],
+            [24, -0.05, "easeOut"],
+            [34, 0],
+            [36, 0]
+          ]
+        },
+        {
+          "target": "remoteGroup",
+          "prop": "rotate",
+          "keys": [
+            [0, 0, "easeIn"],
+            [5, 0.04, "easeOut"],
+            [14, -0.18, "easeInOut"],
+            [24, 0.04, "easeOut"],
+            [34, 0],
+            [36, 0]
+          ]
+        },
+        {
+          "target": "remoteGroup",
+          "prop": "scaleY",
+          "keys": [
+            [0, 1, "easeIn"],
+            [5, 0.86, "easeOut"],
+            [13, 1.12, "easeInOut"],
+            [24, 0.9, "easeOut"],
+            [32, 1],
+            [36, 1]
+          ]
+        },
+        {
+          "target": "remotePowerBtn",
+          "prop": "translateY",
+          "keys": [[0, 0, "easeIn"], [5, -0.0045, "hold"], [8, -0.0045, "easeOut"], [13, 0], [36, 0]]
+        },
+        {
+          "target": "remoteClickGlint",
+          "prop": "scale",
+          "keys": [[0, 1, "hold"], [5, 1, "easeOut"], [10, 1200, "easeIn"], [18, 1], [36, 1]]
+        },
+        {
+          "target": "tvLedOn",
+          "prop": "scale",
+          "keys": [[0, 1, "hold"], [9, 1, "easeOut"], [14, 1.9, "easeInOut"], [22, 1], [36, 1]]
+        },
+        {
+          "target": "tvLedOff",
+          "prop": "scale",
+          "keys": [[0, 1, "hold"], [9, 1, "easeOut"], [14, 1.9, "easeInOut"], [22, 1], [36, 1]]
+        },
+        {
+          "target": "tvGroup",
+          "prop": "translateY",
+          "keys": [[0, 0, "hold"], [10, 0, "easeOut"], [16, 0.02, "easeInOut"], [26, 0], [36, 0]]
+        },
+        {
+          "target": "tvGroup",
+          "prop": "rotateX",
+          "keys": [[0, 0, "hold"], [10, 0, "easeOut"], [16, -0.015, "easeInOut"], [26, 0], [36, 0]]
+        }
+      ],
+      "cues": []
+    }
+  }
+}

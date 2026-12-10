@@ -96,6 +96,9 @@ export function swiftScene3DSource(doc: Document, sourcePath: string, options: {
         "  /// The file as bundled in `brainblast.bba`.",
         `  public static var bundled: Result<BBADocument, any Error> { BBALibrary.bundled(named: ${JSON.stringify(doc.name)}) }`,
         "",
+        "  /// The file to build from: a live edit pushed in by a DEBUG editor link, else the bundled copy.",
+        `  public static var document: Result<BBADocument, any Error> { BBALiveDocuments.document(named: ${JSON.stringify(doc.name)}).map { .success($0.themed(try? BBALibrary.bundle.get().theme)) } ?? bundled }`,
+        "",
       ];
 
   return [

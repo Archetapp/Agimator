@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactElement } from "react";
 import { Icon } from "./icons.js";
 import {
   cancelProviderLogin,
+  connectBridge,
   logoutProviderAccount,
   refreshProviders,
   removeProviderKey,
@@ -34,18 +35,124 @@ function ProviderBrandDot({ provider, size = 18 }: { provider: ProviderId; size?
   );
 }
 
+/** Shown in the Agent Dock when hosted Studio (agimator.com/studio) is in Browser Sandbox mode. */
+function SandboxBridgeCard({ onClose }: { onClose?: () => void }): ReactElement {
+  const { connection } = useStudio();
+  const [urlInput, setUrlInput] = useState(connection.url || "http://127.0.0.1:4142");
+
+  useEffect(() => {
+    setUrlInput(connection.url || "http://127.0.0.1:4142");
+  }, [connection.url]);
+
+  const mcpSnippet = JSON.stringify(
+    {
+      mcpServers: {
+        agimator: {
+          command: "npx",
+          args: ["-y", "agimator", "mcp"],
+          env: { BBA_EDITOR_URL: urlInput || "http://127.0.0.1:4142" },
+        },
+      },
+    },
+    null,
+    2,
+  );
+
+  return (
+    <div className="provider-quick-card">
+      <div className="provider-quick-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+        <div>
+          <b>Connect local bridge for AI &amp; MCP</b>
+          <span className="note" style={{ display: "block", marginTop: 2 }}>
+            Claude, ChatGPT, and Google sign-in run locally so your credentials and repo never leave your machine.
+          </span>
+        </div>
+        {onClose ? (
+          <button type="button" className="provider-mini-btn" onClick={onClose}>
+            Done
+          </button>
+        ) : null}
+      </div>
+
+      <div className="bridge-cmd" style={{ marginTop: 8 }}>
+        <code>npx agimator studio</code>
+        <button
+          type="button"
+          className="bridge-mini"
+          onClick={() => {
+            void navigator.clipboard?.writeText("npx agimator studio");
+            toast("Copied npx agimator studio");
+          }}
+        >
+          Copy
+        </button>
+      </div>
+
+      <form
+        className="bridge-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void connectBridge(urlInput);
+        }}
+      >
+        <input
+          type="url"
+          className="bridge-input"
+          value={urlInput}
+          onChange={(e) => setUrlInput(e.target.value)}
+          placeholder="http://127.0.0.1:4142"
+        />
+        <button type="submit" className="bridge-btn primary" disabled={connection.connecting}>
+          {connection.connecting ? "…" : "Connect"}
+        </button>
+      </form>
+
+      {connection.error ? <div className="bridge-error">{connection.error}</div> : null}
+
+      <div className="bridge-footer" style={{ marginTop: 8, paddingTop: 8 }}>
+        <span className="note" style={{ fontSize: 11 }}>Or wire Claude Code / Cursor via MCP:</span>
+        <button
+          type="button"
+          className="bridge-mini"
+          onClick={() => {
+            void navigator.clipboard?.writeText(mcpSnippet);
+            toast("Copied .mcp.json config");
+          }}
+        >
+          Copy .mcp.json
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Compact header button in the Agent Dock to inspect or switch the active provider. */
 export function ProviderTrigger({ compact = false }: { compact?: boolean }): ReactElement {
-  const { dock } = useStudio();
+  const { dock, connection } = useStudio();
+  const isSandbox = connection.mode === "sandbox";
   const active = dock.provider ? dock.providers.find((p) => p.id === dock.provider) : undefined;
   return (
     <button
       type="button"
       className={`provider-trigger${compact ? " compact" : ""}${dock.authOpen ? " on" : ""}${active ? " connected" : ""}`}
-      title={active ? `${active.label} · ${active.model} — click to switch provider or model` : "Switch AI provider or manage sign-in (Claude, ChatGPT, Google)"}
+      title={
+        isSandbox
+          ? "Connect local Agimator bridge (`npx agimator studio`) to sign in with Claude, ChatGPT, or Google"
+          : active
+            ? `${active.label} · ${active.model} — click to switch provider or model`
+            : "Switch AI provider or manage sign-in (Claude, ChatGPT, Google)"
+      }
       onClick={() => updateDock({ authOpen: !dock.authOpen })}
     >
-      {active ? (
+      {isSandbox ? (
+        <>
+          <span className="bridge-dot" />
+          <span className="provider-trigger-text">
+            <b>Connect bridge</b>
+            {!compact ? <span className="muted">Local AI &amp; MCP</span> : null}
+          </span>
+        </>
+      ) : active ? (
         <>
           <ProviderBrandDot provider={active.id} size={compact ? 13 : 15} />
           <span className="provider-trigger-text">
@@ -71,7 +178,10 @@ export function ProviderTrigger({ compact = false }: { compact?: boolean }): Rea
 
 /** Inline quick-connect footer shown when no provider is signed in yet. */
 export function ProviderQuickConnect({ onPick }: { onPick: (provider: ProviderId) => void }): ReactElement {
-  const { dock } = useStudio();
+  const { dock, connection } = useStudio();
+  if (connection.mode === "sandbox") {
+    return <SandboxBridgeCard />;
+  }
   const providers: ProviderId[] = ["claude", "chatgpt", "google"];
   return (
     <div className="provider-quick-card">
@@ -115,7 +225,7 @@ export function ProviderAuthPanel({
   initialProvider?: ProviderId | null;
   onClose: () => void;
 }): ReactElement {
-  const { dock } = useStudio();
+  const { dock, connection } = useStudio();
   const [selectedId, setSelectedId] = useState<ProviderId>(initialProvider ?? dock.provider ?? "claude");
   const [keyInput, setKeyInput] = useState("");
   const [gcpInput, setGcpInput] = useState("");
@@ -127,10 +237,19 @@ export function ProviderAuthPanel({
   }, [initialProvider]);
 
   useEffect(() => {
+    if (connection.mode === "sandbox") return;
     if (dock.providers.length === 0 && !dock.providersLoading) {
       void refreshProviders(false);
     }
-  }, [dock.providers.length, dock.providersLoading]);
+  }, [connection.mode, dock.providers.length, dock.providersLoading]);
+
+  if (connection.mode === "sandbox") {
+    return (
+      <div className="provider-panel">
+        <SandboxBridgeCard onClose={onClose} />
+      </div>
+    );
+  }
 
   const selected: ProviderStatus | undefined =
     dock.providers.find((p) => p.id === selectedId) ?? dock.providers[0];
