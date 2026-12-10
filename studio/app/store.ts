@@ -7,7 +7,7 @@ import { vueWrapperSource } from "../../tools/bba/codegen-vue.js";
 import { swiftUIWrapperSource } from "../../tools/bba/codegen-swiftui.js";
 import { formatDocumentText } from "../../tools/bba/format.js";
 import { BrowserSandbox } from "./browser-sandbox.js";
-import { revealPartProps } from "./component-preview.js";
+import { propDrivesMachineState, revealPartProps } from "./component-preview.js";
 import {
   buildShareUrl,
   createShortShareUrl,
@@ -1645,6 +1645,43 @@ export function resetParamOverrides(docName: string): void {
     const next = { ...previous.paramOverrides };
     delete next[docName];
     return { paramOverrides: next };
+  });
+}
+
+/**
+ * Sets one live preview prop override for a component. If the prop drives the component's
+ * state machine (e.g. `mood` or `tint`) and a fixed state is currently forced in `selection.state`,
+ * hands state control back to `Live (Machine)` (`state: null`) so the prop change is immediately visible.
+ */
+export function setComponentPreviewProp(docName: string, propName: string, value: Json): void {
+  update((previous) => {
+    const nextDocPreview = { ...(previous.previewProps[docName] ?? {}), [propName]: value };
+    const doc = previous.documents[docName];
+    const shouldReleaseForcedState =
+      previous.selection.doc === docName &&
+      previous.selection.state !== null &&
+      doc?.kind === "component" &&
+      isObject(doc.raw.component) &&
+      propDrivesMachineState(doc.raw.component, propName, nextDocPreview as Record<string, string | number | boolean | string[]>);
+    return {
+      previewProps: {
+        ...previous.previewProps,
+        [docName]: nextDocPreview,
+      },
+      ...(shouldReleaseForcedState
+        ? { selection: { ...previous.selection, state: null } }
+        : {}),
+    };
+  });
+}
+
+/** Resets all live preview prop overrides for a component back to their declared defaults. */
+export function resetComponentPreviewProps(docName: string): void {
+  update((previous) => {
+    if (!previous.previewProps[docName]) return {};
+    const next = { ...previous.previewProps };
+    delete next[docName];
+    return { previewProps: next };
   });
 }
 

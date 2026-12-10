@@ -14,8 +14,10 @@ import {
   openMenu,
   openPalette,
   previewComponentTimeline,
+  resetComponentPreviewProps,
   run,
   select,
+  setComponentPreviewProp,
   update,
   useStudio,
 } from "./store.js";
@@ -30,16 +32,10 @@ export function InteractivePreviewGroup({ document }: { document: WorkspaceDocum
 
   if (Object.keys(props).length === 0) return null;
 
-  const setPreview = (name: string, value: Json) =>
-    update((state) => ({ previewProps: { ...state.previewProps, [document.name]: { ...preview, [name]: value } } }));
+  const setPreview = (name: string, value: Json) => setComponentPreviewProp(document.name, name, value);
 
   const hasCustomPreview = Object.keys(preview).length > 0;
-  const resetPreview = () =>
-    update((state) => {
-      const next = { ...state.previewProps };
-      delete next[document.name];
-      return { previewProps: next };
-    });
+  const resetPreview = () => resetComponentPreviewProps(document.name);
 
   return (
     <Group

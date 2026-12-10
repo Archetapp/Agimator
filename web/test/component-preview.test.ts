@@ -8,10 +8,22 @@ import {
   autoComponentZoom,
   componentAxes,
   isCompactComponent,
+  propDrivesMachineState,
   resolveComponentPreviewProps,
+  resolveGroupTileState,
   revealPartProps,
 } from "../../studio/app/component-preview.js";
-import { defaultComponentBottomTab, extractPersistedView, readPersistedView, VIEW_STORAGE_KEY } from "../../studio/app/store.js";
+import {
+  current,
+  defaultComponentBottomTab,
+  extractPersistedView,
+  readPersistedView,
+  resetComponentPreviewProps,
+  select,
+  setComponentPreviewProp,
+  update,
+  VIEW_STORAGE_KEY,
+} from "../../studio/app/store.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -120,4 +132,125 @@ test("defaultComponentBottomTab opens Timelines directly for single-state animat
     defaultComponentBottomTab({ name: "depthButton", kind: "component", raw: depthRaw }),
     "states",
   );
+});
+
+test("resolveGroupTileState lets machine-driven prop axes evaluate live while preserving orthogonal states on variant axes", () => {
+  const mascot: JsonObject = {
+    props: {
+      mood: { type: "enum", values: ["idle", "happy", "thinking", "surprised"], default: "idle" },
+      body: { type: "enum", values: ["dot", "blob", "star"], default: "dot" },
+    },
+    width: 120,
+    height: 120,
+    parts: {
+      stage: {
+        type: "group",
+        children: {
+          bodyDot: { type: "ellipse", present: 1 },
+          bodyBlob: { type: "path", d: "M0 0", viewBox: [0, 0, 10, 10], present: 0 },
+          bodyStar: { type: "path", d: "M0 0", viewBox: [0, 0, 10, 10], present: 0 },
+        },
+      },
+    },
+    variants: {
+      body: {
+        blob: { "bodyDot.present": 0, "bodyBlob.present": 1 },
+        star: { "bodyDot.present": 0, "bodyStar.present": 1 },
+      },
+    },
+    states: {
+      idle: {},
+      happy: {},
+      thinking: {},
+      surprised: {},
+      pressed: {},
+    },
+    machine: [
+      { when: { pressed: true }, state: "pressed" },
+      { when: { mood: "happy" }, state: "happy" },
+      { when: { mood: "thinking" }, state: "thinking" },
+      { when: { mood: "surprised" }, state: "surprised" },
+      { state: "idle" },
+    ],
+  };
+
+  const axes = componentAxes(mascot);
+  const moodAxis = axes.find((a) => a.key === "prop:mood")!;
+  const bodyAxis = axes.find((a) => a.key === "prop:body")!;
+  const stateAxis = axes.find((a) => a.key === "state")!;
+
+  assert.equal(propDrivesMachineState(mascot, "mood"), true);
+  assert.equal(propDrivesMachineState(mascot, "body"), false);
+
+  // Even when `selection.state` is forced to `"idle"`, grouping by `mood` must NOT force `"idle"` on every tile.
+  assert.equal(resolveGroupTileState(mascot, moodAxis, "happy", {}, "idle"), null);
+  assert.equal(resolveGroupTileState(mascot, moodAxis, "thinking", {}, "surprised"), null);
+
+  // Grouping by pure variant prop `body` keeps `selection.state` so all bodies can be viewed in `"surprised"`.
+  assert.equal(resolveGroupTileState(mascot, bodyAxis, "blob", {}, "surprised"), "surprised");
+  assert.equal(resolveGroupTileState(mascot, bodyAxis, "star", {}, null), null);
+
+  // Grouping by `state` always forces each tile's own state.
+  assert.equal(resolveGroupTileState(mascot, stateAxis, "happy", {}, "idle"), "happy");
+
+  // Real library components: `sectionBanner.tint` and `tutorComposer.mode` drive the machine; `depthButton.size` is orthogonal at rest.
+  const sectionBanner = loadComponent("sectionBanner");
+  const tutorComposer = loadComponent("tutorComposer");
+  const depthButton = loadComponent("depthButton");
+  assert.equal(propDrivesMachineState(sectionBanner, "tint"), true);
+  assert.equal(propDrivesMachineState(tutorComposer, "mode"), true);
+  assert.equal(propDrivesMachineState(depthButton, "size"), false);
+  assert.equal(propDrivesMachineState(depthButton, "enabled"), true);
+
+  // `revealPartProps` also reveals variant parts hidden via `present: 0`.
+  assert.deepEqual(revealPartProps(mascot, "bodyBlob", {}), { body: "blob" });
+  assert.deepEqual(revealPartProps(mascot, "bodyStar", { body: "blob" }), { body: "star" });
+  assert.equal(revealPartProps(mascot, "bodyBlob", { body: "blob" }), null);
+});
+
+test("setComponentPreviewProp releases a forced state only when changing a machine-driven prop", () => {
+  const mascotDoc = {
+    name: "orbiTest",
+    kind: "component" as const,
+    raw: {
+      bba: 0,
+      name: "orbiTest",
+      fps: 60,
+      component: {
+        props: {
+          mood: { type: "enum", values: ["idle", "happy", "surprised"], default: "idle" },
+          body: { type: "enum", values: ["dot", "blob"], default: "dot" },
+        },
+        parts: { root: { type: "rect" } },
+        variants: { body: { blob: { "root.cornerRadius": 20 } } },
+        states: { idle: {}, happy: {}, surprised: {} },
+        machine: [
+          { when: { mood: "happy" }, state: "happy" },
+          { when: { mood: "surprised" }, state: "surprised" },
+          { state: "idle" },
+        ],
+      },
+    } as JsonObject,
+  };
+
+  const prev = current();
+  try {
+    update({ documents: { ...prev.documents, orbiTest: mascotDoc } });
+    select({ doc: "orbiTest", state: "surprised" });
+
+    // Switching orthogonal variant prop `body` keeps `selection.state = "surprised"`.
+    setComponentPreviewProp("orbiTest", "body", "blob");
+    assert.equal(current().previewProps.orbiTest?.body, "blob");
+    assert.equal(current().selection.state, "surprised");
+
+    // Switching machine-driven prop `mood` hands state back to Live (`null`) so `happy` renders immediately.
+    setComponentPreviewProp("orbiTest", "mood", "happy");
+    assert.equal(current().previewProps.orbiTest?.mood, "happy");
+    assert.equal(current().selection.state, null);
+
+    resetComponentPreviewProps("orbiTest");
+    assert.equal(current().previewProps.orbiTest, undefined);
+  } finally {
+    update({ documents: prev.documents, selection: prev.selection, previewProps: prev.previewProps });
+  }
 });

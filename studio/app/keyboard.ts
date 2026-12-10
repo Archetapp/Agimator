@@ -10,6 +10,7 @@ import {
   run,
   save,
   select,
+  setComponentPreviewProp,
   switchArea,
   toast,
   undo,
@@ -500,12 +501,7 @@ export function stepGroupAxisValue(delta: number): boolean {
     const curVal = userPreview[axis.prop] !== undefined ? userPreview[axis.prop] : (declared?.default ?? axis.values[0]?.value);
     const idx = axis.values.findIndex((v) => v.id === String(curVal));
     const next = axis.values[stepIndex(idx, axis.values.length, delta, true)]!;
-    update((s) => ({
-      previewProps: {
-        ...s.previewProps,
-        [doc.name]: { ...(s.previewProps[doc.name] ?? {}), [axis.prop!]: next.value as Json },
-      },
-    }));
+    setComponentPreviewProp(doc.name, axis.prop, next.value as Json);
     return true;
   }
   return false;

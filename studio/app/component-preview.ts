@@ -1,4 +1,4 @@
-import { componentParts, type PropValue, type RawComponent } from "../../web/src/index.js";
+import { componentParts, componentState, resolveProps, type PropValue, type RawComponent } from "../../web/src/index.js";
 import { isObject, type Json, type JsonObject } from "../core/index.js";
 
 /** One axis that a component can fan out across in Group / Gallery view. */
@@ -98,8 +98,15 @@ export function autoComponentZoom(component: JsonObject | undefined): number {
 }
 
 /** Effective base+variant opacity of a part for a given prop set (ignoring state overrides). */
-function effectivePartOpacity(component: JsonObject, partName: string, baseOpacity: unknown, props: Record<string, Json>): number {
+function effectivePartOpacity(
+  component: JsonObject,
+  partName: string,
+  baseOpacity: unknown,
+  basePresent: unknown,
+  props: Record<string, Json>,
+): number {
   let opacity = typeof baseOpacity === "number" ? baseOpacity : 1;
+  let present = typeof basePresent === "number" ? basePresent : 1;
   const variants = isObject(component.variants) ? (component.variants as Record<string, Record<string, JsonObject>>) : {};
   const declared = isObject(component.props) ? (component.props as Record<string, JsonObject>) : {};
   for (const [propName, spec] of Object.entries(declared)) {
@@ -108,14 +115,16 @@ function effectivePartOpacity(component: JsonObject, partName: string, baseOpaci
     const rawVal = props[propName] !== undefined ? props[propName] : spec.default;
     const entry = table[String(rawVal)];
     if (!isObject(entry)) continue;
-    const override = entry[`${partName}.opacity`];
-    if (typeof override === "number") opacity = override;
+    const opacityOverride = entry[`${partName}.opacity`];
+    if (typeof opacityOverride === "number") opacity = opacityOverride;
+    const presentOverride = entry[`${partName}.present`];
+    if (typeof presentOverride === "number") present = presentOverride;
   }
-  return opacity;
+  return present <= 0 ? 0 : opacity;
 }
 
 /**
- * When a user selects a layer in the outline that is currently hidden (`opacity === 0`)
+ * When a user selects a layer in the outline that is currently hidden (`opacity === 0` or `present === 0`)
  * because another variant is active (e.g., clicking `dataAnalysis` in `tierLogo` while
  * `tier = foundations`), returns the minimal prop override that makes that part visible.
  */
@@ -156,7 +165,7 @@ export function revealPartProps(
   for (const ancestor of chain) {
     const rawPart = parts.get(ancestor)?.raw as Record<string, unknown> | undefined;
     if (!rawPart) continue;
-    const currentOpacity = effectivePartOpacity(component, ancestor, rawPart.opacity, working);
+    const currentOpacity = effectivePartOpacity(component, ancestor, rawPart.opacity, rawPart.present, working);
     if (currentOpacity > 0.01) continue;
 
     // Look for a prop with a variant table whose candidate value makes this ancestor visible.
@@ -171,17 +180,91 @@ export function revealPartProps(
       for (const candidate of candidates) {
         if (working[propName] === candidate) continue;
         const trial = { ...working, [propName]: candidate };
-        if (effectivePartOpacity(component, ancestor, rawPart.opacity, trial) > 0.01) {
+        if (effectivePartOpacity(component, ancestor, rawPart.opacity, rawPart.present, trial) > 0.01) {
           working[propName] = candidate;
           updates[propName] = candidate;
           break;
         }
       }
-      if (effectivePartOpacity(component, ancestor, rawPart.opacity, working) > 0.01) break;
+      if (effectivePartOpacity(component, ancestor, rawPart.opacity, rawPart.present, working) > 0.01) break;
     }
   }
 
   return Object.keys(updates).length > 0 ? updates : null;
+}
+
+/**
+ * True when varying `propName` switches the component's resting state-machine state
+ * (e.g. `mood` -> `idle`/`happy`/`thinking` or `tint` -> `blue`/`green`/`red`), or
+ * when the prop is referenced in `component.machine` without any `component.variants`
+ * table of its own.
+ */
+export function propDrivesMachineState(
+  component: JsonObject | undefined,
+  propName: string,
+  baseProps: Record<string, PropValue> = {},
+): boolean {
+  if (!isObject(component) || !propName) return false;
+  const machine = Array.isArray(component.machine) ? (component.machine as JsonObject[]) : [];
+  if (machine.length === 0) return false;
+
+  const referencedInMachine = machine.some((rule) => isObject(rule) && isObject(rule.when) && propName in rule.when);
+  if (!referencedInMachine) return false;
+
+  const variants = isObject(component.variants) ? (component.variants as Record<string, unknown>) : {};
+  const hasVariants = isObject(variants[propName]) && Object.keys(variants[propName] as JsonObject).length > 0;
+  if (!hasVariants) return true;
+
+  const declared = isObject(component.props) ? (component.props as Record<string, JsonObject>) : {};
+  const spec = declared[propName];
+  if (!isObject(spec)) return false;
+
+  const candidates: PropValue[] =
+    spec.type === "enum" && Array.isArray(spec.values)
+      ? spec.values.map(String)
+      : spec.type === "bool"
+        ? [false, true]
+        : [];
+  if (candidates.length < 2) return false;
+
+  const raw = component as unknown as RawComponent;
+  const variesUnder = (seedProps: Record<string, PropValue>): boolean => {
+    const seen = new Set<string>();
+    for (const candidate of candidates) {
+      try {
+        const resolved = resolveProps(raw, { ...seedProps, [propName]: candidate });
+        seen.add(componentState(raw, resolved, {}));
+        if (seen.size > 1) return true;
+      } catch {
+        // Ignore transient invalid props while editing
+      }
+    }
+    return false;
+  };
+
+  return variesUnder(baseProps) || (Object.keys(baseProps).length > 0 && variesUnder({}));
+}
+
+/**
+ * Resolves the state to pass to `DomComponent.showState(...)` for one tile in Group view:
+ * - State axis -> forces that tile's state (`String(itemValue)`).
+ * - Prop axis whose prop drives the state machine -> `null` (Live Machine) so each tile
+ *   evaluates its own prop value through `component.machine` instead of collapsing all
+ *   tiles into `selectedState`.
+ * - Pure variant prop axis (e.g. `body`, `role`, `icon`) -> preserves `selectedState`
+ *   so users can inspect every variant under a chosen pose/state.
+ */
+export function resolveGroupTileState(
+  component: JsonObject | undefined,
+  axis: ComponentAxis,
+  itemValue: Json,
+  baseProps: Record<string, PropValue>,
+  selectedState: string | null,
+): string | null {
+  if (axis.kind === "state") return String(itemValue);
+  if (!axis.prop || selectedState === null) return null;
+  if (propDrivesMachineState(component, axis.prop, baseProps)) return null;
+  return selectedState;
 }
 
 /** Computes merged props for previewing a component (sample text + optional timeline `with` + user overrides). */

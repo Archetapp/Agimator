@@ -3387,6 +3387,141 @@ textarea.code:focus { outline: none; border-color: var(--s-accent); background: 
 /* ==========================================================================
    Component Group / Variants Gallery & Inline Motion Preview
    ========================================================================== */
+.variant-props-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 14px;
+  background: var(--s-bg-subtle);
+  border-bottom: 1px solid var(--s-border);
+  z-index: 2;
+}
+.variant-props-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--s-text-muted);
+  margin-right: 2px;
+}
+.variant-prop-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 3px 0 8px;
+  border-radius: var(--s-radius-sm);
+  border: 1px solid var(--s-border);
+  background: var(--s-bg-surface);
+  font-size: 11px;
+}
+.variant-prop-pill label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--s-text-muted);
+  user-select: none;
+}
+.variant-prop-select {
+  appearance: auto;
+  border: none;
+  background: transparent;
+  color: var(--s-text);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 2px;
+  cursor: pointer;
+  max-width: 140px;
+}
+.variant-prop-select:focus {
+  outline: none;
+}
+.variant-prop-grid-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--s-text-muted);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.variant-prop-grid-btn:hover {
+  background: var(--s-bg-control);
+  color: var(--s-accent);
+}
+.variant-bool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--s-radius-sm);
+  border: 1px solid var(--s-border);
+  background: var(--s-bg-surface);
+  color: var(--s-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+.variant-bool-chip:hover {
+  border-color: var(--s-border-strong);
+  color: var(--s-text);
+}
+.variant-bool-chip.on {
+  border-color: var(--s-accent);
+  background: var(--s-accent-soft, rgba(59, 130, 246, 0.1));
+  color: var(--s-accent);
+  font-weight: 600;
+}
+.variant-bool-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--s-border-strong);
+  transition: background 0.12s ease;
+}
+.variant-bool-chip.on .variant-bool-dot {
+  background: var(--s-accent);
+}
+.inspector-back-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 5px 8px;
+  margin-bottom: 6px;
+  border-radius: var(--s-radius-sm);
+  border: 1px solid var(--s-border-subtle);
+  background: var(--s-bg-subtle);
+  color: var(--s-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+.inspector-back-btn:hover {
+  border-color: var(--s-border-strong);
+  background: var(--s-bg-control);
+  color: var(--s-text);
+}
+.inspector-back-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inspector-back-hint {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--s-text-muted);
+  white-space: nowrap;
+}
 .motion-strip {
   display: flex;
   align-items: center;

@@ -409,6 +409,18 @@ export function PartInspector({ document, part }: { document: WorkspaceDocument;
 
   return (
     <>
+      <button
+        type="button"
+        className="inspector-back-btn"
+        title={`Back to ${document.name} component props, timelines, and state machine`}
+        onClick={() => select({ part: null })}
+      >
+        <Icon name="chevronLeft" size={12} />
+        <Icon name="components" size={12} />
+        <span className="inspector-back-name">{document.name}</span>
+        <span className="inspector-back-hint">Props &amp; Machine</span>
+      </button>
+
       <div className="title-row">
         <span className="title-icon">
           <Icon name={info.type} size={14} />

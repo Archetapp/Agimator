@@ -21,6 +21,7 @@ import {
   componentAxes,
   isCompactComponent,
   resolveComponentPreviewProps,
+  resolveGroupTileState,
   type ComponentAxis,
 } from "./component-preview.js";
 import { ComponentTimelineCanvas, componentTimelines } from "./ComponentTimeline.js";
@@ -32,8 +33,10 @@ import {
   current,
   openComponentTimelineEditor,
   previewComponentTimeline,
+  resetComponentPreviewProps,
   resetParamOverrides,
   select,
+  setComponentPreviewProp,
   setParamOverride,
   settleAgent,
   stopComponentTimelinePreview,
@@ -378,6 +381,8 @@ function GroupCell({
       } catch {
         // Ignore
       }
+    } else if (!shouldApply && instance.current) {
+      instance.current.stop();
     }
   }, [propsKey, shouldApply, engagedTimeline]);
 
@@ -390,7 +395,7 @@ function GroupCell({
         // Ignore
       }
     }
-  }, [state, source]);
+  }, [state, source, shouldApply, engagedTimeline]);
 
   return (
     <div
@@ -599,6 +604,11 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
   const targetKeyRef = useRef<string | null>(null);
   const wasEngagedRef = useRef<boolean>(false);
   const lastRunIdRef = useRef<number>(0);
+  const [showAllBoolProps, setShowAllBoolProps] = useState(false);
+
+  useEffect(() => {
+    setShowAllBoolProps(false);
+  }, [document.name]);
 
   const rawDoc = draft?.doc === document.name ? { ...document, raw: draft.raw } : document;
   const component = rawDoc.raw.component as JsonObject;
@@ -762,14 +772,28 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
     if (axis.kind === "state") {
       select({ state: String(value) });
     } else if (axis.prop) {
-      update((s) => ({
-        previewProps: {
-          ...s.previewProps,
-          [document.name]: { ...(s.previewProps[document.name] ?? {}), [axis.prop!]: value },
-        },
-      }));
+      setComponentPreviewProp(document.name, axis.prop, value);
     }
   };
+
+  const openGroupAxis = (axisKey: string) => {
+    update((s) => ({
+      componentViewMode: "group",
+      componentGroupAxis: { ...s.componentGroupAxis, [document.name]: axisKey },
+    }));
+  };
+
+  const declaredProps = isObject(component.props) ? (component.props as Record<string, JsonObject>) : {};
+  const stripAxes = axes.filter(
+    (ax) => ax.kind === "prop" && ax.prop && !(effectiveViewMode === "group" && activeAxis?.key === ax.key),
+  );
+  const stripEnumAxes = stripAxes.filter((ax) => declaredProps[ax.prop!]?.type === "enum");
+  const stripBoolAxes = stripAxes.filter((ax) => declaredProps[ax.prop!]?.type === "bool");
+  const MAX_INLINE_BOOLS = 4;
+  const visibleBoolAxes = showAllBoolProps ? stripBoolAxes : stripBoolAxes.slice(0, MAX_INLINE_BOOLS);
+  const hiddenBoolCount = Math.max(0, stripBoolAxes.length - visibleBoolAxes.length);
+  const hasCustomPreviewProps = Object.keys(userPreview).length > 0;
+  const showPropsStrip = stripEnumAxes.length > 0 || stripBoolAxes.length > 0;
 
   const currentAxisValue = (axis: ComponentAxis): string => {
     if (axis.kind === "state") return selection.state ?? states[0] ?? "";
@@ -922,6 +946,90 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
         ) : null}
       </div>
 
+      {showPropsStrip ? (
+        <div className="variant-props-strip" aria-label="Component variant props">
+          <span className="variant-props-label">Props</span>
+          {stripEnumAxes.map((ax) => {
+            const propName = ax.prop!;
+            const val = currentAxisValue(ax);
+            const propDoc = typeof declaredProps[propName]?.doc === "string" ? String(declaredProps[propName]!.doc) : "";
+            return (
+              <div key={ax.key} className="variant-prop-pill" title={propDoc || `Switch "${propName}" variant`}>
+                <label htmlFor={`canvas-prop-${propName}`}>{ax.label}</label>
+                <select
+                  id={`canvas-prop-${propName}`}
+                  className="variant-prop-select"
+                  value={val}
+                  onChange={(e) => setComponentPreviewProp(document.name, propName, e.target.value)}
+                >
+                  {ax.values.map((item) => (
+                    <option key={item.id} value={String(item.value)}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="variant-prop-grid-btn"
+                  title={`Show all ${ax.values.length} "${ax.label}" variants side by side in Group view`}
+                  onClick={() => openGroupAxis(ax.key)}
+                >
+                  <Icon name="grid" size={10} />
+                </button>
+              </div>
+            );
+          })}
+          {visibleBoolAxes.map((ax) => {
+            const propName = ax.prop!;
+            const spec = declaredProps[propName];
+            const checked = Boolean(userPreview[propName] !== undefined ? userPreview[propName] : spec?.default ?? false);
+            const propDoc = typeof spec?.doc === "string" ? String(spec.doc) : "";
+            return (
+              <button
+                key={ax.key}
+                type="button"
+                className={`variant-bool-chip${checked ? " on" : ""}`}
+                aria-pressed={checked}
+                title={propDoc || `Toggle "${propName}"`}
+                onClick={() => setComponentPreviewProp(document.name, propName, !checked)}
+              >
+                <span className="variant-bool-dot" />
+                <span>{ax.label}</span>
+              </button>
+            );
+          })}
+          {hiddenBoolCount > 0 ? (
+            <button
+              type="button"
+              className="chip"
+              title={`Show ${hiddenBoolCount} more toggle props`}
+              onClick={() => setShowAllBoolProps(true)}
+            >
+              +{hiddenBoolCount} more
+            </button>
+          ) : showAllBoolProps && stripBoolAxes.length > MAX_INLINE_BOOLS ? (
+            <button
+              type="button"
+              className="chip"
+              onClick={() => setShowAllBoolProps(false)}
+            >
+              Less
+            </button>
+          ) : null}
+          {hasCustomPreviewProps ? (
+            <button
+              type="button"
+              className="chip"
+              style={{ marginLeft: "auto" }}
+              title="Reset preview props back to defaults"
+              onClick={() => resetComponentPreviewProps(document.name)}
+            >
+              Reset props
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {timelineNames.length > 0 && activeTimelineName ? (
         <div className="motion-strip">
           <button
@@ -1073,11 +1181,11 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
                 activeAxis.kind === "prop" && activeAxis.prop
                   ? { ...baseProps, [activeAxis.prop]: item.value as PropValue }
                   : baseProps;
-              const tileState = activeAxis.kind === "state" ? String(item.value) : selection.state;
+              const tileState = resolveGroupTileState(component, activeAxis, item.value, baseProps, selection.state);
               const isSelected = currentAxisValue(activeAxis) === item.id;
               return (
                 <VariantTile
-                  key={item.id}
+                  key={`${activeAxis.key}:${item.id}`}
                   document={rawDoc}
                   theme={theme}
                   axis={activeAxis}
