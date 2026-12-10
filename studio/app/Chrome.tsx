@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { renderShareOgSvg } from "../../tools/bba/og-render.js";
 import { Icon } from "./icons.js";
 import { STUDIO_SHORTCUT_GROUPS } from "./keyboard.js";
 import { activeDuration, seekFrame, stepFrame, togglePlay } from "./playback.js";
@@ -225,7 +226,7 @@ function BridgeMenu(): ReactElement | null {
 function ShareMenu({ docName }: { docName: string | null }): ReactElement {
   const [open, setOpen] = useState(false);
   const [includeTheme, setIncludeTheme] = useState(true);
-  const [prepared, setPrepared] = useState<{ hostedUrl: string; localUrl: string } | null>(null);
+  const [prepared, setPrepared] = useState<{ hostedUrl: string; localUrl: string; previewSrc: string | null } | null>(null);
   const [copiedTarget, setCopiedTarget] = useState<"hosted" | "local" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -265,7 +266,14 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
     ]).then(([hostedRes, localRes]) => {
       if (cancelled) return;
       if (hostedRes && localRes) {
-        setPrepared({ hostedUrl: hostedRes.url, localUrl: localRes.url });
+        let previewSrc: string | null = null;
+        try {
+          const svg = renderShareOgSvg(hostedRes.payload, { rasterScale: 0.5 });
+          previewSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+        } catch {
+          previewSrc = null;
+        }
+        setPrepared({ hostedUrl: hostedRes.url, localUrl: localRes.url, previewSrc });
       } else {
         setError("Couldn't encode this document into a share link.");
       }
@@ -290,6 +298,7 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
       setPrepared((prev) => ({
         hostedUrl: hosted ? res.url : (prev?.hostedUrl ?? res.url),
         localUrl: hosted ? (prev?.localUrl ?? res.url) : res.url,
+        previewSrc: prev?.previewSrc ?? null,
       }));
     }
     const ok = await copyTextToClipboard(url);
@@ -323,8 +332,26 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
         <div className="export-pop bridge-pop" role="dialog" aria-label="Share Studio playground link">
           <div className="export-section">Shareable Playground Link</div>
           <p className="bridge-copy">
-            Embeds <b>{docName}</b> directly in a compressed URL hash — zero server storage, instant browser review at <code>agimator.com/studio</code>.
+            Embeds <b>{docName}</b> directly in a compressed URL — zero server storage, live preview thumbnail, instant review at <code>agimator.com/studio</code>.
           </p>
+          {prepared?.previewSrc ? (
+            <div
+              style={{
+                margin: "2px 0 8px",
+                borderRadius: 8,
+                overflow: "hidden",
+                border: "1px solid var(--s-line)",
+                background: "var(--s-well)",
+                aspectRatio: "1200 / 630",
+              }}
+            >
+              <img
+                src={prepared.previewSrc}
+                alt={`Share thumbnail preview for ${docName}`}
+                style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
+              />
+            </div>
+          ) : null}
           <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, padding: "4px 2px 8px", cursor: "pointer" }}>
             <input type="checkbox" checked={includeTheme} onChange={(e) => setIncludeTheme(e.target.checked)} />
             <span>Include active theme tokens</span>

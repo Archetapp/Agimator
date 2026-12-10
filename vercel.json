@@ -4,9 +4,17 @@
   "outputDirectory": "site/dist",
   "cleanUrls": true,
   "trailingSlash": false,
+  "functions": {
+    "api/og.ts": {
+      "includeFiles": "api/fonts/**"
+    },
+    "api/studio.ts": {
+      "includeFiles": "site/dist/studio/index.html"
+    }
+  },
   "rewrites": [
-    { "source": "/studio", "destination": "/studio/index.html" },
-    { "source": "/studio/", "destination": "/studio/index.html" }
+    { "source": "/studio", "destination": "/api/studio" },
+    { "source": "/studio/", "destination": "/api/studio" }
   ],
   "headers": [
     {

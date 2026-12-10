@@ -8,7 +8,7 @@ import { swiftUIWrapperSource } from "../../tools/bba/codegen-swiftui.js";
 import { formatDocumentText } from "../../tools/bba/format.js";
 import { BrowserSandbox } from "./browser-sandbox.js";
 import { revealPartProps } from "./component-preview.js";
-import { buildShareUrl, decodeSharePayload, encodeSharePayload, extractShareToken, HOSTED_STUDIO_URL, pruneThemeForDocument } from "./share-link.js";
+import { buildShareUrl, decodeSharePayload, encodeSharePayload, extractShareToken, HOSTED_STUDIO_URL, pruneThemeForDocument, type SharePayload } from "./share-link.js";
 
 /** Where Studio's workspace & MCP bridge live: same-origin local server, connected loopback bridge (from agimator.com/studio), or in-browser sandbox. */
 export interface BridgeConnection {
@@ -1397,7 +1397,7 @@ export async function createShareLink(opts?: {
   includeTheme?: boolean;
   hosted?: boolean;
   copy?: boolean;
-}): Promise<{ url: string; length: number; copied: boolean } | null> {
+}): Promise<{ url: string; length: number; copied: boolean; payload: SharePayload } | null> {
   const docName = opts?.doc === undefined ? state.selection.doc : opts.doc;
   const docObj = docName ? state.documents[docName] : undefined;
   if (!docObj) {
@@ -1406,14 +1406,15 @@ export async function createShareLink(opts?: {
   }
   try {
     const prunedTheme = opts?.includeTheme ? pruneThemeForDocument(docObj.raw, state.themeRaw) : null;
-    const token = await encodeSharePayload({
+    const payload: SharePayload = {
       v: 1,
       doc: docObj,
       ...(prunedTheme ? { theme: prunedTheme } : {}),
       appearance: state.appearance,
       ...(state.selection.state ? { state: state.selection.state } : {}),
       ...(state.selection.timeline ? { timeline: state.selection.timeline } : {}),
-    });
+    };
+    const token = await encodeSharePayload(payload);
     const base =
       opts?.hosted !== false || typeof window === "undefined"
         ? HOSTED_STUDIO_URL
@@ -1428,7 +1429,7 @@ export async function createShareLink(opts?: {
         toast("Couldn't access clipboard — copy the link from the Share box", "error");
       }
     }
-    return { url, length: url.length, copied };
+    return { url, length: url.length, copied, payload };
   } catch (error) {
     toast(`Couldn't build share link: ${(error as Error).message}`, "error");
     return null;

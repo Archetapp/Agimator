@@ -227,8 +227,18 @@ export function pruneThemeForDocument(docRaw: JsonObject, themeRaw: JsonObject |
   return checked.issues.length === 0 ? pruned : themeRaw;
 }
 
-/** Builds a shareable Studio playground URL embedding the encoded `.agim` token in the URL hash. */
+/** Maximum token length placed in `?share=` so social crawlers receive it for dynamic OG thumbnails. */
+export const MAX_QUERY_SHARE_TOKEN = 6000;
+
+/**
+ * Builds a shareable Studio playground URL embedding the encoded `.agim` token.
+ * Uses `?share=<token>` for normal payloads so social unfurlers (iMessage, Slack, X, Discord)
+ * receive the payload and render a live thumbnail of the shared object, falling back to `#share=`
+ * for unusually large payloads.
+ */
 export function buildShareUrl(token: string, baseUrl = HOSTED_STUDIO_URL): string {
   const cleanBase = baseUrl.split("#")[0]!.split("?")[0]!;
-  return `${cleanBase}#share=${token}`;
+  return token.length <= MAX_QUERY_SHARE_TOKEN
+    ? `${cleanBase}?share=${token}`
+    : `${cleanBase}#share=${token}`;
 }
