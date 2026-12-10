@@ -33,16 +33,8 @@ object HealthHearts {
 
     /** The component's own timelines, for `ComponentTimelineController.play(timeline.id)`. */
     enum class TimelineName(override val id: String) : AnimatorName {
-        /** Heart 1 is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar). */
-        Lose1("lose1"),
-        /** Heart 2 is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar). */
-        Lose2("lose2"),
-        /** Heart 3 is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar). */
-        Lose3("lose3"),
-        /** Heart 4 is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar). */
-        Lose4("lose4"),
-        /** Heart 5 is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar). */
-        Lose5("lose5");
+        /** Heart index (1 to count) is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar). */
+        Lose("lose");
     }
 
     /** Values the host passes. Unset ones use the file's defaults. */

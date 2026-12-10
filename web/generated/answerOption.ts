@@ -1,4 +1,4 @@
-import { DomComponent, type ColorResolver, type Document, type TextStyleResolver } from "../src/index.js";
+import { DomComponent, type ColorResolver, type Document, type PropValue, type TextStyleResolver } from "../src/index.js";
 import { brainblastBundle } from "./bundle.js";
 
 /** Values of `status`. */
@@ -8,7 +8,7 @@ export type AnswerOptionStatus = "idle" | "selected" | "correct" | "incorrect";
 export type AnswerOptionCrossOff = "none" | "available" | "crossed";
 
 /** The states in `components/answerOption.bba.json`. */
-export type AnswerOptionState = "idle" | "pressed";
+export type AnswerOptionState = "idle" | "pressed" | "loading";
 
 /** Events `components/answerOption.bba.json` sends. */
 export type AnswerOptionEvent = "tap" | "crossOffTapped";
@@ -50,6 +50,8 @@ export interface AnswerOptionProps {
   cardFill?: boolean;
   /** The look before grading, which the submit timelines start from: the selected (typing) look, or false for the plain card (a right answer revealed on an option nobody picked) */
   preSelected?: boolean;
+  /** The choice is still loading: skeleton bars with a shimmer replace the text; play the loading timeline while it shows */
+  loading?: boolean;
 }
 
 let loaded: Document | undefined;
@@ -58,8 +60,8 @@ function load(): Document {
   return (loaded ??= brainblastBundle().documents["answerOption"]!);
 }
 
-function defined(props: object): Record<string, string | number | boolean> {
-  return Object.fromEntries(Object.entries(props).filter((entry): entry is [string, string | number | boolean] => entry[1] !== undefined));
+function defined(props: object): Record<string, PropValue> {
+  return Object.fromEntries(Object.entries(props).filter((entry): entry is [string, PropValue] => entry[1] !== undefined));
 }
 
 /**

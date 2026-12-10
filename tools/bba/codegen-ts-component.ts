@@ -11,13 +11,21 @@ export function typescriptComponentSource(doc: Document, sourcePath: string, sou
   const type = typeName(doc.name);
   const props = Object.entries(component.props ?? {});
   const tsType = (name: string, prop: (typeof props)[number][1]) =>
-    prop.type === "text" ? "string" : prop.type === "number" ? "number" : prop.type === "bool" ? "boolean" : `${type}${typeName(name)}`;
+    prop.type === "text"
+      ? "string"
+      : prop.type === "number"
+        ? "number"
+        : prop.type === "bool"
+          ? "boolean"
+          : prop.type === "list"
+            ? `${type}${typeName(name)}[]`
+            : `${type}${typeName(name)}`;
   return [
-    'import { DomComponent, type ColorResolver, type Document, type TextStyleResolver } from "../src/index.js";',
+    'import { DomComponent, type ColorResolver, type Document, type PropValue, type TextStyleResolver } from "../src/index.js";',
     'import { brainblastBundle } from "./bundle.js";',
     "",
     ...props
-      .filter(([, prop]) => prop.type === "enum")
+      .filter(([, prop]) => prop.type === "enum" || prop.type === "list")
       .flatMap(([name, prop]) => [`/** Values of \`${name}\`. */`, `export type ${type}${typeName(name)} = ${union(prop.values ?? [])};`, ""]),
     `/** The states in \`${sourcePath}\`. */`,
     `export type ${type}State = ${union(Object.keys(component.states))};`,
@@ -36,8 +44,8 @@ export function typescriptComponentSource(doc: Document, sourcePath: string, sou
     `  return (loaded ??= brainblastBundle().documents[${JSON.stringify(doc.name)}]!);`,
     "}",
     "",
-    "function defined(props: object): Record<string, string | number | boolean> {",
-    '  return Object.fromEntries(Object.entries(props).filter((entry): entry is [string, string | number | boolean] => entry[1] !== undefined));',
+    "function defined(props: object): Record<string, PropValue> {",
+    '  return Object.fromEntries(Object.entries(props).filter((entry): entry is [string, PropValue] => entry[1] !== undefined));',
     "}",
     "",
     "/**",

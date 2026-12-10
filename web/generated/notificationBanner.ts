@@ -1,4 +1,4 @@
-import { DomComponent, type ColorResolver, type Document, type TextStyleResolver } from "../src/index.js";
+import { DomComponent, type ColorResolver, type Document, type PropValue, type TextStyleResolver } from "../src/index.js";
 import { brainblastBundle } from "./bundle.js";
 
 /** Values of `style`. */
@@ -31,8 +31,8 @@ function load(): Document {
   return (loaded ??= brainblastBundle().documents["notificationBanner"]!);
 }
 
-function defined(props: object): Record<string, string | number | boolean> {
-  return Object.fromEntries(Object.entries(props).filter((entry): entry is [string, string | number | boolean] => entry[1] !== undefined));
+function defined(props: object): Record<string, PropValue> {
+  return Object.fromEntries(Object.entries(props).filter((entry): entry is [string, PropValue] => entry[1] !== undefined));
 }
 
 /**

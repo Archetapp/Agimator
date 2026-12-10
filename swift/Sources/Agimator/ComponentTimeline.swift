@@ -82,20 +82,74 @@ extension BBAComponent {
     scope["height"] = size.height
     for param in raw.params { scope[param.name] = params[param.name] ?? param.defaultValue }
     let path = "component.timelines.\(name)"
-    let tracks = try raw.tracks.enumerated().map { index, track in
-      let keys = try track.keys.enumerated().map { keyIndex, key in
-        BBAKey(
-          frame: try Self.number(key.frame, scope, "\(path).tracks[\(index)].keys[\(keyIndex)][0]"),
-          value: .scalar(
-            try Self.number(key.value, scope, "\(path).tracks[\(index)].keys[\(keyIndex)][1]")),
-          easing: try BBAEasing(parsing: key.easing))
+    func interpolatePart(_ template: String, _ iterScope: [String: Double], _ where_: String) throws -> String {
+      var out = ""
+      var idx = template.startIndex
+      while idx < template.endIndex {
+        if template[idx] == "{",
+          let close = template[template.index(after: idx)...].firstIndex(of: "}")
+        {
+          let expr = String(template[template.index(after: idx)..<close]).trimmingCharacters(in: .whitespaces)
+          let val = try BBAExpression.evaluate(expr, scope: iterScope)
+          guard val.isFinite else {
+            throw BBAComponentError(description: "\(where_) part template \"\(template)\" evaluated to non-finite number")
+          }
+          out += String(Int(val.rounded()))
+          idx = template.index(after: close)
+        } else {
+          out.append(template[idx])
+          idx = template.index(after: idx)
+        }
       }
-      return BBATrack(
-        target: track.part, prop: track.field, kind: .scalar,
-        keys: keys.enumerated().sorted {
-          $0.element.frame != $1.element.frame
-            ? $0.element.frame < $1.element.frame : $0.offset < $1.offset
-        }.map(\.element))
+      return out
+    }
+    var tracks: [BBATrack] = []
+    for (index, track) in raw.tracks.enumerated() {
+      let trackPath = "\(path).tracks[\(index)]"
+      func emit(_ iterScope: [String: Double]) throws {
+        let dynamic = track.part.contains("{")
+        let target = dynamic ? try interpolatePart(track.part, iterScope, trackPath) : track.part
+        if dynamic && partIndex[target] == nil { return }
+        let keys = try track.keys.enumerated().map { keyIndex, key in
+          BBAKey(
+            frame: try Self.number(key.frame, iterScope, "\(trackPath).keys[\(keyIndex)][0]"),
+            value: .scalar(
+              try Self.number(key.value, iterScope, "\(trackPath).keys[\(keyIndex)][1]")),
+            easing: try BBAEasing(parsing: key.easing))
+        }
+        tracks.append(
+          BBATrack(
+            target: target, prop: track.field, kind: .scalar,
+            keys: keys.enumerated().sorted {
+              $0.element.frame != $1.element.frame
+                ? $0.element.frame < $1.element.frame : $0.offset < $1.offset
+            }.map(\.element)))
+      }
+      if let rep = track.repeat {
+        let fromVal =
+          rep.from == nil
+          ? 1 : Int((try Self.number(rep.from!, scope, "\(trackPath).repeat.from")).rounded())
+        let toVal: Int
+        if let toJson = rep.to {
+          toVal = Int((try Self.number(toJson, scope, "\(trackPath).repeat.to")).rounded())
+        } else if let countJson = rep.count {
+          toVal =
+            fromVal + Int((try Self.number(countJson, scope, "\(trackPath).repeat.count")).rounded())
+            - 1
+        } else {
+          toVal = fromVal - 1
+        }
+        let limit = min(toVal, fromVal + 199)
+        if fromVal <= limit {
+          for v in fromVal...limit {
+            var iterScope = scope
+            iterScope[rep.variable] = Double(v)
+            try emit(iterScope)
+          }
+        }
+      } else {
+        try emit(scope)
+      }
     }
     let cues = try raw.cues.enumerated().map { order, cue in
       BBACue(

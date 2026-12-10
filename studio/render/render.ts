@@ -4,6 +4,7 @@ import {
   analyzeScene3DPose,
   checkDocument,
   checkTheme,
+  componentRootSize,
   evaluateScene3DActionFrame,
   evaluateScene3DState,
   evaluateScene3DTransition,
@@ -11,6 +12,7 @@ import {
   parseHexColor,
   prepareScene3D,
   prepareTimeline,
+  resolveProps,
   sampleTimeline,
   themeColor,
   themeColorResolver,
@@ -110,6 +112,8 @@ async function render(input: RenderInput): Promise<{ width: number; height: numb
         const caption = `${name} · ${state ?? "idle"}${shown ? ` · ${shown}` : ""}${timelineName ? ` · ${timelineName} ${frame}` : ""}`;
         const panel = surface(root, theme, appearance, caption, width);
         const slot = document.createElement("div");
+        const resolvedRoot = componentRootSize(doc.component, resolveProps(doc.component, props));
+        if (resolvedRoot.height === "fill") slot.style.height = `${input.height ?? 72}px`;
         if (timelineName) Object.assign(slot.style, { marginTop: `${input.height ?? 200}px`, marginBottom: "24px" });
         panel.append(slot);
         const component = new DomComponent(doc, { props, theme, resolveColor: themeColorResolver(theme, appearance), resolveTextStyle: (token) => webTextStyle(theme, token), reduceMotion: true });

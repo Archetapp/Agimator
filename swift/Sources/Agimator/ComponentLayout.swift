@@ -56,6 +56,8 @@ extension BBAComponent {
     var hugLines = false
     /// Below 1, the text stays on one line and its font shrinks to fit, to this share of its size at most.
     var minScale: Double = 1
+    /// False when `present <= 0`: excluded from layout, takes 0 space and adds no gap.
+    var present: Bool = true
     let children: [LayoutNode]
   }
 
@@ -121,6 +123,7 @@ extension BBAComponent {
         maxLines: try optionalNumber(own["maxLines"], "\(name).maxLines"),
         hugLines: own["hugLines"]?.bool == true,
         minScale: own["minScale"] == nil ? 1 : try optionalNumber(own["minScale"], "\(name).minScale"),
+        present: own["present"] == nil ? true : try optionalNumber(own["present"], "\(name).present") > 0,
         children: try part.children.map(build))
     }
     let root = rootSize(props: props)
@@ -152,6 +155,7 @@ struct LayoutEngine {
   /// A part's size when offered `offerW` × `offerH`, raised to its minimums, plus the room its extrusion stands on.
   func size(_ node: BBAComponent.LayoutNode, _ offerW: Double, _ offerH: Double) -> (Double, Double)
   {
+    guard node.present else { return (0, 0) }
     let natural = naturalSize(node, offerW, max(0, offerH - node.extrude))
     let limit: Double
     switch node.maxWidth {
@@ -160,6 +164,11 @@ struct LayoutEngine {
     default: limit = .infinity
     }
     return (max(min(natural.0, limit), node.minWidth), max(natural.1, node.minHeight) + node.extrude)
+  }
+
+  private mutating func zeroTree(_ node: BBAComponent.LayoutNode) {
+    frames[node.name] = BBAPartFrame(x: 0, y: 0, width: 0, height: 0)
+    for child in node.children { zeroTree(child) }
   }
 
   private func fixedSize(_ sizing: BBAComponent.Sizing, _ offer: Double) -> Double? {
@@ -200,17 +209,18 @@ struct LayoutEngine {
       return (measured.width, min(measured.height, node.maxLines * line))
     }
     if node.box != (0, 0) { return node.box }
-    if node.children.isEmpty { return (0, 0) }
-    let gaps = node.gap * Double(node.children.count - 1)
-    let sizes = stackSizes(node, innerW, innerH, gaps)
+    let active = node.children.filter(\.present)
+    if active.isEmpty { return (0, 0) }
+    let gaps = node.gap * Double(active.count - 1)
+    let sizes = stackSizes(node, active, innerW, innerH, gaps)
     func sum(_ width: Bool) -> Double {
-      zip(node.children, sizes).reduce(0) { total, pair in
+      zip(active, sizes).reduce(0) { total, pair in
         (width ? pair.0.width : pair.0.height) == .fill
           ? total : total + (width ? pair.1.0 : pair.1.1)
       }
     }
     func most(_ width: Bool) -> Double {
-      zip(node.children, sizes).reduce(0) { largest, pair in
+      zip(active, sizes).reduce(0) { largest, pair in
         (width ? pair.0.width : pair.0.height) == .fill
           ? largest : max(largest, width ? pair.1.0 : pair.1.1)
       }
@@ -224,31 +234,31 @@ struct LayoutEngine {
 
   /// Children's sizes as a stack measures them: in a row or column, a child that fills the main axis is measured at its share of what the others leave, as it is placed.
   private func stackSizes(
-    _ node: BBAComponent.LayoutNode, _ innerW: Double, _ innerH: Double, _ gaps: Double
+    _ node: BBAComponent.LayoutNode, _ active: [BBAComponent.LayoutNode], _ innerW: Double, _ innerH: Double, _ gaps: Double
   ) -> [(Double, Double)] {
     let row = node.stack == "row"
     let stacked = node.stack == "row" || node.stack == "column"
     func fills(_ child: BBAComponent.LayoutNode) -> Bool {
       stacked && (row ? child.width : child.height) == .fill
     }
-    let fixed = nonFillSizes(node, innerW, innerH, fills)
-    let count = node.children.filter(fills).count
+    let fixed = nonFillSizes(node, active, innerW, innerH, fills)
+    let count = active.filter(fills).count
     guard count > 0 else { return fixed.map { $0! } }
     let used = fixed.reduce(0.0) { $0 + ($1.map { row ? $0.0 : $0.1 } ?? 0) }
     let share = max(0, (row ? innerW : innerH) - used - gaps) / Double(count)
-    return node.children.enumerated().map { index, child in
+    return active.enumerated().map { index, child in
       fixed[index] ?? (row ? size(child, share, innerH) : size(child, innerW, share))
     }
   }
 
   /// The sizes of the children that don't fill the main axis (nil for those that do). In a row each is offered the width the earlier ones and the gaps before it leave, as UIKit lays a caption and then its value; elsewhere the whole content box.
   private func nonFillSizes(
-    _ node: BBAComponent.LayoutNode, _ innerW: Double, _ innerH: Double,
+    _ node: BBAComponent.LayoutNode, _ active: [BBAComponent.LayoutNode], _ innerW: Double, _ innerH: Double,
     _ fills: (BBAComponent.LayoutNode) -> Bool
   ) -> [(Double, Double)?] {
     let row = node.stack == "row"
     var used = 0.0
-    return node.children.enumerated().map { index, child in
+    return active.enumerated().map { index, child in
       if fills(child) { return nil }
       let offer = row ? max(0, innerW - used - node.gap * Double(index)) : innerW
       let measured = self.size(child, offer, innerH)
@@ -259,6 +269,8 @@ struct LayoutEngine {
 
   /// Places `node`'s children inside its `width` × `height` frame.
   mutating func place(_ node: BBAComponent.LayoutNode, _ width: Double, _ height: Double) {
+    for child in node.children where !child.present { zeroTree(child) }
+    let active = node.children.filter(\.present)
     let padding = node.padding
     let innerW = max(0, width - padding.left - padding.right)
     let innerH = max(0, height - padding.top - padding.bottom)
@@ -272,15 +284,15 @@ struct LayoutEngine {
     if node.stack == "row" || node.stack == "column" {
       let row = node.stack == "row"
       let main = row ? innerW : innerH
-      let gaps = node.gap * Double(max(0, node.children.count - 1))
+      let gaps = node.gap * Double(max(0, active.count - 1))
       let isFill = { (child: BBAComponent.LayoutNode) in (row ? child.width : child.height) == .fill
       }
-      let sizes = nonFillSizes(node, innerW, innerH, isFill)
+      let sizes = nonFillSizes(node, active, innerW, innerH, isFill)
       let fixed = sizes.reduce(0.0) { total, size in total + (size.map { row ? $0.0 : $0.1 } ?? 0) }
-      let fills = node.children.filter(isFill).count
+      let fills = active.filter(isFill).count
       let share = fills > 0 ? max(0, main - fixed - gaps) / Double(fills) : 0
       var cursor = 0.0
-      for (index, child) in node.children.enumerated() {
+      for (index, child) in active.enumerated() {
         let size =
           sizes[index]
           ?? (row ? self.size(child, share, innerH) : self.size(child, innerW, share))
@@ -297,7 +309,7 @@ struct LayoutEngine {
       }
       return
     }
-    for child in node.children {
+    for child in active {
       let size = self.size(child, innerW, innerH)
       put(
         child, padding.left + Self.align(child.alignX, innerW, size.0),

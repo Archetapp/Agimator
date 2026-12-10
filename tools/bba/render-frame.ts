@@ -33,11 +33,15 @@ export async function renderFrame(root: string, input: RenderInput): Promise<Buf
   });
   const tab = await browser.newPage();
   try {
-    await tab.setViewport({ width: 1600, height: 1200, deviceScaleFactor: Math.min(8, Math.max(1, input.scale ?? 2)) });
+    const scale = Math.min(8, Math.max(1, input.scale ?? 2));
+    await tab.setViewport({ width: 1600, height: 1200, deviceScaleFactor: scale });
     await tab.setContent('<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:transparent"><div id="root"></div></body></html>');
     await tab.addStyleTag({ content: css });
     await tab.addScriptTag({ content: script });
-    await tab.evaluate((value) => (window as unknown as { bbaRender: (input: unknown) => Promise<unknown> }).bbaRender(value), input as unknown as Record<string, unknown>);
+    const size = await tab.evaluate((value) => (window as unknown as { bbaRender: (input: unknown) => Promise<{ width: number; height: number }> }).bbaRender(value), input as unknown as Record<string, unknown>);
+    if (size && (size.width > 1600 || size.height > 1200)) {
+      await tab.setViewport({ width: Math.max(1600, Math.ceil(size.width)), height: Math.max(1200, Math.ceil(size.height)), deviceScaleFactor: scale });
+    }
     const element = await tab.$("#root");
     if (!element) throw new Error("Nothing rendered");
     return Buffer.from(await element.screenshot({ type: "png", omitBackground: true }));

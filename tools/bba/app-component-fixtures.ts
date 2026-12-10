@@ -30,6 +30,7 @@ function propCombinations(doc: Document): Settings[] {
     const values: PropValue[] =
       prop.type === "enum" ? [fallback as string, ...(prop.values ?? []).filter((value) => value !== fallback)]
       : prop.type === "bool" ? [fallback as boolean, !fallback]
+      : prop.type === "list" ? [Array.isArray(prop.default) ? [...prop.default] : [], (prop.values ?? []).slice(0, 3)]
       : prop.type === "text" ? [name === "title" || name === "label" ? "UNLOCK NOW" : "Text"]
       : [];
     if (values.length === 0) continue;

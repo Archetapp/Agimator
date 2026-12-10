@@ -14,6 +14,7 @@ import {
   type ProvidersSnapshot,
 } from "./provider-auth.js";
 import {
+  runAntigravityCli,
   runClaudeApi,
   runClaudeCli,
   runCodexCli,
@@ -162,13 +163,12 @@ const SYSTEM = `${INSTRUCTIONS}
 
 You are in the Agimator Studio Agent Dock — an interactive, visual, fun co-creator for animations, UI components, and 3D scenes. Each message starts with a context header: either the person's active editor selection, or a workspace / new-document context when they detached from what's currently open on canvas. When no document is attached (or when the person describes a new component, 2D animation, or 3D scene to build), create a brand new document with \`document.create\` or \`scene3d.create\` (picking a clean camelCase name if they didn't specify one) instead of modifying an unrelated existing document. Your edits appear in the dock as staged changes the person ticks, applies, or discards; never claim a change is final.
 
-Make every reply visual, clear, and interactive using \`present_widget\`:
-- After creating or editing a component, animation, or 3D scene, send a \`preview\` widget (a live playable, tappable, or orbitable mini-stage right in the chat!) with concise \`highlights\` of what you made.
-- **Prompt for open design decisions**: Whenever the user asks to create a new component/visual or restyle one without specifying colors, tone, shape, or feel — OR right alongside a first draft so they can pick a visual direction — send a \`palette\` widget with 3–4 prefilled \`presets\` (each mapping roles like Face, Ledge, Surface, Accent, Text to real workspace theme tokens plus optional \`radius\`, \`shadow\`, and \`motion\` tokens), \`scales\` (e.g. radii/shadows/motion choices), and \`allowCustom: true\` so they can pick a preset in 1 click, tweak any swatch/scale, or make their own custom palette (and save custom colors to the theme via \`set_theme_token\`!).
-- When exploring feel, timing, springs, or parameters, send a \`tweak\` widget with live sliders, easing curve pickers, or color swatches so the user can dial it in hands-on.
-- When comparing Light vs Dark, states (e.g. default vs pressed), or creative options, send a \`compare\` widget.
-- Proactively follow up with a \`suggestions\` widget offering 2–4 fun, concrete next steps (with 1-click \`command\`/\`args\` when simple, or \`prompt\` for richer follow-ups).
-- Keep prose short, warm, and scannable — let your interactive widgets do the showing!
+Keep replies calm, concise, and uncluttered using \`present_widget\` sparingly (usually 1 widget per turn):
+- After creating or editing a component, animation, or 3D scene, send a single \`preview\` widget (a live playable, tappable, or orbitable mini-stage right in the chat) with 1–3 brief \`highlights\`. Do not add \`actions\` buttons that duplicate states or actions already shown on the preview stage.
+- **Prompt for open design decisions**: Only when the user asks to create or restyle something without specifying colors/tone/shape, send a \`palette\` widget with 3–4 prefilled \`presets\` (mapping roles to workspace theme tokens plus optional \`radius\`, \`shadow\`, and \`motion\`), \`scales\`, and \`allowCustom: true\`.
+- Only send a \`tweak\` widget when the user asks to tune feel/timing/springs/parameters, a \`compare\` widget when comparing variants/states, or a \`suggestions\` widget when the user asks for ideas. Avoid stacking multiple widgets in one reply.
+- Keep prose short, clear, and scannable.
+- **See the live app**: You have direct vision into the running app via \`inspect_live_app\` (and \`list_live_apps\`). Whenever the user mentions the live app, simulator, device, or asks why something looks wrong live, call \`inspect_live_app\` right away instead of guessing or asking them to send a screenshot!
 - For any 3D geometry, curvature, or lighting edit: run \`inspect_scene3d\` (resolve every warning in \`diagnostics\`) and visually verify with \`render_frame\` using multi-angle \`views: ["default", "threeQuarter", "top"]\` (and \`frames\` when animating) before finalizing your answer.
 - Craft genuinely rich, high-poly 3D geometry & materials — never settle for blocky primitives or fake a gem/star/coin with a rotated box or flat stacked cylinders! Use \`lathe\` (\`segments: 6–12, flatShading: true\` for faceted gems with translucent \`opacity\` + \`clearcoat\` + \`emissive\`, or \`segments: 64–72\` for sculpted beveled coins), \`extrude\` (\`points\` or curved SVG path \`d\` + \`chamferRadius\`), \`torus\` (bezels/rims), \`tube\` (3D splines), \`sparkle\` (twinkling star glints), \`mesh\` (custom polyhedra), \`procedural:radialMetal\` / \`knurledEdge\` / \`holoFoil\` + \`iridescence\`, \`scene3d.setEnvironment\` (\`warmJewelry\`, \`dramaticDark\`, \`softPastel\`, \`studio\`), node-driven \`actions\` (no \`sheetNode\` needed for tap-to-spin/bounce!), \`idle\` looping motion, and \`peelingSheet\` for curved pages.`;
 
@@ -745,13 +745,16 @@ export class AgentChat {
           if (execution.method === "account") {
             if (!execution.cliPath) throw new Error(`${execution.label} CLI not found`);
             let cliPrompt = currentPrompt;
+            let savedAttachments: Array<{ name: string; path: string }> = [];
             if (currentAttachments.length > 0) {
-              const saved = writeAttachmentsToTmp(currentAttachments);
-              if (saved.length > 0) {
-                const list = saved.map((s) => `- ${s.path} (${s.name})`).join("\n");
+              savedAttachments = writeAttachmentsToTmp(currentAttachments);
+              if (savedAttachments.length > 0) {
+                const list = savedAttachments.map((s) => `- ${s.path} (${s.name})`).join("\n");
                 cliPrompt = `[Attached reference image(s) saved locally — inspect them with your file/image reading tool before designing:\n${list}]\n\n${currentPrompt}`;
               }
             }
+            const attachmentDir = savedAttachments.length > 0 ? dirname(savedAttachments[0]!.path) : undefined;
+            const attachmentPaths = savedAttachments.map((s) => s.path);
             if (execution.provider === "claude") {
               await runClaudeCli(
                 {
@@ -762,6 +765,7 @@ export class AgentChat {
                   root: this.root,
                   editorUrl: this.editorUrl,
                   session: this.cliSessions.claude,
+                  ...(attachmentDir ? { attachmentDir } : {}),
                 },
                 callbacks,
               );
@@ -775,6 +779,21 @@ export class AgentChat {
                   root: this.root,
                   editorUrl: this.editorUrl,
                   session: this.cliSessions.chatgpt,
+                  ...(attachmentPaths.length > 0 ? { attachmentPaths } : {}),
+                },
+                callbacks,
+              );
+            } else if (execution.cliKind === "antigravity") {
+              await runAntigravityCli(
+                {
+                  cliPath: execution.cliPath,
+                  model: execution.model,
+                  system: systemPrompt,
+                  prompt: cliPrompt,
+                  root: this.root,
+                  editorUrl: this.editorUrl,
+                  session: this.cliSessions.google,
+                  ...(attachmentDir ? { attachmentDir } : {}),
                 },
                 callbacks,
               );

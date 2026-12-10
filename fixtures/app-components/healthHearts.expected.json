@@ -15,18 +15,18 @@
         "heart1": [0, 0, 22, 22],
         "emptyHeart1": [0, 0, 22, 22],
         "fullHeart1": [0, 0, 22, 22],
-        "heart2": [22, 0, 28, 22],
-        "emptyHeart2": [6, 0, 22, 22],
-        "fullHeart2": [6, 0, 22, 22],
-        "heart3": [50, 0, 28, 22],
-        "emptyHeart3": [6, 0, 22, 22],
-        "fullHeart3": [6, 0, 22, 22],
-        "heart4": [78, 0, 28, 22],
-        "emptyHeart4": [6, 0, 22, 22],
-        "fullHeart4": [6, 0, 22, 22],
-        "heart5": [106, 0, 28, 22],
-        "emptyHeart5": [6, 0, 22, 22],
-        "fullHeart5": [6, 0, 22, 22]
+        "heart2": [28, 0, 22, 22],
+        "emptyHeart2": [0, 0, 22, 22],
+        "fullHeart2": [0, 0, 22, 22],
+        "heart3": [56, 0, 22, 22],
+        "emptyHeart3": [0, 0, 22, 22],
+        "fullHeart3": [0, 0, 22, 22],
+        "heart4": [84, 0, 22, 22],
+        "emptyHeart4": [0, 0, 22, 22],
+        "fullHeart4": [0, 0, 22, 22],
+        "heart5": [112, 0, 22, 22],
+        "emptyHeart5": [0, 0, 22, 22],
+        "fullHeart5": [0, 0, 22, 22]
       },
       "looks": {
         "row": {
@@ -287,18 +287,18 @@
         "heart1": [0, 0, 22, 22],
         "emptyHeart1": [0, 0, 22, 22],
         "fullHeart1": [0, 0, 22, 22],
-        "heart2": [22, 0, 28, 22],
-        "emptyHeart2": [6, 0, 22, 22],
-        "fullHeart2": [6, 0, 22, 22],
-        "heart3": [50, 0, 28, 22],
-        "emptyHeart3": [6, 0, 22, 22],
-        "fullHeart3": [6, 0, 22, 22],
-        "heart4": [78, 0, 28, 22],
-        "emptyHeart4": [6, 0, 22, 22],
-        "fullHeart4": [6, 0, 22, 22],
-        "heart5": [106, 0, 28, 22],
-        "emptyHeart5": [6, 0, 22, 22],
-        "fullHeart5": [6, 0, 22, 22]
+        "heart2": [28, 0, 22, 22],
+        "emptyHeart2": [0, 0, 22, 22],
+        "fullHeart2": [0, 0, 22, 22],
+        "heart3": [56, 0, 22, 22],
+        "emptyHeart3": [0, 0, 22, 22],
+        "fullHeart3": [0, 0, 22, 22],
+        "heart4": [84, 0, 22, 22],
+        "emptyHeart4": [0, 0, 22, 22],
+        "fullHeart4": [0, 0, 22, 22],
+        "heart5": [112, 0, 22, 22],
+        "emptyHeart5": [0, 0, 22, 22],
+        "fullHeart5": [0, 0, 22, 22]
       },
       "looks": {
         "row": {
@@ -559,18 +559,18 @@
         "heart1": [0, 0, 22, 22],
         "emptyHeart1": [0, 0, 22, 22],
         "fullHeart1": [0, 0, 22, 22],
-        "heart2": [22, 0, 28, 22],
-        "emptyHeart2": [6, 0, 22, 22],
-        "fullHeart2": [6, 0, 22, 22],
-        "heart3": [50, 0, 28, 22],
-        "emptyHeart3": [6, 0, 22, 22],
-        "fullHeart3": [6, 0, 22, 22],
-        "heart4": [78, 0, 28, 22],
-        "emptyHeart4": [6, 0, 22, 22],
-        "fullHeart4": [6, 0, 22, 22],
-        "heart5": [106, 0, 28, 22],
-        "emptyHeart5": [6, 0, 22, 22],
-        "fullHeart5": [6, 0, 22, 22]
+        "heart2": [28, 0, 22, 22],
+        "emptyHeart2": [0, 0, 22, 22],
+        "fullHeart2": [0, 0, 22, 22],
+        "heart3": [56, 0, 22, 22],
+        "emptyHeart3": [0, 0, 22, 22],
+        "fullHeart3": [0, 0, 22, 22],
+        "heart4": [84, 0, 22, 22],
+        "emptyHeart4": [0, 0, 22, 22],
+        "fullHeart4": [0, 0, 22, 22],
+        "heart5": [112, 0, 22, 22],
+        "emptyHeart5": [0, 0, 22, 22],
+        "fullHeart5": [0, 0, 22, 22]
       },
       "looks": {
         "row": {
@@ -825,43 +825,7 @@
   "timelines": [
     {
       "props": { "trailing": false },
-      "timeline": "lose1",
-      "size": [134, 22],
-      "duration": 22.8,
-      "samples": [
-        { "frame": 0, "values": { "fullHeart1": { "opacity": 1 }, "heart1": { "scale": 1 } } },
-        { "frame": 2.85, "values": { "fullHeart1": { "opacity": 0.759868 }, "heart1": { "scale": 1.187238 } } },
-        { "frame": 5.7, "values": { "fullHeart1": { "opacity": 0.215444 }, "heart1": { "scale": 1.341851 } } },
-        { "frame": 8.55, "values": { "fullHeart1": { "opacity": 0 }, "heart1": { "scale": 1.368677 } } },
-        { "frame": 11.4, "values": { "fullHeart1": { "opacity": 0 }, "heart1": { "scale": 1.357284 } } },
-        { "frame": 14.25, "values": { "fullHeart1": { "opacity": 0 }, "heart1": { "scale": 1.349968 } } },
-        { "frame": 17.1, "values": { "fullHeart1": { "opacity": 0 }, "heart1": { "scale": 1.237936 } } },
-        { "frame": 19.95, "values": { "fullHeart1": { "opacity": 0 }, "heart1": { "scale": 1.073846 } } },
-        { "frame": 22.8, "values": { "fullHeart1": { "opacity": 0 }, "heart1": { "scale": 1 } } }
-      ],
-      "cues": []
-    },
-    {
-      "props": { "trailing": false },
-      "timeline": "lose2",
-      "size": [134, 22],
-      "duration": 22.8,
-      "samples": [
-        { "frame": 0, "values": { "fullHeart2": { "opacity": 1 }, "heart2": { "scale": 1 } } },
-        { "frame": 2.85, "values": { "fullHeart2": { "opacity": 0.759868 }, "heart2": { "scale": 1.187238 } } },
-        { "frame": 5.7, "values": { "fullHeart2": { "opacity": 0.215444 }, "heart2": { "scale": 1.341851 } } },
-        { "frame": 8.55, "values": { "fullHeart2": { "opacity": 0 }, "heart2": { "scale": 1.368677 } } },
-        { "frame": 11.4, "values": { "fullHeart2": { "opacity": 0 }, "heart2": { "scale": 1.357284 } } },
-        { "frame": 14.25, "values": { "fullHeart2": { "opacity": 0 }, "heart2": { "scale": 1.349968 } } },
-        { "frame": 17.1, "values": { "fullHeart2": { "opacity": 0 }, "heart2": { "scale": 1.237936 } } },
-        { "frame": 19.95, "values": { "fullHeart2": { "opacity": 0 }, "heart2": { "scale": 1.073846 } } },
-        { "frame": 22.8, "values": { "fullHeart2": { "opacity": 0 }, "heart2": { "scale": 1 } } }
-      ],
-      "cues": []
-    },
-    {
-      "props": { "trailing": false },
-      "timeline": "lose3",
+      "timeline": "lose",
       "size": [134, 22],
       "duration": 22.8,
       "samples": [
@@ -874,42 +838,6 @@
         { "frame": 17.1, "values": { "fullHeart3": { "opacity": 0 }, "heart3": { "scale": 1.237936 } } },
         { "frame": 19.95, "values": { "fullHeart3": { "opacity": 0 }, "heart3": { "scale": 1.073846 } } },
         { "frame": 22.8, "values": { "fullHeart3": { "opacity": 0 }, "heart3": { "scale": 1 } } }
-      ],
-      "cues": []
-    },
-    {
-      "props": { "trailing": false },
-      "timeline": "lose4",
-      "size": [134, 22],
-      "duration": 22.8,
-      "samples": [
-        { "frame": 0, "values": { "fullHeart4": { "opacity": 1 }, "heart4": { "scale": 1 } } },
-        { "frame": 2.85, "values": { "fullHeart4": { "opacity": 0.759868 }, "heart4": { "scale": 1.187238 } } },
-        { "frame": 5.7, "values": { "fullHeart4": { "opacity": 0.215444 }, "heart4": { "scale": 1.341851 } } },
-        { "frame": 8.55, "values": { "fullHeart4": { "opacity": 0 }, "heart4": { "scale": 1.368677 } } },
-        { "frame": 11.4, "values": { "fullHeart4": { "opacity": 0 }, "heart4": { "scale": 1.357284 } } },
-        { "frame": 14.25, "values": { "fullHeart4": { "opacity": 0 }, "heart4": { "scale": 1.349968 } } },
-        { "frame": 17.1, "values": { "fullHeart4": { "opacity": 0 }, "heart4": { "scale": 1.237936 } } },
-        { "frame": 19.95, "values": { "fullHeart4": { "opacity": 0 }, "heart4": { "scale": 1.073846 } } },
-        { "frame": 22.8, "values": { "fullHeart4": { "opacity": 0 }, "heart4": { "scale": 1 } } }
-      ],
-      "cues": []
-    },
-    {
-      "props": { "trailing": false },
-      "timeline": "lose5",
-      "size": [134, 22],
-      "duration": 22.8,
-      "samples": [
-        { "frame": 0, "values": { "fullHeart5": { "opacity": 1 }, "heart5": { "scale": 1 } } },
-        { "frame": 2.85, "values": { "fullHeart5": { "opacity": 0.759868 }, "heart5": { "scale": 1.187238 } } },
-        { "frame": 5.7, "values": { "fullHeart5": { "opacity": 0.215444 }, "heart5": { "scale": 1.341851 } } },
-        { "frame": 8.55, "values": { "fullHeart5": { "opacity": 0 }, "heart5": { "scale": 1.368677 } } },
-        { "frame": 11.4, "values": { "fullHeart5": { "opacity": 0 }, "heart5": { "scale": 1.357284 } } },
-        { "frame": 14.25, "values": { "fullHeart5": { "opacity": 0 }, "heart5": { "scale": 1.349968 } } },
-        { "frame": 17.1, "values": { "fullHeart5": { "opacity": 0 }, "heart5": { "scale": 1.237936 } } },
-        { "frame": 19.95, "values": { "fullHeart5": { "opacity": 0 }, "heart5": { "scale": 1.073846 } } },
-        { "frame": 22.8, "values": { "fullHeart5": { "opacity": 0 }, "heart5": { "scale": 1 } } }
       ],
       "cues": []
     }

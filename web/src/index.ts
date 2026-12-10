@@ -25,6 +25,7 @@ export {
   componentParts,
   componentState,
   componentTransition,
+  expandParts,
   layoutComponent,
   propScope,
   resolveProps,
@@ -33,12 +34,15 @@ export {
   type Look,
   type MachineEntry,
   type PartInfo,
+  type PartRepeat,
   type PropValue,
   type RawComponent,
+  type RawComponentTrack,
   type RawPart,
   type RawProp,
   type RawTransition,
   type TextMeasurer,
+  type TrackRepeat,
 } from "./component.js";
 export { checkComponent } from "./component-check.js";
 export { LIGHT, solidGeometry, VIEW_ELEVATION, type Affine, type SolidGeometry, type SolidSurface } from "./component-solid.js";

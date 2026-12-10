@@ -4,6 +4,7 @@ import { isObject, type Json, type JsonObject, type WorkspaceDocument } from "..
 import { ComponentTimelinePanel, componentTimelines } from "./ComponentTimeline.js";
 import { formatValue, parseValue } from "./fields.js";
 import { Icon } from "./icons.js";
+import { seekFrame, togglePlay } from "./playback.js";
 import { openMenu, openPalette, run, select, update, useStudio, type MenuItem } from "./store.js";
 
 const EASINGS = ["linear", "easeIn", "easeOut", "easeInOut", "quadOut", "spring(0.55)", "spring(0.8)", "hold"];
@@ -382,33 +383,113 @@ function StatesPanel({ document }: { document: WorkspaceDocument }): ReactElemen
   );
 }
 
-/** The resizable bottom panel: an animation's timeline (tracks + emitters + cues) or a component's states and transitions. */
+/** The resizable bottom panel: an animation's timeline (tracks + emitters + cues) or a component's states, transitions & inline timelines. */
 export function Bottom(): ReactElement | null {
-  const { documents, selection, area, bottomHeight, playbackSpeed, frame } = useStudio();
+  const { documents, selection, area, bottomHeight, playbackSpeed, frame, playing, loop, componentBottomTab } = useStudio();
   const document = selection.doc ? documents[selection.doc] : undefined;
   if (area === "theme") return null;
   if (!document) return <section className="bottom" style={{ height: 140 }} />;
 
-  const isCompTimeline = area === "animations" && document.kind === "component";
+  const compTimelineNames = document.kind === "component" ? Object.keys(componentTimelines(document)) : [];
+  const stateCount =
+    document.kind === "component" && isObject(document.raw.component) && isObject(document.raw.component.states)
+      ? Object.keys(document.raw.component.states).length
+      : 0;
+  const isInlineCompTimeline = area === "components" && document.kind === "component" && componentBottomTab === "timeline";
+  const isCompTimeline = (area === "animations" && document.kind === "component") || isInlineCompTimeline;
   const isComponent = document.kind === "component" && !isCompTimeline;
   const timeline = isCompTimeline
-    ? (selection.timeline ?? Object.keys(componentTimelines(document))[0])
+    ? (selection.timeline && compTimelineNames.includes(selection.timeline) ? selection.timeline : compTimelineNames[0])
     : (selection.timeline ?? Object.keys((document.raw.timelines as JsonObject | undefined) ?? {})[0] ?? "main");
 
   return (
     <section className="bottom" style={{ height: bottomHeight }}>
       <div className="bottom-resize" title="Drag to resize panel" onPointerDown={(e) => startResizeBottom(e, bottomHeight)} />
       <div className="bottom-head">
-        <Icon name={isComponent ? "state" : "timeline"} size={14} />
-        <b>{isComponent ? "States & Transitions" : "Timeline"}</b>
-        <span className="hint">
-          {isComponent
-            ? "Pick a state to edit overrides. Right-click a state to rename or duplicate."
-            : "Scrub ruler · Drag keys · Double-click a track to insert key"}
-        </span>
+        {area === "components" && document.kind === "component" ? (
+          <span className="seg small">
+            <button
+              className={componentBottomTab === "states" ? "on" : ""}
+              onClick={() => update({ componentBottomTab: "states", playing: false })}
+            >
+              <Icon name="state" size={11} /> States ({stateCount})
+            </button>
+            <button
+              className={componentBottomTab === "timeline" ? "on" : ""}
+              onClick={() => {
+                update({ componentBottomTab: "timeline", componentPreview: null, frame: 0, playing: false });
+                if (!selection.timeline && compTimelineNames[0]) {
+                  select({ timeline: compTimelineNames[0], track: null, key: null, cue: null });
+                }
+              }}
+            >
+              <Icon name="timeline" size={11} /> Timelines ({compTimelineNames.length})
+            </button>
+          </span>
+        ) : (
+          <>
+            <Icon name={isComponent ? "state" : "timeline"} size={14} />
+            <b>{isComponent ? "States & Transitions" : "Timeline"}</b>
+          </>
+        )}
+
+        {isInlineCompTimeline && compTimelineNames.length > 1 ? (
+          <span className="seg small" title="Switch active component timeline">
+            {compTimelineNames.slice(0, 5).map((tl) => (
+              <button
+                key={tl}
+                className={timeline === tl ? "on" : ""}
+                onClick={() => {
+                  update({ frame: 0, playing: false });
+                  select({ timeline: tl, track: null, key: null, cue: null });
+                }}
+              >
+                {tl}
+              </button>
+            ))}
+            {compTimelineNames.length > 5 ? (
+              <select
+                className="prop-select"
+                style={{ padding: "2px 6px", fontSize: 10.5 }}
+                value={timeline ?? ""}
+                onChange={(e) => {
+                  update({ frame: 0, playing: false });
+                  select({ timeline: e.target.value, track: null, key: null, cue: null });
+                }}
+              >
+                {compTimelineNames.map((tl) => (
+                  <option key={tl} value={tl}>
+                    {tl}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+          </span>
+        ) : (
+          <span className="hint">
+            {isComponent
+              ? "Pick a state to edit overrides. Right-click a state to rename or duplicate."
+              : "Scrub ruler · Drag keys · Double-click a track to insert key"}
+          </span>
+        )}
+
         <span className="spacer" />
+
         {!isComponent ? (
           <>
+            {isInlineCompTimeline && timeline ? (
+              <span className="bottom-transport">
+                <button className="t-btn" onClick={() => seekFrame(0)} title="Jump to start">
+                  <Icon name="skipStart" size={11} />
+                </button>
+                <button className={`t-btn primary${playing ? " active" : ""}`} onClick={togglePlay} title="Play / Pause (Space)">
+                  <Icon name={playing ? "pause" : "play"} size={11} />
+                </button>
+                <button className={`t-btn${loop ? " active" : ""}`} onClick={() => update({ loop: !loop })} title="Loop playback">
+                  <Icon name="loop" size={11} />
+                </button>
+              </span>
+            ) : null}
             <span className="seg small" title="Playback speed">
               {SPEEDS.map((spd) => (
                 <button key={spd} className={playbackSpeed === spd ? "on" : ""} onClick={() => update({ playbackSpeed: spd })}>
@@ -431,6 +512,10 @@ export function Bottom(): ReactElement | null {
                   + Track
                 </button>
               </>
+            ) : isInlineCompTimeline ? (
+              <button className="chip" onClick={() => openPalette("component.addTimeline", { doc: document.name, duration: 60 })}>
+                + Timeline
+              </button>
             ) : null}
           </>
         ) : null}
@@ -441,7 +526,7 @@ export function Bottom(): ReactElement | null {
           <ComponentTimelinePanel document={document} name={timeline} />
         ) : (
           <div className="note" style={{ padding: 16 }}>
-            No timelines yet.
+            No timelines yet. Click <b>+ Timeline</b> to add one for pops, shakes, or reveal animations.
           </div>
         )
       ) : isComponent ? (

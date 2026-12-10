@@ -5,6 +5,8 @@ export interface Playable {
   readonly frame: number;
   readonly duration?: number;
   readonly fps?: number;
+  /** When true, loops automatically even if the user's global Loop toggle is off. */
+  readonly loop?: boolean;
   play(from: number, onEnd: () => void): void;
   pause(): void;
   show(frame: number): void;
@@ -80,7 +82,7 @@ function startPlayback(fromFrame: number): void {
       const speed = current().playbackSpeed || 1;
       currentFrame += dt * fps * speed;
       if (currentFrame >= duration) {
-        if (current().loop) {
+        if (current().loop || playable.loop) {
           currentFrame = currentFrame % duration;
         } else {
           currentFrame = duration;

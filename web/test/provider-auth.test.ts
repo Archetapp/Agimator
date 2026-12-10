@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { maskSecret, parseLoginHints, ProviderAuthManager } from "../../tools/bba/provider-auth.js";
+import { maskSecret, parseAntigravityGeminiModels, parseLoginHints, ProviderAuthManager } from "../../tools/bba/provider-auth.js";
 import { normalizeToolName, sanitizeGeminiSchema } from "../../tools/bba/provider-runners.js";
 
 test("maskSecret hides middle characters while keeping prefix and suffix", () => {
@@ -15,6 +15,20 @@ test("parseLoginHints extracts OAuth URL and device code from CLI output", () =>
   const hints = parseLoginHints("Open https://auth.openai.com/activate?foo=bar and enter code ABCD-1234 to finish.");
   assert.equal(hints.url, "https://auth.openai.com/activate?foo=bar");
   assert.equal(hints.code, "ABCD-1234");
+});
+
+test("parseAntigravityGeminiModels extracts Gemini models and skips internal orchestrators", () => {
+  const sample = [
+    "\r⠋ Fetching available models...\rgemini-4-neon-high             Gemini 4 Neon (High)",
+    "gemini-4-carbon-medium         Gemini 4 Carbon (Medium)",
+    "gemini-pro-orchestrator-neon   Orchestrator (Neon)",
+    "claude-opus-5-5-high           Claude Opus 5.5 (High)",
+  ].join("\n");
+  const models = parseAntigravityGeminiModels(sample);
+  assert.deepEqual(models, [
+    { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" },
+    { id: "gemini-4-carbon-medium", label: "Gemini 4 Carbon (Medium)" },
+  ]);
 });
 
 test("normalizeToolName strips MCP server prefixes", () => {

@@ -835,6 +835,7 @@ final class BBAScene3DGraph {
 @MainActor
 public final class BBAScene3DView: SCNView {
   private let graph = BBAScene3DGraph()
+  weak var debugController: BBAScene3DController?
 
   #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   public override init(frame frameRect: NSRect, options: [String: Any]? = nil) {
@@ -1267,6 +1268,7 @@ public struct BBAScene3DRepresentable: NSViewRepresentable {
 
   public func makeNSView(context: Context) -> BBAScene3DView {
     let view = BBAScene3DView(frame: .zero)
+    view.debugController = controller
     context.coordinator.controller = controller
     context.coordinator.view = view
     view.configure(scene3d: controller.scene3d)
@@ -1283,6 +1285,7 @@ public struct BBAScene3DRepresentable: NSViewRepresentable {
   }
 
   public func updateNSView(_ nsView: BBAScene3DView, context: Context) {
+    nsView.debugController = controller
     context.coordinator.controller = controller
     for (slot, color) in colorSlots { nsView.setSlotColor(color, for: slot) }
     for (slot, img) in imageSlots { nsView.setSlotImage(img, for: slot) }
@@ -1338,6 +1341,7 @@ public struct BBAScene3DRepresentable: UIViewRepresentable {
 
   public func makeUIView(context: Context) -> BBAScene3DView {
     let view = BBAScene3DView(frame: .zero)
+    view.debugController = controller
     context.coordinator.controller = controller
     context.coordinator.view = view
     view.configure(scene3d: controller.scene3d)
@@ -1354,6 +1358,7 @@ public struct BBAScene3DRepresentable: UIViewRepresentable {
   }
 
   public func updateUIView(_ uiView: BBAScene3DView, context: Context) {
+    uiView.debugController = controller
     context.coordinator.controller = controller
     for (slot, color) in colorSlots { uiView.setSlotColor(color, for: slot) }
     for (slot, img) in imageSlots { uiView.setSlotImage(img, for: slot) }

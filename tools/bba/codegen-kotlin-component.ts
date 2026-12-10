@@ -12,6 +12,8 @@ function kotlinType(name: string, prop: RawProp): string {
       return "Boolean";
     case "enum":
       return typeName(name);
+    case "list":
+      return `List<${typeName(name)}>`;
   }
 }
 
@@ -25,6 +27,10 @@ function kotlinDefault(name: string, prop: RawProp): string {
       return String(prop.default ?? false);
     case "enum":
       return `${typeName(name)}.${entryName(String(prop.default ?? prop.values![0]))}`;
+    case "list": {
+      const items = Array.isArray(prop.default) ? prop.default : [];
+      return items.length === 0 ? "emptyList()" : `listOf(${items.map((item) => `${typeName(name)}.${entryName(String(item))}`).join(", ")})`;
+    }
   }
 }
 
@@ -39,6 +45,8 @@ function propValue(name: string, prop: RawProp): string {
       return `PropValue.Bool(${field})`;
     case "enum":
       return `PropValue.Text(${field}.id)`;
+    case "list":
+      return `PropValue.ListValue(${field}.map { it.id })`;
   }
 }
 
@@ -72,7 +80,7 @@ export function kotlinComponentSource(doc: Document, sourcePath: string, sourceT
     "    val document: Document by lazy { AnimatorLibrary.bundled(NAME) }",
     "",
     ...props
-      .filter(([, prop]) => prop.type === "enum")
+      .filter(([, prop]) => prop.type === "enum" || prop.type === "list")
       .flatMap(([name, prop]) => nameEnum(typeName(name), prop.doc ?? `Values of \`${name}\`.`, prop.values!.map((value) => [value, undefined]))),
     ...nameEnum("StateName", "The component's states, for `forcedState`.", Object.keys(component.states).map((state) => [state, undefined])),
     ...nameEnum("EventName", "Events the component sends.", Object.keys(component.events ?? {}).map((event) => [event, component.events![event]!.doc])),

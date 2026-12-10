@@ -1,0 +1,66 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "repeat",
+  "doc": "Repeated parts, conditional layout presence (present), list enum props with {i} indexed variants, and parameterized / repeated component timeline tracks.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "total": { "type": "number", "default": 3 },
+      "outcomes": { "type": "list", "values": ["empty", "right", "wrong"], "default": [] }
+    },
+    "width": "fill",
+    "height": 20,
+    "parts": {
+      "row": {
+        "type": "group",
+        "stack": "row",
+        "gap": 5,
+        "height": 10,
+        "children": {
+          "seg{i}": {
+            "repeat": { "count": 5, "from": 1, "as": "i" },
+            "type": "group",
+            "height": 10,
+            "present": "step(i - 0.5, total)",
+            "children": {
+              "fill{i}": {
+                "type": "rect",
+                "cornerRadius": 5,
+                "fill": "token:shared.status.feedback.success",
+                "opacity": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": {
+      "outcomes": {
+        "right": { "fill{i}.opacity": 1 },
+        "wrong": { "fill{i}.opacity": 1, "fill{i}.fill": "token:shared.status.feedback.error" }
+      }
+    },
+    "states": { "idle": {} },
+    "machine": [{ "state": "idle" }],
+    "timelines": {
+      "fill": {
+        "duration": 20,
+        "params": { "index": { "default": 1 } },
+        "tracks": [{ "part": "fill{index}", "field": "scaleX", "keys": [[0, 0, "linear"], [20, 1]] }]
+      },
+      "shift": {
+        "duration": 20,
+        "tracks": [
+          {
+            "repeat": { "from": 1, "to": "total - 1", "as": "i" },
+            "part": "seg{i}",
+            "field": "translateX",
+            "keys": [[0, "i * 10", "linear"], [20, 0]]
+          },
+          { "part": "seg{total}", "field": "opacity", "keys": [[0, 0, "linear"], [20, 1]] }
+        ]
+      }
+    }
+  }
+}

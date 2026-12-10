@@ -5,7 +5,7 @@ import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkDocument, checkTheme } from "../../web/src/index.js";
 import { AgentSession, CommandError, History, createRegistry, validateWidget, type Json, type JsonObject, type StagedSummary, type WorkspaceDocument } from "../../studio/core/index.js";
-import { documentPath, loadWorkspace, saveDocuments, saveTheme } from "../../studio/core/files.js";
+import { documentPath, loadWorkspace, resolveWorkspaceRoot, saveDocuments, saveTheme } from "../../studio/core/files.js";
 import { agentBriefForDocument, agentBriefForWorkspace } from "./agent-export.js";
 import { kotlinComponentSource } from "./codegen-kotlin-component.js";
 import { kotlinScene3DSource } from "./codegen-kotlin-scene3d.js";
@@ -18,6 +18,7 @@ import { typescriptScene3DSource } from "./codegen-ts-scene3d.js";
 import { typescriptSource } from "./codegen-ts.js";
 import { formatDocumentText } from "./format.js";
 import { AgentChat, sanitizeAttachments, type ChatAttachment } from "./agent-chat.js";
+import { captureLiveApp, discoverHostDevices, LiveClientRegistry, type LiveCaptureReport } from "./live-app.js";
 import { isProviderId, type AuthMethod } from "./provider-auth.js";
 
 /**
@@ -29,8 +30,9 @@ import { isProviderId, type AuthMethod } from "./provider-auth.js";
  * Listens on 127.0.0.1 only.
  */
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const CLI = join(ROOT, "build/tools/bba/cli.js");
+const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const ROOT = resolveWorkspaceRoot(PACKAGE_ROOT);
+const CLI = join(PACKAGE_ROOT, "build/tools/bba/cli.js");
 const PORT = Number(process.env.BBA_EDITOR_PORT ?? 4142);
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -49,7 +51,9 @@ let savedTheme = workspace.theme ? JSON.stringify(workspace.theme) : null;
 const themeUndo: Array<{ label: string; before: JsonObject; after: JsonObject }> = [];
 const themeRedo: Array<{ label: string; before: JsonObject; after: JsonObject }> = [];
 const editors = new Set<ServerResponse>();
-const devices = new Set<ServerResponse>();
+const liveClients = new LiveClientRegistry((clients) => {
+  event(editors, "live", { listeners: clients.length, clients });
+});
 const chat = new AgentChat(
   ROOT,
   (payload) => event(editors, "chat", payload),
@@ -59,6 +63,24 @@ const chat = new AgentChat(
     onThreadsChange: (threads) => event(editors, "threads", threads),
   },
 );
+
+function allowedCorsOrigin(origin: string | undefined): string | null {
+  if (!origin) return null;
+  if (origin === "https://agimator.com" || origin === "https://www.agimator.com") return origin;
+  if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) return origin;
+  if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin)) return origin;
+  return null;
+}
+
+function applyCorsHeaders(request: IncomingMessage, response: ServerResponse): void {
+  const origin = allowedCorsOrigin(request.headers.origin);
+  if (!origin) return;
+  response.setHeader("Access-Control-Allow-Origin", origin);
+  response.setHeader("Vary", "Origin");
+  response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  response.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  response.setHeader("Access-Control-Allow-Private-Network", "true");
+}
 
 function send(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { "Content-Type": TYPES[".json"]!, "Cache-Control": "no-store" });
@@ -103,7 +125,7 @@ function changed(names: string[], source: string): Record<string, WorkspaceDocum
   for (const name of names) documents[name] = workspace.get(name) ?? null;
   event(editors, "workspace", { source, documents, ...status() });
   for (const document of Object.values(documents)) {
-    if (document) event(devices, "document", { name: document.name, text: formatDocumentText(JSON.stringify(document.raw)), saved: false });
+    if (document) liveClients.broadcast("document", { name: document.name, text: formatDocumentText(JSON.stringify(document.raw)), saved: false });
   }
   return documents;
 }
@@ -164,7 +186,7 @@ function save(): { status: number; body: unknown } {
   }
   for (const name of docNames) {
     const document = workspace.get(name);
-    if (document) event(devices, "document", { name, text: formatDocumentText(JSON.stringify(document.raw)), saved: true });
+    if (document) liveClients.broadcast("document", { name, text: formatDocumentText(JSON.stringify(document.raw)), saved: true });
   }
   event(editors, "workspace", { source: "save", documents: {}, theme: workspace.theme, ...status() });
   return { status: 200, body: { saved: paths.map((path) => path.slice(ROOT.length + 1)), output, theme: workspace.theme, ...status() } };
@@ -179,8 +201,8 @@ function stream(request: IncomingMessage, response: ServerResponse, targets: Set
 
 function serveStatic(path: string, response: ServerResponse): void {
   const relative = path === "/" ? "studio/app/index.html" : path.slice(1);
-  const file = normalize(join(ROOT, relative));
-  const allowed = ["studio/app", "preview/stages"].some((folder) => file.startsWith(join(ROOT, folder)));
+  const file = normalize(join(PACKAGE_ROOT, relative));
+  const allowed = ["studio/app", "preview/stages"].some((folder) => file.startsWith(join(PACKAGE_ROOT, folder)));
   if (!allowed || !existsSync(file)) {
     response.writeHead(404).end("Not found");
     return;
@@ -194,7 +216,7 @@ function exportContent(url: URL): { status: number; filename?: string; contentTy
   const docName = url.searchParams.get("doc");
   const pkgVersion = (() => {
     try {
-      return String((JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version?: string }).version ?? "0.1.0");
+      return String((JSON.parse(readFileSync(join(PACKAGE_ROOT, "package.json"), "utf8")) as { version?: string }).version ?? "0.1.0");
     } catch {
       return "0.1.0";
     }
@@ -281,12 +303,63 @@ function exportContent(url: URL): { status: number; filename?: string; contentTy
 }
 
 async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  applyCorsHeaders(request, response);
   const url = new URL(request.url ?? "/", "http://localhost");
   const path = url.pathname;
   const method = request.method ?? "GET";
-  if (path === "/live" && method === "GET") return stream(request, response, devices, { animations: workspace.names() });
+  if (method === "OPTIONS") {
+    response.writeHead(204);
+    response.end();
+    return;
+  }
+  if (path === "/live" && method === "GET") {
+    liveClients.add(request, response, { animations: workspace.names() });
+    return;
+  }
   if (path === "/api/events" && method === "GET") return stream(request, response, editors, status());
-  if (path === "/api/live/status") return send(response, 200, { listeners: devices.size });
+  if (path === "/api/live/status" && method === "GET") {
+    const clients = liveClients.list();
+    if (url.searchParams.get("discover") === "1") {
+      const { simulators, android } = await discoverHostDevices();
+      return send(response, 200, { listeners: clients.length, clients, simulators, android });
+    }
+    return send(response, 200, { listeners: clients.length, clients });
+  }
+  if (path === "/api/live/apps" && method === "GET") {
+    const clients = liveClients.list();
+    const { simulators, android } = await discoverHostDevices();
+    return send(response, 200, { listeners: clients.length, clients, simulators, android });
+  }
+  if (path === "/api/live/report" && method === "POST") {
+    let report: LiveCaptureReport;
+    try {
+      report = JSON.parse(await readBody(request)) as LiveCaptureReport;
+    } catch {
+      return send(response, 400, { error: "Not JSON" });
+    }
+    if (!report || typeof report.requestId !== "string" || !report.requestId) {
+      return send(response, 400, { error: "requestId is required" });
+    }
+    const matched = liveClients.resolveReport(report);
+    return send(response, matched ? 200 : 404, { ok: matched });
+  }
+  if (path === "/api/live/capture" && method === "POST") {
+    let body: { target?: string; doc?: string; maxWidth?: number; includeHierarchy?: boolean; timeoutMs?: number } = {};
+    try {
+      const raw = await readBody(request);
+      if (raw.trim()) body = JSON.parse(raw) as typeof body;
+    } catch {
+      return send(response, 400, { error: "Not JSON" });
+    }
+    const result = await captureLiveApp(liveClients, {
+      ...(typeof body.target === "string" && body.target.trim() ? { target: body.target.trim() } : {}),
+      ...(typeof body.doc === "string" && body.doc.trim() ? { doc: body.doc.trim() } : {}),
+      ...(typeof body.maxWidth === "number" ? { maxWidth: body.maxWidth } : {}),
+      ...(typeof body.includeHierarchy === "boolean" ? { includeHierarchy: body.includeHierarchy } : {}),
+      ...(typeof body.timeoutMs === "number" ? { timeoutMs: body.timeoutMs } : {}),
+    });
+    return send(response, result.ok ? 200 : 404, result);
+  }
   if (path === "/api/workspace" && method === "GET") return send(response, 200, snapshot());
   if (path === "/api/export" && method === "GET") {
     const exported = exportContent(url);
@@ -421,12 +494,12 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const messageText = trimmed || "Use the attached reference image(s) to guide your design.";
     if (chat.busy) {
       const outcome = chat.steer(messageText, body.context ?? "nothing selected", attachments);
-      return send(response, 202, { steered: true, ...outcome });
+      return send(response, 202, { steered: true, attachmentsCount: attachments.length, ...outcome });
     }
     const { availability } = await chat.refreshAvailability(false);
     if (!availability.available) return send(response, 503, { error: availability.reason });
     void chat.send(messageText, body.context ?? "nothing selected", attachments);
-    return send(response, 202, { started: true });
+    return send(response, 202, { started: true, attachmentsCount: attachments.length });
   }
   if (path === "/api/agent/widget" && method === "POST") {
     const parsed = JSON.parse(await readBody(request)) as { widget?: unknown };
@@ -456,8 +529,8 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const { doc } = JSON.parse(await readBody(request)) as { doc?: string };
     const document = doc ? workspace.get(doc) : undefined;
     if (!document) return send(response, 404, { error: `No document named "${String(doc)}"` });
-    event(devices, "document", { name: document.name, text: formatDocumentText(JSON.stringify(document.raw)), saved: false });
-    return send(response, 200, { listeners: devices.size });
+    liveClients.broadcast("document", { name: document.name, text: formatDocumentText(JSON.stringify(document.raw)), saved: false });
+    return send(response, 200, { listeners: liveClients.size });
   }
   if (path === "/api/theme" && method === "POST") {
     let body: { theme?: JsonObject; label?: string };
@@ -510,12 +583,15 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 }
 
 setInterval(() => {
-  for (const target of [...editors, ...devices]) target.write(": keep-alive\n\n");
+  for (const target of editors) target.write(": keep-alive\n\n");
+  liveClients.keepAlive();
 }, 15000);
 
 createServer((request, response) => {
   handle(request, response).catch((error: unknown) => send(response, 500, { error: String(error) }));
 }).listen(PORT, "127.0.0.1", () => {
-  console.log(`Agimator Studio on http://127.0.0.1:${PORT}/ (devices listen at /live)`);
+  console.log(`Agimator Studio bridge ready on http://127.0.0.1:${PORT}/`);
+  console.log(`  Open hosted: https://agimator.com/studio?bridge=http://127.0.0.1:${PORT}`);
+  console.log(`  Open local:  http://127.0.0.1:${PORT}/  (devices listen at /live)`);
 });
 

@@ -148,6 +148,7 @@ export interface ResolvedExecution {
   model: string;
   apiKey?: string;
   cliPath?: string;
+  cliKind?: "antigravity" | "gemini";
   googleCloudProject?: string;
   detail: string;
 }
@@ -191,11 +192,42 @@ export async function findExecutable(command: string, extraPaths: string[]): Pro
   return null;
 }
 
+const ANTIGRAVITY_EXTRA_PATHS = [
+  join(homedir(), ".local/bin/agy"),
+  "/opt/homebrew/bin/agy",
+  "/usr/local/bin/agy",
+];
+
+const ANTIGRAVITY_DEFAULT_MODELS: ProviderModelOption[] = [
+  { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" },
+  { id: "gemini-4-neon-medium", label: "Gemini 4 Neon (Medium)" },
+  { id: "gemini-4-carbon-medium", label: "Gemini 4 Carbon (Medium)" },
+  { id: "gemini-4-hydrogen-high", label: "Gemini 4 Hydrogen (High)" },
+  { id: "gemini-4-hydrogen-medium", label: "Gemini 4 Hydrogen (Medium)" },
+];
+
+/** Parses `agy models` stdout into Gemini model options for the Google provider. */
+export function parseAntigravityGeminiModels(output: string): ProviderModelOption[] {
+  const models: ProviderModelOption[] = [];
+  for (const rawLine of output.split(/[\r\n]+/)) {
+    const line = rawLine.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "").trim();
+    const match = /^(gemini-\S+)\s{2,}(.+)$/.exec(line);
+    if (!match) continue;
+    const id = match[1]!.trim();
+    const label = match[2]!.trim();
+    if (id.includes("orchestrator")) continue;
+    models.push({ id, label });
+  }
+  return models;
+}
+
 interface AccountProbeResult {
   cliInstalled: boolean;
   cliPath: string | null;
   loggedIn: boolean;
   detail: string | null;
+  cliKind?: "antigravity" | "gemini";
+  models?: ProviderModelOption[];
 }
 
 async function probeClaudeAccount(): Promise<AccountProbeResult> {
@@ -240,7 +272,67 @@ async function probeChatGptAccount(): Promise<AccountProbeResult> {
   }
 }
 
+function detectLocalGoogleCloudProject(): string | undefined {
+  const geminiEnvPath = join(homedir(), ".gemini", ".env");
+  if (existsSync(geminiEnvPath)) {
+    try {
+      const content = readFileSync(geminiEnvPath, "utf8");
+      const match = /^\s*(?:export\s+)?GOOGLE_CLOUD_PROJECT(?:_ID)?\s*=\s*["']?([^"'\s#]+)["']?/m.exec(content);
+      if (match?.[1]) return match[1].trim();
+    } catch {
+      // Ignore unreadable file
+    }
+  }
+  const gcloudConfigPath = join(homedir(), ".config", "gcloud", "configurations", "config_default");
+  if (existsSync(gcloudConfigPath)) {
+    try {
+      const content = readFileSync(gcloudConfigPath, "utf8");
+      const match = /^\s*project\s*=\s*(\S+)/m.exec(content);
+      if (match?.[1]) return match[1].trim();
+    } catch {
+      // Ignore unreadable file
+    }
+  }
+  return undefined;
+}
+
 async function probeGoogleAccount(): Promise<AccountProbeResult> {
+  // Prefer Google Antigravity CLI (`agy`) when installed & signed in — works directly with Google account quota without needing GOOGLE_CLOUD_PROJECT.
+  const agyPath = await findExecutable("agy", ANTIGRAVITY_EXTRA_PATHS);
+  if (agyPath) {
+    try {
+      const { stdout } = await execFileAsync(agyPath, ["usage", "--json"], { timeout: 6000 });
+      const parsed = JSON.parse(stdout.trim()) as {
+        status?: string;
+        command?: {
+          data?: {
+            groups?: Array<{
+              name?: string;
+              buckets?: Array<{ id?: string; remaining_fraction?: number }>;
+            }>;
+          };
+        };
+      };
+      if (parsed.status === "SUCCESS") {
+        const geminiGroup = parsed.command?.data?.groups?.find((g) => /gemini/i.test(g.name ?? ""));
+        const weekly = geminiGroup?.buckets?.find((b) => b.id?.includes("weekly"));
+        const pct = typeof weekly?.remaining_fraction === "number" ? Math.round(weekly.remaining_fraction * 100) : null;
+        const detail = pct !== null ? `Antigravity · ${pct}% weekly` : "Antigravity";
+        let models = ANTIGRAVITY_DEFAULT_MODELS;
+        try {
+          const modelsOut = await execFileAsync(agyPath, ["models"], { timeout: 6000 });
+          const discovered = parseAntigravityGeminiModels(modelsOut.stdout);
+          if (discovered.length > 0) models = discovered;
+        } catch {
+          // Use default Antigravity Gemini model list
+        }
+        return { cliInstalled: true, cliPath: agyPath, loggedIn: true, detail, cliKind: "antigravity", models };
+      }
+    } catch {
+      // Fall through to Gemini CLI probe below
+    }
+  }
+
   const cliPath = await findExecutable(PROVIDER_CATALOG.google.cliCommand, PROVIDER_CATALOG.google.cliExtraPaths);
   const geminiDir = join(homedir(), ".gemini");
   const oauthPath = join(geminiDir, "oauth_creds.json");
@@ -269,7 +361,13 @@ async function probeGoogleAccount(): Promise<AccountProbeResult> {
     }
   }
   if (loggedIn && !detail) detail = "Google account";
-  return { cliInstalled: Boolean(cliPath), cliPath, loggedIn: Boolean(cliPath && loggedIn), detail: cliPath && loggedIn ? detail : null };
+  if (cliPath && loggedIn) {
+    return { cliInstalled: true, cliPath, loggedIn: true, detail, cliKind: "gemini" };
+  }
+  if (agyPath) {
+    return { cliInstalled: true, cliPath: agyPath, loggedIn: false, detail: null, cliKind: "antigravity", models: ANTIGRAVITY_DEFAULT_MODELS };
+  }
+  return { cliInstalled: Boolean(cliPath), cliPath, loggedIn: false, detail: null, cliKind: "gemini" };
 }
 
 export interface ProviderAuthOptions {
@@ -391,17 +489,31 @@ export class ProviderAuthManager {
     else if (accountReady) activeMethod = "account";
     else if (apiConfigured) activeMethod = "api_key";
 
-    const googleCloudProject = stored.googleCloudProject ?? process.env.GOOGLE_CLOUD_PROJECT ?? process.env.GOOGLE_CLOUD_PROJECT_ID;
+    const googleCloudProject =
+      stored.googleCloudProject ??
+      process.env.GOOGLE_CLOUD_PROJECT ??
+      process.env.GOOGLE_CLOUD_PROJECT_ID ??
+      detectLocalGoogleCloudProject();
+
+    const useAntigravityModels = id === "google" && probe.cliKind === "antigravity" && activeMethod !== "api_key";
+    const models = useAntigravityModels
+      ? (probe.models && probe.models.length > 0 ? probe.models : ANTIGRAVITY_DEFAULT_MODELS)
+      : entry.models;
+    const storedModel = stored.model?.trim() || "";
+    const resolvedModel =
+      storedModel && (!useAntigravityModels || models.some((m) => m.id === storedModel))
+        ? storedModel
+        : (models[0]?.id ?? entry.defaultModel);
 
     return {
       id,
       label: entry.label,
-      vendor: entry.vendor,
+      vendor: useAntigravityModels ? "Antigravity" : entry.vendor,
       connected: activeMethod !== null,
       activeMethod,
       preferredMethod: preferred,
-      model: stored.model?.trim() || entry.defaultModel,
-      models: entry.models,
+      model: resolvedModel,
+      models,
       account: {
         cliInstalled: probe.cliInstalled,
         loggedIn: probe.loggedIn,
@@ -436,6 +548,7 @@ export class ProviderAuthManager {
         method: "account",
         model: status.model,
         cliPath: probe.cliPath,
+        ...(probe.cliKind ? { cliKind: probe.cliKind } : {}),
         googleCloudProject: status.extra.googleCloudProject,
         detail: probe.detail ? `${status.label} (${probe.detail})` : `${status.label} account`,
       };
@@ -504,7 +617,7 @@ export class ProviderAuthManager {
       await execFileAsync(probe.cliPath, ["auth", "logout"], { timeout: 6000 }).catch(() => undefined);
     } else if (provider === "chatgpt" && probe?.cliPath) {
       await execFileAsync(probe.cliPath, ["logout"], { timeout: 6000 }).catch(() => undefined);
-    } else if (provider === "google") {
+    } else if (provider === "google" && probe?.cliKind !== "antigravity") {
       const oauthPath = join(homedir(), ".gemini/oauth_creds.json");
       if (existsSync(oauthPath)) rmSync(oauthPath, { force: true });
     }
@@ -561,6 +674,18 @@ export class ProviderAuthManager {
         provider,
         status: "success",
         message: `Connected to ${entry.label}${probe.detail ? ` (${probe.detail})` : ""}.`,
+        startedAt: Date.now(),
+      };
+      this.notify();
+      return this.snapshot();
+    }
+
+    if (provider === "google" && probe.cliKind === "antigravity") {
+      this.activeLogin = {
+        id: `login_${Date.now().toString(36)}`,
+        provider,
+        status: "error",
+        message: "Run `agy` in a terminal to sign in or switch your Antigravity Google account, then click Refresh.",
         startedAt: Date.now(),
       };
       this.notify();

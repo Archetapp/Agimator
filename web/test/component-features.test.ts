@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import {
   applyComponentTimeline,
   checkDocument,
   componentLooks,
+  componentParts,
   componentTimelineCues,
   layoutComponent,
+  loadDocument,
   prepareScene,
   prepareComponentTimeline,
   resolveColorRef,
@@ -285,4 +290,51 @@ test("perspective grows the edge a tilt brings toward the viewer and shrinks the
   assert.ok(width(1.2) < 37);
   const flat = solidGeometry(40, 16, [0, 0, 0, 0], 0.5, 1, 0, 0, -1.2, 0, 0.02, false);
   assert.deepEqual(flat.perspective, [0, 0]);
+});
+
+test("repeated parts, present, list props and parameterized timelines drive levelProgressBar and healthHearts", () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const bar = loadDocument(readFileSync(join(root, "components/levelProgressBar.bba.json"), "utf8")).component!;
+  assert.deepEqual(Object.keys(bar.timelines ?? {}), ["advance", "fill", "repair"]);
+  assert.equal(componentParts(bar).has("fill20"), true);
+
+  const barProps = resolveProps(bar, { total: 5, outcomes: ["right", "wrong"] });
+  const barLayout = layoutComponent(bar, barProps, [320, 44], () => [0, 0]);
+  // 5 segments across 320pt with 5pt gaps => (320 - 20) / 5 = 60pt each
+  assert.deepEqual(barLayout.frames.seg1, [0, 0, 60, 10]);
+  assert.deepEqual(barLayout.frames.seg2, [65, 0, 60, 10]);
+  assert.deepEqual(barLayout.frames.seg5, [260, 0, 60, 10]);
+  assert.deepEqual(barLayout.frames.seg6, [0, 0, 0, 0]);
+
+  const colors = (token: string): RGBA =>
+    token === "shared.status.feedback.error" ? [1, 0, 0, 1] : token === "shared.status.feedback.success" ? [0, 1, 0, 1] : [0.5, 0.5, 0.5, 1];
+  const barLooks = componentLooks(bar, barProps, "idle", colors);
+  assert.equal(barLooks.fill1!.opacity, 1);
+  assert.deepEqual(barLooks.fill1!.fill, [0, 1, 0, 1]);
+  assert.equal(barLooks.fill2!.opacity, 1);
+  assert.deepEqual(barLooks.fill2!.fill, [1, 0, 0, 1]);
+  assert.equal(barLooks.fill3!.opacity, 0);
+  assert.equal(barLooks.seg6!.opacity, 0);
+
+  const fill3 = prepareComponentTimeline(bar, barProps, "fill", 60, { index: 3 }, [320, 44]);
+  assert.deepEqual(fill3.tracks.map((t) => `${t.target}.${t.prop}`), ["fill3.scaleX", "fill3.opacity"]);
+  const fillOutOfRange = prepareComponentTimeline(bar, barProps, "fill", 60, { index: 99 }, [320, 44]);
+  assert.equal(fillOutOfRange.tracks.length, 0);
+
+  const repair5 = prepareComponentTimeline(bar, barProps, "repair", 60, {}, [320, 44]);
+  const r0 = sampleComponentTimeline(repair5, 0);
+  assert.ok(Math.abs(r0.capsule1!.scaleX! - (305 / 4) / (300 / 5)) < 1e-6);
+  assert.ok(Math.abs(r0.capsule2!.translateX! - (305 / 4 - 300 / 5)) < 1e-6);
+  assert.ok(Math.abs(r0.capsule4!.translateX! - 3 * (305 / 4 - 300 / 5)) < 1e-6);
+  assert.equal(r0.capsule5!.scale, 0.1);
+  assert.equal(r0.capsule5!.opacity, 0);
+
+  const hearts = loadDocument(readFileSync(join(root, "components/healthHearts.bba.json"), "utf8")).component!;
+  assert.deepEqual(Object.keys(hearts.timelines ?? {}), ["lose"]);
+  const h3 = layoutComponent(hearts, resolveProps(hearts, { count: 3, full: 2 }), [320, 44], () => [0, 0]);
+  assert.deepEqual(h3.size, [78, 22]);
+  assert.deepEqual(h3.frames.heart3, [56, 0, 22, 22]);
+  assert.deepEqual(h3.frames.heart4, [0, 0, 0, 0]);
+  const lose2 = prepareComponentTimeline(hearts, resolveProps(hearts, { count: 5, full: 2 }), "lose", 60, { index: 2 });
+  assert.deepEqual(lose2.tracks.map((t) => `${t.target}.${t.prop}`), ["fullHeart2.opacity", "heart2.scale"]);
 });

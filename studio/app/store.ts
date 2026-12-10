@@ -3,6 +3,16 @@ import { checkTheme, type Appearance, type Theme } from "../../web/src/index.js"
 import { findPart, isObject, Workspace, type AgentWidget, type ArgSpec, type Json, type JsonObject, type StagedSummary, type WorkspaceDocument } from "../core/index.js";
 import { agentBriefForDocument, agentBriefForWorkspace } from "../../tools/bba/agent-export.js";
 import { formatDocumentText } from "../../tools/bba/format.js";
+import { BrowserSandbox } from "./browser-sandbox.js";
+import { revealPartProps } from "./component-preview.js";
+
+/** Where Studio's workspace & MCP bridge live: same-origin local server, connected loopback bridge (from agimator.com/studio), or in-browser sandbox. */
+export interface BridgeConnection {
+  mode: "local-server" | "bridge" | "sandbox";
+  url: string;
+  connecting: boolean;
+  error: string | null;
+}
 
 /** A command as the server describes it (everything but `run`). */
 export interface CommandSpec {
@@ -153,8 +163,21 @@ export interface DockState {
   threads: ChatThreadSummary[];
 }
 
+/** Live inline playback state for previewing a component's timeline directly on the Components canvas. */
+export interface ComponentTimelinePreview {
+  doc: string;
+  timeline: string;
+  playing: boolean;
+  loop: boolean;
+  /** Monotonic trigger id so clicking Play again immediately restarts from frame 0. */
+  runId: number;
+  /** When set, plays only on the matching variant tile in Group view; null plays on every visible surface. */
+  targetKey: string | null;
+}
+
 export interface StudioState {
   loaded: boolean;
+  connection: BridgeConnection;
   documents: Record<string, WorkspaceDocument>;
   theme: Theme | null;
   themeRaw: JsonObject | null;
@@ -200,6 +223,18 @@ export interface StudioState {
     toState: string | null;
     action: string | null;
   };
+  /** Components canvas view: single Light+Dark artboards with drag handles, or Group grid showing all variants at once. */
+  componentViewMode: "single" | "group";
+  /** Per-component selected axis key (`prop:<name>` or `state`) when in Group view. */
+  componentGroupAxis: Record<string, string>;
+  /** Surface appearance in Group view: Light, Dark, or split Light+Dark tiles. */
+  componentGroupAppearance: "both" | "light" | "dark";
+  /** Zoom multiplier on Components canvas (`null` = Auto: 2× for small icons <=48pt, 1× otherwise). */
+  componentZoom: number | null;
+  /** Which tab is shown in the bottom panel when editing a component in the Components workspace. */
+  componentBottomTab: "states" | "timeline";
+  /** Active in-place timeline preview on the Components canvas (without leaving Components). */
+  componentPreview: ComponentTimelinePreview | null;
 }
 
 const EMPTY_SELECTION: Selection = { doc: null, part: null, node: null, state: null, timeline: null, track: null, key: null, cue: null };
@@ -226,6 +261,9 @@ export interface PersistedStudioView {
   playbackSpeed?: number;
   followAgent?: boolean;
   scene3dStage?: StudioState["scene3dStage"];
+  componentViewMode?: "single" | "group";
+  componentGroupAppearance?: "both" | "light" | "dark";
+  componentZoom?: number | null;
 }
 
 function asNullableString(value: unknown): string | null {
@@ -270,6 +308,13 @@ export function readPersistedView(storage?: Pick<Storage, "getItem"> | null): Pe
       out.playbackSpeed = parsed.playbackSpeed;
     }
     if (typeof parsed.followAgent === "boolean") out.followAgent = parsed.followAgent;
+    if (parsed.componentViewMode === "single" || parsed.componentViewMode === "group") out.componentViewMode = parsed.componentViewMode;
+    if (parsed.componentGroupAppearance === "both" || parsed.componentGroupAppearance === "light" || parsed.componentGroupAppearance === "dark") {
+      out.componentGroupAppearance = parsed.componentGroupAppearance;
+    }
+    if (parsed.componentZoom === null || (typeof parsed.componentZoom === "number" && Number.isFinite(parsed.componentZoom) && parsed.componentZoom > 0)) {
+      out.componentZoom = parsed.componentZoom;
+    }
     if (parsed.selection && typeof parsed.selection === "object") {
       const s = parsed.selection as Record<string, unknown>;
       out.selection = {
@@ -316,7 +361,8 @@ export function extractPersistedView(s: Pick<
   | "playbackSpeed"
   | "followAgent"
   | "scene3dStage"
-> & { dock: Pick<DockState, "open"> }): PersistedStudioView {
+> &
+  Partial<Pick<StudioState, "componentViewMode" | "componentGroupAppearance" | "componentZoom">> & { dock: Pick<DockState, "open"> }): PersistedStudioView {
   return {
     appearance: s.appearance,
     area: s.area,
@@ -334,6 +380,9 @@ export function extractPersistedView(s: Pick<
     playbackSpeed: s.playbackSpeed,
     followAgent: s.followAgent,
     scene3dStage: s.scene3dStage,
+    ...(s.componentViewMode !== undefined ? { componentViewMode: s.componentViewMode } : {}),
+    ...(s.componentGroupAppearance !== undefined ? { componentGroupAppearance: s.componentGroupAppearance } : {}),
+    ...(s.componentZoom !== undefined ? { componentZoom: s.componentZoom } : {}),
   };
 }
 
@@ -353,8 +402,51 @@ function persistView(next: StudioState): void {
 
 const initialView = readPersistedView();
 
+const BRIDGE_STORAGE_KEY = "agimator.studio.bridge.v1";
+const DEFAULT_BRIDGE_URL = "http://127.0.0.1:4142";
+
+function normalizeBridgeUrl(raw: string): string {
+  return raw.trim().replace(/\/+$/, "");
+}
+
+function readInitialBridgeUrl(): string {
+  try {
+    if (typeof window !== "undefined") {
+      const fromQuery = new URLSearchParams(window.location.search).get("bridge");
+      if (fromQuery && /^https?:\/\//i.test(fromQuery.trim())) {
+        const clean = normalizeBridgeUrl(fromQuery);
+        localStorage.setItem(BRIDGE_STORAGE_KEY, clean);
+        return clean;
+      }
+      const stored = localStorage.getItem(BRIDGE_STORAGE_KEY);
+      if (stored && /^https?:\/\//i.test(stored.trim())) return normalizeBridgeUrl(stored);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_BRIDGE_URL;
+}
+
+let apiBase = "";
+let activeEvents: EventSource | null = null;
+let sandbox: BrowserSandbox | null = null;
+
+function getSandbox(): BrowserSandbox {
+  sandbox ??= new BrowserSandbox();
+  return sandbox;
+}
+
+/** Resolves an `/api/...` path against either same-origin Studio or a connected local bridge. */
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  return apiBase ? `${apiBase}${path}` : path;
+}
+
+const initialBridgeUrl = readInitialBridgeUrl();
+
 let state: StudioState = {
   loaded: false,
+  connection: { mode: "local-server", url: initialBridgeUrl, connecting: true, error: null },
   documents: {},
   theme: null,
   themeRaw: null,
@@ -408,6 +500,12 @@ let state: StudioState = {
   followAgent: initialView.followAgent ?? true,
   agentActivity: null,
   scene3dStage: initialView.scene3dStage ?? DEFAULT_SCENE3D_STAGE,
+  componentViewMode: initialView.componentViewMode ?? "single",
+  componentGroupAxis: {},
+  componentGroupAppearance: initialView.componentGroupAppearance ?? "both",
+  componentZoom: initialView.componentZoom ?? null,
+  componentBottomTab: "states",
+  componentPreview: null,
 };
 const listeners = new Set<() => void>();
 let toastTimer = 0;
@@ -442,17 +540,132 @@ export function toast(text: string, kind: "ok" | "error" = "ok"): void {
   toastTimer = window.setTimeout(() => update({ toast: null }), kind === "error" ? 6000 : 2500);
 }
 
-/** Changes the selection; picking a different document resets the rest. */
+/** Returns the most useful default bottom tab for a component: `timeline` when it has animations but no multi-state transitions. */
+export function defaultComponentBottomTab(doc: WorkspaceDocument | undefined): "states" | "timeline" {
+  if (!doc || doc.kind !== "component" || !isObject(doc.raw.component)) return "states";
+  const comp = doc.raw.component as JsonObject;
+  const timelines = isObject(comp.timelines) ? Object.keys(comp.timelines) : [];
+  if (timelines.length === 0) return "states";
+  const states = isObject(comp.states) ? Object.keys(comp.states) : [];
+  const transitions = Array.isArray(comp.transitions) ? comp.transitions : [];
+  if (states.length <= 1 && transitions.length === 0) return "timeline";
+  return "states";
+}
+
+/** Changes the selection; picking a different document resets the rest. Selecting a hidden variant layer automatically reveals its variant. */
 export function select(change: Partial<Selection>): void {
   update((previous) => {
     const docChanged = change.doc !== undefined && change.doc !== previous.selection.doc;
     const base = docChanged ? { ...EMPTY_SELECTION } : previous.selection;
+    const nextSelection = { ...base, ...change };
+
+    let nextPreviewProps = previous.previewProps;
+    if (change.part && nextSelection.doc) {
+      const targetDoc = previous.documents[nextSelection.doc];
+      if (targetDoc?.kind === "component" && isObject(targetDoc.raw.component)) {
+        const docPreview = previous.previewProps[nextSelection.doc] ?? {};
+        const reveal = revealPartProps(targetDoc.raw.component, change.part, docPreview);
+        if (reveal) {
+          nextPreviewProps = {
+            ...previous.previewProps,
+            [nextSelection.doc]: { ...docPreview, ...reveal },
+          };
+        }
+      }
+    }
+
+    const nextDocObj = docChanged && nextSelection.doc ? previous.documents[nextSelection.doc] : undefined;
+    const nextBottomTab = docChanged
+      ? change.timeline
+        ? "timeline"
+        : defaultComponentBottomTab(nextDocObj)
+      : previous.componentBottomTab;
+
     return {
-      selection: { ...base, ...change },
+      selection: nextSelection,
+      previewProps: nextPreviewProps,
       menu: null,
-      ...(docChanged ? { frame: 0, playing: false, hoveredPart: null, scene3dStage: { mode: "pose", fromState: null, toState: null, action: null } } : {}),
+      ...(docChanged
+        ? {
+            frame: 0,
+            playing: false,
+            hoveredPart: null,
+            componentPreview: null,
+            componentBottomTab: nextBottomTab,
+            scene3dStage: { mode: "pose", fromState: null, toState: null, action: null },
+          }
+        : {}),
     };
   });
+}
+
+let previewRunSeq = 1;
+
+/** Plays (or replays) a component timeline directly on the live Components canvas without navigating away. */
+export function previewComponentTimeline(
+  doc: string,
+  timeline: string,
+  opts?: { targetKey?: string | null; loop?: boolean; toggleIfPlaying?: boolean },
+): void {
+  update((previous) => {
+    const cur = previous.componentPreview;
+    const targetKey = opts?.targetKey ?? null;
+    if (
+      opts?.toggleIfPlaying &&
+      cur &&
+      cur.doc === doc &&
+      cur.timeline === timeline &&
+      cur.playing &&
+      cur.targetKey === targetKey
+    ) {
+      return { componentPreview: { ...cur, playing: false } };
+    }
+    const loop = opts?.loop ?? previous.loop;
+    return {
+      componentPreview: {
+        doc,
+        timeline,
+        playing: true,
+        loop,
+        runId: ++previewRunSeq,
+        targetKey,
+      },
+      // Keep selection.timeline synced so the active timeline pill stays highlighted.
+      selection: previous.selection.doc === doc ? { ...previous.selection, timeline } : previous.selection,
+    };
+  });
+}
+
+/** Stops any running in-place component timeline preview and returns surfaces to their live state. */
+export function stopComponentTimelinePreview(): void {
+  update((previous) => (previous.componentPreview ? { componentPreview: null } : {}));
+}
+
+/** Marks the active in-place timeline preview as finished when a one-shot completes. */
+export function finishComponentTimelinePreview(runId: number): void {
+  update((previous) => {
+    if (!previous.componentPreview || previous.componentPreview.runId !== runId || !previous.componentPreview.playing) return {};
+    return { componentPreview: { ...previous.componentPreview, playing: false } };
+  });
+}
+
+/** Opens a component's timeline in the inline Bottom Timeline tab right inside Components. */
+export function openComponentTimelineEditor(doc: string, timeline: string): void {
+  update((previous) => ({
+    area: "components",
+    componentBottomTab: "timeline",
+    componentPreview: null,
+    frame: 0,
+    playing: false,
+    selection: {
+      ...(previous.selection.doc === doc ? previous.selection : EMPTY_SELECTION),
+      doc,
+      timeline,
+      track: null,
+      key: null,
+      cue: null,
+    },
+  }));
 }
 
 function findScene3DNode(nodes: Json | undefined, target: string): boolean {
@@ -641,22 +854,24 @@ function applyDocuments(documents: Record<string, WorkspaceDocument | null>, sta
 }
 
 async function post(path: string, body?: unknown): Promise<{ ok: boolean; json: Record<string, unknown> }> {
-  const response = await fetch(path, { method: "POST", cache: "no-store", body: body === undefined ? null : JSON.stringify(body) });
+  const response = await fetch(apiUrl(path), { method: "POST", cache: "no-store", body: body === undefined ? null : JSON.stringify(body) });
   return { ok: response.ok, json: (await response.json()) as Record<string, unknown> };
 }
 
-/** Loads the workspace and follows changes made elsewhere (another window, and agents from step 3). */
-export async function load(): Promise<void> {
-  const snapshot = (await (await fetch("/api/workspace", { cache: "no-store" })).json()) as Status & {
-    documents: WorkspaceDocument[];
-    theme: JsonObject | null;
-    commands: CommandSpec[];
-  };
+type WorkspaceSnapshot = Status & {
+  documents: WorkspaceDocument[];
+  theme: JsonObject | null;
+  commands: CommandSpec[];
+};
+
+function applyLoadedSnapshot(snapshot: WorkspaceSnapshot, connection: BridgeConnection): void {
   const documents = Object.fromEntries(snapshot.documents.map((document) => [document.name, document]));
   const theme = snapshot.theme ? (checkTheme(snapshot.theme).theme ?? null) : null;
   const restored = resolveRestoredView(state, documents);
+  const restoredDoc = restored.selection.doc ? documents[restored.selection.doc] : undefined;
   update({
     loaded: true,
+    connection,
     documents,
     theme,
     themeRaw: snapshot.theme,
@@ -665,9 +880,19 @@ export async function load(): Promise<void> {
     area: restored.area,
     selection: restored.selection,
     scene3dStage: restored.scene3dStage,
+    componentBottomTab: defaultComponentBottomTab(restoredDoc),
   });
-  void loadChat();
-  const events = new EventSource("/api/events");
+}
+
+function detachEvents(): void {
+  activeEvents?.close();
+  activeEvents = null;
+}
+
+function attachEvents(): void {
+  detachEvents();
+  const events = new EventSource(apiUrl("/api/events"));
+  activeEvents = events;
   events.addEventListener("chat", (message) => chatEvent(JSON.parse((message as MessageEvent<string>).data) as { type: string } & Record<string, unknown>));
   events.addEventListener("providers", (message) => {
     const payload = JSON.parse((message as MessageEvent<string>).data) as ProviderPayload;
@@ -704,8 +929,134 @@ export async function load(): Promise<void> {
   });
 }
 
-/** Runs a command on the server. Returns its result, or undefined (with an error toast) when it was refused. */
+async function fetchWorkspaceSnapshot(baseUrl: string, timeoutMs: number): Promise<WorkspaceSnapshot | null> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${baseUrl}/api/workspace`, { cache: "no-store", signal: controller.signal });
+    if (!response.ok) return null;
+    const ct = response.headers.get("content-type") ?? "";
+    if (!ct.includes("application/json")) return null;
+    return (await response.json()) as WorkspaceSnapshot;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function enterSandboxMode(bridgeUrl: string, error: string | null = null): void {
+  detachEvents();
+  apiBase = "";
+  const snap = getSandbox().snapshot();
+  applyLoadedSnapshot(snap, { mode: "sandbox", url: bridgeUrl, connecting: false, error });
+  updateDock({
+    available: false,
+    reason: 'Running in Browser Sandbox. Run `npx agimator studio` and connect the local bridge to sync your repo & MCP agents.',
+    providersLoading: false,
+  });
+}
+
+/** Loads the workspace: tries same-origin server, then local loopback bridge, then falls back cleanly to Browser Sandbox mode. */
+export async function load(): Promise<void> {
+  const bridgeUrl = state.connection.url || DEFAULT_BRIDGE_URL;
+  const queryBridge = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("bridge") : null;
+
+  // 1. If explicit ?bridge= was passed, try that first
+  if (queryBridge) {
+    const clean = normalizeBridgeUrl(queryBridge);
+    const bridged = await fetchWorkspaceSnapshot(clean, 1500);
+    if (bridged) {
+      apiBase = clean;
+      applyLoadedSnapshot(bridged, { mode: "bridge", url: clean, connecting: false, error: null });
+      void loadChat();
+      attachEvents();
+      return;
+    }
+  }
+
+  // 2. Try same-origin local Studio server (http://127.0.0.1:4142/)
+  const sameOrigin = await fetchWorkspaceSnapshot("", 1200);
+  if (sameOrigin) {
+    apiBase = "";
+    applyLoadedSnapshot(sameOrigin, { mode: "local-server", url: window.location.origin, connecting: false, error: null });
+    void loadChat();
+    attachEvents();
+    return;
+  }
+
+  // 3. Hosted mode (e.g. https://agimator.com/studio): probe local loopback bridge automatically
+  const loopback = await fetchWorkspaceSnapshot(bridgeUrl, 900);
+  if (loopback) {
+    apiBase = bridgeUrl;
+    applyLoadedSnapshot(loopback, { mode: "bridge", url: bridgeUrl, connecting: false, error: null });
+    void loadChat();
+    attachEvents();
+    return;
+  }
+
+  // 4. No local bridge running yet -> boot cleanly in Browser Sandbox mode!
+  enterSandboxMode(bridgeUrl, null);
+}
+
+/** Connects hosted Studio (e.g. agimator.com/studio) to a running local `npx agimator studio` bridge. */
+export async function connectBridge(rawUrl: string): Promise<boolean> {
+  const clean = normalizeBridgeUrl(rawUrl || DEFAULT_BRIDGE_URL);
+  if (!/^https?:\/\//i.test(clean)) {
+    update({ connection: { ...state.connection, error: "Enter an http:// or https:// URL (e.g. http://127.0.0.1:4142)" } });
+    return false;
+  }
+  update({ connection: { ...state.connection, url: clean, connecting: true, error: null } });
+  const snap = await fetchWorkspaceSnapshot(clean, 2500);
+  if (!snap) {
+    update({
+      connection: {
+        ...state.connection,
+        url: clean,
+        connecting: false,
+        error: `Couldn't reach ${clean}. Start the bridge with "npx agimator studio" first.`,
+      },
+    });
+    return false;
+  }
+  try {
+    localStorage.setItem(BRIDGE_STORAGE_KEY, clean);
+  } catch {
+    // ignore
+  }
+  apiBase = clean;
+  applyLoadedSnapshot(snap, { mode: "bridge", url: clean, connecting: false, error: null });
+  void loadChat();
+  attachEvents();
+  toast(`Connected to local bridge (${clean})`);
+  return true;
+}
+
+/** Disconnects from a local bridge and returns to Browser Sandbox mode. */
+export function disconnectBridge(): void {
+  enterSandboxMode(state.connection.url || DEFAULT_BRIDGE_URL, null);
+  toast("Switched to Browser Sandbox");
+}
+
+/** Resets Browser Sandbox starter documents & theme back to defaults. */
+export function resetSandbox(): void {
+  if (state.connection.mode !== "sandbox") return;
+  const snap = getSandbox().reset();
+  applyLoadedSnapshot(snap, state.connection);
+  toast("Reset Browser Sandbox to starter demos");
+}
+
+/** Runs a command on the server (or in Browser Sandbox). Returns its result, or undefined when refused. */
 export async function run(command: string, args: Record<string, Json>): Promise<{ result?: Json } | undefined> {
+  if (state.connection.mode === "sandbox") {
+    const outcome = getSandbox().run(command, args);
+    if (!outcome.ok) {
+      toast(outcome.error, "error");
+      return undefined;
+    }
+    applyDocuments(outcome.documents, outcome.status);
+    return { result: outcome.result };
+  }
   const { ok, json } = await post("/api/run", { command, args });
   if (!ok) {
     toast(String(json.error ?? "Refused"), "error");
@@ -716,6 +1067,12 @@ export async function run(command: string, args: Record<string, Json>): Promise<
 }
 
 export async function undo(): Promise<void> {
+  if (state.connection.mode === "sandbox") {
+    const outcome = getSandbox().undo();
+    applyDocuments(outcome.documents, outcome.status);
+    update({ themeRaw: outcome.theme, theme: outcome.theme ? (checkTheme(outcome.theme).theme ?? null) : null });
+    return;
+  }
   const { json } = await post("/api/undo");
   applyDocuments(json.documents as Record<string, WorkspaceDocument | null>, json as unknown as Status);
   if (json.theme !== undefined) {
@@ -725,6 +1082,12 @@ export async function undo(): Promise<void> {
 }
 
 export async function redo(): Promise<void> {
+  if (state.connection.mode === "sandbox") {
+    const outcome = getSandbox().redo();
+    applyDocuments(outcome.documents, outcome.status);
+    update({ themeRaw: outcome.theme, theme: outcome.theme ? (checkTheme(outcome.theme).theme ?? null) : null });
+    return;
+  }
   const { json } = await post("/api/redo");
   applyDocuments(json.documents as Record<string, WorkspaceDocument | null>, json as unknown as Status);
   if (json.theme !== undefined) {
@@ -733,7 +1096,7 @@ export async function redo(): Promise<void> {
   }
 }
 
-/** Validates and commits a full theme mutation to the server (supports undo/redo & ⌘S save). */
+/** Validates and commits a full theme mutation to the server (or Browser Sandbox). */
 export async function updateTheme(mutate: (draft: JsonObject) => void, label = "Edit theme"): Promise<boolean> {
   const base = state.themeRaw;
   if (!base) {
@@ -748,8 +1111,17 @@ export async function updateTheme(mutate: (draft: JsonObject) => void, label = "
     toast(first ? `${first.path || "Theme"}: ${first.message}` : "Invalid theme change", "error");
     return false;
   }
-  // Optimistically update UI immediately for snappy color/slider feedback
   update({ theme: checked.theme, themeRaw: next });
+  if (state.connection.mode === "sandbox") {
+    const outcome = getSandbox().setTheme(next, label);
+    if (!outcome.ok) {
+      toast(outcome.error, "error");
+      update({ theme: checkTheme(base).theme ?? null, themeRaw: base });
+      return false;
+    }
+    update({ theme: checked.theme, themeRaw: outcome.theme ?? next, status: outcome.status });
+    return true;
+  }
   const { ok, json } = await post("/api/theme", { theme: next, label });
   if (!ok) {
     toast(String(json.error ?? "Theme update refused"), "error");
@@ -939,10 +1311,14 @@ export async function exportDocument(
     return;
   }
 
+  if (state.connection.mode === "sandbox") {
+    toast("Connect a local bridge (`npx agimator studio`) for Swift / TypeScript / Kotlin codegen export", "error");
+    return;
+  }
   const params = new URLSearchParams({ format });
   if (doc) params.set("doc", doc);
   try {
-    const response = await fetch(`/api/export?${params.toString()}`, { cache: "no-store" });
+    const response = await fetch(apiUrl(`/api/export?${params.toString()}`), { cache: "no-store" });
     const text = await response.text();
     if (!response.ok) {
       let message = "Export failed";
@@ -1065,7 +1441,8 @@ function applyProviderPayload(payload: ProviderPayload): void {
 
 /** Loads active provider auth status, threads, and the active conversation so far. */
 export async function loadChat(): Promise<void> {
-  const json = (await (await fetch("/api/agent/chat", { cache: "no-store" })).json()) as ProviderPayload & {
+  if (state.connection.mode === "sandbox") return;
+  const json = (await (await fetch(apiUrl("/api/agent/chat"), { cache: "no-store" })).json()) as ProviderPayload & {
     busy: boolean;
     transcript: Array<{ type: string } & Record<string, unknown>>;
     activeThreadId?: string;
@@ -1147,9 +1524,13 @@ export async function deleteChatThread(id: string): Promise<void> {
 }
 
 export async function refreshProviders(force = false): Promise<void> {
+  if (state.connection.mode === "sandbox") {
+    updateDock({ providersLoading: false });
+    return;
+  }
   updateDock({ providersLoading: true });
   try {
-    const response = await fetch(`/api/agent/providers${force ? "?refresh=1" : ""}`, { cache: "no-store" });
+    const response = await fetch(apiUrl(`/api/agent/providers${force ? "?refresh=1" : ""}`), { cache: "no-store" });
     if (response.status === 404) {
       updateDock({
         providersLoading: false,
@@ -1263,12 +1644,28 @@ export async function sendChat(
   opts?: { scope?: ChatScope; context?: string; attachments?: ChatAttachment[] },
 ): Promise<void> {
   const context = opts?.context ?? selectionContext(opts?.scope);
+  const sentAttachments = opts?.attachments ?? [];
   const { ok, json } = await post("/api/agent/chat", {
     text,
     context,
-    ...(opts?.attachments && opts.attachments.length > 0 ? { attachments: opts.attachments } : {}),
+    ...(sentAttachments.length > 0 ? { attachments: sentAttachments } : {}),
   });
-  if (!ok) toast(String(json.error ?? "The agent couldn't start"), "error");
+  if (!ok) {
+    toast(String(json.error ?? "The agent couldn't start"), "error");
+    return;
+  }
+  if (sentAttachments.length > 0) {
+    if (typeof json.attachmentsCount !== "number") {
+      toast("Running Studio server is from an older build and dropped your attached image(s). Save your work and restart `npm run studio`.", "error");
+    } else if (json.attachmentsCount < sentAttachments.length) {
+      toast(
+        json.attachmentsCount === 0
+          ? "Attached image(s) couldn't be processed by the Studio server."
+          : `Only ${json.attachmentsCount} of ${sentAttachments.length} attached images were accepted.`,
+        "error",
+      );
+    }
+  }
 }
 
 export async function stopChat(): Promise<void> {
@@ -1282,6 +1679,12 @@ export async function resetChat(opts?: { scope?: ChatScope }): Promise<void> {
 }
 
 export async function save(): Promise<void> {
+  if (state.connection.mode === "sandbox") {
+    const outcome = getSandbox().save();
+    update({ status: outcome.status });
+    toast("Saved to browser sandbox");
+    return;
+  }
   if (state.status.dirty.length === 0) return toast("All changes saved");
   const { json } = await post("/api/save");
   update({ status: json as unknown as Status });

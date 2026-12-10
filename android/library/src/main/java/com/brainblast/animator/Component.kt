@@ -2,11 +2,12 @@ package com.brainblast.animator
 
 import kotlin.math.abs
 
-/** A prop value the host passes to a component. Enum values are [Text]. */
+/** A prop value the host passes to a component. Enum values are [Text]; list props are [ListValue]. */
 sealed class PropValue {
     data class Text(val value: String) : PropValue()
     data class Number(val value: Double) : PropValue()
     data class Bool(val value: Boolean) : PropValue()
+    data class ListValue(val values: List<String>) : PropValue()
 
     /** The value as JavaScript's `String()` would write it, for `"=name"` text. */
     val displayText: String
@@ -14,6 +15,7 @@ sealed class PropValue {
             is Text -> value
             is Bool -> value.toString()
             is Number -> if (value == Math.rint(value) && abs(value) < 1e15) value.toLong().toString() else value.toString()
+            is ListValue -> values.joinToString(",")
         }
 }
 
@@ -41,7 +43,9 @@ class Component internal constructor(
     /** A timeline as written; [ComponentTimeline.prepare] resolves it. */
     internal data class RawTimeline(val duration: Json, val params: List<Pair<String, Double>>, val tracks: List<RawTrack>, val cues: List<RawCue>, val loop: Boolean = false, val hold: Boolean = false)
 
-    internal data class RawTrack(val part: String, val field: String, val keys: List<Triple<Json, Json, String?>>)
+    internal data class TrackRepeat(val from: Json?, val to: Json?, val count: Json?, val variable: String)
+
+    internal data class RawTrack(val part: String, val field: String, val keys: List<Triple<Json, Json, String?>>, val repeat: TrackRepeat? = null)
 
     internal data class RawCue(val at: Json, val emit: String, val value: Double?)
 
@@ -52,6 +56,7 @@ class Component internal constructor(
             data object Number : Kind()
             data object Bool : Kind()
             data class Enumeration(val values: List<String>) : Kind()
+            data class ListEnum(val values: List<String>) : Kind()
         }
     }
 
@@ -114,10 +119,11 @@ class Component internal constructor(
                     "number" -> Prop.Kind.Number
                     "bool" -> Prop.Kind.Bool
                     "enum" -> Prop.Kind.Enumeration(prop["values"]?.arr?.mapNotNull { it.str } ?: emptyList())
+                    "list" -> Prop.Kind.ListEnum(prop["values"]?.arr?.mapNotNull { it.str } ?: emptyList())
                     else -> null
                 }
                 if (prop == null || kind == null) {
-                    fail("component.props.$name", "Needs a \"type\": text, number, bool or enum")
+                    fail("component.props.$name", "Needs a \"type\": text, number, bool, enum or list")
                     continue
                 }
                 val fallback = when (kind) {
@@ -125,15 +131,77 @@ class Component internal constructor(
                     Prop.Kind.Number -> PropValue.Number(prop["default"]?.num ?: 0.0)
                     Prop.Kind.Bool -> PropValue.Bool((prop["default"] as? Json.Bool)?.value ?: false)
                     is Prop.Kind.Enumeration -> PropValue.Text(prop["default"]?.str ?: kind.values.firstOrNull() ?: "")
+                    is Prop.Kind.ListEnum -> PropValue.ListValue(prop["default"]?.arr?.mapNotNull { it.str } ?: emptyList())
                 }
                 props += Prop(name, kind, fallback, prop["doc"]?.str)
             }
 
+            val exprFields = setOf(
+                "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity",
+                "strokeWidth", "shadowOpacity", "shadowRadius", "shadowOffsetX", "shadowOffsetY",
+                "anchorX", "anchorY", "extrude", "tiltX", "tiltY", "viewAngle", "perspective",
+                "trim", "trimStart", "width", "height", "minWidth", "minHeight", "maxWidth",
+                "padding", "gap", "present", "cornerRadius", "outset", "maxLines", "minScale",
+            )
+            fun isIdentChar(ch: Char) = ch.isLetterOrDigit() || ch == '_'
+            fun substituteIdent(expr: String, variable: String, value: Int): String {
+                if (expr == "fill" || expr == "hug" || expr.startsWith("token:")) return expr
+                val rep = value.toString()
+                val braced = expr.replace("{$variable}", rep)
+                val out = StringBuilder()
+                var idx = 0
+                while (idx < braced.length) {
+                    if (braced.startsWith(variable, idx)) {
+                        val beforeOk = idx == 0 || !isIdentChar(braced[idx - 1])
+                        val afterOk = idx + variable.length == braced.length || !isIdentChar(braced[idx + variable.length])
+                        if (beforeOk && afterOk) {
+                            out.append(rep)
+                            idx += variable.length
+                            continue
+                        }
+                    }
+                    out.append(braced[idx])
+                    idx += 1
+                }
+                return out.toString()
+            }
+            fun substituteName(raw: String, bindings: List<Pair<String, Int>>): String {
+                var out = raw
+                for ((variable, num) in bindings) out = out.replace("{$variable}", num.toString())
+                return out
+            }
+            fun substituteFields(rawFields: List<Pair<String, Json>>, bindings: List<Pair<String, Int>>): List<Pair<String, Json>> {
+                if (bindings.isEmpty()) return rawFields
+                return rawFields.map { (key, value) ->
+                    when {
+                        key in exprFields && value is Json.Str -> {
+                            var next = value.value
+                            for ((variable, num) in bindings) next = substituteIdent(next, variable, num)
+                            key to Json.Str(next)
+                        }
+                        key in exprFields && value is Json.Arr -> {
+                            key to Json.Arr(
+                                value.items.map { item ->
+                                    if (item !is Json.Str) item
+                                    else {
+                                        var next = item.value
+                                        for ((variable, num) in bindings) next = substituteIdent(next, variable, num)
+                                        Json.Str(next)
+                                    }
+                                },
+                            )
+                        }
+                        (key == "text" || key == "src") && value is Json.Str -> key to Json.Str(substituteName(value.value, bindings))
+                        else -> key to value
+                    }
+                }
+            }
+
             val parts = mutableListOf<Part>()
-            fun visit(children: Json?, parent: String?, path: String): List<String> {
+            fun visit(children: Json?, parent: String?, path: String, bindings: List<Pair<String, Int>> = emptyList()): List<String> {
                 val entries = children?.obj?.entries ?: return emptyList<String>().also { fail(path, "Must be an object of parts") }
                 val names = mutableListOf<String>()
-                for ((name, value) in entries) {
+                fun addOne(rawName: String, value: Json, curBindings: List<Pair<String, Int>>) {
                     val body = value.obj
                     val kind = when (body?.get("type")?.str) {
                         "group" -> Part.Kind.Group
@@ -145,22 +213,37 @@ class Component internal constructor(
                         else -> null
                     }
                     if (body == null || kind == null) {
-                        fail("$path.$name", "Needs a \"type\": group, rect, ellipse, path, text or image")
-                        continue
+                        fail("$path.$rawName", "Needs a \"type\": group, rect, ellipse, path, text or image")
+                        return
                     }
+                    val name = substituteName(rawName, curBindings)
                     val index = parts.size
-                    val fields = body.entries.filter { it.first != "children" && it.first != "type" }
+                    val fields = substituteFields(body.entries.filter { it.first != "children" && it.first != "type" && it.first != "repeat" }, curBindings)
                     parts += Part(name, kind, parent, emptyList(), fields)
-                    val childNames = if (body["children"] == null) emptyList() else visit(body["children"], name, "$path.$name.children")
+                    val childNames = if (body["children"] == null) emptyList() else visit(body["children"], name, "$path.$rawName.children", curBindings)
                     parts[index] = Part(name, kind, parent, childNames, fields)
                     names += name
+                }
+                for ((rawName, value) in entries) {
+                    val repeatObj = value.obj?.get("repeat")?.obj
+                    val countNum = repeatObj?.get("count")?.num
+                    if (repeatObj != null && countNum != null && countNum >= 1.0) {
+                        val count = Math.round(countNum).toInt()
+                        val from = Math.round(repeatObj["from"]?.num ?: 1.0).toInt()
+                        val variable = repeatObj["as"]?.str ?: "i"
+                        for (k in 0 until count) {
+                            addOne(rawName, value, bindings + (variable to (from + k)))
+                        }
+                    } else {
+                        addOne(rawName, value, bindings)
+                    }
                 }
                 return names
             }
             val rootParts = visit(root["parts"], null, "component.parts")
             val partNames = parts.map { it.name }.toSet()
 
-            fun overrideFields(json: Json?, path: String, isVariant: Boolean = false): List<Pair<String, Json>> {
+            fun overrideFields(json: Json?, path: String, isVariant: Boolean = false, indexed: Boolean = false): List<Pair<String, Json>> {
                 val entries = json?.obj?.entries?.filter { it.first != "states" } ?: emptyList()
                 for ((key, _) in entries) {
                     if (key == "width" || key == "height") {
@@ -168,6 +251,7 @@ class Component internal constructor(
                         continue
                     }
                     val part = key.substringBefore(".")
+                    if (indexed && part.contains("{i}")) continue
                     if (!key.contains('.') || part !in partNames) fail("$path.$key", "No part named \"$part\"")
                 }
                 return entries
@@ -177,12 +261,13 @@ class Component internal constructor(
             val states = stateEntries.associate { (name, value) -> name to overrideFields(value, "component.states.$name") }
 
             val variants = (root["variants"]?.obj?.entries ?: emptyList()).map { (prop, byValue) ->
+                val isIndexed = props.firstOrNull { it.name == prop }?.kind is Prop.Kind.ListEnum
                 prop to (byValue.obj?.entries ?: emptyList()).associate { (value, entry) ->
                     val path = "component.variants.$prop.$value"
                     val stateOverrides = (entry.obj?.get("states")?.obj?.entries ?: emptyList()).associate { (state, overrides) ->
-                        state to overrideFields(overrides, "$path.states.$state")
+                        state to overrideFields(overrides, "$path.states.$state", indexed = isIndexed)
                     }
-                    value to Overrides(overrideFields(entry, path, isVariant = true), stateOverrides)
+                    value to Overrides(overrideFields(entry, path, isVariant = true, indexed = isIndexed), stateOverrides)
                 }
             }
 
@@ -253,9 +338,12 @@ class Component internal constructor(
                 body["tracks"]?.arr?.forEachIndexed { index, track ->
                     val part = track.obj?.get("part")?.str
                     val field = track.obj?.get("field")?.str
-                    if (part == null || part !in partNames || field == null) {
+                    if (part == null || (!part.contains('{') && part !in partNames) || field == null) {
                         fail("$path.tracks[$index]", "Needs a known \"part\" and a \"field\"")
                         return@forEachIndexed
+                    }
+                    val trackRepeat = track.obj?.get("repeat")?.obj?.let { rep ->
+                        TrackRepeat(rep["from"], rep["to"], rep["count"], rep["as"]?.str ?: "i")
                     }
                     val keys = mutableListOf<Triple<Json, Json, String?>>()
                     track.obj?.get("keys")?.arr?.forEachIndexed { keyIndex, key ->
@@ -273,7 +361,7 @@ class Component internal constructor(
                         keys += Triple(items[0], items[1], easing)
                     }
                     if (keys.isEmpty()) fail("$path.tracks[$index].keys", "Needs at least one key")
-                    tracks += RawTrack(part, field, keys)
+                    tracks += RawTrack(part, field, keys, trackRepeat)
                 }
                 val cues = mutableListOf<RawCue>()
                 body["cues"]?.arr?.forEachIndexed { index, cue ->

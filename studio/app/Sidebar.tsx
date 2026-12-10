@@ -3,7 +3,19 @@ import { componentParts, type RawComponent } from "../../web/src/index.js";
 import { isObject, type JsonObject, type WorkspaceDocument } from "../core/index.js";
 import { Head } from "./fields.js";
 import { Icon } from "./icons.js";
-import { askAgent, openMenu, openPalette, run, select, update, useStudio, type MenuItem } from "./store.js";
+import {
+  askAgent,
+  openComponentTimelineEditor,
+  openMenu,
+  openPalette,
+  previewComponentTimeline,
+  run,
+  select,
+  update,
+  useStudio,
+  type MenuItem,
+} from "./store.js";
+import { togglePlay } from "./playback.js";
 import { componentTimelines } from "./ComponentTimeline.js";
 import { ThemeSidebar } from "./ThemeStudio.js";
 
@@ -57,9 +69,11 @@ function nodeIcon(type: string): string {
 }
 
 function ComponentOutline({ document }: { document: WorkspaceDocument }): ReactElement {
-  const { selection, hoveredPart } = useStudio();
+  const { selection, hoveredPart, playing, componentBottomTab } = useStudio();
   const parts = componentParts(document.raw.component as unknown as RawComponent);
-  const timelines = Object.keys(componentTimelines(document));
+  const timelinesMap = componentTimelines(document);
+  const timelines = Object.keys(timelinesMap);
+  const activeTl = selection.timeline ?? timelines[0];
   const depth = (name: string): number => {
     const parent = parts.get(name)?.parent;
     return parent ? depth(parent) + 1 : 0;
@@ -107,21 +121,36 @@ function ComponentOutline({ document }: { document: WorkspaceDocument }): ReactE
         {timelines.length > 0 ? (
           <>
             <Head title="Timelines" action="+" onAction={() => openPalette("component.addTimeline", { doc: document.name, duration: 60 })} />
-            {timelines.map((tl) => (
-              <div
-                key={tl}
-                className="row"
-                title="Open timeline in Animations"
-                onClick={() => {
-                  update({ area: "animations", frame: 0 });
-                  select({ timeline: tl, track: null, key: null, cue: null });
-                }}
-              >
-                <Icon name="timeline" size={13} />
-                <span className="row-name">{tl}</span>
-                <span className="meta">open ▸</span>
-              </div>
-            ))}
+            {timelines.map((tl) => {
+              const isPlaying = playing && activeTl === tl;
+              const isEditing = componentBottomTab === "timeline" && activeTl === tl;
+              return (
+                <div
+                  key={tl}
+                  className={`row${isPlaying || isEditing ? " on" : ""}`}
+                  title="Click to play animation right on canvas"
+                  onClick={() => {
+                    if (isPlaying) togglePlay();
+                    else previewComponentTimeline(document.name, tl, { targetKey: null });
+                  }}
+                  onContextMenu={(event) => openMenu(event, timelineMenu(document.name, tl))}
+                >
+                  <Icon name={isPlaying ? "pause" : "play"} size={11} />
+                  <span className="row-name">{tl}</span>
+                  <button
+                    type="button"
+                    className="row-action-btn"
+                    title="Scrub & edit keyframes in bottom timeline"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openComponentTimelineEditor(document.name, tl);
+                    }}
+                  >
+                    edit
+                  </button>
+                </div>
+              );
+            })}
           </>
         ) : null}
       </div>
@@ -409,18 +438,26 @@ export function Sidebar(): ReactElement {
                 action="+ New"
                 onAction={() => openPalette("document.create", { kind: "component" })}
               />
-              {componentsList.map((document) => (
-                <div
-                  key={document.name}
-                  className={`row${document.name === selection.doc ? " on" : ""}`}
-                  onClick={() => select({ doc: document.name })}
-                  onContextMenu={(event) => openMenu(event, documentMenu(document))}
-                >
-                  <Icon name="components" size={13} />
-                  <span className="row-name">{document.name}</span>
-                  {status.dirty.includes(document.name) ? <span className="dirty-dot" title="Unsaved changes" /> : null}
-                </div>
-              ))}
+              {componentsList.map((document) => {
+                const tlCount = Object.keys(componentTimelines(document)).length;
+                return (
+                  <div
+                    key={document.name}
+                    className={`row${document.name === selection.doc ? " on" : ""}`}
+                    onClick={() => select({ doc: document.name })}
+                    onContextMenu={(event) => openMenu(event, documentMenu(document))}
+                  >
+                    <Icon name="components" size={13} />
+                    <span className="row-name">{document.name}</span>
+                    {tlCount > 0 ? (
+                      <span className="meta badge-anim" title={`${tlCount} animation timeline${tlCount === 1 ? "" : "s"}`}>
+                        ▶ {tlCount}
+                      </span>
+                    ) : null}
+                    {status.dirty.includes(document.name) ? <span className="dirty-dot" title="Unsaved changes" /> : null}
+                  </div>
+                );
+              })}
               {componentsList.length === 0 ? <div className="note" style={{ padding: "10px 8px" }}>No matching components.</div> : null}
             </>
           ) : (

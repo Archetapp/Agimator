@@ -29,6 +29,7 @@ class ComponentConformanceTest {
         is Json.Bool -> PropValue.Bool(json.value)
         is Json.Num -> PropValue.Number(json.value)
         is Json.Str -> PropValue.Text(json.value)
+        is Json.Arr -> PropValue.ListValue(json.items.mapNotNull { it.str })
         else -> null
     }
 

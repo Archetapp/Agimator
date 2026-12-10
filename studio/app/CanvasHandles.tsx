@@ -119,6 +119,8 @@ interface HandlesProps {
   part: string;
   type: string;
   state: string | null;
+  /** Visual zoom factor of the surface so drag deltas map accurately to logical points. */
+  zoom?: number;
   /** Called on a click that didn't drag, to select whatever part is under the pointer. */
   onClick: (clientX: number, clientY: number) => void;
 }
@@ -131,7 +133,8 @@ interface HandlesProps {
  * rect to set its extrusion, and the ring above a rect to tilt it (left and
  * right turn it, up and down tip it; Shift keeps one axis).
  */
-export function PartHandles({ box, pivot, docName, part, type, state, onClick }: HandlesProps): ReactElement {
+export function PartHandles({ box, pivot, docName, part, type, state, zoom = 1, onClick }: HandlesProps): ReactElement {
+  const z = zoom > 0 ? zoom : 1;
   const anchorX = Number(effective(docName, part, state, "anchorX") ?? 0.5);
   const anchorY = Number(effective(docName, part, state, "anchorY") ?? 0.5);
   const startX = Number(effective(docName, part, state, "translateX") ?? 0) || 0;
@@ -140,12 +143,12 @@ export function PartHandles({ box, pivot, docName, part, type, state, onClick }:
   const depth = Math.max(0, Number(effective(docName, part, state, "extrude") ?? 0) || 0);
   const tiltX = Number(effective(docName, part, state, "tiltX") ?? 0) || 0;
   const tiltY = Number(effective(docName, part, state, "tiltY") ?? 0) || 0;
-  const radians = (base: number, pixels: number) => Math.round((base + (pixels * Math.PI) / 360) * 100000) / 100000;
-  const dot = Math.min(radius, box.width / 2, box.height / 2);
+  const radians = (base: number, pixels: number) => Math.round((base + ((pixels / z) * Math.PI) / 360) * 100000) / 100000;
+  const dot = Math.min(radius * z, box.width / 2, box.height / 2);
   const size = (axis: "width" | "height" | "both") => (event: ReactPointerEvent) =>
     drag(event, docName, part, state, "Resize", (dx, dy) => [
-      ...(axis !== "height" ? [edit("width", Math.max(1, Math.round(box.width + dx)), state)] : []),
-      ...(axis !== "width" ? [edit("height", Math.max(1, Math.round(box.height + dy)), state)] : []),
+      ...(axis !== "height" ? [edit("width", Math.max(1, Math.round((box.width + dx) / z)), state)] : []),
+      ...(axis !== "width" ? [edit("height", Math.max(1, Math.round((box.height + dy) / z)), state)] : []),
     ]);
   return (
     <div className="handles" style={box}>
@@ -157,7 +160,7 @@ export function PartHandles({ box, pivot, docName, part, type, state, onClick }:
           drag(event, docName, part, state, "Move", (dx, dy, shift) => {
             const lockY = shift && Math.abs(dx) >= Math.abs(dy);
             const lockX = shift && Math.abs(dy) > Math.abs(dx);
-            return [edit("translateX", lockX ? startX : Math.round(startX + dx), state), edit("translateY", lockY ? startY : Math.round(startY + dy), state)];
+            return [edit("translateX", lockX ? startX : Math.round(startX + dx / z), state), edit("translateY", lockY ? startY : Math.round(startY + dy / z), state)];
           }, () => onClick(clientX, clientY));
         }}
       />
@@ -170,8 +173,8 @@ export function PartHandles({ box, pivot, docName, part, type, state, onClick }:
           style={{ left: pivot.x - box.left, top: pivot.y - box.top }}
           title={`Pivot ${anchorX}, ${anchorY}: what it rotates, tilts and scales about · drag to move, snaps to edges and center (Option: no snapping)`}
           onPointerDown={(event) => drag(event, docName, part, state, "Pivot", (dx, dy, _shift) => [
-            edit("anchorX", snapPivot(anchorX + dx / Math.max(1, pivot.width), event.altKey), state),
-            edit("anchorY", snapPivot(anchorY + dy / Math.max(1, pivot.height), event.altKey), state),
+            edit("anchorX", snapPivot(anchorX + dx / Math.max(1, pivot.width * z), event.altKey), state),
+            edit("anchorY", snapPivot(anchorY + dy / Math.max(1, pivot.height * z), event.altKey), state),
           ])}
         />
       ) : null}
@@ -189,9 +192,9 @@ export function PartHandles({ box, pivot, docName, part, type, state, onClick }:
       {type === "rect" ? (
         <div
           className="handle extrude"
-          style={{ top: box.height + depth - 4 }}
+          style={{ top: box.height + depth * z - 4 }}
           title={`Extrusion ${depth} · drag down to deepen, up to flatten`}
-          onPointerDown={(event) => drag(event, docName, part, state, "Extrude", (_dx, dy) => [edit("extrude", Math.max(0, Math.round(depth + dy)), state)])}
+          onPointerDown={(event) => drag(event, docName, part, state, "Extrude", (_dx, dy) => [edit("extrude", Math.max(0, Math.round(depth + dy / z)), state)])}
         />
       ) : null}
       {type === "rect" ? (
@@ -199,7 +202,7 @@ export function PartHandles({ box, pivot, docName, part, type, state, onClick }:
           className="handle radius"
           style={{ left: Math.max(6, dot * 0.7) - 5, top: Math.max(6, dot * 0.7) - 5 }}
           title={`Corner radius ${radius} · drag to change`}
-          onPointerDown={(event) => drag(event, docName, part, state, "Round", (dx, dy) => [edit("cornerRadius", Math.max(0, Math.min(Math.round(radius + (dx + dy) / 2), Math.floor(Math.min(box.width, box.height) / 2))), state)])}
+          onPointerDown={(event) => drag(event, docName, part, state, "Round", (dx, dy) => [edit("cornerRadius", Math.max(0, Math.min(Math.round(radius + (dx + dy) / (2 * z)), Math.floor(Math.min(box.width, box.height) / (2 * z)))), state)])}
         />
       ) : null}
     </div>

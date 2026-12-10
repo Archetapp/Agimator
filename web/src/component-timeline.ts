@@ -1,4 +1,4 @@
-import { propScope, type Look, type PropValue, type RawComponent } from "./component.js";
+import { componentParts, propScope, type Look, type PropValue, type RawComponent } from "./component.js";
 import { parseEasing } from "./easing.js";
 import { cuesBetween, sampleTrack } from "./evaluate.js";
 import { evaluateExpression } from "./expr.js";
@@ -29,6 +29,16 @@ function value(raw: unknown, scope: Record<string, number>, where: string): numb
   throw new Error(`${where} needs a number or an expression`);
 }
 
+const MAX_TRACK_REPEAT = 200;
+
+function interpolatePart(template: string, scope: Record<string, number>, where: string): string {
+  return template.replace(/\{([^}]+)\}/g, (_, expr: string) => {
+    const evaluated = evaluateExpression(expr.trim(), scope);
+    if (!Number.isFinite(evaluated)) throw new Error(`${where} part template "${template}" evaluated to non-finite number`);
+    return String(Math.round(evaluated));
+  });
+}
+
 /**
  * Resolves `component.timelines[name]` with the given props and params (over
  * the timeline's defaults). Keys and cue frames may be expressions over the
@@ -48,18 +58,39 @@ export function prepareComponentTimeline(
   const scope: Record<string, number> = { ...propScope(props), fps, width: size[0], height: size[1] };
   for (const [param, spec] of Object.entries(raw.params ?? {})) scope[param] = params[param] ?? spec.default;
   const where = `component.timelines.${name}`;
-  const tracks: Track[] = raw.tracks.map((track, index) => ({
-    target: track.part,
-    prop: track.field,
-    kind: "scalar",
-    keys: track.keys
-      .map(([frame, keyValue, easing], key) => ({
-        frame: value(frame, scope, `${where}.tracks[${index}].keys[${key}][0]`),
-        value: value(keyValue, scope, `${where}.tracks[${index}].keys[${key}][1]`),
-        easing: parseEasing(easing),
-      }))
-      .sort((a, b) => a.frame - b.frame),
-  }));
+  const partNames = new Set(componentParts(component).keys());
+  const tracks: Track[] = [];
+  raw.tracks.forEach((track, index) => {
+    const trackWhere = `${where}.tracks[${index}]`;
+    const emit = (iterScope: Record<string, number>) => {
+      const dynamic = track.part.includes("{");
+      const target = dynamic ? interpolatePart(track.part, iterScope, trackWhere) : track.part;
+      if (dynamic && !partNames.has(target)) return;
+      tracks.push({
+        target,
+        prop: track.field,
+        kind: "scalar",
+        keys: track.keys
+          .map(([frame, keyValue, easing], key) => ({
+            frame: value(frame, iterScope, `${trackWhere}.keys[${key}][0]`),
+            value: value(keyValue, iterScope, `${trackWhere}.keys[${key}][1]`),
+            easing: parseEasing(easing),
+          }))
+          .sort((a, b) => a.frame - b.frame),
+      });
+    };
+    if (track.repeat) {
+      const variable = track.repeat.as ?? "i";
+      const from = track.repeat.from === undefined ? 1 : Math.round(value(track.repeat.from, scope, `${trackWhere}.repeat.from`));
+      const to = track.repeat.to !== undefined
+        ? Math.round(value(track.repeat.to, scope, `${trackWhere}.repeat.to`))
+        : from + Math.round(value(track.repeat.count, scope, `${trackWhere}.repeat.count`)) - 1;
+      const limit = Math.min(to, from + MAX_TRACK_REPEAT - 1);
+      for (let v = from; v <= limit; v++) emit({ ...scope, [variable]: v });
+    } else {
+      emit(scope);
+    }
+  });
   const cues: Cue[] = (raw.cues ?? []).map((cue, order) => ({
     frame: value(cue.at, scope, `${where}.cues[${order}].at`),
     emit: cue.emit,

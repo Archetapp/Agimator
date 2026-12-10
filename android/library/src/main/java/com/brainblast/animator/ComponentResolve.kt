@@ -69,6 +69,7 @@ object ComponentResolver {
                 Component.Prop.Kind.Number -> value is PropValue.Number
                 Component.Prop.Kind.Bool -> value is PropValue.Bool
                 is Component.Prop.Kind.Enumeration -> value is PropValue.Text && value.value in kind.values
+                is Component.Prop.Kind.ListEnum -> value is PropValue.ListValue && value.values.all { it in kind.values }
             }
             if (!fits) throw ComponentException("\"$name\" can't be $value")
             resolved[name] = value
@@ -83,7 +84,7 @@ object ComponentResolver {
             when (value) {
                 is PropValue.Number -> scope[name] = value.value
                 is PropValue.Bool -> scope[name] = if (value.value) 1.0 else 0.0
-                is PropValue.Text -> Unit
+                is PropValue.Text, is PropValue.ListValue -> Unit
             }
         }
         return scope
@@ -119,21 +120,32 @@ object ComponentResolver {
     internal fun fields(component: Component, props: Map<String, PropValue>, state: String?): Map<String, Map<String, Json>> {
         val fields = LinkedHashMap<String, LinkedHashMap<String, Json>>()
         for (part in component.parts) fields[part.name] = LinkedHashMap<String, Json>().apply { part.fields.forEach { (key, value) -> put(key, value) } }
-        fun apply(overrides: List<Pair<String, Json>>?) {
+        fun apply(overrides: List<Pair<String, Json>>?, index: Int? = null) {
             for ((key, value) in overrides ?: emptyList()) {
                 val dot = key.indexOf('.')
                 if (dot < 0) continue
-                fields.getOrPut(key.substring(0, dot)) { LinkedHashMap() }[key.substring(dot + 1)] = value
+                val rawPart = key.substring(0, dot)
+                val partName = if (index != null) rawPart.replace("{i}", index.toString()) else rawPart
+                val target = fields[partName] ?: continue
+                target[key.substring(dot + 1)] = value
             }
         }
-        val entries = component.props.mapNotNull { prop ->
-            val value = props[prop.name] ?: return@mapNotNull null
-            component.variants.firstOrNull { it.first == prop.name }?.second?.get(value.displayText)
+        val entries = mutableListOf<Pair<Component.Overrides, Int?>>()
+        for (prop in component.props) {
+            val value = props[prop.name] ?: continue
+            val byValue = component.variants.firstOrNull { it.first == prop.name }?.second ?: continue
+            if (value is PropValue.ListValue) {
+                value.values.forEachIndexed { idx, item ->
+                    byValue[item]?.let { entries += it to (idx + 1) }
+                }
+            } else {
+                byValue[value.displayText]?.let { entries += it to null }
+            }
         }
-        entries.forEach { apply(it.fields) }
+        entries.forEach { (entry, idx) -> apply(entry.fields, idx) }
         if (state != null) {
             apply(component.states[state])
-            entries.forEach { apply(it.states[state]) }
+            entries.forEach { (entry, idx) -> apply(entry.states[state], idx) }
         }
         return fields
     }
@@ -230,6 +242,10 @@ object ComponentResolver {
                     field == "hugLines" -> look[field] = LookValue.Num(if ((raw as? Json.Bool)?.value == true) 1.0 else 0.0)
                     field == "minScale" -> look[field] = LookValue.Num(number(raw, scope, path, theme))
                 }
+            }
+            val presentRaw = fields["present"]
+            if (presentRaw != null && number(presentRaw, scope, "$name.present", theme) <= 0.0) {
+                look["opacity"] = LookValue.Num(0.0)
             }
             looks[name] = look
         }

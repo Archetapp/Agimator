@@ -52,6 +52,8 @@ object ComponentLayoutEngine {
         val maxWidth: Sizing? = null,
         /** Below 1, the text stays on one line and its font shrinks to fit, to this share of its size at most. */
         val minScale: Double = 1.0,
+        /** False when `present <= 0`: excluded from layout, takes 0 space and adds no gap. */
+        val present: Boolean = true,
     )
 
     /** The width a hugging root is laid out at when nothing bounds it: wide enough for any one-line label. */
@@ -110,6 +112,7 @@ object ComponentLayoutEngine {
                 (own["hugLines"] as? Json.Bool)?.value == true,
                 own["maxWidth"]?.let { sizing(it, Sizing.Fill, "$name.maxWidth") },
                 own["minScale"]?.let { ComponentResolver.number(it, scope, "$name.minScale", theme) } ?: 1.0,
+                own["present"]?.let { ComponentResolver.number(it, scope, "$name.present", theme) > 0.0 } ?: true,
             )
         }
         val (rootWidth, rootHeight) = ComponentResolver.rootSize(component, props)
@@ -136,6 +139,7 @@ object ComponentLayoutEngine {
 
         /** A part's size when offered `offerW` × `offerH`, raised to its minimums, plus the room its extrusion stands on. */
         fun size(node: Node, offerW: Double, offerH: Double): Pair<Double, Double> {
+            if (!node.present) return 0.0 to 0.0
             val (width, height) = natural(node, offerW, max(0.0, offerH - node.extrude))
             val limit = when (val most = node.maxWidth) {
                 is Sizing.Fixed -> most.value
@@ -143,6 +147,11 @@ object ComponentLayoutEngine {
                 else -> Double.POSITIVE_INFINITY
             }
             return max(minOf(width, limit), node.minWidth) to (max(height, node.minHeight) + node.extrude)
+        }
+
+        private fun zeroTree(node: Node) {
+            frames[node.name] = PartFrame(0.0, 0.0, 0.0, 0.0)
+            for (child in node.children) zeroTree(child)
         }
 
         private fun natural(node: Node, offerW: Double, offerH: Double): Pair<Double, Double> {
@@ -155,23 +164,23 @@ object ComponentLayoutEngine {
         }
 
         /** Children's sizes as a stack measures them: in a row or column, a child that fills the main axis is measured at its share of what the others leave, as it is placed. */
-        private fun stackSizes(node: Node, innerW: Double, innerH: Double, gaps: Double): List<Pair<Double, Double>> {
+        private fun stackSizes(node: Node, active: List<Node>, innerW: Double, innerH: Double, gaps: Double): List<Pair<Double, Double>> {
             val row = node.stack == "row"
             val stacked = node.stack == "row" || node.stack == "column"
             fun fills(child: Node) = stacked && (if (row) child.width else child.height) == Sizing.Fill
-            val fixed = nonFillSizes(node, innerW, innerH, ::fills)
-            val count = node.children.count(::fills)
+            val fixed = nonFillSizes(node, active, innerW, innerH, ::fills)
+            val count = active.count(::fills)
             if (count == 0) return fixed.map { it!! }
             val used = fixed.sumOf { size -> size?.let { if (row) it.first else it.second } ?: 0.0 }
             val share = maxOf(0.0, (if (row) innerW else innerH) - used - gaps) / count
-            return node.children.mapIndexed { index, child -> fixed[index] ?: if (row) size(child, share, innerH) else size(child, innerW, share) }
+            return active.mapIndexed { index, child -> fixed[index] ?: if (row) size(child, share, innerH) else size(child, innerW, share) }
         }
 
         /** The sizes of the children that don't fill the main axis (null for those that do). In a row each is offered the width the earlier ones and the gaps before it leave, as UIKit lays a caption and then its value; elsewhere the whole content box. */
-        private fun nonFillSizes(node: Node, innerW: Double, innerH: Double, fills: (Node) -> Boolean): List<Pair<Double, Double>?> {
+        private fun nonFillSizes(node: Node, active: List<Node>, innerW: Double, innerH: Double, fills: (Node) -> Boolean): List<Pair<Double, Double>?> {
             val row = node.stack == "row"
             var used = 0.0
-            return node.children.mapIndexed { index, child ->
+            return active.mapIndexed { index, child ->
                 if (fills(child)) null
                 else {
                     val offer = if (row) maxOf(0.0, innerW - used - node.gap * index) else innerW
@@ -192,15 +201,16 @@ object ComponentLayoutEngine {
                 return measured.first to minOf(measured.second, node.maxLines * line)
             }
             node.box?.let { return it }
-            if (node.children.isEmpty()) return 0.0 to 0.0
-            val gaps = node.gap * (node.children.size - 1)
-            val sizes = stackSizes(node, innerW, innerH, gaps)
-            fun sum(width: Boolean) = node.children.indices.sumOf { index ->
-                val child = node.children[index]
+            val active = node.children.filter { it.present }
+            if (active.isEmpty()) return 0.0 to 0.0
+            val gaps = node.gap * (active.size - 1)
+            val sizes = stackSizes(node, active, innerW, innerH, gaps)
+            fun sum(width: Boolean) = active.indices.sumOf { index ->
+                val child = active[index]
                 if ((if (width) child.width else child.height) == Sizing.Fill) 0.0 else if (width) sizes[index].first else sizes[index].second
             }
-            fun most(width: Boolean) = node.children.indices.maxOf { index ->
-                val child = node.children[index]
+            fun most(width: Boolean) = active.indices.maxOf { index ->
+                val child = active[index]
                 if ((if (width) child.width else child.height) == Sizing.Fill) 0.0 else if (width) sizes[index].first else sizes[index].second
             }
             return when (node.stack) {
@@ -211,6 +221,8 @@ object ComponentLayoutEngine {
         }
 
         fun place(node: Node, width: Double, height: Double) {
+            for (child in node.children) if (!child.present) zeroTree(child)
+            val active = node.children.filter { it.present }
             val (top, right, bottom, left) = node.padding
             val innerW = max(0.0, width - left - right)
             val innerH = max(0.0, height - top - bottom)
@@ -223,14 +235,14 @@ object ComponentLayoutEngine {
             if (node.stack == "row" || node.stack == "column") {
                 val row = node.stack == "row"
                 val main = if (row) innerW else innerH
-                val gaps = node.gap * max(0, node.children.size - 1)
+                val gaps = node.gap * max(0, active.size - 1)
                 fun isFill(child: Node) = (if (row) child.width else child.height) == Sizing.Fill
-                val sizes = nonFillSizes(node, innerW, innerH, ::isFill)
+                val sizes = nonFillSizes(node, active, innerW, innerH, ::isFill)
                 val fixedTotal = sizes.sumOf { size -> size?.let { if (row) it.first else it.second } ?: 0.0 }
-                val fills = node.children.count(::isFill)
+                val fills = active.count(::isFill)
                 val share = if (fills > 0) max(0.0, main - fixedTotal - gaps) / fills else 0.0
                 var cursor = 0.0
-                for ((index, child) in node.children.withIndex()) {
+                for ((index, child) in active.withIndex()) {
                     val size = sizes[index] ?: if (row) size(child, share, innerH) else size(child, innerW, share)
                     if (row) put(child, left + cursor, top + align(child.alignY, innerH, size.second), size)
                     else put(child, left + align(child.alignX, innerW, size.first), top + cursor, size)
@@ -238,7 +250,7 @@ object ComponentLayoutEngine {
                 }
                 return
             }
-            for (child in node.children) {
+            for (child in active) {
                 val size = size(child, innerW, innerH)
                 put(child, left + align(child.alignX, innerW, size.first), top + align(child.alignY, innerH, size.second), size)
             }

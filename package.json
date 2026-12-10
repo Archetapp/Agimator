@@ -1,22 +1,73 @@
 {
   "name": "agimator",
   "version": "0.1.0",
-  "private": true,
-  "description": "Agimator: agent-first declarative 2D & 3D animation engine (.agim) for Apple (Swift), Web, and Android.",
+  "description": "Agimator: agent-first declarative 2D, 2.5D & 3D animation and interactive component engine (.agim) for Apple (Swift), Web (TypeScript), and Android (Kotlin).",
+  "homepage": "https://agimator.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Archetapp/Agimator.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Archetapp/Agimator/issues"
+  },
+  "license": "MIT",
   "type": "module",
-  "main": "build/web/src/index.js",
-  "types": "build/web/src/index.d.ts",
+  "main": "./build/web/src/index.js",
+  "types": "./build/web/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./build/web/src/index.d.ts",
+      "import": "./build/web/src/index.js"
+    },
+    "./core": {
+      "types": "./build/studio/core/index.d.ts",
+      "import": "./build/studio/core/index.js"
+    },
+    "./schema": "./spec/bba.schema.json"
+  },
   "bin": {
-    "agimator": "build/tools/bba/cli.js"
+    "agimator": "./build/tools/bba/cli.js"
+  },
+  "files": [
+    "build/web/src",
+    "build/studio/core",
+    "build/tools/bba",
+    "studio/app/index.html",
+    "studio/app/style.css",
+    "studio/app/dock.css",
+    "studio/app/build/main.js",
+    "spec",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "animation",
+    "motion",
+    "ui-components",
+    "3d",
+    "webgl",
+    "scenekit",
+    "jetpack-compose",
+    "mcp",
+    "ai-agents",
+    "declarative",
+    "agimator"
+  ],
+  "engines": {
+    "node": ">=20"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && chmod +x build/tools/bba/cli.js",
+    "studio:build": "esbuild studio/app/main.tsx --bundle --format=esm --jsx=automatic --sourcemap --outfile=studio/app/build/main.js --log-level=warning",
+    "prepack": "npm run build && npm run studio:build",
     "test": "npm run build && node --test build/web/test/*.test.js",
     "agimator": "npm run build --silent && node build/tools/bba/cli.js",
     "bba": "npm run build --silent && node build/tools/bba/cli.js",
     "preview": "npm run build --silent && node build/tools/bba/cli.js catalog --out preview/catalog.json && esbuild preview/main.ts --bundle --format=esm --sourcemap --outfile=preview/build/main.js --servedir=. --serve=127.0.0.1:3141",
-    "studio": "npm run build --silent && esbuild studio/app/main.tsx --bundle --format=esm --jsx=automatic --sourcemap --outfile=studio/app/build/main.js --log-level=warning && node build/tools/bba/studio-server.js",
-    "editor": "npm run studio"
+    "studio": "npm run build --silent && npm run studio:build && node build/tools/bba/studio-server.js",
+    "editor": "npm run studio",
+    "site:build": "rm -rf site/dist && mkdir -p site/dist/build site/dist/studio/build && cp site/index.html site/style.css site/favicon.svg site/robots.txt site/sitemap.xml site/dist/ && cp site/studio/index.html studio/app/style.css studio/app/dock.css preview/stages/stages.css site/dist/studio/ && esbuild site/main.tsx --bundle --format=esm --jsx=automatic --minify --sourcemap --outfile=site/dist/build/main.js --log-level=warning && esbuild studio/app/main.tsx --bundle --format=esm --jsx=automatic --minify --sourcemap --outfile=site/dist/studio/build/main.js --log-level=warning",
+    "site": "npm run site:build && npx esbuild --servedir=site/dist --serve=127.0.0.1:4144"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

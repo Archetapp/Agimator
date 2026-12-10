@@ -55,15 +55,59 @@ class ComponentTimeline internal constructor(
             scope["height"] = size.second
             for ((param, fallback) in raw.params) scope[param] = params[param] ?: fallback
             val path = "component.timelines.$name"
-            val tracks = raw.tracks.mapIndexed { index, track ->
-                val keys = track.keys.mapIndexed { keyIndex, (frame, value, easing) ->
-                    Key(
-                        ComponentResolver.number(frame, scope, "$path.tracks[$index].keys[$keyIndex][0]"),
-                        Value.Scalar(ComponentResolver.number(value, scope, "$path.tracks[$index].keys[$keyIndex][1]")),
-                        Easing.parse(easing),
-                    )
-                }.sortedBy { it.frame }
-                Track(track.part, track.field, ValueKind.Scalar, keys)
+            fun interpolatePart(template: String, iterScope: Map<String, Double>, where: String): String {
+                val out = StringBuilder()
+                var idx = 0
+                while (idx < template.length) {
+                    if (template[idx] == '{') {
+                        val close = template.indexOf('}', idx + 1)
+                        if (close > idx) {
+                            val expr = template.substring(idx + 1, close).trim()
+                            val evaluated = Expression.evaluate(expr, iterScope)
+                            if (!evaluated.isFinite()) throw ComponentException("$where part template \"$template\" evaluated to non-finite number")
+                            out.append(Math.round(evaluated))
+                            idx = close + 1
+                            continue
+                        }
+                    }
+                    out.append(template[idx])
+                    idx += 1
+                }
+                return out.toString()
+            }
+            val tracks = mutableListOf<Track>()
+            raw.tracks.forEachIndexed { index, track ->
+                val trackPath = "$path.tracks[$index]"
+                fun emit(iterScope: Map<String, Double>) {
+                    val dynamic = track.part.contains('{')
+                    val target = if (dynamic) interpolatePart(track.part, iterScope, trackPath) else track.part
+                    if (dynamic && component.part(target) == null) return
+                    val keys = track.keys.mapIndexed { keyIndex, (frame, value, easing) ->
+                        Key(
+                            ComponentResolver.number(frame, iterScope, "$trackPath.keys[$keyIndex][0]"),
+                            Value.Scalar(ComponentResolver.number(value, iterScope, "$trackPath.keys[$keyIndex][1]")),
+                            Easing.parse(easing),
+                        )
+                    }.sortedBy { it.frame }
+                    tracks += Track(target, track.field, ValueKind.Scalar, keys)
+                }
+                val rep = track.repeat
+                if (rep != null) {
+                    val fromVal = if (rep.from == null) 1 else Math.round(ComponentResolver.number(rep.from, scope, "$trackPath.repeat.from")).toInt()
+                    val toVal = when {
+                        rep.to != null -> Math.round(ComponentResolver.number(rep.to, scope, "$trackPath.repeat.to")).toInt()
+                        rep.count != null -> fromVal + Math.round(ComponentResolver.number(rep.count, scope, "$trackPath.repeat.count")).toInt() - 1
+                        else -> fromVal - 1
+                    }
+                    val limit = minOf(toVal, fromVal + 199)
+                    for (v in fromVal..limit) {
+                        val iterScope = LinkedHashMap(scope)
+                        iterScope[rep.variable] = v.toDouble()
+                        emit(iterScope)
+                    }
+                } else {
+                    emit(scope)
+                }
             }
             val cues = raw.cues.mapIndexed { order, cue ->
                 Cue(ComponentResolver.number(cue.at, scope, "$path.cues[$order].at"), cue.emit, cue.value, order)

@@ -32,6 +32,7 @@ public enum AnswerOption {
   public enum State: String, Sendable, CaseIterable {
     case idle
     case pressed
+    case loading
   }
 
   /// Events the component sends, for `BBAComponentView.on(_:perform:)`.
@@ -58,6 +59,8 @@ public enum AnswerOption {
     case submitCorrect
     /// Submitted and wrong, in one run: the shake starts at once (BrainblastShake.incorrectAnswer timing); the selected look fades into the red over its first 0.25s (frames 0 to 15); as it settles (frame 15) the heat bar grows to heat on a 0.6s spring and the percentage rises in from 0.2s later. Set status incorrect and the heat props first; frame 0 shows the pre-grading look. Ends at frame 51.
     case submitWrong
+    /// While loading: a soft sheen sweeps across the skeleton every 1.2s and the bars breathe. Loops; set loading true first.
+    case loading
   }
 
   /// Values the host passes. Unset ones use the file's defaults.
@@ -97,8 +100,10 @@ public enum AnswerOption {
     public var cardFill: Bool
     /// The look before grading, which the submit timelines start from: the selected (typing) look, or false for the plain card (a right answer revealed on an option nobody picked)
     public var preSelected: Bool
+    /// The choice is still loading: skeleton bars with a shimmer replace the text; play the loading timeline while it shows
+    public var loading: Bool
 
-    public init(text: String = "x = 4", status: Status = Status.idle, dimmed: Bool = false, crossOff: CrossOff = CrossOff.none, heat: Double = 0.0, heatCorrect: Bool = false, heatLabel: String = "42%", held: Bool = false, slotted: Bool = false, contentHeight: Double = 62.0, contentInset: Double = 4.0, showsHeat: Bool = false, badgeHidden: Bool = false, strikeCount: Double = 0.0, strikeTop: Double = 0.0, strikeStride: Double = 24.5, lockShown: Bool = false, cardFill: Bool = false, preSelected: Bool = true) {
+    public init(text: String = "x = 4", status: Status = Status.idle, dimmed: Bool = false, crossOff: CrossOff = CrossOff.none, heat: Double = 0.0, heatCorrect: Bool = false, heatLabel: String = "42%", held: Bool = false, slotted: Bool = false, contentHeight: Double = 62.0, contentInset: Double = 4.0, showsHeat: Bool = false, badgeHidden: Bool = false, strikeCount: Double = 0.0, strikeTop: Double = 0.0, strikeStride: Double = 24.5, lockShown: Bool = false, cardFill: Bool = false, preSelected: Bool = true, loading: Bool = false) {
       self.text = text
       self.status = status
       self.dimmed = dimmed
@@ -118,11 +123,12 @@ public enum AnswerOption {
       self.lockShown = lockShown
       self.cardFill = cardFill
       self.preSelected = preSelected
+      self.loading = loading
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["text": .text(text), "status": .text(status.rawValue), "dimmed": .bool(dimmed), "crossOff": .text(crossOff.rawValue), "heat": .number(heat), "heatCorrect": .bool(heatCorrect), "heatLabel": .text(heatLabel), "held": .bool(held), "slotted": .bool(slotted), "contentHeight": .number(contentHeight), "contentInset": .number(contentInset), "showsHeat": .bool(showsHeat), "badgeHidden": .bool(badgeHidden), "strikeCount": .number(strikeCount), "strikeTop": .number(strikeTop), "strikeStride": .number(strikeStride), "lockShown": .bool(lockShown), "cardFill": .bool(cardFill), "preSelected": .bool(preSelected)]
+      ["text": .text(text), "status": .text(status.rawValue), "dimmed": .bool(dimmed), "crossOff": .text(crossOff.rawValue), "heat": .number(heat), "heatCorrect": .bool(heatCorrect), "heatLabel": .text(heatLabel), "held": .bool(held), "slotted": .bool(slotted), "contentHeight": .number(contentHeight), "contentInset": .number(contentInset), "showsHeat": .bool(showsHeat), "badgeHidden": .bool(badgeHidden), "strikeCount": .number(strikeCount), "strikeTop": .number(strikeTop), "strikeStride": .number(strikeStride), "lockShown": .bool(lockShown), "cardFill": .bool(cardFill), "preSelected": .bool(preSelected), "loading": .bool(loading)]
     }
   }
 

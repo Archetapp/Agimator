@@ -32,81 +32,128 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
     const path = `component.props.${name}`;
     if (["state", "event", "props", "timeline"].includes(name)) fail(path, `"${name}" is taken by the generated ${name === "props" ? "Props" : name[0]!.toUpperCase() + name.slice(1)} type; name the prop for what it means, such as "kind"`);
     if (!IDENTIFIER.test(name)) fail(path, `"${name}" must be camelCase`);
-    if (!isObject(prop) || !["text", "number", "bool", "enum"].includes(prop.type as string)) {
-      fail(path, 'Needs a "type": text, number, bool or enum');
+    if (!isObject(prop) || !["text", "number", "bool", "enum", "list"].includes(prop.type as string)) {
+      fail(path, 'Needs a "type": text, number, bool, enum or list');
       continue;
     }
-    if (prop.type === "enum" && (!Array.isArray(prop.values) || prop.values.length === 0 || !prop.values.every((value) => typeof value === "string" && IDENTIFIER.test(value)))) {
-      fail(`${path}.values`, "An enum needs a list of camelCase values");
+    if ((prop.type === "enum" || prop.type === "list") && (!Array.isArray(prop.values) || prop.values.length === 0 || !prop.values.every((value) => typeof value === "string" && IDENTIFIER.test(value)))) {
+      fail(`${path}.values`, `A ${prop.type} needs a list of camelCase values`);
+    }
+    if (prop.type === "list" && prop.default !== undefined) {
+      const vals = Array.isArray(prop.values) ? prop.values : [];
+      if (!Array.isArray(prop.default) || !prop.default.every((item) => typeof item === "string" && vals.includes(item))) {
+        fail(`${path}.default`, "Must be a list of values from \"values\"");
+      }
     }
   }
 
   const partTypes = new Map<string, PartType>();
-  const visit = (children: unknown, path: string) => {
+  const validatePart = (name: string, part: Record<string, unknown>, partPath: string, bindings: Record<string, number>) => {
+    let resolvedName = name;
+    for (const [variable, num] of Object.entries(bindings)) resolvedName = resolvedName.split(`{${variable}}`).join(String(num));
+    if (!IDENTIFIER.test(resolvedName)) fail(partPath, `"${resolvedName}" must be camelCase`);
+    if (partTypes.has(resolvedName)) fail(partPath, `Another part is already named "${resolvedName}"`);
+    if (!["group", "rect", "ellipse", "path", "text", "image"].includes(part.type as string)) {
+      fail(partPath, 'Needs a "type": group, rect, ellipse, path, text or image');
+      return;
+    }
+    const type = part.type as PartType;
+    partTypes.set(resolvedName, type);
+    for (const field of Object.keys(part)) {
+      if (field !== "type" && field !== "children" && field !== "doc" && field !== "tap" && field !== "repeat" && !FIELDS[type].has(field)) {
+        fail(`${partPath}.${field}`, `A ${type} has no "${field}"`);
+      }
+    }
+    if (part.tap !== undefined) {
+      const declared = isObject(raw.events) ? Object.keys(raw.events) : [];
+      if (typeof part.tap !== "string" || !declared.includes(part.tap)) fail(`${partPath}.tap`, `Must name an event declared in events (${declared.join(", ") || "none"})`);
+    }
+    if (part.present !== undefined && typeof part.present !== "number" && typeof part.present !== "string") {
+      fail(`${partPath}.present`, "Must be a number or expression");
+    }
+    if (type === "text" && (typeof part.style !== "string" || !TOKEN.test(part.style))) fail(`${partPath}.style`, 'Needs a text style token like "token:type.button"');
+    if (type === "text" && part.color === undefined) fail(`${partPath}.color`, "Needs a color token");
+    if (type === "image") {
+      if (typeof part.src !== "string" || !/^=?[a-z][A-Za-z0-9]*$/.test(part.src)) fail(`${partPath}.src`, 'Needs an image name from images/, like "derdCrowned", or "=prop" for a text prop');
+      if (part.fit !== undefined && part.fit !== "contain" && part.fit !== "cover") fail(`${partPath}.fit`, 'Must be "contain" or "cover"');
+      if (part.children !== undefined) fail(`${partPath}.children`, "An image has no children");
+    }
+    if (type === "path") {
+      if (typeof part.d !== "string" || !/^[MmLlHhVvCcSsQqTtAaZz0-9.,\s+-eE]+$/.test(part.d) || !/^\s*[Mm]/.test(part.d)) fail(`${partPath}.d`, "Needs SVG path data starting with M");
+      const box = part.viewBox;
+      if (!Array.isArray(box) || box.length !== 4 || !box.every((value) => typeof value === "number") || (box[2] as number) <= 0 || (box[3] as number) <= 0) {
+        fail(`${partPath}.viewBox`, "Needs [x, y, width, height] with a positive size");
+      }
+      if (part.children !== undefined) fail(`${partPath}.children`, "A path has no children");
+    }
+    if (part.lit !== undefined && typeof part.lit !== "boolean") fail(`${partPath}.lit`, "Must be true or false");
+    if (part.clip !== undefined && typeof part.clip !== "boolean") fail(`${partPath}.clip`, "Must be true or false");
+    if (part.textAlign !== undefined && !["start", "center", "end"].includes(part.textAlign as string)) fail(`${partPath}.textAlign`, 'Must be "start", "center" or "end"');
+    if (part.perspective !== undefined && !(typeof part.perspective === "number" && part.perspective >= 0)) fail(`${partPath}.perspective`, "Must be a number of points, 0 or more");
+    if (typeof part.perspective === "number" && part.perspective > 0 && (part.extrude !== undefined || part.shadowColor !== undefined || part.shadow !== undefined)) fail(`${partPath}.perspective`, "Only a flat solid, with no extrude or shadow, can be seen in perspective");
+    if (part.strokeAlign !== undefined && part.strokeAlign !== "inside" && part.strokeAlign !== "center") fail(`${partPath}.strokeAlign`, 'Must be "inside" or "center"');
+    if (part.cornerStyle !== undefined && !(CORNER_STYLES as readonly unknown[]).includes(part.cornerStyle)) fail(`${partPath}.cornerStyle`, 'Must be "circular", "continuous" or "continuousPath"');
+    if (part.maxWidth !== undefined && part.maxWidth !== "fill" && typeof part.maxWidth !== "number" && typeof part.maxWidth !== "string") fail(`${partPath}.maxWidth`, 'Must be a number of points, an expression, or "fill"');
+    if (part.maxWidth === "hug") fail(`${partPath}.maxWidth`, 'Must be a number of points, an expression, or "fill"');
+    if (part.hugLines !== undefined && typeof part.hugLines !== "boolean") fail(`${partPath}.hugLines`, "Must be true or false");
+    if (part.outset !== undefined && part.children !== undefined) fail(`${partPath}.outset`, "Only a part without children can draw past its frame");
+    if (typeof part.viewAngle === "number" && !(part.viewAngle > 0 && part.viewAngle < Math.PI / 2)) fail(`${partPath}.viewAngle`, "Must be between 0 and π/2 (radians)");
+    if (part.shadow !== undefined && part.shadow !== null && (typeof part.shadow !== "string" || !TOKEN.test(part.shadow))) {
+      fail(`${partPath}.shadow`, 'Needs a shadow token, like "token:shadow.depthButton"');
+    }
+    for (const field of ["fill", "stroke", "shadowColor", "color", "extrudeFill"]) {
+      if (part[field] !== undefined && part[field] !== null && !parseColorRef(part[field])) fail(`${partPath}.${field}`, 'Needs a color token, like "token:shared.text.primary", optionally with brightness(…), saturation(…) or alpha(…)');
+    }
+    if (part.gradient !== undefined) {
+      const problem = gradientProblem(part.gradient);
+      if (problem) fail(`${partPath}.gradient`, problem);
+    }
+    if (part.children !== undefined) {
+      if (type === "text") fail(`${partPath}.children`, "Text has no children");
+      else if (type !== "path" && type !== "image") visit(part.children, `${partPath}.children`, bindings);
+    }
+  };
+  const visit = (children: unknown, path: string, bindings: Record<string, number> = {}) => {
     if (!isObject(children)) return fail(path, "Must be an object of parts");
     for (const [name, part] of Object.entries(children)) {
       const partPath = `${path}.${name}`;
-      if (!IDENTIFIER.test(name)) fail(partPath, `"${name}" must be camelCase`);
-      if (partTypes.has(name)) fail(partPath, `Another part is already named "${name}"`);
-      if (!isObject(part) || !["group", "rect", "ellipse", "path", "text", "image"].includes(part.type as string)) {
+      if (!isObject(part)) {
         fail(partPath, 'Needs a "type": group, rect, ellipse, path, text or image');
         continue;
       }
-      const type = part.type as PartType;
-      partTypes.set(name, type);
-      for (const field of Object.keys(part)) {
-        if (field !== "type" && field !== "children" && field !== "doc" && field !== "tap" && !FIELDS[type].has(field)) fail(`${partPath}.${field}`, `A ${type} has no "${field}"`);
-      }
-      if (part.tap !== undefined) {
-        const declared = isObject(raw.events) ? Object.keys(raw.events) : [];
-        if (typeof part.tap !== "string" || !declared.includes(part.tap)) fail(`${partPath}.tap`, `Must name an event declared in events (${declared.join(", ") || "none"})`);
-      }
-      if (type === "text" && (typeof part.style !== "string" || !TOKEN.test(part.style))) fail(`${partPath}.style`, 'Needs a text style token like "token:type.button"');
-      if (type === "text" && part.color === undefined) fail(`${partPath}.color`, "Needs a color token");
-      if (type === "image") {
-        if (typeof part.src !== "string" || !/^=?[a-z][A-Za-z0-9]*$/.test(part.src)) fail(`${partPath}.src`, 'Needs an image name from images/, like "derdCrowned", or "=prop" for a text prop');
-        if (part.fit !== undefined && part.fit !== "contain" && part.fit !== "cover") fail(`${partPath}.fit`, 'Must be "contain" or "cover"');
-        if (part.children !== undefined) fail(`${partPath}.children`, "An image has no children");
-      }
-      if (type === "path") {
-        if (typeof part.d !== "string" || !/^[MmLlHhVvCcSsQqTtAaZz0-9.,\s+-eE]+$/.test(part.d) || !/^\s*[Mm]/.test(part.d)) fail(`${partPath}.d`, "Needs SVG path data starting with M");
-        const box = part.viewBox;
-        if (!Array.isArray(box) || box.length !== 4 || !box.every((value) => typeof value === "number") || (box[2] as number) <= 0 || (box[3] as number) <= 0) {
-          fail(`${partPath}.viewBox`, "Needs [x, y, width, height] with a positive size");
+      if (part.repeat !== undefined) {
+        const repeat = part.repeat;
+        if (!isObject(repeat)) {
+          fail(`${partPath}.repeat`, 'Needs { "count": positive integer, "from"?: integer, "as"?: identifier }');
+          continue;
         }
-        if (part.children !== undefined) fail(`${partPath}.children`, "A path has no children");
-      }
-      if (part.lit !== undefined && typeof part.lit !== "boolean") fail(`${partPath}.lit`, "Must be true or false");
-      if (part.clip !== undefined && typeof part.clip !== "boolean") fail(`${partPath}.clip`, "Must be true or false");
-      if (part.textAlign !== undefined && !["start", "center", "end"].includes(part.textAlign as string)) fail(`${partPath}.textAlign`, 'Must be "start", "center" or "end"');
-      if (part.perspective !== undefined && !(typeof part.perspective === "number" && part.perspective >= 0)) fail(`${partPath}.perspective`, "Must be a number of points, 0 or more");
-      if (typeof part.perspective === "number" && part.perspective > 0 && (part.extrude !== undefined || part.shadowColor !== undefined || part.shadow !== undefined)) fail(`${partPath}.perspective`, "Only a flat solid, with no extrude or shadow, can be seen in perspective");
-      if (part.strokeAlign !== undefined && part.strokeAlign !== "inside" && part.strokeAlign !== "center") fail(`${partPath}.strokeAlign`, 'Must be "inside" or "center"');
-      if (part.cornerStyle !== undefined && !(CORNER_STYLES as readonly unknown[]).includes(part.cornerStyle)) fail(`${partPath}.cornerStyle`, 'Must be "circular", "continuous" or "continuousPath"');
-      if (part.maxWidth !== undefined && part.maxWidth !== "fill" && typeof part.maxWidth !== "number" && typeof part.maxWidth !== "string") fail(`${partPath}.maxWidth`, 'Must be a number of points, an expression, or "fill"');
-      if (part.maxWidth === "hug") fail(`${partPath}.maxWidth`, 'Must be a number of points, an expression, or "fill"');
-      if (part.hugLines !== undefined && typeof part.hugLines !== "boolean") fail(`${partPath}.hugLines`, "Must be true or false");
-      if (part.outset !== undefined && part.children !== undefined) fail(`${partPath}.outset`, "Only a part without children can draw past its frame");
-      if (typeof part.viewAngle === "number" && !(part.viewAngle > 0 && part.viewAngle < Math.PI / 2)) fail(`${partPath}.viewAngle`, "Must be between 0 and π/2 (radians)");
-      if (part.shadow !== undefined && part.shadow !== null && (typeof part.shadow !== "string" || !TOKEN.test(part.shadow))) {
-        fail(`${partPath}.shadow`, 'Needs a shadow token, like "token:shadow.depthButton"');
-      }
-      for (const field of ["fill", "stroke", "shadowColor", "color", "extrudeFill"]) {
-        if (part[field] !== undefined && part[field] !== null && !parseColorRef(part[field])) fail(`${partPath}.${field}`, 'Needs a color token, like "token:shared.text.primary", optionally with brightness(…), saturation(…) or alpha(…)');
-      }
-      if (part.gradient !== undefined) {
-        const problem = gradientProblem(part.gradient);
-        if (problem) fail(`${partPath}.gradient`, problem);
-      }
-      if (part.children !== undefined) {
-        if (type === "text") fail(`${partPath}.children`, "Text has no children");
-        else if (type !== "path" && type !== "image") visit(part.children, `${partPath}.children`);
+        for (const key of Object.keys(repeat)) if (!["count", "from", "as"].includes(key)) fail(`${partPath}.repeat.${key}`, `Unknown field "${key}"`);
+        if (typeof repeat.count !== "number" || !Number.isInteger(repeat.count) || repeat.count < 1 || repeat.count > 100) {
+          fail(`${partPath}.repeat.count`, "Must be an integer from 1 to 100");
+          continue;
+        }
+        if (repeat.from !== undefined && (typeof repeat.from !== "number" || !Number.isInteger(repeat.from))) {
+          fail(`${partPath}.repeat.from`, "Must be an integer");
+          continue;
+        }
+        const variable = repeat.as ?? "i";
+        if (typeof variable !== "string" || !IDENTIFIER.test(variable)) {
+          fail(`${partPath}.repeat.as`, "Must be a camelCase identifier");
+          continue;
+        }
+        if (variable in props) fail(`${partPath}.repeat.as`, `"${variable}" is already a prop name`);
+        const from = (repeat.from as number | undefined) ?? 1;
+        for (let k = 0; k < repeat.count; k++) {
+          validatePart(name, part, partPath, { ...bindings, [variable]: from + k });
+        }
+      } else {
+        validatePart(name, part, partPath, bindings);
       }
     }
   };
   visit(raw.parts, "component.parts");
 
-  const checkOverrides = (overrides: unknown, path: string, statesOnly: boolean) => {
+  const checkOverrides = (overrides: unknown, path: string, statesOnly: boolean, indexed = false) => {
     if (!isObject(overrides)) return fail(path, "Must be an object");
     for (const key of Object.keys(overrides)) {
       if (key === "states" && !statesOnly) continue;
@@ -119,9 +166,32 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
         fail(`${path}.${key}`, `States can't change the root's ${key}; use a variant`);
         continue;
       }
-      const [part, field] = [key.slice(0, key.indexOf(".")), key.slice(key.indexOf(".") + 1)];
+      const dot = key.indexOf(".");
+      const [part, field] = [key.slice(0, dot), key.slice(dot + 1)];
+      if (dot < 0) {
+        fail(`${path}.${key}`, `No part named "${part}"`);
+        continue;
+      }
+      if (indexed && part.includes("{i}")) {
+        const pattern = new RegExp(`^${part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\\\{i\\\}/g, "[0-9]+")}$`);
+        const matches = [...partTypes.entries()].filter(([candidate]) => pattern.test(candidate));
+        if (matches.length === 0) fail(`${path}.${key}`, `No part matches "${part}"`);
+        else {
+          for (const [, type] of matches) {
+            if (!FIELDS[type].has(field)) {
+              fail(`${path}.${key}`, `A ${type} has no "${field}"`);
+              break;
+            }
+            if (statesOnly && STATIC_FIELDS.has(field)) {
+              fail(`${path}.${key}`, `States can't change "${field}"; use a variant`);
+              break;
+            }
+          }
+        }
+        continue;
+      }
       const type = partTypes.get(part);
-      if (!type || key.indexOf(".") < 0) fail(`${path}.${key}`, `No part named "${part}"`);
+      if (!type) fail(`${path}.${key}`, `No part named "${part}"`);
       else if (!FIELDS[type].has(field)) fail(`${path}.${key}`, `A ${type} has no "${field}"`);
       else if (statesOnly && STATIC_FIELDS.has(field)) fail(`${path}.${key}`, `States can't change "${field}"; use a variant`);
     }
@@ -135,18 +205,19 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
       for (const [prop, byValue] of Object.entries(raw.variants)) {
         const path = `component.variants.${prop}`;
         const declared = props[prop] as RawProp | undefined;
-        if (!declared || (declared.type !== "enum" && declared.type !== "bool")) fail(path, `"${prop}" is not an enum or bool prop`);
+        if (!declared || (declared.type !== "enum" && declared.type !== "bool" && declared.type !== "list")) fail(path, `"${prop}" is not an enum, bool or list prop`);
         if (!isObject(byValue)) continue;
+        const indexed = declared?.type === "list";
         for (const [value, entry] of Object.entries(byValue)) {
           const valuePath = `${path}.${value}`;
           const known = declared?.type === "bool" ? ["true", "false"] : (declared?.values ?? []);
           if (!known.includes(value)) fail(valuePath, `"${prop}" has no value "${value}"`);
-          checkOverrides(entry, valuePath, false);
+          checkOverrides(entry, valuePath, false, indexed);
           const stateEntries = isObject(entry) ? entry.states : undefined;
           if (isObject(stateEntries)) {
             for (const [state, overrides] of Object.entries(stateEntries)) {
               if (!(state in states)) fail(`${valuePath}.states.${state}`, `No state named "${state}"`);
-              checkOverrides(overrides, `${valuePath}.states.${state}`, true);
+              checkOverrides(overrides, `${valuePath}.states.${state}`, true, indexed);
             }
           }
         }

@@ -1,71 +1,11 @@
-import { DomComponent, type ColorResolver, type Document, type TextStyleResolver } from "../src/index.js";
+import { DomComponent, type ColorResolver, type Document, type PropValue, type TextStyleResolver } from "../src/index.js";
 import { brainblastBundle } from "./bundle.js";
-
-/** Values of `total`. */
-export type LevelProgressBarTotal = "one" | "two" | "three" | "four" | "five" | "six" | "seven" | "eight" | "nine" | "ten" | "eleven" | "twelve" | "thirteen" | "fourteen" | "fifteen" | "sixteen" | "seventeen" | "eighteen" | "nineteen" | "twenty";
 
 /** Values of `mode`. */
 export type LevelProgressBarMode = "segmented" | "continuous";
 
-/** Values of `q1`. */
-export type LevelProgressBarQ1 = "empty" | "right" | "wrong";
-
-/** Values of `q2`. */
-export type LevelProgressBarQ2 = "empty" | "right" | "wrong";
-
-/** Values of `q3`. */
-export type LevelProgressBarQ3 = "empty" | "right" | "wrong";
-
-/** Values of `q4`. */
-export type LevelProgressBarQ4 = "empty" | "right" | "wrong";
-
-/** Values of `q5`. */
-export type LevelProgressBarQ5 = "empty" | "right" | "wrong";
-
-/** Values of `q6`. */
-export type LevelProgressBarQ6 = "empty" | "right" | "wrong";
-
-/** Values of `q7`. */
-export type LevelProgressBarQ7 = "empty" | "right" | "wrong";
-
-/** Values of `q8`. */
-export type LevelProgressBarQ8 = "empty" | "right" | "wrong";
-
-/** Values of `q9`. */
-export type LevelProgressBarQ9 = "empty" | "right" | "wrong";
-
-/** Values of `q10`. */
-export type LevelProgressBarQ10 = "empty" | "right" | "wrong";
-
-/** Values of `q11`. */
-export type LevelProgressBarQ11 = "empty" | "right" | "wrong";
-
-/** Values of `q12`. */
-export type LevelProgressBarQ12 = "empty" | "right" | "wrong";
-
-/** Values of `q13`. */
-export type LevelProgressBarQ13 = "empty" | "right" | "wrong";
-
-/** Values of `q14`. */
-export type LevelProgressBarQ14 = "empty" | "right" | "wrong";
-
-/** Values of `q15`. */
-export type LevelProgressBarQ15 = "empty" | "right" | "wrong";
-
-/** Values of `q16`. */
-export type LevelProgressBarQ16 = "empty" | "right" | "wrong";
-
-/** Values of `q17`. */
-export type LevelProgressBarQ17 = "empty" | "right" | "wrong";
-
-/** Values of `q18`. */
-export type LevelProgressBarQ18 = "empty" | "right" | "wrong";
-
-/** Values of `q19`. */
-export type LevelProgressBarQ19 = "empty" | "right" | "wrong";
-
-/** Values of `q20`. */
-export type LevelProgressBarQ20 = "empty" | "right" | "wrong";
+/** Values of `outcomes`. */
+export type LevelProgressBarOutcomes = "empty" | "right" | "wrong";
 
 /** The states in `components/levelProgressBar.bba.json`. */
 export type LevelProgressBarState = "idle";
@@ -75,32 +15,14 @@ export type LevelProgressBarEvent = never;
 
 /** Values the host passes to `levelProgressBar`. Unset ones use the file's defaults. */
 export interface LevelProgressBarProps {
-  /** Segments in the level, one to twenty (repair and challenge slots included) */
-  total?: LevelProgressBarTotal;
+  /** Segments in the level, 1 to 20 (repair and challenge slots included) */
+  total?: number;
   /** continuous for levels of more than 10 questions, and for segmented runs past twenty */
   mode?: LevelProgressBarMode;
   /** The continuous bar's fill */
   fraction?: number;
-  q1?: LevelProgressBarQ1;
-  q2?: LevelProgressBarQ2;
-  q3?: LevelProgressBarQ3;
-  q4?: LevelProgressBarQ4;
-  q5?: LevelProgressBarQ5;
-  q6?: LevelProgressBarQ6;
-  q7?: LevelProgressBarQ7;
-  q8?: LevelProgressBarQ8;
-  q9?: LevelProgressBarQ9;
-  q10?: LevelProgressBarQ10;
-  q11?: LevelProgressBarQ11;
-  q12?: LevelProgressBarQ12;
-  q13?: LevelProgressBarQ13;
-  q14?: LevelProgressBarQ14;
-  q15?: LevelProgressBarQ15;
-  q16?: LevelProgressBarQ16;
-  q17?: LevelProgressBarQ17;
-  q18?: LevelProgressBarQ18;
-  q19?: LevelProgressBarQ19;
-  q20?: LevelProgressBarQ20;
+  /** Per-segment outcome (1-based): empty, right, or wrong */
+  outcomes?: LevelProgressBarOutcomes[];
   /** No questions: draws nothing */
   empty?: boolean;
 }
@@ -111,8 +33,8 @@ function load(): Document {
   return (loaded ??= brainblastBundle().documents["levelProgressBar"]!);
 }
 
-function defined(props: object): Record<string, string | number | boolean> {
-  return Object.fromEntries(Object.entries(props).filter((entry): entry is [string, string | number | boolean] => entry[1] !== undefined));
+function defined(props: object): Record<string, PropValue> {
+  return Object.fromEntries(Object.entries(props).filter((entry): entry is [string, PropValue] => entry[1] !== undefined));
 }
 
 /**

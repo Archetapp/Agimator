@@ -1,13 +1,47 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
-import { DomComponent, checkDocument, componentParts, themeColor, themeColorResolver, type Appearance, type Document, type RawComponent, type Theme } from "../../web/src/index.js";
+import {
+  DomComponent,
+  checkDocument,
+  componentParts,
+  prepareComponentTimeline,
+  resolveProps,
+  themeColor,
+  themeColorResolver,
+  type Appearance,
+  type ComponentTimeline,
+  type Document,
+  type PropValue,
+  type RawComponent,
+  type Theme,
+} from "../../web/src/index.js";
 import { isObject, type Json, type JsonObject, type WorkspaceDocument } from "../core/index.js";
 import { PartHandles, widthDrag } from "./CanvasHandles.js";
+import {
+  autoComponentZoom,
+  componentAxes,
+  isCompactComponent,
+  resolveComponentPreviewProps,
+  type ComponentAxis,
+} from "./component-preview.js";
 import { ComponentTimelineCanvas, componentTimelines } from "./ComponentTimeline.js";
 import { Icon } from "./icons.js";
-import { replay, setActivePlayable } from "./playback.js";
+import { replay, seekFrame, setActivePlayable, togglePlay, type Playable } from "./playback.js";
 import { Scene3DCanvas } from "./Scene3DCanvas.js";
 import { EditorStage } from "./stage.js";
-import { current, resetParamOverrides, select, setParamOverride, settleAgent, toast, update, updateDock, useStudio } from "./store.js";
+import {
+  current,
+  openComponentTimelineEditor,
+  previewComponentTimeline,
+  resetParamOverrides,
+  select,
+  setParamOverride,
+  settleAgent,
+  stopComponentTimelinePreview,
+  toast,
+  update,
+  updateDock,
+  useStudio,
+} from "./store.js";
 import { cssColor, webTextStyle } from "./theme-css.js";
 import { ThemeCanvas } from "./ThemeStudio.js";
 
@@ -28,9 +62,14 @@ interface SurfaceProps {
   document: WorkspaceDocument;
   theme: Theme;
   appearance: Appearance;
-  props: Record<string, Json>;
+  props: Record<string, PropValue>;
   state: string | null;
   part: string | null;
+  zoom: number;
+  fitsContent: boolean;
+  engagedTimeline: string | null;
+  onMountInstance: (instance: DomComponent, tileKey: string | null) => void;
+  onUnmountInstance: (instance: DomComponent) => void;
 }
 
 /** The deepest part under a point, by its drawn box. */
@@ -46,8 +85,20 @@ function partAt(slot: HTMLElement | null, x: number, y: number): string | undefi
  * One appearance of a component: the real DOM runtime, with the selected part
  * outlined and directly manipulable via Figma-style handles.
  */
-function Surface({ document, theme, appearance, props, state, part }: SurfaceProps): ReactElement {
-  const { draft, previewWidth, hoveredPart, showGuides } = useStudio();
+function Surface({
+  document,
+  theme,
+  appearance,
+  props,
+  state,
+  part,
+  zoom,
+  fitsContent,
+  engagedTimeline,
+  onMountInstance,
+  onUnmountInstance,
+}: SurfaceProps): ReactElement {
+  const { draft, previewWidth, hoveredPart, showGuides, frame, playing } = useStudio();
   const slot = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<DomComponent | null>(null);
@@ -57,12 +108,13 @@ function Surface({ document, theme, appearance, props, state, part }: SurfacePro
   const raw = draft?.doc === document.name ? draft.raw : document.raw;
   const dragging = draft?.doc === document.name;
   const source = JSON.stringify(raw);
+  const propsKey = JSON.stringify(props);
 
   useEffect(() => {
     const { doc } = checkDocument(raw);
     if (!doc || !slot.current) return;
     const component = new DomComponent(doc as Document, {
-      props: props as Record<string, string | number | boolean>,
+      props,
       theme,
       resolveColor: themeColorResolver(theme, appearance),
       resolveTextStyle: (token) => webTextStyle(theme, token),
@@ -70,23 +122,51 @@ function Surface({ document, theme, appearance, props, state, part }: SurfacePro
     });
     component.mount(slot.current);
     component.showState(state);
+    if (engagedTimeline) {
+      try {
+        component.showTimelineFrame(engagedTimeline, current().frame);
+      } catch {
+        // Ignore invalid timeline during live edits
+      }
+    }
     instance.current = component;
+    onMountInstance(component, null);
     return () => {
+      onUnmountInstance(component);
       component.destroy();
       instance.current = null;
     };
   }, [source, appearance, theme]);
 
-  useEffect(() => instance.current?.setProps(props as Record<string, string | number | boolean>), [JSON.stringify(props)]);
-  useEffect(() => instance.current?.showState(state), [state, source]);
+  useEffect(() => {
+    instance.current?.setProps(props);
+    if (engagedTimeline && instance.current) {
+      try {
+        instance.current.showTimelineFrame(engagedTimeline, current().frame);
+      } catch {
+        // Ignore
+      }
+    }
+  }, [propsKey, engagedTimeline]);
+
+  useEffect(() => {
+    instance.current?.showState(state);
+    if (engagedTimeline && instance.current) {
+      try {
+        instance.current.showTimelineFrame(engagedTimeline, current().frame);
+      } catch {
+        // Ignore
+      }
+    }
+  }, [state, source]);
 
   const measurePart = (name: string | null) => {
     const element = name ? slot.current?.querySelector<HTMLElement>(`[data-part="${name}"]`) : null;
     if (!element || !host.current) return null;
     const box = element.getBoundingClientRect();
-    const frame = host.current.getBoundingClientRect();
-    const left = frame.left + host.current.clientLeft;
-    const top = frame.top + host.current.clientTop;
+    const frameRect = host.current.getBoundingClientRect();
+    const left = frameRect.left + host.current.clientLeft;
+    const top = frameRect.top + host.current.clientTop;
     return { element, left, top, box: { left: box.left - left, top: box.top - top, width: box.width, height: box.height } };
   };
 
@@ -121,13 +201,13 @@ function Surface({ document, theme, appearance, props, state, part }: SurfacePro
       window.clearTimeout(timer);
       observer.disconnect();
     };
-  }, [part, state, source, JSON.stringify(props), previewWidth]);
+  }, [part, state, source, propsKey, previewWidth, zoom]);
 
   useEffect(() => {
     if (!hoveredPart || hoveredPart === part) return setHoverOutline(null);
     const m = measurePart(hoveredPart);
     setHoverOutline(m ? m.box : null);
-  }, [hoveredPart, part, state, source, previewWidth]);
+  }, [hoveredPart, part, state, source, previewWidth, zoom]);
 
   const type = part ? componentParts(raw.component as unknown as RawComponent).get(part)?.type : undefined;
 
@@ -135,7 +215,10 @@ function Surface({ document, theme, appearance, props, state, part }: SurfacePro
     <div
       ref={host}
       className="surface"
-      style={{ background: surfaceColor(theme, "shared.surfaces.page", appearance) }}
+      style={{
+        background: surfaceColor(theme, "shared.surfaces.page", appearance),
+        ...(fitsContent && !previewWidth ? { overflow: "hidden" } : {}),
+      }}
       onPointerMove={(event) => {
         if ((event.target as HTMLElement).closest(".handles, .width-handle")) return;
         const hit = partAt(slot.current, event.clientX, event.clientY) ?? null;
@@ -157,29 +240,44 @@ function Surface({ document, theme, appearance, props, state, part }: SurfacePro
             style={{ background: appearance === "light" ? "#f59e0b" : "#6366f1" }}
           />
           {appearance === "light" ? "Light" : "Dark"}
-          {state ? ` · ${state}` : " · Live"}
+          {engagedTimeline
+            ? ` · ${playing ? "▶ " : ""}${engagedTimeline} · f${Math.round(frame)}`
+            : state
+              ? ` · ${state}`
+              : " · Live"}
         </span>
         <span className="note" style={{ fontSize: 10, opacity: 0.75 }}>
+          {zoom !== 1 ? `${zoom}× · ` : ""}
           {previewWidth ? `${previewWidth}pt` : "auto"}
         </span>
       </div>
-      <div className="slot-wrap" style={previewWidth ? { maxWidth: "none", width: previewWidth } : undefined}>
-        <div className="slot" ref={slot} />
+      <div
+        className="slot-wrap"
+        style={{
+          ...(previewWidth ? { maxWidth: "none", width: previewWidth } : {}),
+          ...(zoom > 1 ? { padding: `${Math.round((zoom - 1) * 18)}px 0` } : {}),
+        }}
+      >
+        <div
+          className={`slot${fitsContent ? " fit-content" : ""}`}
+          ref={slot}
+          style={zoom === 1 ? undefined : { transform: `scale(${zoom})`, transformOrigin: "center center" }}
+        />
         <div
           className="width-handle"
           title="Drag to preview at another width (not saved)"
           onPointerDown={(event) => widthDrag(event, slot.current?.clientWidth ?? 360)}
         />
       </div>
-      {showGuides && hoverOutline ? <div className="part-hover-outline" style={hoverOutline} /> : null}
-      {showGuides && outline ? <div className="part-outline" style={outline} /> : null}
-      {showGuides && outline && part ? (
+      {showGuides && !playing && hoverOutline ? <div className="part-hover-outline" style={hoverOutline} /> : null}
+      {showGuides && !playing && outline ? <div className="part-outline" style={outline} /> : null}
+      {showGuides && !playing && outline && part ? (
         <div className="part-tag" style={{ left: outline.left, top: outline.top }}>
-          {part} · {Math.round(outline.width)}×{Math.round(outline.height)}
+          {part} · {Math.round(outline.width / zoom)}×{Math.round(outline.height / zoom)}
           {dragging ? " · release to apply" : ""}
         </div>
       ) : null}
-      {showGuides && outline && part && type ? (
+      {showGuides && !playing && outline && part && type ? (
         <PartHandles
           box={outline}
           pivot={pivot}
@@ -187,6 +285,7 @@ function Surface({ document, theme, appearance, props, state, part }: SurfacePro
           part={part}
           type={type}
           state={state}
+          zoom={zoom}
           onClick={(x, y) => {
             const hit = partAt(slot.current, x, y);
             if (hit) select({ part: hit });
@@ -197,67 +296,824 @@ function Surface({ document, theme, appearance, props, state, part }: SurfacePro
   );
 }
 
-function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactElement {
-  const { theme, selection, previewProps, previewWidth, showGuides } = useStudio();
-  if (!theme) return <div className="note" style={{ padding: 24 }}>No theme loaded.</div>;
-  const component = document.raw.component as JsonObject;
-  const declared = (component.props ?? {}) as Record<string, JsonObject>;
-  const states = isObject(component.states) ? Object.keys(component.states) : [];
-  const samples: Record<string, Json> = {};
-  for (const [name, prop] of Object.entries(declared)) {
-    if (prop.type === "text" && prop.default === undefined) samples[name] = name === "title" || name === "label" ? "UNLOCK NOW" : "Text";
+/** One miniature live component render inside a Group variant tile. */
+function GroupCell({
+  document,
+  theme,
+  appearance,
+  props,
+  state,
+  zoom,
+  fitsContent,
+  tileKey,
+  engagedTimeline,
+  onMountInstance,
+  onUnmountInstance,
+}: {
+  document: WorkspaceDocument;
+  theme: Theme;
+  appearance: Appearance;
+  props: Record<string, PropValue>;
+  state: string | null;
+  zoom: number;
+  fitsContent: boolean;
+  tileKey: string;
+  engagedTimeline: string | null;
+  onMountInstance: (instance: DomComponent, tileKey: string | null) => void;
+  onUnmountInstance: (instance: DomComponent) => void;
+}): ReactElement {
+  const { draft, componentPreview } = useStudio();
+  const slot = useRef<HTMLDivElement>(null);
+  const instance = useRef<DomComponent | null>(null);
+  const raw = draft?.doc === document.name ? draft.raw : document.raw;
+  const source = JSON.stringify(raw);
+  const propsKey = JSON.stringify(props);
+  const targetKey = componentPreview?.doc === document.name ? componentPreview.targetKey : null;
+  const shouldApply = Boolean(engagedTimeline) && (targetKey === null || targetKey === tileKey);
+
+  useEffect(() => {
+    const { doc } = checkDocument(raw);
+    if (!doc || !slot.current) return;
+    const component = new DomComponent(doc as Document, {
+      props,
+      theme,
+      resolveColor: themeColorResolver(theme, appearance),
+      resolveTextStyle: (token) => webTextStyle(theme, token),
+      reduceMotion: false,
+    });
+    component.mount(slot.current);
+    component.showState(state);
+    if (shouldApply && engagedTimeline) {
+      try {
+        component.showTimelineFrame(engagedTimeline, current().frame);
+      } catch {
+        // Ignore
+      }
+    }
+    instance.current = component;
+    onMountInstance(component, tileKey);
+    return () => {
+      onUnmountInstance(component);
+      component.destroy();
+      instance.current = null;
+    };
+  }, [source, appearance, theme, tileKey]);
+
+  useEffect(() => {
+    instance.current?.setProps(props);
+    if (shouldApply && engagedTimeline && instance.current) {
+      try {
+        instance.current.showTimelineFrame(engagedTimeline, current().frame);
+      } catch {
+        // Ignore
+      }
+    }
+  }, [propsKey, shouldApply, engagedTimeline]);
+
+  useEffect(() => {
+    instance.current?.showState(state);
+    if (shouldApply && engagedTimeline && instance.current) {
+      try {
+        instance.current.showTimelineFrame(engagedTimeline, current().frame);
+      } catch {
+        // Ignore
+      }
+    }
+  }, [state, source]);
+
+  return (
+    <div
+      className={`group-cell group-cell-${appearance}`}
+      style={{
+        background: surfaceColor(theme, "shared.surfaces.page", appearance),
+        minHeight: Math.max(78, Math.round(48 * zoom + 28)),
+      }}
+    >
+      <div
+        className={`group-slot${fitsContent ? " fit-content" : ""}`}
+        ref={slot}
+        style={zoom === 1 ? undefined : { transform: `scale(${zoom})`, transformOrigin: "center center" }}
+      />
+    </div>
+  );
+}
+
+/** One card in the Group / All-Variants gallery representing a single variant value or state. */
+function VariantTile({
+  document,
+  theme,
+  axis,
+  item,
+  selected,
+  appearances,
+  props,
+  state,
+  zoom,
+  compact,
+  fitsContent,
+  engagedTimeline,
+  activeTimeline,
+  onSelect,
+  onFocusSingle,
+  onPlayTile,
+  onMountInstance,
+  onUnmountInstance,
+}: {
+  document: WorkspaceDocument;
+  theme: Theme;
+  axis: ComponentAxis;
+  item: ComponentAxis["values"][number];
+  selected: boolean;
+  appearances: Appearance[];
+  props: Record<string, PropValue>;
+  state: string | null;
+  zoom: number;
+  compact: boolean;
+  fitsContent: boolean;
+  engagedTimeline: string | null;
+  activeTimeline: string | null;
+  onSelect: () => void;
+  onFocusSingle: () => void;
+  onPlayTile: () => void;
+  onMountInstance: (instance: DomComponent, tileKey: string | null) => void;
+  onUnmountInstance: (instance: DomComponent) => void;
+}): ReactElement {
+  const { playing, componentPreview } = useStudio();
+  const targetKey = componentPreview?.doc === document.name ? componentPreview.targetKey : null;
+  const isTilePlaying = playing && Boolean(engagedTimeline) && (targetKey === null || targetKey === item.id);
+
+  return (
+    <div
+      className={`variant-tile${selected ? " on" : ""}${isTilePlaying ? " playing" : ""}`}
+      onClick={onSelect}
+      onDoubleClick={onFocusSingle}
+      title={`Click to select ${axis.label} = ${item.id} · Double-click to edit in Single view`}
+    >
+      <div className="variant-tile-head">
+        <span className="variant-tile-name">{item.label}</span>
+        <span className="variant-tile-actions">
+          {activeTimeline ? (
+            <button
+              type="button"
+              className={`variant-mini-btn${isTilePlaying ? " on" : ""}`}
+              title={`Preview "${activeTimeline}" on ${item.label}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onPlayTile();
+              }}
+            >
+              <Icon name="play" size={10} />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="variant-mini-btn"
+            title={`Open ${item.label} in Single view to edit parts`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onFocusSingle();
+            }}
+          >
+            <Icon name="expand" size={10} />
+          </button>
+        </span>
+      </div>
+      <div className={`variant-tile-stage${appearances.length === 2 ? (compact ? " split" : " stack") : ""}`}>
+        {appearances.map((app) => (
+          <GroupCell
+            key={app}
+            document={document}
+            theme={theme}
+            appearance={app}
+            props={props}
+            state={state}
+            zoom={zoom}
+            fitsContent={fitsContent}
+            tileKey={item.id}
+            engagedTimeline={engagedTimeline}
+            onMountInstance={onMountInstance}
+            onUnmountInstance={onUnmountInstance}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Unified Playable driving every mounted DomComponent (Single Light+Dark OR every tile in Group view) in lockstep. */
+class MultiDomTimelinePlayer implements Playable {
+  frame = 0;
+  private raf = 0;
+
+  constructor(
+    private readonly getEntries: () => Iterable<[DomComponent, string | null]>,
+    private readonly getTargetKey: () => string | null,
+    private timeline: ComponentTimeline,
+  ) {}
+
+  setTimeline(next: ComponentTimeline): void {
+    this.timeline = next;
   }
-  const props = { ...samples, ...(previewProps[document.name] ?? {}) };
+
+  get duration(): number {
+    return this.timeline.duration;
+  }
+
+  get fps(): number {
+    return this.timeline.fps;
+  }
+
+  get loop(): boolean {
+    return this.timeline.loop;
+  }
+
+  show(frame: number): void {
+    this.frame = Math.max(0, Math.min(frame, this.timeline.duration));
+    const targetKey = this.getTargetKey();
+    for (const [inst, tileKey] of this.getEntries()) {
+      try {
+        if (targetKey !== null && tileKey !== targetKey) inst.stop();
+        else inst.showTimelineFrame(this.timeline.name, this.frame);
+      } catch {
+        // Ignore transient invalid state while editing
+      }
+    }
+  }
+
+  play(from: number, onEnd: () => void): void {
+    this.pause();
+    const { duration, fps, loop } = this.timeline;
+    let start = performance.now() - ((from >= duration ? 0 : from) / fps) * 1000;
+    const step = () => {
+      let f = ((performance.now() - start) / 1000) * fps;
+      if (loop && duration > 0 && f >= duration) {
+        const laps = Math.floor(f / duration);
+        start += ((laps * duration) / fps) * 1000;
+        f -= laps * duration;
+      }
+      this.show(f);
+      if (!loop && f >= duration) return onEnd();
+      this.raf = requestAnimationFrame(step);
+    };
+    step();
+  }
+
+  pause(): void {
+    cancelAnimationFrame(this.raf);
+  }
+}
+
+function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactElement {
+  const {
+    theme,
+    selection,
+    previewProps,
+    previewWidth,
+    showGuides,
+    componentViewMode,
+    componentGroupAxis,
+    componentGroupAppearance,
+    componentZoom,
+    componentBottomTab,
+    componentPreview,
+    frame,
+    playing,
+    loop,
+    playbackSpeed,
+    draft,
+  } = useStudio();
+
+  const mountedRef = useRef<Map<DomComponent, string | null>>(new Map());
+  const playerRef = useRef<MultiDomTimelinePlayer | null>(null);
+  const targetKeyRef = useRef<string | null>(null);
+  const wasEngagedRef = useRef<boolean>(false);
+  const lastRunIdRef = useRef<number>(0);
+
+  const rawDoc = draft?.doc === document.name ? { ...document, raw: draft.raw } : document;
+  const component = rawDoc.raw.component as JsonObject;
+  const states = isObject(component.states) ? Object.keys(component.states) : [];
+  const timelinesMap = componentTimelines(rawDoc);
+  const timelineNames = Object.keys(timelinesMap);
+  const axes = useMemo(() => componentAxes(component), [JSON.stringify(component.props ?? {}), JSON.stringify(Object.keys(component.states ?? {}))]);
+  const hasGroupAxes = axes.length > 0;
+  const effectiveViewMode: "single" | "group" = hasGroupAxes ? componentViewMode : "single";
+
+  const activeAxis: ComponentAxis | null = useMemo(() => {
+    if (axes.length === 0) return null;
+    const chosenKey = componentGroupAxis[document.name];
+    return axes.find((a) => a.key === chosenKey) ?? axes[0]!;
+  }, [axes, componentGroupAxis, document.name]);
+
+  const activeTimelineName =
+    (selection.timeline && timelinesMap[selection.timeline] ? selection.timeline : null) ??
+    (componentPreview?.doc === document.name && timelinesMap[componentPreview.timeline] ? componentPreview.timeline : null) ??
+    timelineNames[0] ??
+    null;
+
+  const isPreviewForDoc = componentPreview?.doc === document.name;
+  targetKeyRef.current = isPreviewForDoc ? componentPreview!.targetKey : null;
+
+  const timelineEngaged =
+    Boolean(activeTimelineName) &&
+    (componentBottomTab === "timeline" || isPreviewForDoc || playing || frame > 0);
+  const engagedTimeline = timelineEngaged ? activeTimelineName : null;
+
+  const effectiveZoom = componentZoom ?? autoComponentZoom(component);
+  const compact = isCompactComponent(component);
+  const fitsContent = component.width !== undefined && component.width !== "fill";
+  const userPreview = previewProps[document.name] ?? {};
+  const baseProps = resolveComponentPreviewProps(component, userPreview, engagedTimeline);
+  const rawSource = JSON.stringify(rawDoc.raw);
+  const basePropsKey = JSON.stringify(baseProps);
+
+  const preparedTimeline = useMemo(() => {
+    if (!activeTimelineName) return null;
+    try {
+      const comp = rawDoc.raw.component as unknown as RawComponent;
+      return prepareComponentTimeline(comp, resolveProps(comp, baseProps), activeTimelineName, Number(rawDoc.raw.fps ?? 60));
+    } catch {
+      return null;
+    }
+  }, [activeTimelineName, rawSource, basePropsKey]);
+
+  const timelineLoopMap = useMemo(() => {
+    const map: Record<string, boolean> = {};
+    for (const [tlName, tl] of Object.entries(timelinesMap)) map[tlName] = Boolean(tl.loop);
+    return map;
+  }, [rawSource]);
+
+  const onMountInstance = (inst: DomComponent, tileKey: string | null) => {
+    mountedRef.current.set(inst, tileKey);
+  };
+  const onUnmountInstance = (inst: DomComponent) => {
+    mountedRef.current.delete(inst);
+  };
+
+  // Register ONE unified Playable per (doc, activeTimelineName) and update its timeline in place when props/source change,
+  // so switching layers or variants mid-playback NEVER interrupts or stops the animation.
+  useEffect(() => {
+    if (!activeTimelineName || !preparedTimeline) {
+      if (playerRef.current) {
+        playerRef.current.pause();
+        setActivePlayable(null, playerRef.current);
+        playerRef.current = null;
+      }
+      return;
+    }
+    const player = new MultiDomTimelinePlayer(
+      () => mountedRef.current.entries(),
+      () => targetKeyRef.current,
+      preparedTimeline,
+    );
+    playerRef.current = player;
+    setActivePlayable(player);
+    if (timelineEngaged) player.show(current().frame);
+    return () => {
+      player.pause();
+      setActivePlayable(null, player);
+      if (playerRef.current === player) playerRef.current = null;
+    };
+  }, [document.name, activeTimelineName]);
+
+  // Keep timeline definition fresh without recreating the Playable or stopping active playback.
+  useEffect(() => {
+    if (playerRef.current && preparedTimeline) {
+      playerRef.current.setTimeline(preparedTimeline);
+      if (timelineEngaged && !current().playing) playerRef.current.show(current().frame);
+    }
+  }, [preparedTimeline]);
+
+  // Only call inst.stop() when explicitly LEAVING timeline preview mode (never on prop/layer changes!).
+  useEffect(() => {
+    if (wasEngagedRef.current && !timelineEngaged) {
+      for (const inst of mountedRef.current.keys()) inst.stop();
+    }
+    wasEngagedRef.current = timelineEngaged;
+  }, [timelineEngaged]);
+
+  // Sync frame onto mounted instances when paused/scrubbing or switching view mode / axis.
+  useEffect(() => {
+    if (timelineEngaged && !playing) playerRef.current?.show(frame);
+  }, [timelineEngaged, frame, playing, effectiveViewMode, componentGroupAppearance, activeAxis?.key]);
+
+  // Respond to external preview triggers (from Inspector, Sidebar, or Motion pills) via runId.
+  useEffect(() => {
+    if (!isPreviewForDoc || !componentPreview) return;
+    if (componentPreview.runId === lastRunIdRef.current) return;
+    lastRunIdRef.current = componentPreview.runId;
+    if (componentPreview.playing) {
+      replay();
+    } else {
+      if (current().playing) togglePlay();
+    }
+  }, [isPreviewForDoc, componentPreview?.runId, componentPreview?.playing, activeTimelineName]);
+
+  if (!theme) return <div className="note" style={{ padding: 24 }}>No theme loaded.</div>;
+
+  const duration = preparedTimeline?.duration ?? 60;
+  const fps = preparedTimeline?.fps ?? Number(rawDoc.raw.fps ?? 60);
+
+  const playTimeline = (tlName: string, targetKey: string | null = null) => {
+    select({ timeline: tlName, track: null, key: null, cue: null });
+    previewComponentTimeline(document.name, tlName, { targetKey });
+  };
+
+  const handleMainPlayToggle = () => {
+    if (!activeTimelineName) return;
+    if (playing) {
+      togglePlay();
+      return;
+    }
+    if (!isPreviewForDoc) {
+      update({
+        componentPreview: {
+          doc: document.name,
+          timeline: activeTimelineName,
+          playing: true,
+          loop,
+          runId: lastRunIdRef.current,
+          targetKey: null,
+        },
+      });
+    }
+    if (frame >= duration - 0.5) replay();
+    else togglePlay();
+  };
+
+  const resetToLive = () => {
+    if (playing) togglePlay();
+    stopComponentTimelinePreview();
+    update({ frame: 0, playing: false, componentBottomTab: "states" });
+    for (const inst of mountedRef.current.keys()) inst.stop();
+  };
+
+  const setAxisValue = (axis: ComponentAxis, value: Json) => {
+    if (axis.kind === "state") {
+      select({ state: String(value) });
+    } else if (axis.prop) {
+      update((s) => ({
+        previewProps: {
+          ...s.previewProps,
+          [document.name]: { ...(s.previewProps[document.name] ?? {}), [axis.prop!]: value },
+        },
+      }));
+    }
+  };
+
+  const currentAxisValue = (axis: ComponentAxis): string => {
+    if (axis.kind === "state") return selection.state ?? states[0] ?? "";
+    if (!axis.prop) return "";
+    const declared = isObject(component.props) ? (component.props as Record<string, JsonObject>)[axis.prop] : undefined;
+    const val = userPreview[axis.prop] !== undefined ? userPreview[axis.prop] : declared?.default ?? axis.values[0]?.value;
+    return String(val);
+  };
+
+  const groupAppearances: Appearance[] =
+    componentGroupAppearance === "both" ? ["light", "dark"] : [componentGroupAppearance];
 
   return (
     <>
       <div className="canvas-tools">
-        <span className="seg">
-          {([
-            [null, "Fit"],
-            [343, "343"],
-            [390, "390"],
-            [520, "520"],
-          ] as Array<[number | null, string]>).map(([width, label]) => (
-            <button key={label} className={previewWidth === width ? "on" : ""} onClick={() => update({ previewWidth: width })}>
-              {label}
-            </button>
-          ))}
-        </span>
-        {previewWidth && ![343, 390, 520].includes(previewWidth) ? <span className="chip on">{previewWidth} pt</span> : null}
-        <span className="tool-sep" />
-        <span className="seg" title="Quick-switch active component state">
-          <button className={selection.state === null ? "on" : ""} onClick={() => select({ state: null })}>
-            Live
-          </button>
-          {states.slice(0, 6).map((st) => (
-            <button key={st} className={selection.state === st ? "on" : ""} onClick={() => select({ state: st })}>
-              {st}
-            </button>
-          ))}
-        </span>
+        {hasGroupAxes ? (
+          <>
+            <span className="seg" title="Switch between Single artboards and Group gallery showing all variants">
+              <button
+                className={effectiveViewMode === "single" ? "on" : ""}
+                onClick={() => update({ componentViewMode: "single" })}
+              >
+                Single
+              </button>
+              <button
+                className={effectiveViewMode === "group" ? "on" : ""}
+                onClick={() => update({ componentViewMode: "group" })}
+              >
+                <Icon name="grid" size={11} /> Group ({activeAxis?.values.length ?? 0})
+              </button>
+            </span>
+            <span className="tool-sep" />
+          </>
+        ) : null}
+
+        {effectiveViewMode === "single" ? (
+          <>
+            <span className="seg">
+              {([
+                [null, "Fit"],
+                [343, "343"],
+                [390, "390"],
+                [520, "520"],
+              ] as Array<[number | null, string]>).map(([width, label]) => (
+                <button key={label} className={previewWidth === width ? "on" : ""} onClick={() => update({ previewWidth: width })}>
+                  {label}
+                </button>
+              ))}
+            </span>
+            {previewWidth && ![343, 390, 520].includes(previewWidth) ? <span className="chip on">{previewWidth} pt</span> : null}
+            {states.length > 1 ? (
+              <>
+                <span className="tool-sep" />
+                <span className="seg" title="Quick-switch active component state">
+                  <button className={selection.state === null ? "on" : ""} onClick={() => select({ state: null })}>
+                    Live
+                  </button>
+                  {states.slice(0, 6).map((st) => (
+                    <button key={st} className={selection.state === st ? "on" : ""} onClick={() => select({ state: st })}>
+                      {st}
+                    </button>
+                  ))}
+                </span>
+              </>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {axes.length > 1 && activeAxis ? (
+              axes.length <= 3 ? (
+                <span className="seg" title="Choose which property or state to group by">
+                  {axes.map((ax) => (
+                    <button
+                      key={ax.key}
+                      className={activeAxis.key === ax.key ? "on" : ""}
+                      onClick={() =>
+                        update((s) => ({
+                          componentGroupAxis: { ...s.componentGroupAxis, [document.name]: ax.key },
+                        }))
+                      }
+                    >
+                      {ax.label} ({ax.values.length})
+                    </button>
+                  ))}
+                </span>
+              ) : (
+                <select
+                  className="prop-select"
+                  value={activeAxis.key}
+                  title="Choose which property or state to group by"
+                  onChange={(e) =>
+                    update((s) => ({
+                      componentGroupAxis: { ...s.componentGroupAxis, [document.name]: e.target.value },
+                    }))
+                  }
+                >
+                  {axes.map((ax) => (
+                    <option key={ax.key} value={ax.key}>
+                      Group by {ax.label} ({ax.values.length})
+                    </option>
+                  ))}
+                </select>
+              )
+            ) : activeAxis ? (
+              <span className="code-pill">
+                {activeAxis.label} · {activeAxis.values.length}
+              </span>
+            ) : null}
+            <span className="tool-sep" />
+            <span className="seg" title="Tile surface theme">
+              {([
+                ["both", "Both"],
+                ["light", "Light"],
+                ["dark", "Dark"],
+              ] as const).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  className={componentGroupAppearance === mode ? "on" : ""}
+                  onClick={() => update({ componentGroupAppearance: mode })}
+                >
+                  {label}
+                </button>
+              ))}
+            </span>
+          </>
+        )}
+
         <span className="spacer" />
-        <button
-          className={`chip${showGuides ? " on" : ""}`}
-          title="Toggle selection outlines and drag handles"
-          onClick={() => update({ showGuides: !showGuides })}
-        >
-          <Icon name="guide" size={12} /> Handles
-        </button>
+
+        <span className="seg" title="Preview zoom">
+          {([1, 2, 3, 4] as const).map((z) => (
+            <button
+              key={z}
+              className={effectiveZoom === z ? "on" : ""}
+              onClick={() => update({ componentZoom: z })}
+            >
+              {z}×
+            </button>
+          ))}
+        </span>
+
+        {effectiveViewMode === "single" ? (
+          <button
+            className={`chip${showGuides ? " on" : ""}`}
+            title="Toggle selection outlines and drag handles"
+            onClick={() => update({ showGuides: !showGuides })}
+          >
+            <Icon name="guide" size={12} /> Handles
+          </button>
+        ) : null}
       </div>
+
+      {timelineNames.length > 0 && activeTimelineName ? (
+        <div className="motion-strip">
+          <button
+            type="button"
+            className={`motion-play-primary${playing ? " active" : ""}`}
+            title={playing ? "Pause animation (Space)" : `Play "${activeTimelineName}" (Space)`}
+            onClick={handleMainPlayToggle}
+          >
+            <Icon name={playing ? "pause" : "play"} size={11} />
+            <span>{playing ? "Pause" : "Play"}</span>
+          </button>
+
+          <button
+            type="button"
+            className="t-btn"
+            title={`Replay "${activeTimelineName}" from frame 0`}
+            onClick={() => playTimeline(activeTimelineName, null)}
+          >
+            <Icon name="refresh" size={12} />
+          </button>
+
+          {timelineNames.length <= 5 ? (
+            <span className="seg small" title="Click any animation to play it">
+              {timelineNames.map((tl) => {
+                const isSelected = activeTimelineName === tl;
+                const isLooping = Boolean(timelineLoopMap[tl]);
+                return (
+                  <button
+                    key={tl}
+                    type="button"
+                    className={isSelected ? "on" : ""}
+                    title={`Play "${tl}"${effectiveViewMode === "group" ? " across all items" : ""}`}
+                    onClick={() => playTimeline(tl, null)}
+                  >
+                    {tl}
+                    {isLooping ? <span className="motion-loop-tag">↻</span> : null}
+                  </button>
+                );
+              })}
+            </span>
+          ) : (
+            <select
+              className="prop-select"
+              value={activeTimelineName}
+              onChange={(e) => playTimeline(e.target.value, null)}
+            >
+              {timelineNames.map((tl) => (
+                <option key={tl} value={tl}>
+                  {tl} ({String(timelinesMap[tl]?.duration ?? "")}f)
+                </option>
+              ))}
+            </select>
+          )}
+
+          <div className="motion-scrubber" title="Drag to scrub animation frame-by-frame">
+            <input
+              type="range"
+              min={0}
+              max={Math.max(1, duration)}
+              step={0.1}
+              value={Math.min(frame, duration)}
+              onChange={(e) => {
+                const nextFrame = Number(e.target.value);
+                if (!isPreviewForDoc) {
+                  update({
+                    componentPreview: {
+                      doc: document.name,
+                      timeline: activeTimelineName,
+                      playing: false,
+                      loop,
+                      runId: lastRunIdRef.current,
+                      targetKey: null,
+                    },
+                  });
+                }
+                seekFrame(nextFrame);
+              }}
+            />
+            <span className="motion-frame-readout">
+              {Math.round(frame)}/{Math.round(duration)}f
+              <span className="muted"> · {(duration / fps).toFixed(2)}s</span>
+            </span>
+          </div>
+
+          <span className="seg small" title="Playback speed">
+            {([0.5, 1] as const).map((spd) => (
+              <button
+                key={spd}
+                type="button"
+                className={playbackSpeed === spd ? "on" : ""}
+                onClick={() => update({ playbackSpeed: spd })}
+              >
+                {spd}×
+              </button>
+            ))}
+          </span>
+
+          <button
+            type="button"
+            className={`chip${loop || timelineLoopMap[activeTimelineName] ? " on" : ""}`}
+            title={loop ? "Looping on" : "Loop playback"}
+            onClick={() => update({ loop: !loop })}
+          >
+            <Icon name="loop" size={11} /> Loop
+          </button>
+
+          {timelineEngaged && componentBottomTab !== "timeline" ? (
+            <button
+              type="button"
+              className="chip"
+              title="Reset back to resting component look"
+              onClick={resetToLive}
+            >
+              Reset
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            className={`chip${componentBottomTab === "timeline" ? " on" : ""}`}
+            title={componentBottomTab === "timeline" ? "Hide keyframe tracks" : "Show keyframe tracks below"}
+            onClick={() => {
+              if (componentBottomTab === "timeline") {
+                update({ componentBottomTab: "states" });
+              } else {
+                openComponentTimelineEditor(document.name, activeTimelineName);
+              }
+            }}
+          >
+            <Icon name="timeline" size={11} /> {componentBottomTab === "timeline" ? "Tracks" : "Keyframes"}
+          </button>
+        </div>
+      ) : null}
+
       <div
         className="canvas-scroll"
         onPointerDown={(event) => {
-          if (!(event.target as HTMLElement).closest(".surface")) {
+          if (!(event.target as HTMLElement).closest(".surface, .variant-tile")) {
             select({ part: null });
           }
         }}
       >
-        <div className="surfaces" style={previewWidth ? ({ "--surface-min": `${previewWidth + 50}px` } as CSSProperties) : undefined}>
-          {(["light", "dark"] as const).map((appearance) => (
-            <Surface key={appearance} document={document} theme={theme} appearance={appearance} props={props} state={selection.state} part={selection.part} />
-          ))}
-        </div>
+        {effectiveViewMode === "group" && activeAxis ? (
+          <div
+            className={`variant-grid${compact ? " compact" : ""}${componentGroupAppearance === "both" ? " split-mode" : ""}`}
+          >
+            {activeAxis.values.map((item) => {
+              const tileProps: Record<string, PropValue> =
+                activeAxis.kind === "prop" && activeAxis.prop
+                  ? { ...baseProps, [activeAxis.prop]: item.value as PropValue }
+                  : baseProps;
+              const tileState = activeAxis.kind === "state" ? String(item.value) : selection.state;
+              const isSelected = currentAxisValue(activeAxis) === item.id;
+              return (
+                <VariantTile
+                  key={item.id}
+                  document={rawDoc}
+                  theme={theme}
+                  axis={activeAxis}
+                  item={item}
+                  selected={isSelected}
+                  appearances={groupAppearances}
+                  props={tileProps}
+                  state={tileState}
+                  zoom={effectiveZoom}
+                  compact={compact}
+                  fitsContent={fitsContent}
+                  engagedTimeline={engagedTimeline}
+                  activeTimeline={activeTimelineName}
+                  onSelect={() => setAxisValue(activeAxis, item.value)}
+                  onFocusSingle={() => {
+                    setAxisValue(activeAxis, item.value);
+                    update({ componentViewMode: "single" });
+                  }}
+                  onPlayTile={() => {
+                    if (activeTimelineName) playTimeline(activeTimelineName, item.id);
+                  }}
+                  onMountInstance={onMountInstance}
+                  onUnmountInstance={onUnmountInstance}
+                />
+              );
+            })}
+          </div>
+        ) : (
+          <div className="surfaces" style={previewWidth ? ({ "--surface-min": `${previewWidth + 50}px` } as CSSProperties) : undefined}>
+            {(["light", "dark"] as const).map((appearance) => (
+              <Surface
+                key={appearance}
+                document={document}
+                theme={theme}
+                appearance={appearance}
+                props={baseProps}
+                state={selection.state}
+                part={selection.part}
+                zoom={effectiveZoom}
+                fitsContent={fitsContent}
+                engagedTimeline={engagedTimeline}
+                onMountInstance={onMountInstance}
+                onUnmountInstance={onUnmountInstance}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </>
   );
@@ -576,31 +1432,30 @@ function StagedBar(): ReactElement | null {
   );
 }
 
-/** Floating live banner shown whenever the agent is actively building or just pushed a live edit. */
+/** Subtle status bar shown while the agent is actively editing. */
 function AgentLiveBar(): ReactElement | null {
   const { agentActivity, followAgent, dock } = useStudio();
   if (!agentActivity && !dock.busy) return null;
   return (
-    <div className="agent-live-bar" key={agentActivity?.at ?? "busy"}>
+    <div className="agent-live-bar">
       <span className="agent-live-dot" />
-      <Icon name="sparkles" size={12} />
       <span className="agent-live-text">
         {agentActivity ? (
           <>
-            <b>Agent live</b> · <code>{agentActivity.doc}</code> · {agentActivity.label}
+            <b>Agent</b> · <code>{agentActivity.doc}</code> · {agentActivity.label}
           </>
         ) : (
-          <b>Agent building…</b>
+          <b>Agent working…</b>
         )}
       </span>
       <span className="spacer" />
       <button
         type="button"
         className={`agent-follow-btn${followAgent ? " on" : ""}`}
-        title={followAgent ? "Canvas automatically jumps to what the agent is editing. Click to unfollow." : "Click to follow the agent's live edits automatically."}
+        title={followAgent ? "Canvas follows the agent's edits. Click to pause." : "Click to follow the agent's edits automatically."}
         onClick={() => update({ followAgent: !followAgent })}
       >
-        {followAgent ? "Following Live" : "Follow Agent"}
+        {followAgent ? "Following" : "Follow"}
       </button>
     </div>
   );
@@ -608,7 +1463,7 @@ function AgentLiveBar(): ReactElement | null {
 
 /** The center workspace: component artboards, framed animation stage, 3D WebGL stage, or Theme token browser. */
 export function Canvas(): ReactElement {
-  const { documents, selection, area, agentActivity } = useStudio();
+  const { documents, selection, area } = useStudio();
   const document = selection.doc ? documents[selection.doc] : undefined;
   const kind = area === "components" ? "component" : "animation";
   let body: ReactElement;
@@ -645,9 +1500,8 @@ export function Canvas(): ReactElement {
   } else if (document.kind === "component") body = <ComponentCanvas document={document} />;
   else if (typeof document.raw.scene3d === "object" && document.raw.scene3d !== null) body = <Scene3DCanvas document={document} />;
   else body = <AnimationCanvas document={document} />;
-  const pulsing = Boolean(agentActivity && document && agentActivity.doc === document.name);
   return (
-    <main className={`canvas${pulsing ? " agent-live-pulse" : ""}`}>
+    <main className="canvas">
       <AgentLiveBar />
       <StagedBar />
       {body}

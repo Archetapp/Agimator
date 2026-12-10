@@ -36,7 +36,8 @@ export function checkComponentTimelines(
             ((spec.type === "bool" && typeof value === "boolean") ||
               (spec.type === "number" && typeof value === "number") ||
               (spec.type === "text" && typeof value === "string") ||
-              (spec.type === "enum" && Array.isArray(spec.values) && spec.values.includes(value)));
+              (spec.type === "enum" && Array.isArray(spec.values) && spec.values.includes(value)) ||
+              (spec.type === "list" && Array.isArray(spec.values) && Array.isArray(value) && value.every((item) => typeof item === "string" && (spec.values as unknown[]).includes(item))));
           if (!ok) fail(`${path}.with.${prop}`, spec === undefined ? `No prop "${prop}"` : `Not a value of the ${String(spec.type)} prop "${prop}"`);
         }
       }
@@ -64,10 +65,35 @@ export function checkComponentTimelines(
     timeline.tracks.forEach((track: unknown, index: number) => {
       const trackPath = `${path}.tracks[${index}]`;
       if (!isObject(track)) return fail(trackPath, "Must be an object");
-      const type = typeof track.part === "string" ? partTypes.get(track.part) : undefined;
-      if (!type) return fail(`${trackPath}.part`, `No part named ${JSON.stringify(track.part)}`);
+      for (const key of Object.keys(track)) if (!["part", "field", "keys", "repeat", "doc"].includes(key)) fail(`${trackPath}.${key}`, `Unknown field "${key}"`);
+      if (track.repeat !== undefined) {
+        const repeat = track.repeat;
+        if (!isObject(repeat)) fail(`${trackPath}.repeat`, 'Needs { "from"?: expr, "to"|"count": expr, "as"?: identifier }');
+        else {
+          for (const key of Object.keys(repeat)) if (!["from", "to", "count", "as"].includes(key)) fail(`${trackPath}.repeat.${key}`, `Unknown field "${key}"`);
+          if (repeat.from !== undefined && !expression(repeat.from)) fail(`${trackPath}.repeat.from`, "Needs a number or expression");
+          if (repeat.to === undefined && repeat.count === undefined) fail(`${trackPath}.repeat`, 'Needs "to" or "count"');
+          if (repeat.to !== undefined && !expression(repeat.to)) fail(`${trackPath}.repeat.to`, "Needs a number or expression");
+          if (repeat.count !== undefined && !expression(repeat.count)) fail(`${trackPath}.repeat.count`, "Needs a number or expression");
+          if (repeat.as !== undefined && (typeof repeat.as !== "string" || !IDENTIFIER.test(repeat.as))) fail(`${trackPath}.repeat.as`, "Must be a camelCase identifier");
+        }
+      }
       const field = String(track.field);
-      if (!FIELDS[type].has(field) || STATIC_FIELDS.has(field) || !ANIMATABLE.has(field)) fail(`${trackPath}.field`, `A ${type}'s "${field}" can't be animated on a timeline`);
+      if (typeof track.part !== "string") return fail(`${trackPath}.part`, `No part named ${JSON.stringify(track.part)}`);
+      if (track.part.includes("{")) {
+        const pattern = new RegExp(`^${track.part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\\\{[^}]+\\\}/g, "[0-9]+")}$`);
+        const matches = [...partTypes.entries()].filter(([candidate]) => pattern.test(candidate));
+        if (matches.length === 0) return fail(`${trackPath}.part`, `No part matches ${JSON.stringify(track.part)}`);
+        for (const [, type] of matches) {
+          if (!FIELDS[type].has(field) || STATIC_FIELDS.has(field) || !ANIMATABLE.has(field)) {
+            return fail(`${trackPath}.field`, `A ${type}'s "${field}" can't be animated on a timeline`);
+          }
+        }
+      } else {
+        const type = partTypes.get(track.part);
+        if (!type) return fail(`${trackPath}.part`, `No part named ${JSON.stringify(track.part)}`);
+        if (!FIELDS[type].has(field) || STATIC_FIELDS.has(field) || !ANIMATABLE.has(field)) return fail(`${trackPath}.field`, `A ${type}'s "${field}" can't be animated on a timeline`);
+      }
       if (!Array.isArray(track.keys) || track.keys.length === 0) return fail(`${trackPath}.keys`, "Needs at least one key");
       let last = -Infinity;
       track.keys.forEach((key: unknown, keyIndex: number) => {

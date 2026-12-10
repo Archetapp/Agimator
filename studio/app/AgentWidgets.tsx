@@ -4,6 +4,7 @@ import {
   DomComponent,
   WebScene3DController,
   checkDocument,
+  componentRootSize,
   componentTimelineCues,
   parseEasing,
   prepareComponentTimeline,
@@ -92,6 +93,40 @@ function defaultComponentProps(doc: WorkspaceDocument, overrides?: Record<string
   const editorProps = (current().previewProps[doc.name] ?? {}) as Record<string, PropValue>;
   const widgetProps = (overrides ?? {}) as Record<string, PropValue>;
   return { ...out, ...editorProps, ...widgetProps };
+}
+
+/** Extracts primitive prop overrides declared on a component timeline's `with` map. */
+function timelineWithProps(rawTimeline: JsonObject | undefined): Record<string, PropValue> {
+  const out: Record<string, PropValue> = {};
+  if (rawTimeline && isObject(rawTimeline.with)) {
+    for (const [k, v] of Object.entries(rawTimeline.with)) {
+      if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out[k] = v;
+    }
+  }
+  return out;
+}
+
+/** Resolves effective root sizing flags for a component (omitted root width defaults to "fill"). */
+function componentFillFlags(
+  rawComponent: JsonObject,
+  props: Record<string, PropValue>,
+): { fillWidth: boolean; fillHeight: boolean; wideFixed: boolean } {
+  let width: unknown = rawComponent.width;
+  let height: unknown = rawComponent.height;
+  try {
+    const raw = rawComponent as unknown as RawComponent;
+    const resolved = resolveProps(raw, props);
+    const root = componentRootSize(raw, resolved);
+    width = root.width;
+    height = root.height;
+  } catch {
+    // Fall back to rawComponent width/height
+  }
+  return {
+    fillWidth: width === undefined || width === "fill",
+    fillHeight: height === "fill",
+    wideFixed: typeof width === "number" && width >= 220,
+  };
 }
 
 /** Jumps the main Studio canvas right to a document (and optionally part/state/timeline/appearance). */
@@ -337,6 +372,10 @@ function MiniComponentStage({
       comp.setProps(updated);
     }
     const rawTl = isObject(rawComponent.timelines) ? (rawComponent.timelines as Record<string, JsonObject>)[tlName] : undefined;
+    if (typeof rawTl?.state === "string") {
+      setActiveState(rawTl.state);
+      comp.showState(rawTl.state);
+    }
     const holds = Boolean(rawTl?.hold);
     setPlayingTl(tlName);
     setHoldingTl(null);
@@ -401,7 +440,10 @@ function MiniComponentStage({
     setHoldingTl(null);
   };
 
-  const isFillWidth = rawComponent.width === "fill";
+  const { fillWidth: isFillWidth, fillHeight: isFillHeight } = useMemo(
+    () => componentFillFlags(rawComponent, mergedProps),
+    [source, propsKey],
+  );
 
   return (
     <div className={`w-stage-wrap${compact ? " compact" : ""}`}>
@@ -433,7 +475,10 @@ function MiniComponentStage({
               type="button"
               className="w-pill-btn"
               title="Toggle Light / Dark preview"
-              onClick={() => setLocalAppearance((prev) => (prev === "light" ? "dark" : "light"))}
+              onClick={(e) => {
+                e.stopPropagation();
+                setLocalAppearance((prev) => (prev === "light" ? "dark" : "light"));
+              }}
             >
               <Icon name={localAppearance === "light" ? "sun" : "moon"} size={11} />
               {localAppearance === "light" ? "Light" : "Dark"}
@@ -445,7 +490,7 @@ function MiniComponentStage({
             <Icon name="zap" size={10} /> {lastCue}
           </span>
         ) : null}
-        <div className={`w-component-slot${isFillWidth ? " fill" : ""}`} ref={slotRef} />
+        <div className={`w-component-slot${isFillWidth ? " fill" : ""}${isFillHeight ? " fill-height" : ""}`} ref={slotRef} />
       </div>
 
       {!compact && timelines.length > 0 ? (
@@ -574,28 +619,44 @@ function MiniComponentTimelineStage({
   theme,
   appearance,
   timelineName,
+  initialState,
   initialFrame,
   props,
   autoplay,
   loop: initialLoop,
   compact,
+  playTrigger,
+  scrub,
+  replay,
 }: {
   doc: WorkspaceDocument;
   theme: Theme | null;
   appearance: Appearance;
   timelineName: string;
+  initialState?: string | null;
   initialFrame?: number;
   props?: Record<string, Json>;
   autoplay?: boolean;
   loop?: boolean;
   compact?: boolean;
+  playTrigger?: { name: string; seq: number } | null;
+  scrub?: StageScrubSpec | null;
+  replay?: StageReplaySpec | null;
 }): ReactElement {
   const slotRef = useRef<HTMLDivElement>(null);
   const compRef = useRef<DomComponent | null>(null);
   const timelineRef = useRef<ComponentTimeline | null>(null);
   const rafRef = useRef<number>(0);
   const lastCueRef = useRef<number>(-1);
+  const frameRef = useRef<number>(initialFrame ?? 0);
+  const rawComponent = (doc.raw.component ?? {}) as JsonObject;
+  const rawTimelines = useMemo(
+    () => (isObject(rawComponent.timelines) ? (rawComponent.timelines as Record<string, JsonObject>) : {}),
+    [rawComponent],
+  );
+  const [activeTimeline, setActiveTimeline] = useState(timelineName);
   const [playing, setPlaying] = useState(Boolean(autoplay));
+  const [playSeq, setPlaySeq] = useState(0);
   const [loop, setLoop] = useState(initialLoop ?? true);
   const [speed, setSpeed] = useState<0.5 | 1 | 2>(1);
   const [frame, setFrame] = useState(initialFrame ?? 0);
@@ -603,24 +664,39 @@ function MiniComponentTimelineStage({
   const [lastCue, setLastCue] = useState<string | null>(null);
   const [localAppearance, setLocalAppearance] = useState<Appearance>(appearance);
   const source = JSON.stringify(doc.raw);
-  const mergedProps = useMemo(() => defaultComponentProps(doc, props), [doc, props]);
+
+  const activeTl = activeTimeline in rawTimelines ? activeTimeline : timelineName;
+  const rawTl = rawTimelines[activeTl];
+  const tlWith = useMemo(() => timelineWithProps(rawTl), [source, activeTl]);
+  const mergedProps = useMemo(
+    () => ({ ...defaultComponentProps(doc), ...tlWith, ...((props ?? {}) as Record<string, PropValue>) }),
+    [doc, tlWith, props],
+  );
+  const propsKey = JSON.stringify(mergedProps);
+  const effectiveState = useMemo(() => {
+    const tlState = typeof rawTl?.state === "string" ? rawTl.state : null;
+    if (activeTl === timelineName) return initialState ?? tlState;
+    return tlState;
+  }, [activeTl, timelineName, initialState, rawTl]);
+  const { fillWidth: isFillWidth, fillHeight: isFillHeight } = useMemo(
+    () => componentFillFlags(rawComponent, mergedProps),
+    [source, propsKey],
+  );
 
   useEffect(() => setLocalAppearance(appearance), [appearance]);
+  useEffect(() => setActiveTimeline(timelineName), [timelineName]);
+  useEffect(() => {
+    if (initialFrame !== undefined) {
+      frameRef.current = initialFrame;
+      setFrame(initialFrame);
+      compRef.current?.showTimelineFrame(activeTl, initialFrame);
+    }
+  }, [initialFrame]);
 
   useEffect(() => {
     if (!theme || !slotRef.current) return;
     const { doc: parsed } = checkDocument(doc.raw);
-    if (!parsed) return;
-    let prepared: ComponentTimeline | null = null;
-    try {
-      const rawComp = doc.raw.component as unknown as RawComponent;
-      prepared = prepareComponentTimeline(rawComp, resolveProps(rawComp, mergedProps), timelineName, Number(doc.raw.fps ?? 60));
-    } catch {
-      prepared = null;
-    }
-    if (!prepared) return;
-    timelineRef.current = prepared;
-    setDuration(Math.max(1, prepared.duration));
+    if (!parsed || !parsed.component) return;
     const comp = new DomComponent(parsed as Document, {
       props: mergedProps,
       theme,
@@ -629,7 +705,30 @@ function MiniComponentTimelineStage({
       reduceMotion: true,
     });
     comp.mount(slotRef.current);
-    comp.showTimelineFrame(timelineName, initialFrame ?? 0);
+    if (effectiveState) comp.showState(effectiveState);
+    const laidOutSize: [number, number] = [
+      Math.max(1, comp.element.offsetWidth || slotRef.current.clientWidth || 320),
+      Math.max(1, comp.element.offsetHeight || slotRef.current.clientHeight || 66),
+    ];
+    let prepared: ComponentTimeline | null = null;
+    try {
+      prepared = prepareComponentTimeline(
+        parsed.component,
+        resolveProps(parsed.component, mergedProps),
+        activeTl,
+        Number(parsed.fps ?? 60),
+        {},
+        laidOutSize,
+      );
+    } catch {
+      prepared = null;
+    }
+    timelineRef.current = prepared;
+    if (prepared) {
+      setDuration(Math.max(1, prepared.duration));
+      const startFrame = Math.max(0, Math.min(frameRef.current, prepared.duration));
+      comp.showTimelineFrame(activeTl, startFrame);
+    }
     compRef.current = comp;
     return () => {
       cancelAnimationFrame(rafRef.current);
@@ -637,12 +736,47 @@ function MiniComponentTimelineStage({
       compRef.current = null;
       timelineRef.current = null;
     };
-  }, [source, timelineName, theme, localAppearance, JSON.stringify(mergedProps)]);
+  }, [source, activeTl, effectiveState, theme, localAppearance, propsKey]);
+
+  useEffect(() => {
+    if (!playTrigger || !(playTrigger.name in rawTimelines)) return;
+    setActiveTimeline(playTrigger.name);
+    frameRef.current = 0;
+    setFrame(0);
+    setPlaying(true);
+    setPlaySeq((s) => s + 1);
+  }, [playTrigger?.seq]);
+
+  useEffect(() => {
+    const comp = compRef.current;
+    if (!comp || !scrub) return;
+    if (scrub.kind === "componentTimeline" && scrub.timeline in rawTimelines) {
+      if (activeTl !== scrub.timeline) setActiveTimeline(scrub.timeline);
+      setPlaying(false);
+      frameRef.current = scrub.frame;
+      setFrame(scrub.frame);
+      comp.showTimelineFrame(scrub.timeline, scrub.frame);
+    } else if (scrub.kind === "componentTransition") {
+      setPlaying(false);
+      comp.showTransitionAt(scrub.from, scrub.to, scrub.t);
+    }
+  }, [scrub, source]);
+
+  useEffect(() => {
+    if (!replay) return;
+    if (replay.kind === "componentTimeline" && replay.timeline in rawTimelines) {
+      setActiveTimeline(replay.timeline);
+      frameRef.current = 0;
+      setFrame(0);
+      setPlaying(true);
+      setPlaySeq((s) => s + 1);
+    }
+  }, [replay?.seq]);
 
   useEffect(() => {
     const tl = timelineRef.current;
     if (!playing || !tl) return;
-    let cur = frame >= tl.duration - 0.1 ? 0 : frame;
+    let cur = frameRef.current >= tl.duration - 0.1 ? 0 : frameRef.current;
     lastCueRef.current = cur <= 0 ? -1 : cur;
     let last = performance.now();
     const step = (now: number) => {
@@ -656,6 +790,7 @@ function MiniComponentTimelineStage({
           lastCueRef.current = -1;
         } else {
           cur = tl.duration;
+          frameRef.current = cur;
           compRef.current?.showTimelineFrame(tl.name, cur);
           setFrame(cur);
           setPlaying(false);
@@ -664,13 +799,14 @@ function MiniComponentTimelineStage({
       }
       for (const cue of componentTimelineCues(tl, lastCueRef.current, cur)) setLastCue(cue.emit);
       lastCueRef.current = cur;
+      frameRef.current = cur;
       compRef.current?.showTimelineFrame(tl.name, cur);
       setFrame(cur);
       rafRef.current = requestAnimationFrame(step);
     };
     rafRef.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [playing, speed, loop, timelineName, source]);
+  }, [playing, speed, loop, activeTl, effectiveState, source, theme, localAppearance, propsKey, playSeq]);
 
   useEffect(() => {
     if (!lastCue) return;
@@ -680,14 +816,15 @@ function MiniComponentTimelineStage({
 
   const seek = (next: number) => {
     setPlaying(false);
+    frameRef.current = next;
     setFrame(next);
-    compRef.current?.showTimelineFrame(timelineName, next);
+    compRef.current?.showTimelineFrame(activeTl, next);
   };
 
   return (
     <div className={`w-stage-wrap${compact ? " compact" : ""}`}>
       <div
-        className="w-stage-surface timeline-surface"
+        className={`w-stage-surface timeline-surface${isFillWidth ? " fill-width" : ""}`}
         style={{ background: surfaceBg(theme, "shared.surfaces.page", localAppearance) }}
       >
         <div className="w-stage-corner">
@@ -695,13 +832,19 @@ function MiniComponentTimelineStage({
           <button
             type="button"
             className="w-pill-btn"
-            onClick={() => setLocalAppearance((p) => (p === "light" ? "dark" : "light"))}
+            onClick={(e) => {
+              e.stopPropagation();
+              setLocalAppearance((p) => (p === "light" ? "dark" : "light"));
+            }}
           >
             <Icon name={localAppearance === "light" ? "sun" : "moon"} size={11} />
           </button>
         </div>
         {lastCue ? <span className="w-cue-flash" key={lastCue}><Icon name="zap" size={10} /> {lastCue}</span> : null}
-        <div className="w-component-slot" ref={slotRef} />
+        <div
+          className={`w-component-slot${isFillWidth ? " fill" : ""}${isFillHeight ? " fill-height" : ""}`}
+          ref={slotRef}
+        />
       </div>
       {!compact ? (
         <div className="w-transport">
@@ -709,7 +852,10 @@ function MiniComponentTimelineStage({
             type="button"
             className={`w-play-btn${playing ? " active" : ""}`}
             onClick={() => {
-              if (!playing && frame >= duration - 0.5) setFrame(0);
+              if (!playing && frameRef.current >= duration - 0.5) {
+                frameRef.current = 0;
+                setFrame(0);
+              }
               setPlaying((p) => !p);
             }}
             title={playing ? "Pause" : "Play"}
@@ -721,9 +867,11 @@ function MiniComponentTimelineStage({
             className="w-mini-icon"
             title="Replay"
             onClick={() => {
+              frameRef.current = 0;
               setFrame(0);
-              compRef.current?.showTimelineFrame(timelineName, 0);
+              compRef.current?.showTimelineFrame(activeTl, 0);
               setPlaying(true);
+              setPlaySeq((s) => s + 1);
             }}
           >
             <Icon name="refresh" size={11} />
@@ -1278,11 +1426,15 @@ function LiveMiniStage(props: MiniStageProps): ReactElement {
           theme={props.theme}
           appearance={props.appearance}
           timelineName={props.timeline}
+          initialState={props.state}
           initialFrame={props.frame}
           props={props.props}
           autoplay={props.autoplay}
           loop={props.loop}
           compact={props.compact}
+          playTrigger={props.playTrigger}
+          scrub={props.scrub}
+          replay={props.replay}
         />
       );
     }
@@ -2119,25 +2271,47 @@ function PreviewWidgetCard({ widget }: { widget: PreviewWidget }): ReactElement 
   const { documents, theme, appearance } = useStudio();
   const [closeUp, setCloseUp] = useState(false);
   const doc = documents[widget.doc];
-  const accent = widget.accent ?? "purple";
-  const kindLabel = !doc ? "missing" : isScene3D(doc) ? "3D Scene" : doc.kind === "component" ? (widget.timeline ? "Timeline" : "Component") : "Animation";
+  const is3d = isScene3D(doc);
+
+  // Filter out widget actions that just duplicate states/actions already interactive on the preview stage
+  const stageTriggers = useMemo(() => {
+    const names = new Set<string>();
+    if (!doc) return names;
+    if (isObject(doc.raw.scene3d)) {
+      const s = doc.raw.scene3d as JsonObject;
+      if (isObject(s.states)) Object.keys(s.states).forEach((k) => names.add(k.toLowerCase()));
+      if (isObject(s.actions)) Object.keys(s.actions).forEach((k) => names.add(k.toLowerCase()));
+    } else if (doc.kind === "component" && isObject(doc.raw.component)) {
+      const c = doc.raw.component as JsonObject;
+      if (isObject(c.states)) Object.keys(c.states).forEach((k) => names.add(k.toLowerCase()));
+      if (isObject(c.timelines)) Object.keys(c.timelines).forEach((k) => names.add(k.toLowerCase()));
+    }
+    return names;
+  }, [doc]);
+
+  const extraActions = useMemo(() => {
+    return (widget.actions ?? [])
+      .filter((act) => {
+        if (act.state && stageTriggers.has(act.state.toLowerCase()) && !act.prompt && !act.command && !act.steps) return false;
+        const words = act.label.toLowerCase().split(/\s+/);
+        if (words.some((w) => stageTriggers.has(w)) && !act.command && !act.steps) return false;
+        return true;
+      })
+      .slice(0, 2);
+  }, [widget.actions, stageTriggers]);
 
   return (
-    <div className={`w-card accent-${accent}`}>
+    <div className="w-card">
       <div className="w-head">
-        <div className="w-head-icon">
-          <Icon name={isScene3D(doc) ? "cube" : doc?.kind === "component" ? "components" : "animations"} size={13} />
-        </div>
         <div className="w-head-text">
           <div className="w-title-line">
             <b>{widget.title ?? widget.doc}</b>
-            <span className={`w-badge accent-${accent}`}>{widget.badge ?? kindLabel}</span>
           </div>
           {widget.subtitle ? <span className="w-sub">{widget.subtitle}</span> : null}
         </div>
-        {doc ? (
-          <button type="button" className="w-pill-btn" title="View close-up" onClick={() => setCloseUp(true)}>
-            <Icon name="expand" size={11} />
+        {doc && !is3d ? (
+          <button type="button" className="w-icon-btn" title="Expand preview" onClick={() => setCloseUp(true)}>
+            <Icon name="expand" size={12} />
           </button>
         ) : null}
       </div>
@@ -2178,24 +2352,36 @@ function PreviewWidgetCard({ widget }: { widget: PreviewWidget }): ReactElement 
       {widget.highlights && widget.highlights.length > 0 ? (
         <ul className="w-highlights">
           {widget.highlights.map((line, i) => (
-            <li key={i}><span className="w-bullet" />{line}</li>
+            <li key={i}><span className="w-bullet" /><span>{line}</span></li>
           ))}
         </ul>
       ) : null}
 
       <div className="w-footer">
         {doc ? (
-          <>
+          <button
+            type="button"
+            className="w-btn primary"
+            onClick={() => focusInStudio(doc.name, { state: widget.state, timeline: widget.timeline })}
+          >
+            <Icon name="external" size={11} /> Inspect
+          </button>
+        ) : null}
+        {extraActions.map((act, idx) => (
+          <button
+            key={idx}
+            type="button"
+            className="w-btn"
+            onClick={() => void triggerWidgetAction(act)}
+          >
+            {act.label}
+          </button>
+        ))}
+        {doc ? (
+          <div className="w-footer-util">
             <button
               type="button"
-              className="w-btn primary"
-              onClick={() => focusInStudio(doc.name, { state: widget.state, timeline: widget.timeline })}
-            >
-              <Icon name="external" size={11} /> Inspect on Canvas
-            </button>
-            <button
-              type="button"
-              className="w-btn"
+              className="w-btn quiet"
               title={`Export ${doc.name}.agim`}
               onClick={() => void exportDocument("agim", { doc: doc.name })}
             >
@@ -2203,25 +2389,14 @@ function PreviewWidgetCard({ widget }: { widget: PreviewWidget }): ReactElement 
             </button>
             <button
               type="button"
-              className="w-btn"
+              className="w-btn quiet"
               title="Send live document to iOS/Android preview device"
               onClick={() => void sendToDevice(doc.name)}
             >
               <Icon name="phone" size={11} /> Device
             </button>
-          </>
+          </div>
         ) : null}
-        {(widget.actions ?? []).map((act, idx) => (
-          <button
-            key={idx}
-            type="button"
-            className="w-btn"
-            onClick={() => void triggerWidgetAction(act)}
-          >
-            {act.icon ? <Icon name={act.icon} size={11} /> : null}
-            {act.label}
-          </button>
-        ))}
       </div>
     </div>
   );
@@ -2253,13 +2428,11 @@ function SuggestionsWidgetCard({ widget }: { widget: SuggestionsWidget }): React
   };
 
   return (
-    <div className="w-card accent-purple">
+    <div className="w-card">
       <div className="w-head">
-        <div className="w-head-icon"><Icon name="wand" size={13} /></div>
         <div className="w-head-text">
           <div className="w-title-line">
-            <b>{widget.title ?? "Suggested changes"}</b>
-            <span className="w-badge accent-purple">{widget.items.length} ideas</span>
+            <b>{widget.title ?? "Suggestions"}</b>
           </div>
           {widget.subtitle ? <span className="w-sub">{widget.subtitle}</span> : null}
         </div>
@@ -2269,24 +2442,19 @@ function SuggestionsWidgetCard({ widget }: { widget: SuggestionsWidget }): React
         {widget.items.map((item, idx) => {
           const key = item.id ?? `${idx}-${item.label}`;
           const applied = Boolean(appliedIds[key]);
-          const instant = Boolean(item.command || (item.steps && item.steps.length > 0));
           return (
             <button
               key={key}
               type="button"
-              className={`w-suggestion-row accent-${item.accent ?? "purple"}${applied ? " applied" : ""}`}
-              style={{ "--stagger": idx } as CSSProperties}
+              className={`w-suggestion-row${applied ? " applied" : ""}`}
               onClick={() => void onPick(item, key)}
             >
-              <span className="w-suggestion-icon">
-                <Icon name={applied ? "check" : (item.icon ?? (instant ? "zap" : "sparkles"))} size={13} />
-              </span>
               <span className="w-suggestion-copy">
                 <span className="w-suggestion-title">{item.label}</span>
                 {item.description ? <span className="w-suggestion-desc">{item.description}</span> : null}
               </span>
-              <span className={`w-suggestion-tag${instant ? " instant" : ""}`}>
-                {applied ? "Applied" : instant ? "1-Click" : "Ask"}
+              <span className="w-suggestion-arrow">
+                <Icon name={applied ? "check" : "chevronRight"} size={12} />
               </span>
             </button>
           );
@@ -2424,17 +2592,14 @@ function TweakWidgetCard({ widget }: { widget: TweakWidget }): ReactElement {
   };
 
   return (
-    <div className="w-card accent-blue">
+    <div className="w-card">
       <div className="w-head">
-        <div className="w-head-icon"><Icon name="sliders" size={13} /></div>
         <div className="w-head-text">
           <div className="w-title-line">
             <b>{widget.title ?? `Tune ${widget.doc}`}</b>
             {savedNotice ? (
-              <span className="w-badge accent-green">Saved · {savedNotice}</span>
-            ) : (
-              <span className="w-badge accent-blue">Live Tuner</span>
-            )}
+              <span className="w-badge accent-green">Saved</span>
+            ) : null}
           </div>
           {widget.subtitle ? <span className="w-sub">{widget.subtitle}</span> : null}
         </div>
@@ -2701,12 +2866,12 @@ function TweakWidgetCard({ widget }: { widget: TweakWidget }): ReactElement {
 
       <div className="w-footer">
         {dirty ? (
-          <button type="button" className="w-btn" onClick={resetAll}>
-            <Icon name="refresh" size={11} /> Reset
+          <button type="button" className="w-btn quiet" onClick={resetAll}>
+            Reset
           </button>
         ) : null}
         <button type="button" className="w-btn primary" onClick={sendTweaksToAgent}>
-          <Icon name="sparkles" size={11} /> Bake with Agent
+          Apply with Agent
         </button>
       </div>
     </div>
@@ -2728,7 +2893,15 @@ function CompareWidgetCard({ widget }: { widget: CompareWidget }): ReactElement 
   useEffect(() => setLocalAppearance(appearance), [appearance]);
 
   const rawComp = doc && doc.kind === "component" && isObject(doc.raw.component) ? (doc.raw.component as JsonObject) : null;
-  const isWideFill = Boolean(rawComp && rawComp.width === "fill");
+  const isWideFill = useMemo(() => {
+    if (!doc || !rawComp) return false;
+    const base = componentFillFlags(rawComp, defaultComponentProps(doc));
+    if (base.fillWidth || base.wideFixed) return true;
+    return widget.variants.some((v) => {
+      const f = componentFillFlags(rawComp, defaultComponentProps(doc, v.props));
+      return f.fillWidth || f.wideFixed;
+    });
+  }, [doc, rawComp, widget.variants]);
   const componentTimelines = useMemo(
     () => (rawComp && isObject(rawComp.timelines) ? Object.keys(rawComp.timelines) : []),
     [rawComp],
@@ -2736,13 +2909,11 @@ function CompareWidgetCard({ widget }: { widget: CompareWidget }): ReactElement 
   const pinsAppearances = widget.variants.some((v) => v.appearance === "light") && widget.variants.some((v) => v.appearance === "dark");
 
   return (
-    <div className="w-card accent-pink">
+    <div className="w-card">
       <div className="w-head">
-        <div className="w-head-icon"><Icon name="compare" size={13} /></div>
         <div className="w-head-text">
           <div className="w-title-line">
             <b>{widget.title ?? `Compare ${widget.doc}`}</b>
-            <span className="w-badge accent-pink">{widget.variants.length} variants</span>
           </div>
           {widget.subtitle ? <span className="w-sub">{widget.subtitle}</span> : null}
         </div>
@@ -2754,7 +2925,6 @@ function CompareWidgetCard({ widget }: { widget: CompareWidget }): ReactElement 
             onClick={() => setLocalAppearance((p) => (p === "light" ? "dark" : "light"))}
           >
             <Icon name={localAppearance === "light" ? "sun" : "moon"} size={11} />
-            {localAppearance === "light" ? "Light" : "Dark"}
           </button>
         ) : null}
       </div>
@@ -3115,15 +3285,11 @@ function PaletteWidgetCard({ widget }: { widget: PaletteWidget }): ReactElement 
   const showTabs = (hasPresets ? 1 : 0) + (hasTokens ? 1 : 0) + (allowCustom ? 1 : 0) > 1;
 
   return (
-    <div className="w-card accent-orange">
+    <div className="w-card">
       <div className="w-head">
-        <div className="w-head-icon"><Icon name="palette" size={13} /></div>
         <div className="w-head-text">
           <div className="w-title-line">
             <b>{widget.title ?? "Design Palette"}</b>
-            <span className="w-badge accent-orange">
-              {hasPresets ? `${presets.length} palettes` : `${tokens.length} tokens`}
-            </span>
           </div>
           {widget.subtitle ? <span className="w-sub">{widget.subtitle}</span> : null}
         </div>
@@ -3483,15 +3649,12 @@ function PaletteWidgetCard({ widget }: { widget: PaletteWidget }): ReactElement 
    ========================================================================== */
 
 function SummaryWidgetCard({ widget }: { widget: SummaryWidget }): ReactElement {
-  const accent = widget.accent ?? "green";
   return (
-    <div className={`w-card accent-${accent}`}>
+    <div className="w-card">
       <div className="w-head">
-        <div className="w-head-icon"><Icon name="check" size={13} /></div>
         <div className="w-head-text">
           <div className="w-title-line">
             <b>{widget.title}</b>
-            {widget.badge ? <span className={`w-badge accent-${accent}`}>{widget.badge}</span> : null}
           </div>
           {widget.subtitle ? <span className="w-sub">{widget.subtitle}</span> : null}
         </div>
@@ -3520,14 +3683,13 @@ function SummaryWidgetCard({ widget }: { widget: SummaryWidget }): ReactElement 
 
       {widget.nextSteps && widget.nextSteps.length > 0 ? (
         <div className="w-footer">
-          {widget.nextSteps.map((step, idx) => (
+          {widget.nextSteps.slice(0, 3).map((step, idx) => (
             <button
               key={idx}
               type="button"
               className={`w-btn${idx === 0 ? " primary" : ""}`}
               onClick={() => void triggerWidgetAction(step)}
             >
-              {step.icon ? <Icon name={step.icon} size={11} /> : <Icon name="sparkles" size={11} />}
               {step.label}
             </button>
           ))}

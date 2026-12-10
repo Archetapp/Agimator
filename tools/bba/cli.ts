@@ -1,8 +1,12 @@
+#!/usr/bin/env node
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkDocument, loadDocument } from "../../web/src/index.js";
+import { readAgimatorConfig, resolveWorkspaceRoot } from "../../studio/core/files.js";
 import { bundleText, readTheme, unknownTokens } from "./bundle-build.js";
+import { initWorkspace } from "./init.js";
 import { kotlinComponentSource } from "./codegen-kotlin-component.js";
 import { kotlinScene3DSource } from "./codegen-kotlin-scene3d.js";
 import { typescriptComponentSource } from "./codegen-ts-component.js";
@@ -22,7 +26,22 @@ import { roundedRectOutline, type CornerStyle } from "../../web/src/corners.js";
 import type { JsonObject } from "../../studio/core/index.js";
 import { callMcpTool, startMcp } from "./mcp.js";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+function stripRootArg(argv: string[]): { rootArg?: string; args: string[] } {
+  const out: string[] = [];
+  let rootArg: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--root" && argv[i + 1]) {
+      rootArg = argv[++i];
+    } else {
+      out.push(argv[i]!);
+    }
+  }
+  return { rootArg, args: out };
+}
+
+const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const PARSED_ARGV = stripRootArg(process.argv.slice(2));
+const ROOT = resolveWorkspaceRoot(PACKAGE_ROOT, PARSED_ARGV.rootArg);
 const SOURCE_FOLDERS = ["animations", "fixtures", "components", "fixtures/components", "fixtures/scene3d"];
 
 const isDocFile = (file: string) => file.endsWith(".agim") || file.endsWith(".bba.json");
@@ -186,16 +205,18 @@ const KOTLIN_IMAGES = join(ANDROID_LIBRARY, "src/main/resources/bba/images");
 
 /** Brings `folder` in line with `wanted` (file name → contents), or lists what differs. Returns the number of files that differed. */
 function syncFolder(folder: string, wanted: Map<string, string | Buffer>, check: boolean, keep: (file: string) => boolean = () => false): number {
-  mkdirSync(folder, { recursive: true });
+  if (!check) mkdirSync(folder, { recursive: true });
   let stale = 0;
-  for (const file of readdirSync(folder, { recursive: true }).map(String)) {
-    const path = join(folder, file);
-    if (wanted.has(file) || keep(file) || !statSync(path).isFile()) continue;
-    stale += 1;
-    if (check) console.log(`left over: ${display(path)}`);
-    else {
-      rmSync(path);
-      console.log(`removed ${display(path)}`);
+  if (existsSync(folder)) {
+    for (const file of readdirSync(folder, { recursive: true }).map(String)) {
+      const path = join(folder, file);
+      if (wanted.has(file) || keep(file) || !statSync(path).isFile()) continue;
+      stale += 1;
+      if (check) console.log(`left over: ${display(path)}`);
+      else {
+        rmSync(path);
+        console.log(`removed ${display(path)}`);
+      }
     }
   }
   for (const [file, source] of wanted) {
@@ -278,7 +299,7 @@ function withoutJsExtensions(source: string): string {
 function sync(args: string[]): number {
   const check = args.includes("--check");
   const webIndex = args.indexOf("--web");
-  const target = resolve(webIndex >= 0 && args[webIndex + 1] ? args[webIndex + 1]! : join(ROOT, "../Brainblast-Website/vendor/brainblast-animator"));
+  const target = resolve(webIndex >= 0 && args[webIndex + 1] ? args[webIndex + 1]! : join(ROOT, "../Brainblast/Brainblast-Website/vendor/agimator"));
   const wanted = new Map<string, string>();
   for (const file of readdirSync(join(ROOT, "web/src")).filter((name) => name.endsWith(".ts")).sort()) {
     wanted.set(`src/${file}`, withoutJsExtensions(readFileSync(join(ROOT, "web/src", file), "utf8")));
@@ -312,7 +333,7 @@ function sync(args: string[]): number {
   let stale = syncFolder(target, wanted, check);
   if (stale === 0) console.log(`${display(target)} is up to date.`);
   const androidIndex = args.indexOf("--android");
-  const androidTarget = resolve(androidIndex >= 0 && args[androidIndex + 1] ? args[androidIndex + 1]! : join(ROOT, "../Brainblast-Android/build-stubs/animator"));
+  const androidTarget = resolve(androidIndex >= 0 && args[androidIndex + 1] ? args[androidIndex + 1]! : join(ROOT, "../Brainblast/Brainblast-Android/build-stubs/animator"));
   const androidStale = syncFolder(androidTarget, androidFiles(), check);
   if (androidStale === 0) console.log(`${display(androidTarget)} is up to date.`);
   stale += androidStale;
@@ -371,44 +392,66 @@ function catalog(args: string[]): number {
   return 0;
 }
 
-const USAGE = `bba <command> [files...]
+const USAGE = `agimator <command> [options]
 
-  validate [files]        Check files against the format (default: animations/ and fixtures/)
-  fmt [--check] [files]   Write files in canonical form, or list the ones that aren't
+  init [dir] [--force] [--no-mcp]
+                          Scaffold a new Agimator workspace (config, theme, starter component & animation, .mcp.json)
+  studio [--port 4142]    Launch Agimator Studio locally for the current workspace
+  validate [files]        Check .agim / .bba.json files against schema and theme tokens
+  fmt [--check] [files]   Write files in canonical form, or list files that need formatting
   fixtures [--check]      Regenerate fixtures/*.expected.json from the reference evaluator
-  codegen [--check]       Write typed Swift, TypeScript and Kotlin for each animation (swift/…/Generated, web/generated, android/…/library)
-  sync [--check] [--web <dir>] [--android <dir>]
-                          Vendor the TypeScript runtime into Brainblast-Website/vendor/brainblast-animator
-                          and the Kotlin library into Brainblast-Android/build-stubs/animator
-  catalog [--out file]    List every animation and fixture, for the preview page
-  build [--check]         Write dist/brainblast.bba: the theme plus every animation and component
+  codegen [--check]       Write typed Swift, TypeScript and Kotlin bindings
+  codegen-file <file> --lang swift|ts|kotlin [--out <path>]
+                          Generate standalone typed bindings for a single .agim file
+  build [--check]         Write the workspace bundle (theme + components + animations)
   commands [--json] [area]
-                          List the editor commands (document, component, timeline) and their arguments
+                          List the Studio/MCP commands and their arguments
   run <command> '<json>' [--dry-run]
-                          Run one editor command on the source files and save what changed
-  mcp                     Serve the editor's commands, describe, render_frame and more to agents (MCP over stdio)
-  mcp --list              List the MCP tools and their arguments
+                          Run one command on workspace files and save what changed
+  mcp                     Start the Agimator MCP server over stdio for AI coding agents
+  mcp --list              List all MCP tools and their schemas
   mcp --call <tool> '<json>' [--out file.png]
-                          Call one MCP tool from the shell (no MCP client needed); images save as PNGs`;
+                          Call one MCP tool directly from the shell
 
-/** Writes `dist/brainblast.bba`, the one file every runtime reads, or reports whether it is current. */
+Global flags:
+  --root <dir>            Target a specific workspace directory (default: auto-detected from cwd)`;
+
+/** Writes the workspace bundle (default `dist/agimator.bundle.json`, or `dist/brainblast.bba` in legacy workspaces). */
 function build(args: string[]): number {
   const check = args.includes("--check");
-  const path = join(ROOT, "dist/brainblast.bba");
+  const config = readAgimatorConfig(ROOT);
+  const relOut = config?.bundle ?? (existsSync(join(ROOT, "theme/brainblast.theme.json")) ? "dist/brainblast.bba" : "dist/agimator.bundle.json");
+  const path = resolve(ROOT, relOut);
   const text = bundleText(ROOT);
   const current = existsSync(path) ? readFileSync(path, "utf8") : "";
   if (text === current) {
-    console.log("dist/brainblast.bba is up to date.");
+    console.log(`${relOut} is up to date.`);
     return 0;
   }
   if (check) {
-    console.log("out of date: dist/brainblast.bba");
+    console.log(`out of date: ${relOut}`);
     return 1;
   }
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
-  console.log(`wrote dist/brainblast.bba (${text.length.toLocaleString()} B)`);
+  console.log(`wrote ${relOut} (${text.length.toLocaleString()} B)`);
   return 0;
+}
+
+/** Launches Agimator Studio pointed at the active workspace. */
+function launchStudio(args: string[]): void {
+  const portIdx = args.indexOf("--port");
+  const port = portIdx >= 0 && args[portIdx + 1] ? args[portIdx + 1]! : (process.env.BBA_EDITOR_PORT ?? "4142");
+  const serverEntry = join(PACKAGE_ROOT, "build/tools/bba/studio-server.js");
+  if (!existsSync(serverEntry)) {
+    console.error(`Studio server not built at ${serverEntry}. Run "npm run build" first.`);
+    process.exit(1);
+  }
+  const child = spawn(process.execPath, [serverEntry], {
+    stdio: "inherit",
+    env: { ...process.env, AGIMATOR_ROOT: ROOT, BBA_EDITOR_PORT: port },
+  });
+  child.on("exit", (code) => process.exit(code ?? 0));
 }
 
 /** Generates standalone typed Swift, TypeScript, or Kotlin bindings for a single external `.bba.json` file (such as a `scene3d` file). */
@@ -452,16 +495,19 @@ function codegenFile(args: string[]): number {
 }
 
 const COMMANDS: Record<string, (args: string[]) => number> = {
+  init: initWorkspace,
   validate, fmt: format, fixtures, codegen, "codegen-file": codegenFile, sync, catalog, build,
   commands: listCommands,
   run: (args) => runCommand(ROOT, args),
 };
 
-const [command, ...rest] = process.argv.slice(2);
+const [command, ...rest] = PARSED_ARGV.args;
 if (command === "mcp" && (rest[0] === "--call" || rest[0] === "--list")) {
   void callMcpTool(ROOT, rest[0] === "--list" ? ["--list"] : rest.slice(1)).then((code) => process.exit(code));
 } else if (command === "mcp") {
   startMcp(ROOT);
+} else if (command === "studio" || command === "editor") {
+  launchStudio(rest);
 } else {
   const run = command ? COMMANDS[command] : undefined;
   if (!run) {

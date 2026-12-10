@@ -25,16 +25,8 @@ public enum HealthHearts {
 
   /// The component's own timelines, for `BBAComponentView.play(_:)` with `rawValue`.
   public enum Timeline: String, Sendable, CaseIterable {
-    /// Heart 1 is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar).
-    case lose1
-    /// Heart 2 is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar).
-    case lose2
-    /// Heart 3 is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar).
-    case lose3
-    /// Heart 4 is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar).
-    case lose4
-    /// Heart 5 is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar).
-    case lose5
+    /// Heart index (1 to count) is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar).
+    case lose
   }
 
   /// Values the host passes. Unset ones use the file's defaults.

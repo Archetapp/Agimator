@@ -77,6 +77,11 @@
         "type": "bool",
         "default": true,
         "doc": "The look before grading, which the submit timelines start from: the selected (typing) look, or false for the plain card (a right answer revealed on an option nobody picked)"
+      },
+      "loading": {
+        "type": "bool",
+        "default": false,
+        "doc": "The choice is still loading: skeleton bars with a shimmer replace the text; play the loading timeline while it shows"
       }
     },
     "width": "fill",
@@ -150,15 +155,30 @@
         }
       }
     },
-    "states": { "idle": {}, "pressed": { "face.extrude": 0 } },
+    "states": {
+      "idle": {},
+      "pressed": { "face.extrude": 0 },
+      "loading": {
+        "content.opacity": 0,
+        "skeleton.opacity": 1,
+        "loadingSheen.opacity": 1,
+        "face.fill": "token:shared.surfaces.grouped",
+        "crossBadge.opacity": 0,
+        "heatClip.opacity": 0,
+        "heatText.opacity": 0,
+        "strike.opacity": 0
+      }
+    },
     "machine": [
       { "when": { "pressed": true }, "state": "pressed" },
       { "when": { "held": true }, "state": "pressed" },
       { "state": "idle" }
     ],
     "transitions": [
-      { "to": "pressed", "motion": "token:motion.optionPress" },
-      { "from": "pressed", "motion": "token:motion.optionPress" }
+      { "to": "pressed", "motion": "token:motion.optionPress", "easing": "easeInOut" },
+      { "from": "pressed", "motion": "token:motion.optionPress" },
+      { "from": "loading", "duration": "0.25 * fps", "easing": "spring(0.85)" },
+      { "to": "loading", "duration": "0.18 * fps", "easing": "easeOut" }
     ],
     "events": {
       "tap": { "doc": "The option was picked" },
@@ -195,7 +215,7 @@
             "fill": "token:shared.surfaces.card",
             "stroke": "token:shared.border.default",
             "strokeWidth": 1,
-            "extrude": 4,
+            "extrude": 0,
             "extrudeFill": "token:shared.border.default",
             "doc": "The face on its 4pt ledge; the ledge is the stroke color",
             "children": {
@@ -258,6 +278,22 @@
                     "doc": "The bounce's bottom-trailing sparkle, radius 5",
                     "translateX": -7.65,
                     "translateY": -4.65
+                  },
+                  "loadingSheen": {
+                    "type": "rect",
+                    "width": 96,
+                    "alignX": "start",
+                    "opacity": 0,
+                    "translateX": -96,
+                    "gradient": {
+                      "colors": [
+                        "token:effects.loadingSheen alpha(0)",
+                        "token:effects.loadingSheen alpha(0.5)",
+                        "token:effects.loadingSheen alpha(0)"
+                      ],
+                      "start": [0, 0.5],
+                      "end": [1, 0.5]
+                    }
                   }
                 }
               },
@@ -297,6 +333,33 @@
                     "type": "rect",
                     "height": 0,
                     "doc": "The host's own drawing of the choice (iOS OptionContentUIKitView: LaTeX, images, tables), contentHeight tall"
+                  }
+                }
+              },
+              "skeleton": {
+                "type": "group",
+                "padding": [0, "token:space.md", 0, "token:space.md"],
+                "stack": "column",
+                "gap": "token:space.xs",
+                "height": "hug",
+                "alignY": "center",
+                "opacity": 0,
+                "children": {
+                  "skeletonLine1": {
+                    "type": "rect",
+                    "height": 12,
+                    "cornerRadius": "token:radius.xs",
+                    "fill": "token:shared.surfaces.elevated",
+                    "anchorX": 0,
+                    "scaleX": 0.78
+                  },
+                  "skeletonLine2": {
+                    "type": "rect",
+                    "height": 12,
+                    "cornerRadius": "token:radius.xs",
+                    "fill": "token:shared.surfaces.elevated",
+                    "anchorX": 0,
+                    "scaleX": 0.46
                   }
                 }
               },
@@ -443,34 +506,34 @@
             "part": "face",
             "field": "translateY",
             "keys": [
-              [0, 0],
-              [0.9, 0],
-              [2.1, "3.6 - (-0.146) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [3, "4.5 - (-0.183) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [4.08, "3.6 - (-0.22) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [4.98, "2.7 - (-0.22) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [6.12, "-5.4 - (0.061) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [7.02, "-10.8 - (0.061) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [8.1, "-11.7 - (0.037) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [9, "-13.5 - (0.012) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [10.98, "-13.5 - (0.012) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [12.3, -14.4],
-              [15, -14.4],
-              [16.5, "-13.5 - (0.012) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [18.12, "-12.6 - (0.018) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [19.02, "-11.7 - (0.024) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [20.1, "-9.9 - (0.037) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [21, "-8.1 - (0.049) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [22.08, "-5.4 - (0.073) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [22.98, -2.7],
-              [24.12, "-2.7 - (-0.049) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [25.02, "-2.7 - (-0.024) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [26.1, "-4.5 - (-0.012) * min(1, 74 / (height - 4)) * (height - 4) / 2"],
-              [27, -4.5],
-              [28.98, -5.4],
-              [31.02, -5.4],
-              [33, -4.5],
-              [34.5, -0.9],
+              [0, 0, "easeOut"],
+              [0.9, 0, "easeOut"],
+              [2.1, "3.6 - (-0.146) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [3, "4.5 - (-0.183) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [4.08, "3.6 - (-0.22) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [4.98, "2.7 - (-0.22) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [6.12, "-5.4 - (0.061) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [7.02, "-10.8 - (0.061) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [8.1, "-11.7 - (0.037) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [9, "-13.5 - (0.012) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [10.98, "-13.5 - (0.012) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [12.3, -14.4, "easeOut"],
+              [15, -14.4, "easeOut"],
+              [16.5, "-13.5 - (0.012) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [18.12, "-12.6 - (0.018) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [19.02, "-11.7 - (0.024) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [20.1, "-9.9 - (0.037) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [21, "-8.1 - (0.049) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [22.08, "-5.4 - (0.073) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [22.98, -2.7, "easeOut"],
+              [24.12, "-2.7 - (-0.049) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [25.02, "-2.7 - (-0.024) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [26.1, "-4.5 - (-0.012) * min(1, 74 / (height - 4)) * (height - 4) / 2", "easeOut"],
+              [27, -4.5, "easeOut"],
+              [28.98, -5.4, "easeOut"],
+              [31.02, -5.4, "easeOut"],
+              [33, -4.5, "easeOut"],
+              [34.5, -0.9, "easeOut"],
               [36, 0]
             ],
             "doc": "The hop, from iOS BrainblastBounce.bodyTrack"
@@ -799,7 +862,8 @@
             ]
           }
         ],
-        "with": { "crossOff": "crossed" }
+        "with": { "crossOff": "crossed" },
+        "state": "idle"
       },
       "heatmap": {
         "doc": "The heatmap shows how others answered: after `delay` frames (0.5s by default) the bar grows from the leading edge on a 0.6s UIKit spring (damping 0.9) and the percentage fades in 0.2s later over 0.25s (OptionButtonUIKit+Heatmap).",
@@ -886,7 +950,8 @@
           }
         ],
         "with": { "crossOff": "crossed" },
-        "hold": true
+        "hold": true,
+        "state": "idle"
       },
       "lockIn": {
         "doc": "The answer locks in: the option swells to 1.1 over 0.1s (ease out) and settles back from 0.15s over 0.3s, while from 0.1s it shakes in 0.05s steps, 2, -1.5, 1, -0.5 for a right answer and 6, -4.5, 3.5, -2.5, 1.5, -1, 0.5 for a wrong one (wrong = 1). Play the lockIcon's jiggle with it. Source: iOS Button.Brainblast optionSmall animateOptionSmallLock.",
@@ -1245,6 +1310,28 @@
           "heatCorrect": false,
           "slotted": false
         }
+      },
+      "loading": {
+        "doc": "While loading: a soft sheen sweeps across the skeleton every 1.2s and the bars breathe. Loops; set loading true first.",
+        "duration": 72,
+        "tracks": [
+          {
+            "part": "loadingSheen",
+            "field": "translateX",
+            "keys": [[0, -96, "easeInOut"], [54, "width"], [72, "width"]],
+            "doc": "Sheen sweep from off the leading edge past the trailing edge"
+          },
+          {
+            "part": "skeleton",
+            "field": "opacity",
+            "keys": [[0, "loading", "easeInOut"], [36, "0.6 * loading", "easeInOut"], [72, "loading"]],
+            "doc": "Skeleton breathing pulse"
+          }
+        ],
+        "cues": [],
+        "loop": true,
+        "state": "loading",
+        "with": { "loading": true }
       }
     }
   }

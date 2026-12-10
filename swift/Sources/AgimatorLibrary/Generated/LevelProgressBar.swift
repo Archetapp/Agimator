@@ -14,151 +14,14 @@ public enum LevelProgressBar {
   /// The file to build from: a live edit pushed in by a DEBUG editor link, else the bundled copy.
   public static var document: Result<BBADocument, any Error> { BBALiveDocuments.document(named: "levelProgressBar").map { .success($0.themed(try? BBALibrary.bundle.get().theme)) } ?? bundled }
 
-  /// Segments in the level, one to twenty (repair and challenge slots included)
-  public enum Total: String, Sendable, CaseIterable {
-    case one
-    case two
-    case three
-    case four
-    case five
-    case six
-    case seven
-    case eight
-    case nine
-    case ten
-    case eleven
-    case twelve
-    case thirteen
-    case fourteen
-    case fifteen
-    case sixteen
-    case seventeen
-    case eighteen
-    case nineteen
-    case twenty
-  }
-
   /// continuous for levels of more than 10 questions, and for segmented runs past twenty
   public enum Mode: String, Sendable, CaseIterable {
     case segmented
     case continuous
   }
 
-  public enum Q1: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q2: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q3: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q4: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q5: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q6: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q7: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q8: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q9: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q10: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q11: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q12: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q13: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q14: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q15: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q16: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q17: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q18: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q19: String, Sendable, CaseIterable {
-    case empty
-    case right
-    case wrong
-  }
-
-  public enum Q20: String, Sendable, CaseIterable {
+  /// Per-segment outcome (1-based): empty, right, or wrong
+  public enum Outcomes: String, Sendable, CaseIterable {
     case empty
     case right
     case wrong
@@ -177,147 +40,36 @@ public enum LevelProgressBar {
   public enum Timeline: String, Sendable, CaseIterable {
     /// The continuous bar fills to its new fraction on a spring (0.55, damping 0.72) (HomeLevelsGame.LevelProgressBar).
     case advance
-    /// Question 1 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q1 first.
-    case fill1
-    /// Question 2 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q2 first.
-    case fill2
-    /// Question 3 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q3 first.
-    case fill3
-    /// Question 4 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q4 first.
-    case fill4
-    /// Question 5 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q5 first.
-    case fill5
-    /// Question 6 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q6 first.
-    case fill6
-    /// Question 7 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q7 first.
-    case fill7
-    /// Question 8 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q8 first.
-    case fill8
-    /// Question 9 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q9 first.
-    case fill9
-    /// Question 10 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q10 first.
-    case fill10
-    /// Question 11 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q11 first.
-    case fill11
-    /// Question 12 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q12 first.
-    case fill12
-    /// Question 13 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q13 first.
-    case fill13
-    /// Question 14 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q14 first.
-    case fill14
-    /// Question 15 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q15 first.
-    case fill15
-    /// Question 16 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q16 first.
-    case fill16
-    /// Question 17 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q17 first.
-    case fill17
-    /// Question 18 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q18 first.
-    case fill18
-    /// Question 19 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q19 first.
-    case fill19
-    /// Question 20 is answered: its segment fills from the leading edge on a spring (0.55, 0.72). Set q20 first.
-    case fill20
-    /// A segment is added mid-run (the lesson repair slot), 1 to 2: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to two first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair2
-    /// A segment is added mid-run (the lesson repair slot), 2 to 3: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to three first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair3
-    /// A segment is added mid-run (the lesson repair slot), 3 to 4: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to four first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair4
-    /// A segment is added mid-run (the lesson repair slot), 4 to 5: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to five first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair5
-    /// A segment is added mid-run (the lesson repair slot), 5 to 6: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to six first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair6
-    /// A segment is added mid-run (the lesson repair slot), 6 to 7: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to seven first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair7
-    /// A segment is added mid-run (the lesson repair slot), 7 to 8: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to eight first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair8
-    /// A segment is added mid-run (the lesson repair slot), 8 to 9: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to nine first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair9
-    /// A segment is added mid-run (the lesson repair slot), 9 to 10: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to ten first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair10
-    /// A segment is added mid-run (the lesson repair slot), 10 to 11: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to eleven first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair11
-    /// A segment is added mid-run (the lesson repair slot), 11 to 12: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to twelve first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair12
-    /// A segment is added mid-run (the lesson repair slot), 12 to 13: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to thirteen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair13
-    /// A segment is added mid-run (the lesson repair slot), 13 to 14: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to fourteen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair14
-    /// A segment is added mid-run (the lesson repair slot), 14 to 15: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to fifteen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair15
-    /// A segment is added mid-run (the lesson repair slot), 15 to 16: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to sixteen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair16
-    /// A segment is added mid-run (the lesson repair slot), 16 to 17: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to seventeen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair17
-    /// A segment is added mid-run (the lesson repair slot), 17 to 18: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to eighteen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair18
-    /// A segment is added mid-run (the lesson repair slot), 18 to 19: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to nineteen first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair19
-    /// A segment is added mid-run (the lesson repair slot), 19 to 20: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to twenty first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
-    case repair20
+    /// A question is answered: segment index (1 to total) fills from the leading edge on a spring (0.55, 0.72). Update outcomes first.
+    case fill
+    /// A segment is added mid-run (the lesson repair slot), total - 1 to total: the new segment pops in from its leading edge (scale 0.1 and fading in) while the others slide and narrow to make room, on a spring (0.5, 0.62) (HomeLevelsGame.LevelProgressBar segmentInsertion). Set total to the new count first. The narrowing scales each capsule from its leading edge, so its round ends stretch by up to the width ratio as it starts; iOS animates the width.
+    case repair
   }
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
-    /// Segments in the level, one to twenty (repair and challenge slots included)
-    public var total: Total
+    /// Segments in the level, 1 to 20 (repair and challenge slots included)
+    public var total: Double
     /// continuous for levels of more than 10 questions, and for segmented runs past twenty
     public var mode: Mode
     /// The continuous bar's fill
     public var fraction: Double
-    public var q1: Q1
-    public var q2: Q2
-    public var q3: Q3
-    public var q4: Q4
-    public var q5: Q5
-    public var q6: Q6
-    public var q7: Q7
-    public var q8: Q8
-    public var q9: Q9
-    public var q10: Q10
-    public var q11: Q11
-    public var q12: Q12
-    public var q13: Q13
-    public var q14: Q14
-    public var q15: Q15
-    public var q16: Q16
-    public var q17: Q17
-    public var q18: Q18
-    public var q19: Q19
-    public var q20: Q20
+    /// Per-segment outcome (1-based): empty, right, or wrong
+    public var outcomes: [Outcomes]
     /// No questions: draws nothing
     public var empty: Bool
 
-    public init(total: Total = Total.five, mode: Mode = Mode.segmented, fraction: Double = 0.4, q1: Q1 = Q1.empty, q2: Q2 = Q2.empty, q3: Q3 = Q3.empty, q4: Q4 = Q4.empty, q5: Q5 = Q5.empty, q6: Q6 = Q6.empty, q7: Q7 = Q7.empty, q8: Q8 = Q8.empty, q9: Q9 = Q9.empty, q10: Q10 = Q10.empty, q11: Q11 = Q11.empty, q12: Q12 = Q12.empty, q13: Q13 = Q13.empty, q14: Q14 = Q14.empty, q15: Q15 = Q15.empty, q16: Q16 = Q16.empty, q17: Q17 = Q17.empty, q18: Q18 = Q18.empty, q19: Q19 = Q19.empty, q20: Q20 = Q20.empty, empty: Bool = false) {
+    public init(total: Double = 5.0, mode: Mode = Mode.segmented, fraction: Double = 0.4, outcomes: [Outcomes] = [], empty: Bool = false) {
       self.total = total
       self.mode = mode
       self.fraction = fraction
-      self.q1 = q1
-      self.q2 = q2
-      self.q3 = q3
-      self.q4 = q4
-      self.q5 = q5
-      self.q6 = q6
-      self.q7 = q7
-      self.q8 = q8
-      self.q9 = q9
-      self.q10 = q10
-      self.q11 = q11
-      self.q12 = q12
-      self.q13 = q13
-      self.q14 = q14
-      self.q15 = q15
-      self.q16 = q16
-      self.q17 = q17
-      self.q18 = q18
-      self.q19 = q19
-      self.q20 = q20
+      self.outcomes = outcomes
       self.empty = empty
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["total": .text(total.rawValue), "mode": .text(mode.rawValue), "fraction": .number(fraction), "q1": .text(q1.rawValue), "q2": .text(q2.rawValue), "q3": .text(q3.rawValue), "q4": .text(q4.rawValue), "q5": .text(q5.rawValue), "q6": .text(q6.rawValue), "q7": .text(q7.rawValue), "q8": .text(q8.rawValue), "q9": .text(q9.rawValue), "q10": .text(q10.rawValue), "q11": .text(q11.rawValue), "q12": .text(q12.rawValue), "q13": .text(q13.rawValue), "q14": .text(q14.rawValue), "q15": .text(q15.rawValue), "q16": .text(q16.rawValue), "q17": .text(q17.rawValue), "q18": .text(q18.rawValue), "q19": .text(q19.rawValue), "q20": .text(q20.rawValue), "empty": .bool(empty)]
+      ["total": .number(total), "mode": .text(mode.rawValue), "fraction": .number(fraction), "outcomes": .list(outcomes.map(\.rawValue)), "empty": .bool(empty)]
     }
   }
 

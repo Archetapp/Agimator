@@ -5,19 +5,27 @@ import { parseHexColor, themeMotion, themeScalar, themeShadow, type Theme } from
 import type { ColorResolver, Easing } from "./types.js";
 
 /** A prop value the host passes. */
-export type PropValue = string | number | boolean;
+export type PropValue = string | number | boolean | string[];
 
 /** A prop as written. */
 export interface RawProp {
-  type: "text" | "number" | "bool" | "enum";
+  type: "text" | "number" | "bool" | "enum" | "list";
   default?: PropValue;
   values?: string[];
   doc?: string;
 }
 
+/** Repeats a part subtree `count` times (starting at `from`, default 1), binding `as` (default `"i"`). */
+export interface PartRepeat {
+  count: number;
+  from?: number;
+  as?: string;
+}
+
 /** A part as written: its type, its fields, and for containers its children. */
 export interface RawPart {
   type: "group" | "rect" | "ellipse" | "path" | "text" | "image";
+  repeat?: PartRepeat;
   children?: Record<string, RawPart>;
   [field: string]: unknown;
 }
@@ -40,6 +48,23 @@ export interface RawTransition {
 /** A key on a component timeline track: `[frame, value, easing?]`; frames and values may be expressions. */
 export type RawComponentKey = [number | string, number | string, string?];
 
+/** Repeats a timeline track across integer values of `as` (default `"i"`), from `from` (default 1) through `to` (inclusive) or `count` steps. */
+export interface TrackRepeat {
+  from?: number | string;
+  to?: number | string;
+  count?: number | string;
+  as?: string;
+}
+
+/** A track on a component timeline. `part` may interpolate `{expr}` over the timeline scope. */
+export interface RawComponentTrack {
+  part: string;
+  field: string;
+  keys: RawComponentKey[];
+  repeat?: TrackRepeat;
+  doc?: string;
+}
+
 /** A component timeline as written (spec §7.1): tracks on its own parts' fields, with cues. */
 export interface RawComponentTimeline {
   doc?: string;
@@ -48,8 +73,9 @@ export interface RawComponentTimeline {
   hold?: boolean;
   /** The state the host shows while it plays; only previews read it. */
   state?: string;
+  with?: Record<string, PropValue>;
   params?: Record<string, { default: number; doc?: string }>;
-  tracks: Array<{ part: string; field: string; keys: RawComponentKey[]; doc?: string }>;
+  tracks: RawComponentTrack[];
   cues?: Array<{ at: number | string; emit: string; value?: number; doc?: string }>;
 }
 
@@ -98,7 +124,7 @@ const NUMBER_FIELDS = new Set([
   "strokeWidth", "shadowOpacity", "shadowRadius", "shadowOffsetX", "shadowOffsetY", "anchorX", "anchorY", "extrude", "tiltX", "tiltY", "viewAngle", "perspective", "trim", "trimStart",
 ]);
 const COLOR_FIELDS = new Set(["fill", "stroke", "shadowColor", "color", "extrudeFill", "backFill"]);
-const LAYOUT_FIELDS = new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "padding", "stack", "gap"]);
+const LAYOUT_FIELDS = new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "padding", "stack", "gap", "present"]);
 export const STATIC_FIELDS = new Set([...LAYOUT_FIELDS, "anchorX", "anchorY", "text", "style", "clip", "lit", "viewAngle", "perspective", "d", "viewBox", "gradient", "src", "fit", "outset", "textAlign", "maxLines", "strokeAlign", "cornerStyle", "hugLines", "minScale"]);
 
 const MOTION_FIELDS = ["translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY"];
@@ -116,9 +142,9 @@ export const FIELDS: Record<PartType, Set<string>> = {
   group: new Set([...LAYOUT_FIELDS, "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY"]),
   rect: new Set([...LAYOUT_FIELDS, ...MOTION_FIELDS, ...SOLID_FIELDS, "cornerRadius", "cornerStyle", "trim", "trimStart", "outset"]),
   ellipse: new Set([...LAYOUT_FIELDS, ...MOTION_FIELDS, ...SOLID_FIELDS, "trim", "trimStart", "outset"]),
-  path: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", ...MOTION_FIELDS, "fill", "gradient", "d", "viewBox", "stroke", "strokeWidth", "trim", "trimStart"]),
-  text: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY", "text", "style", "color", "textAlign", "maxLines", "hugLines", "minScale"]),
-  image: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", ...MOTION_FIELDS, "src", "fit"]),
+  path: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", ...MOTION_FIELDS, "fill", "gradient", "d", "viewBox", "stroke", "strokeWidth", "trim", "trimStart"]),
+  text: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY", "text", "style", "color", "textAlign", "maxLines", "hugLines", "minScale"]),
+  image: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", ...MOTION_FIELDS, "src", "fit"]),
 };
 
 const BASE_DEFAULTS: Look = { translateX: 0, translateY: 0, scale: 1, scaleX: 1, scaleY: 1, rotate: 0, opacity: 1, anchorX: 0.5, anchorY: 0.5 };
@@ -148,7 +174,77 @@ export interface PartInfo {
   children: string[];
 }
 
-/** Every part in drawing order (parents before children), by name. */
+const EXPR_FIELDS = new Set([
+  ...NUMBER_FIELDS,
+  "width", "height", "minWidth", "minHeight", "maxWidth", "padding", "gap", "present", "cornerRadius", "outset", "maxLines", "minScale",
+]);
+
+function substituteIndexExpr(expr: string, variable: string, value: number): string {
+  if (expr === "fill" || expr === "hug" || expr.startsWith("token:")) return expr;
+  const textVal = String(value);
+  const replacedBraces = expr.split(`{${variable}}`).join(textVal);
+  return replacedBraces.replace(new RegExp(`(?<![A-Za-z0-9_])${variable}(?![A-Za-z0-9_])`, "g"), textVal);
+}
+
+function substitutePartTemplate(part: RawPart, bindings: Record<string, number>): RawPart {
+  const out: RawPart = { type: part.type };
+  for (const [field, value] of Object.entries(part)) {
+    if (field === "repeat" || field === "children") continue;
+    if (EXPR_FIELDS.has(field)) {
+      if (typeof value === "string") {
+        let next = value;
+        for (const [variable, num] of Object.entries(bindings)) next = substituteIndexExpr(next, variable, num);
+        out[field] = next;
+      } else if (Array.isArray(value)) {
+        out[field] = value.map((item) => {
+          if (typeof item !== "string") return item;
+          let next = item;
+          for (const [variable, num] of Object.entries(bindings)) next = substituteIndexExpr(next, variable, num);
+          return next;
+        });
+      } else {
+        out[field] = value;
+      }
+    } else if ((field === "text" || field === "src") && typeof value === "string") {
+      let next = value;
+      for (const [variable, num] of Object.entries(bindings)) next = next.split(`{${variable}}`).join(String(num));
+      out[field] = next;
+    } else {
+      out[field] = value;
+    }
+  }
+  if (part.children) out.children = expandParts(part.children, bindings);
+  return out;
+}
+
+function interpolateName(template: string, bindings: Record<string, number>): string {
+  let name = template;
+  for (const [variable, num] of Object.entries(bindings)) name = name.split(`{${variable}}`).join(String(num));
+  return name;
+}
+
+/** Expands any `repeat` entries in a part tree into concrete parts in drawing order. */
+export function expandParts(children: Record<string, RawPart>, bindings: Record<string, number> = {}): Record<string, RawPart> {
+  const expanded: Record<string, RawPart> = {};
+  for (const [rawName, part] of Object.entries(children)) {
+    const repeat = part.repeat;
+    if (repeat && typeof repeat.count === "number" && Number.isInteger(repeat.count) && repeat.count > 0) {
+      const from = typeof repeat.from === "number" && Number.isInteger(repeat.from) ? repeat.from : 1;
+      const variable = typeof repeat.as === "string" && repeat.as.length > 0 ? repeat.as : "i";
+      for (let k = 0; k < repeat.count; k++) {
+        const nextBindings = { ...bindings, [variable]: from + k };
+        const name = interpolateName(rawName, nextBindings);
+        expanded[name] = substitutePartTemplate(part, nextBindings);
+      }
+    } else {
+      const name = interpolateName(rawName, bindings);
+      expanded[name] = Object.keys(bindings).length > 0 ? substitutePartTemplate(part, bindings) : (part.children ? { ...part, children: expandParts(part.children, bindings) } : part);
+    }
+  }
+  return expanded;
+}
+
+/** Every part in drawing order (parents before children), by name (with `repeat` expanded). */
 export function componentParts(component: RawComponent): Map<string, PartInfo> {
   const parts = new Map<string, PartInfo>();
   const visit = (children: Record<string, RawPart>, parent: string | null) => {
@@ -157,7 +253,7 @@ export function componentParts(component: RawComponent): Map<string, PartInfo> {
       if (raw.children) visit(raw.children, name);
     }
   };
-  visit(component.parts, null);
+  visit(expandParts(component.parts), null);
   return parts;
 }
 
@@ -165,7 +261,11 @@ export function componentParts(component: RawComponent): Map<string, PartInfo> {
 export function resolveProps(component: RawComponent, given: Record<string, PropValue> = {}): Record<string, PropValue> {
   const props: Record<string, PropValue> = {};
   for (const [name, prop] of Object.entries(component.props ?? {})) {
-    props[name] = prop.default ?? (prop.type === "text" ? "" : prop.type === "number" ? 0 : prop.type === "bool" ? false : prop.values![0]!);
+    if (prop.type === "list") {
+      props[name] = Array.isArray(prop.default) ? [...prop.default] : [];
+    } else {
+      props[name] = prop.default ?? (prop.type === "text" ? "" : prop.type === "number" ? 0 : prop.type === "bool" ? false : prop.values![0]!);
+    }
   }
   for (const [name, value] of Object.entries(given)) {
     const prop = component.props?.[name];
@@ -174,9 +274,10 @@ export function resolveProps(component: RawComponent, given: Record<string, Prop
       (prop.type === "text" && typeof value === "string") ||
       (prop.type === "number" && typeof value === "number" && Number.isFinite(value)) ||
       (prop.type === "bool" && typeof value === "boolean") ||
-      (prop.type === "enum" && typeof value === "string" && prop.values!.includes(value));
+      (prop.type === "enum" && typeof value === "string" && prop.values!.includes(value)) ||
+      (prop.type === "list" && Array.isArray(value) && value.every((item) => typeof item === "string" && prop.values!.includes(item)));
     if (!ok) throw new Error(`"${name}" can't be ${JSON.stringify(value)}`);
-    props[name] = value;
+    props[name] = Array.isArray(value) ? [...value] : value;
   }
   return props;
 }
@@ -191,9 +292,15 @@ export function propScope(props: Record<string, PropValue>): Record<string, numb
   return scope;
 }
 
+function propValuesEqual(a: PropValue | undefined, b: PropValue | undefined): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, index) => v === b[index]);
+  return false;
+}
+
 function matches(when: Record<string, PropValue> | undefined, props: Record<string, PropValue>, inputs: Record<string, boolean>): boolean {
   if (!when) return true;
-  return Object.entries(when).every(([name, value]) => (name in props ? props[name] : (inputs[name] ?? false)) === value);
+  return Object.entries(when).every(([name, value]) => propValuesEqual(name in props ? props[name] : (inputs[name] ?? false), value));
 }
 
 /** The state the machine picks for these props and inputs. */
@@ -208,20 +315,39 @@ export function componentDisabled(component: RawComponent, props: Record<string,
   return when ? matches(when, props, {}) : false;
 }
 
-function applyOverrides(fields: Map<string, Record<string, unknown>>, overrides: Record<string, unknown> | undefined): void {
+function applyOverrides(fields: Map<string, Record<string, unknown>>, overrides: Record<string, unknown> | undefined, index?: number): void {
   for (const [key, value] of Object.entries(overrides ?? {})) {
     if (key === "states") continue;
     const dot = key.indexOf(".");
     if (dot < 0) continue;
-    fields.get(key.slice(0, dot))![key.slice(dot + 1)] = value;
+    const rawPart = key.slice(0, dot);
+    const partName = index !== undefined ? rawPart.split("{i}").join(String(index)) : rawPart;
+    const target = fields.get(partName);
+    if (!target) continue;
+    target[key.slice(dot + 1)] = value;
   }
 }
 
-function variantEntries(component: RawComponent, props: Record<string, PropValue>): Array<Record<string, unknown>> {
-  const entries: Array<Record<string, unknown>> = [];
-  for (const name of Object.keys(component.props ?? {})) {
-    const entry = component.variants?.[name]?.[String(props[name])];
-    if (entry) entries.push(entry);
+interface VariantMatch {
+  entry: Record<string, unknown>;
+  index?: number;
+}
+
+function variantEntries(component: RawComponent, props: Record<string, PropValue>): VariantMatch[] {
+  const entries: VariantMatch[] = [];
+  for (const [name, prop] of Object.entries(component.props ?? {})) {
+    const table = component.variants?.[name];
+    if (!table) continue;
+    const value = props[name];
+    if (prop.type === "list" && Array.isArray(value)) {
+      value.forEach((item, idx) => {
+        const entry = table[item];
+        if (entry) entries.push({ entry, index: idx + 1 });
+      });
+    } else {
+      const entry = table[String(value)];
+      if (entry) entries.push({ entry });
+    }
   }
   return entries;
 }
@@ -230,7 +356,7 @@ function variantEntries(component: RawComponent, props: Record<string, PropValue
 export function componentRootSize(component: RawComponent, props: Record<string, PropValue>): { width: unknown; height: unknown } {
   let width: unknown = component.width;
   let height: unknown = component.height;
-  for (const entry of variantEntries(component, props)) {
+  for (const { entry } of variantEntries(component, props)) {
     if (entry.width !== undefined) width = entry.width;
     if (entry.height !== undefined) height = entry.height;
   }
@@ -245,10 +371,10 @@ export function componentFields(component: RawComponent, props: Record<string, P
     fields.set(name, { ...own });
   }
   const variants = variantEntries(component, props);
-  for (const entry of variants) applyOverrides(fields, entry);
+  for (const { entry, index } of variants) applyOverrides(fields, entry, index);
   if (state !== null) {
     applyOverrides(fields, component.states[state]);
-    for (const entry of variants) applyOverrides(fields, (entry.states as Record<string, Record<string, unknown>> | undefined)?.[state]);
+    for (const { entry, index } of variants) applyOverrides(fields, (entry.states as Record<string, Record<string, unknown>> | undefined)?.[state], index);
   }
   return fields;
 }
@@ -333,6 +459,9 @@ export function componentLooks(
       else if (field === "hugLines") look.hugLines = raw === true ? 1 : 0;
       else if (field === "minScale") look.minScale = number(raw, scope, `${where}.minScale`, theme);
     }
+    if (fields.present !== undefined && number(fields.present, scope, `${name}.present`, theme) <= 0) {
+      look.opacity = 0;
+    }
     looks[name] = look;
   }
   return looks;
@@ -367,6 +496,8 @@ interface LayoutNode {
   hugLines: boolean;
   /** Below 1, the text stays on one line and its font shrinks to fit, to this share of its size at most. */
   minScale: number;
+  /** False when `present <= 0`: excluded from layout, takes 0 space and adds no gap. */
+  present: boolean;
   children: LayoutNode[];
 }
 
@@ -412,10 +543,12 @@ function layoutTree(component: RawComponent, props: Record<string, PropValue>, t
       maxLines: own.maxLines === undefined ? 0 : number(own.maxLines, scope, `${name}.maxLines`, theme),
       hugLines: own.hugLines === true,
       minScale: own.minScale === undefined ? 1 : number(own.minScale, scope, `${name}.minScale`, theme),
+      present: own.present === undefined ? true : number(own.present, scope, `${name}.present`, theme) > 0,
       children: info.children.map(build),
     };
   };
   const root = componentRootSize(component, props);
+  const rootParts = expandParts(component.parts);
   return {
     name: "",
     type: "root",
@@ -437,7 +570,8 @@ function layoutTree(component: RawComponent, props: Record<string, PropValue>, t
     maxLines: 0,
     hugLines: false,
     minScale: 1,
-    children: Object.keys(component.parts).map(build),
+    present: true,
+    children: Object.keys(rootParts).map(build),
   };
 }
 
@@ -454,9 +588,19 @@ class Layout {
 
   /** A part's size when offered `offerW` × `offerH`, raised to its minimums, plus the room its extrusion stands on. */
   size(node: LayoutNode, offerW: number, offerH: number): [number, number] {
+    if (!node.present) return [0, 0];
     const [width, height] = this.naturalSize(node, offerW, Math.max(0, offerH - node.extrude));
     const limit = node.maxWidth === null ? Infinity : node.maxWidth === "fill" ? offerW : node.maxWidth === "hug" ? Infinity : node.maxWidth;
     return [Math.max(Math.min(width, limit), node.minWidth), Math.max(height, node.minHeight) + node.extrude];
+  }
+
+  private zeroTree(node: LayoutNode): void {
+    this.frames[node.name] = [0, 0, 0, 0];
+    for (const child of node.children) this.zeroTree(child);
+  }
+
+  private activeChildren(node: LayoutNode): LayoutNode[] {
+    return node.children.filter((child) => child.present);
   }
 
   private naturalSize(node: LayoutNode, offerW: number, offerH: number): [number, number] {
@@ -480,35 +624,36 @@ class Layout {
       return [w, Math.min(h, node.maxLines * line)];
     }
     if (node.type === "path") return node.box;
-    if (node.children.length === 0) return [0, 0];
-    const gaps = node.gap * (node.children.length - 1);
-    const sizes = this.stackSizes(node, innerW, innerH, gaps);
+    const active = this.activeChildren(node);
+    if (active.length === 0) return [0, 0];
+    const gaps = node.gap * (active.length - 1);
+    const sizes = this.stackSizes(node, active, innerW, innerH, gaps);
     const sum = (axis: 0 | 1, key: "width" | "height") =>
-      sizes.reduce((total, size, index) => total + (node.children[index]![key] === "fill" ? 0 : size[axis]), 0);
+      sizes.reduce((total, size, index) => total + (active[index]![key] === "fill" ? 0 : size[axis]), 0);
     const most = (axis: 0 | 1, key: "width" | "height") =>
-      sizes.reduce((largest, size, index) => (node.children[index]![key] === "fill" ? largest : Math.max(largest, size[axis])), 0);
+      sizes.reduce((largest, size, index) => (active[index]![key] === "fill" ? largest : Math.max(largest, size[axis])), 0);
     if (node.stack === "row") return [sum(0, "width") + gaps, most(1, "height")];
     if (node.stack === "column") return [most(0, "width"), sum(1, "height") + gaps];
     return [most(0, "width"), most(1, "height")];
   }
 
   /** Children's sizes as a stack measures them: in a row or column, a child that fills the main axis is measured at its share of what the others leave, as it is placed. */
-  private stackSizes(node: LayoutNode, innerW: number, innerH: number, gaps: number): Array<[number, number]> {
+  private stackSizes(node: LayoutNode, active: LayoutNode[], innerW: number, innerH: number, gaps: number): Array<[number, number]> {
     const row = node.stack === "row";
     const fills = (child: LayoutNode) => (node.stack === "row" || node.stack === "column") && (row ? child.width : child.height) === "fill";
-    const fixed = this.nonFillSizes(node, innerW, innerH, fills);
-    const count = node.children.filter(fills).length;
+    const fixed = this.nonFillSizes(node, active, innerW, innerH, fills);
+    const count = active.filter(fills).length;
     if (count === 0) return fixed as Array<[number, number]>;
     const used = fixed.reduce((total, size) => total + (size ? size[row ? 0 : 1] : 0), 0);
     const share = Math.max(0, (row ? innerW : innerH) - used - gaps) / count;
-    return node.children.map((child, index) => fixed[index] ?? (row ? this.size(child, share, innerH) : this.size(child, innerW, share)));
+    return active.map((child, index) => fixed[index] ?? (row ? this.size(child, share, innerH) : this.size(child, innerW, share)));
   }
 
   /** The sizes of the children that don't fill the main axis (null for those that do). In a row each is offered the width the earlier ones and the gaps before it leave, as UIKit lays a caption and then its value; elsewhere the whole content box. */
-  private nonFillSizes(node: LayoutNode, innerW: number, innerH: number, fills: (child: LayoutNode) => boolean): Array<[number, number] | null> {
+  private nonFillSizes(node: LayoutNode, active: LayoutNode[], innerW: number, innerH: number, fills: (child: LayoutNode) => boolean): Array<[number, number] | null> {
     const row = node.stack === "row";
     let used = 0;
-    return node.children.map((child, index) => {
+    return active.map((child, index) => {
       if (fills(child)) return null;
       const offer = row ? Math.max(0, innerW - used - node.gap * index) : innerW;
       const size = this.size(child, offer, innerH);
@@ -519,6 +664,8 @@ class Layout {
 
   /** Places `node`'s children inside its `width` × `height` frame. */
   place(node: LayoutNode, width: number, height: number): void {
+    for (const child of node.children) if (!child.present) this.zeroTree(child);
+    const active = this.activeChildren(node);
     const [top, right, bottom, left] = node.padding;
     const innerW = Math.max(0, width - left - right);
     const innerH = Math.max(0, height - top - bottom);
@@ -532,13 +679,13 @@ class Layout {
       const row = node.stack === "row";
       const main = row ? innerW : innerH;
       const key = row ? "width" : "height";
-      const gaps = node.gap * Math.max(0, node.children.length - 1);
-      const sizes = this.nonFillSizes(node, innerW, innerH, (child) => child[key] === "fill");
+      const gaps = node.gap * Math.max(0, active.length - 1);
+      const sizes = this.nonFillSizes(node, active, innerW, innerH, (child) => child[key] === "fill");
       const fixed = sizes.reduce((total, size) => total + (size ? size[row ? 0 : 1] : 0), 0);
-      const fills = node.children.filter((child) => child[key] === "fill").length;
+      const fills = active.filter((child) => child[key] === "fill").length;
       const share = fills > 0 ? Math.max(0, main - fixed - gaps) / fills : 0;
       let cursor = 0;
-      for (const [index, child] of node.children.entries()) {
+      for (const [index, child] of active.entries()) {
         const size = sizes[index] ?? (row ? this.size(child, share, innerH) : this.size(child, innerW, share));
         if (row) put(child, left + cursor, top + align(child.alignY, innerH, size[1]), size);
         else put(child, left + align(child.alignX, innerW, size[0]), top + cursor, size);
@@ -546,7 +693,7 @@ class Layout {
       }
       return;
     }
-    for (const child of node.children) {
+    for (const child of active) {
       const size = this.size(child, innerW, innerH);
       put(child, left + align(child.alignX, innerW, size[0]), top + align(child.alignY, innerH, size[1]), size);
     }

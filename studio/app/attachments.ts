@@ -3,6 +3,28 @@ import type { ChatAttachment } from "./store.js";
 export const MAX_ATTACHMENTS = 4;
 const MAX_DIMENSION = 1600;
 const MAX_DATA_URL_BYTES = 4_500_000;
+const SUPPORTED_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const IMAGE_EXT_MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  bmp: "image/bmp",
+  avif: "image/avif",
+  svg: "image/svg+xml",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+  heic: "image/heic",
+};
+
+function inferImageMime(file: File): string {
+  if (file.type.startsWith("image/")) {
+    return file.type === "image/jpg" ? "image/jpeg" : file.type;
+  }
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  return IMAGE_EXT_MIME[ext] ?? "";
+}
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -21,7 +43,8 @@ function downscaleIfNeeded(dataUrl: string, mimeType: string): Promise<{ dataUrl
     const img = new Image();
     img.onload = () => {
       const { naturalWidth: w, naturalHeight: h } = img;
-      if (!w || !h || (Math.max(w, h) <= MAX_DIMENSION && dataUrl.length <= 1_600_000)) {
+      const needsReencode = !SUPPORTED_MIME_TYPES.has(mimeType);
+      if (!w || !h || (!needsReencode && Math.max(w, h) <= MAX_DIMENSION && dataUrl.length <= 1_600_000)) {
         resolve({ dataUrl, mimeType });
         return;
       }
@@ -37,7 +60,7 @@ function downscaleIfNeeded(dataUrl: string, mimeType: string): Promise<{ dataUrl
         return;
       }
       ctx.drawImage(img, 0, 0, cw, ch);
-      const outMime = mimeType === "image/png" && dataUrl.length <= 1_800_000 ? "image/png" : "image/jpeg";
+      const outMime = (mimeType === "image/png" || needsReencode) && dataUrl.length <= 1_800_000 ? "image/png" : "image/jpeg";
       const outUrl = canvas.toDataURL(outMime, 0.88);
       resolve({ dataUrl: outUrl, mimeType: outMime });
     };
@@ -56,7 +79,8 @@ export async function readImageFiles(
   let skipped = 0;
 
   for (const file of files) {
-    if (!file.type.startsWith("image/")) {
+    const inferredMime = inferImageMime(file);
+    if (!inferredMime) {
       skipped += 1;
       continue;
     }
@@ -66,9 +90,8 @@ export async function readImageFiles(
     }
     try {
       const rawUrl = await readFileAsDataUrl(file);
-      const normalizedMime = file.type === "image/jpg" ? "image/jpeg" : file.type;
-      const { dataUrl, mimeType } = await downscaleIfNeeded(rawUrl, normalizedMime);
-      if (dataUrl.length > MAX_DATA_URL_BYTES) {
+      const { dataUrl, mimeType } = await downscaleIfNeeded(rawUrl, inferredMime);
+      if (!SUPPORTED_MIME_TYPES.has(mimeType) || dataUrl.length > MAX_DATA_URL_BYTES) {
         skipped += 1;
         continue;
       }

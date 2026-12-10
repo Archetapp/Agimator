@@ -1,0 +1,1685 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "tierLogo",
+  "doc": "Standalone dimensional vector logos for the 7 SAT tiers (Foundations, Algebra, Functions, Systems, Quadratics, Geometry & Trig, Data Analysis), built from individually animatable parts for future motion.",
+  "fps": 60,
+  "component": {
+    "accessibility": { "label": "Tier logo", "role": "image" },
+    "height": 32,
+    "machine": [{ "state": "idle" }],
+    "parts": {
+      "logo": {
+        "children": {
+          "algebra": {
+            "children": {
+              "aDepthA": {
+                "d": "M 24 22 C 36 22 44 40 50 50 C 56 60 64 78 76 78",
+                "height": "fill",
+                "stroke": "token:shared.accents.orange.deep brightness(-0.20)",
+                "strokeWidth": 4.4,
+                "translateY": 1.8,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "bDepthB": {
+                "d": "M 76 22 C 64 22 56 40 50 50 C 44 60 36 78 24 78",
+                "height": "fill",
+                "stroke": "token:shared.accents.orange.deep brightness(-0.20)",
+                "strokeWidth": 4.4,
+                "translateY": 1.8,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "cStrokeA": {
+                "d": "M 24 22 C 36 22 44 40 50 50 C 56 60 64 78 76 78",
+                "height": "fill",
+                "stroke": "token:shared.accents.orange.base",
+                "strokeWidth": 4.4,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "dStrokeB": {
+                "d": "M 76 22 C 64 22 56 40 50 50 C 44 60 36 78 24 78",
+                "height": "fill",
+                "stroke": "token:shared.accents.orange.soft",
+                "strokeWidth": 4.4,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "eSheen": {
+                "d": "M 25 22 C 35 22 42 36 47 45 M 75 22 C 65 22 58 36 53 45",
+                "height": "fill",
+                "stroke": "token:shared.text.overlay alpha(0.42)",
+                "strokeWidth": 1.2,
+                "translateY": -0.8,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              }
+            },
+            "height": "fill",
+            "opacity": 0,
+            "stack": "overlay",
+            "type": "group",
+            "width": "fill"
+          },
+          "dataAnalysis": {
+            "children": {
+              "aBar1": {
+                "children": {
+                  "aLedge": {
+                    "d": "M 16 56 L 28 56 Q 32 56 32 60 L 32 82 Q 32 86 28 86 L 16 86 Q 12 86 12 82 L 12 60 Q 12 56 16 56 Z",
+                    "fill": "token:brand.mascot.violet brightness(-0.42) saturation(0.10)",
+                    "height": "fill",
+                    "translateY": 1.6,
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  },
+                  "bFace": {
+                    "d": "M 16 54 L 28 54 Q 32 54 32 58 L 32 80 Q 32 84 28 84 L 16 84 Q 12 84 12 80 L 12 58 Q 12 54 16 54 Z",
+                    "fill": "token:shared.accents.purple.soft",
+                    "gradient": {
+                      "colors": ["token:shared.accents.purple.soft brightness(0.08)", "token:brand.mascot.violet"],
+                      "end": [0.5, 1],
+                      "start": [0.5, 0]
+                    },
+                    "height": "fill",
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  },
+                  "cSheen": {
+                    "d": "M 16 57 L 28 57 Q 29.5 57 29.5 58.5 L 29.5 61 Q 29.5 62.5 28 62.5 L 16 62.5 Q 14.5 62.5 14.5 61 L 14.5 58.5 Q 14.5 57 16 57 Z",
+                    "fill": "token:shared.text.overlay alpha(0.32)",
+                    "height": "fill",
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  }
+                },
+                "height": "fill",
+                "stack": "overlay",
+                "type": "group",
+                "width": "fill",
+                "anchorX": 0.22,
+                "anchorY": 0.84
+              },
+              "bBar2": {
+                "children": {
+                  "aLedge2": {
+                    "d": "M 44 38 L 56 38 Q 60 38 60 42 L 60 82 Q 60 86 56 86 L 44 86 Q 40 86 40 82 L 40 42 Q 40 38 44 38 Z",
+                    "fill": "token:brand.mascot.violet brightness(-0.44) saturation(0.10)",
+                    "height": "fill",
+                    "translateY": 1.6,
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  },
+                  "bFace2": {
+                    "d": "M 44 36 L 56 36 Q 60 36 60 40 L 60 80 Q 60 84 56 84 L 44 84 Q 40 84 40 80 L 40 40 Q 40 36 44 36 Z",
+                    "fill": "token:brand.mascot.violet",
+                    "gradient": {
+                      "colors": ["token:shared.accents.purple.soft", "token:brand.mascot.violet brightness(-0.14)"],
+                      "end": [0.5, 1],
+                      "start": [0.5, 0]
+                    },
+                    "height": "fill",
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  },
+                  "cSheen2": {
+                    "d": "M 44 39 L 56 39 Q 57.5 39 57.5 40.5 L 57.5 43 Q 57.5 44.5 56 44.5 L 44 44.5 Q 42.5 44.5 42.5 43 L 42.5 40.5 Q 42.5 39 44 39 Z",
+                    "fill": "token:shared.text.overlay alpha(0.32)",
+                    "height": "fill",
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  }
+                },
+                "height": "fill",
+                "stack": "overlay",
+                "type": "group",
+                "width": "fill",
+                "anchorX": 0.5,
+                "anchorY": 0.84
+              },
+              "cBar3": {
+                "children": {
+                  "aLedge3": {
+                    "d": "M 72 18 L 84 18 Q 88 18 88 22 L 88 82 Q 88 86 84 86 L 72 86 Q 68 86 68 82 L 68 22 Q 68 18 72 18 Z",
+                    "fill": "token:brand.mascot.violet brightness(-0.48) saturation(0.12)",
+                    "height": "fill",
+                    "translateY": 1.6,
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  },
+                  "bFace3": {
+                    "d": "M 72 16 L 84 16 Q 88 16 88 20 L 88 80 Q 88 84 84 84 L 72 84 Q 68 84 68 80 L 68 20 Q 68 16 72 16 Z",
+                    "fill": "token:brand.mascot.violet brightness(-0.08)",
+                    "gradient": {
+                      "colors": [
+                        "token:brand.mascot.violet brightness(0.06)",
+                        "token:shared.accents.purple.deep brightness(-0.08)"
+                      ],
+                      "end": [0.5, 1],
+                      "start": [0.5, 0]
+                    },
+                    "height": "fill",
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  },
+                  "cSheen3": {
+                    "d": "M 72 19 L 84 19 Q 85.5 19 85.5 20.5 L 85.5 23 Q 85.5 24.5 84 24.5 L 72 24.5 Q 70.5 24.5 70.5 23 L 70.5 20.5 Q 70.5 19 72 19 Z",
+                    "fill": "token:shared.text.overlay alpha(0.34)",
+                    "height": "fill",
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  }
+                },
+                "height": "fill",
+                "stack": "overlay",
+                "type": "group",
+                "width": "fill",
+                "anchorX": 0.78,
+                "anchorY": 0.84
+              }
+            },
+            "height": "fill",
+            "opacity": 0,
+            "stack": "overlay",
+            "type": "group",
+            "width": "fill"
+          },
+          "foundations": {
+            "children": {
+              "aBlockLeft": {
+                "children": {
+                  "aLeftLedge": {
+                    "d": "M 14 54 L 42 54 Q 46 54 46 58 L 46 78 Q 46 82 42 82 L 14 82 Q 10 82 10 78 L 10 58 Q 10 54 14 54 Z",
+                    "fill": "token:shared.accents.neutral.eel brightness(-0.14)",
+                    "height": "fill",
+                    "translateY": 1.8,
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  },
+                  "bLeftFace": {
+                    "d": "M 14 54 L 42 54 Q 46 54 46 58 L 46 78 Q 46 82 42 82 L 14 82 Q 10 82 10 78 L 10 58 Q 10 54 14 54 Z",
+                    "fill": "token:shared.accents.neutral.wolf",
+                    "gradient": {
+                      "colors": [
+                        "token:shared.accents.neutral.hare brightness(-0.04)",
+                        "token:shared.accents.neutral.eel brightness(0.08)"
+                      ],
+                      "end": [0.5, 1],
+                      "start": [0.5, 0]
+                    },
+                    "height": "fill",
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  },
+                  "cLeftSheen": {
+                    "d": "M 16 58 L 40 58 Q 42 58 42 60 L 42 62 Q 42 64 40 64 L 16 64 Q 14 64 14 62 L 14 60 Q 14 58 16 58 Z",
+                    "fill": "token:shared.text.overlay alpha(0.30)",
+                    "height": "fill",
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  }
+                },
+                "height": "fill",
+                "stack": "overlay",
+                "type": "group",
+                "width": "fill",
+                "anchorX": 0.28,
+                "anchorY": 0.82
+              },
+              "bBlockRight": {
+                "children": {
+                  "aRightLedge": {
+                    "d": "M 58 54 L 86 54 Q 90 54 90 58 L 90 78 Q 90 82 86 82 L 58 82 Q 54 82 54 78 L 54 58 Q 54 54 58 54 Z",
+                    "fill": "token:shared.accents.neutral.eel brightness(-0.14)",
+                    "height": "fill",
+                    "translateY": 1.8,
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  },
+                  "bRightFace": {
+                    "d": "M 58 54 L 86 54 Q 90 54 90 58 L 90 78 Q 90 82 86 82 L 58 82 Q 54 82 54 78 L 54 58 Q 54 54 58 54 Z",
+                    "fill": "token:shared.accents.neutral.wolf",
+                    "gradient": {
+                      "colors": [
+                        "token:shared.accents.neutral.hare brightness(-0.04)",
+                        "token:shared.accents.neutral.eel brightness(0.08)"
+                      ],
+                      "end": [0.5, 1],
+                      "start": [0.5, 0]
+                    },
+                    "height": "fill",
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  },
+                  "cRightSheen": {
+                    "d": "M 60 58 L 84 58 Q 86 58 86 60 L 86 62 Q 86 64 84 64 L 60 64 Q 58 64 58 62 L 58 60 Q 58 58 60 58 Z",
+                    "fill": "token:shared.text.overlay alpha(0.30)",
+                    "height": "fill",
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  }
+                },
+                "height": "fill",
+                "stack": "overlay",
+                "type": "group",
+                "width": "fill",
+                "anchorX": 0.72,
+                "anchorY": 0.82
+              },
+              "cBlockTop": {
+                "children": {
+                  "aTopLedge": {
+                    "d": "M 36 18 L 64 18 Q 68 18 68 22 L 68 42 Q 68 46 64 46 L 36 46 Q 32 46 32 42 L 32 22 Q 32 18 36 18 Z",
+                    "fill": "token:shared.accents.blue.deep",
+                    "height": "fill",
+                    "translateY": 1.8,
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  },
+                  "bTopFace": {
+                    "d": "M 36 18 L 64 18 Q 68 18 68 22 L 68 42 Q 68 46 64 46 L 36 46 Q 32 46 32 42 L 32 22 Q 32 18 36 18 Z",
+                    "fill": "token:shared.accents.blue.base",
+                    "gradient": {
+                      "colors": ["token:shared.accents.blue.base brightness(0.06)", "token:shared.accents.blue.strong"],
+                      "end": [0.5, 1],
+                      "start": [0.5, 0]
+                    },
+                    "height": "fill",
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  },
+                  "cTopSheen": {
+                    "d": "M 38 22 L 62 22 Q 64 22 64 24 L 64 26 Q 64 28 62 28 L 38 28 Q 36 28 36 26 L 36 24 Q 36 22 38 22 Z",
+                    "fill": "token:shared.text.overlay alpha(0.38)",
+                    "height": "fill",
+                    "type": "path",
+                    "viewBox": [0, 0, 100, 100],
+                    "width": "fill"
+                  }
+                },
+                "height": "fill",
+                "stack": "overlay",
+                "type": "group",
+                "width": "fill",
+                "anchorX": 0.5,
+                "anchorY": 0.46
+              }
+            },
+            "height": "fill",
+            "opacity": 1,
+            "stack": "overlay",
+            "type": "group",
+            "width": "fill"
+          },
+          "functions": {
+            "children": {
+              "aStemDepth": {
+                "d": "M 70 18 C 56 12 49 22 47 42 L 44 62 C 42 80 35 88 22 82",
+                "height": "fill",
+                "stroke": "token:shared.accents.blue.deep",
+                "strokeWidth": 4.4,
+                "translateY": 1.8,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "bBarDepth": {
+                "d": "M 30 46 L 66 46",
+                "height": "fill",
+                "stroke": "token:shared.accents.blue.deep",
+                "strokeWidth": 4.2,
+                "translateY": 1.8,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "cStemFace": {
+                "d": "M 70 18 C 56 12 49 22 47 42 L 44 62 C 42 80 35 88 22 82",
+                "height": "fill",
+                "stroke": "token:shared.accents.blue.base",
+                "strokeWidth": 4.4,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "dBarFace": {
+                "d": "M 30 46 L 66 46",
+                "height": "fill",
+                "stroke": "token:shared.accents.blue.base",
+                "strokeWidth": 4.2,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "eFuncSheen": {
+                "d": "M 68 17 C 56 13 50 22 48 39 M 33 45 L 63 45",
+                "height": "fill",
+                "stroke": "token:shared.text.overlay alpha(0.42)",
+                "strokeWidth": 1.2,
+                "translateY": -0.8,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              }
+            },
+            "height": "fill",
+            "opacity": 0,
+            "stack": "overlay",
+            "type": "group",
+            "width": "fill"
+          },
+          "geometryTrig": {
+            "children": {
+              "aTriLedge": {
+                "d": "M 22 18 L 22 80 L 84 80 Z",
+                "fill": "token:brand.rainbow.red brightness(-0.46)",
+                "height": "fill",
+                "stroke": "token:brand.rainbow.red brightness(-0.46)",
+                "strokeWidth": 2.6,
+                "translateY": 1.8,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill",
+                "anchorX": 0.22,
+                "anchorY": 0.8
+              },
+              "bTriFace": {
+                "d": "M 22 18 L 22 80 L 84 80 Z",
+                "fill": "token:brand.rainbow.red",
+                "gradient": {
+                  "colors": [
+                    "token:brand.rainbow.red brightness(0.06) saturation(-0.14)",
+                    "token:brand.rainbow.red brightness(-0.18)"
+                  ],
+                  "end": [0.8, 0.9],
+                  "start": [0.2, 0.1]
+                },
+                "height": "fill",
+                "stroke": "token:brand.rainbow.red brightness(-0.14)",
+                "strokeWidth": 2.6,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill",
+                "anchorX": 0.22,
+                "anchorY": 0.8
+              },
+              "cTriInner": {
+                "d": "M 32 40 L 32 70 L 62 70 Z",
+                "fill": "token:shared.text.overlay alpha(0.20)",
+                "height": "fill",
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill",
+                "anchorX": 0.22,
+                "anchorY": 0.8
+              },
+              "dRightAngle": {
+                "d": "M 22 61 L 41 61 L 41 80",
+                "height": "fill",
+                "stroke": "token:shared.text.overlay",
+                "strokeWidth": 2.2,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              }
+            },
+            "height": "fill",
+            "opacity": 0,
+            "stack": "overlay",
+            "type": "group",
+            "width": "fill"
+          },
+          "quadratics": {
+            "height": "fill",
+            "opacity": 0,
+            "stack": "overlay",
+            "type": "group",
+            "width": "fill",
+            "children": {
+              "aCurveDepth": {
+                "d": "M 18 20 Q 50 118 82 20",
+                "height": "fill",
+                "stroke": "token:shared.accents.green.deep",
+                "strokeWidth": 4.4,
+                "translateY": 1.8,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill",
+                "anchorX": 0.5,
+                "anchorY": 0.69
+              },
+              "bCurveFace": {
+                "d": "M 18 20 Q 50 118 82 20",
+                "height": "fill",
+                "stroke": "token:shared.accents.green.base",
+                "strokeWidth": 4.4,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill",
+                "anchorX": 0.5,
+                "anchorY": 0.69
+              },
+              "cCurveSheen": {
+                "d": "M 20 22 Q 32 58 43 67 M 80 22 Q 68 58 57 67",
+                "height": "fill",
+                "stroke": "token:shared.text.overlay alpha(0.38)",
+                "strokeWidth": 1.2,
+                "translateY": -0.8,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill",
+                "anchorX": 0.5,
+                "anchorY": 0.69
+              },
+              "dVertexDepth": {
+                "d": "M 50 57 A 12 12 0 1 0 50.01 57 Z",
+                "fill": "token:shared.accents.green.deep",
+                "height": "fill",
+                "translateY": 1.6,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill",
+                "anchorX": 0.5,
+                "anchorY": 0.69
+              },
+              "eVertexFace": {
+                "d": "M 50 57 A 12 12 0 1 0 50.01 57 Z",
+                "fill": "token:shared.accents.green.base",
+                "stroke": "token:shared.text.overlay",
+                "strokeWidth": 1.8,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill",
+                "anchorX": 0.5,
+                "anchorY": 0.69,
+                "height": "fill"
+              },
+              "fVertexCore": {
+                "d": "M 50 64.5 A 4.5 4.5 0 1 0 50.01 64.5 Z",
+                "fill": "token:shared.text.overlay",
+                "height": "fill",
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill",
+                "anchorX": 0.5,
+                "anchorY": 0.69
+              }
+            }
+          },
+          "systems": {
+            "height": "fill",
+            "opacity": 0,
+            "stack": "overlay",
+            "type": "group",
+            "width": "fill",
+            "children": {
+              "aAxesDepth": {
+                "d": "M 18 22 L 18 82 L 82 82",
+                "height": "fill",
+                "stroke": "token:shared.accents.orange.deep brightness(-0.24) alpha(0.45)",
+                "strokeWidth": 2.6,
+                "translateY": 1.2,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "bAxes": {
+                "d": "M 18 22 L 18 82 L 82 82",
+                "height": "fill",
+                "stroke": "token:shared.accents.orange.strong alpha(0.65)",
+                "strokeWidth": 2.6,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "cLineADepth": {
+                "d": "M 26 74 L 78 24",
+                "height": "fill",
+                "stroke": "token:shared.accents.orange.deep brightness(-0.20)",
+                "strokeWidth": 3.6,
+                "translateY": 1.6,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "dLineBDepth": {
+                "d": "M 24 38 L 82 62",
+                "height": "fill",
+                "stroke": "token:shared.accents.orange.deep brightness(-0.20)",
+                "strokeWidth": 3.6,
+                "translateY": 1.6,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "eLineA": {
+                "d": "M 26 74 L 78 24",
+                "height": "fill",
+                "stroke": "token:shared.accents.yellow.deep",
+                "strokeWidth": 3.6,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "fLineB": {
+                "d": "M 24 38 L 82 62",
+                "height": "fill",
+                "stroke": "token:shared.accents.yellow.base",
+                "strokeWidth": 3.6,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill"
+              },
+              "gNodeDepth": {
+                "d": "M 53 38 A 12 12 0 1 0 53.01 38 Z",
+                "fill": "token:shared.accents.orange.deep brightness(-0.20)",
+                "height": "fill",
+                "translateY": 1.6,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill",
+                "anchorX": 0.53,
+                "anchorY": 0.5
+              },
+              "hNodeFace": {
+                "d": "M 53 38 A 12 12 0 1 0 53.01 38 Z",
+                "fill": "token:shared.accents.yellow.base",
+                "stroke": "token:shared.text.overlay",
+                "strokeWidth": 1.8,
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill",
+                "anchorX": 0.53,
+                "anchorY": 0.5,
+                "height": "fill"
+              },
+              "iNodeCore": {
+                "d": "M 53 45.5 A 4.5 4.5 0 1 0 53.01 45.5 Z",
+                "fill": "token:shared.text.overlay",
+                "height": "fill",
+                "type": "path",
+                "viewBox": [0, 0, 100, 100],
+                "width": "fill",
+                "anchorX": 0.53,
+                "anchorY": 0.5
+              }
+            }
+          }
+        },
+        "height": "fill",
+        "stack": "overlay",
+        "type": "group",
+        "width": "fill"
+      }
+    },
+    "props": {
+      "muted": { "default": false, "doc": "Dims the logo slightly for locked or inactive tiers.", "type": "bool" },
+      "tier": {
+        "default": "foundations",
+        "doc": "SAT pillar tier displayed by the logo.",
+        "type": "enum",
+        "values": ["foundations", "algebra", "functions", "systems", "quadratics", "geometryTrig", "dataAnalysis"]
+      }
+    },
+    "states": { "idle": {} },
+    "timelines": {
+      "pop": {
+        "cues": [{ "at": 14, "emit": "haptic.selection" }],
+        "doc": "Tactile per-tier bounce when a tier is selected or scrubbed.",
+        "duration": 34,
+        "tracks": [
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [5, 1.06, "easeOut"],
+              [11, 0.97, "easeInOut"],
+              [17, 1, "easeOut"],
+              [21, 1.08, "easeOut"],
+              [34, 1]
+            ],
+            "part": "aBlockLeft"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [5, 0.92, "easeOut"],
+              [11, 1.04, "easeInOut"],
+              [17, 1, "easeOut"],
+              [21, 0.89, "easeOut"],
+              [34, 1]
+            ],
+            "part": "aBlockLeft"
+          },
+          {
+            "field": "translateX",
+            "keys": [[0, 0, "hold"], [17, 0, "easeOut"], [21, -0.6, "easeInOut"], [34, 0]],
+            "part": "aBlockLeft"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [5, 1.06, "easeOut"],
+              [11, 0.97, "easeInOut"],
+              [17, 1, "easeOut"],
+              [21, 1.08, "easeOut"],
+              [34, 1]
+            ],
+            "part": "bBlockRight"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [5, 0.92, "easeOut"],
+              [11, 1.04, "easeInOut"],
+              [17, 1, "easeOut"],
+              [21, 0.89, "easeOut"],
+              [34, 1]
+            ],
+            "part": "bBlockRight"
+          },
+          {
+            "field": "translateX",
+            "keys": [[0, 0, "hold"], [17, 0, "easeOut"], [21, 0.6, "easeInOut"], [34, 0]],
+            "part": "bBlockRight"
+          },
+          {
+            "field": "translateY",
+            "keys": [
+              [0, 0, "easeOut"],
+              [5, 1.1, "cubic(0.22, 0.9, 0.36, 1)"],
+              [12, -4.4, "easeIn"],
+              [18, 0.6, "easeOut"],
+              [25, -0.9, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "cBlockTop"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [5, 1.08, "easeOut"],
+              [12, 0.91, "easeIn"],
+              [18, 1.14, "easeOut"],
+              [25, 0.96, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "cBlockTop"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [5, 0.88, "easeOut"],
+              [12, 1.11, "easeIn"],
+              [18, 0.84, "easeOut"],
+              [25, 1.05, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "cBlockTop"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [5, 0.03, "easeOut"],
+              [12, -0.09, "easeInOut"],
+              [18, 0.04, "easeOut"],
+              [26, -0.01, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "cBlockTop"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeOut"],
+              [5, 0.88, "cubic(0.22, 0.9, 0.36, 1)"],
+              [14, 1.14, "easeInOut"],
+              [23, 0.96, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "algebra"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [6, -0.07, "easeOut"],
+              [15, 0.09, "easeInOut"],
+              [24, -0.02, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "aDepthA"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [6, -0.07, "easeOut"],
+              [15, 0.09, "easeInOut"],
+              [24, -0.02, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "cStrokeA"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [6, 0.07, "easeOut"],
+              [15, -0.09, "easeInOut"],
+              [24, 0.02, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "bDepthB"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [6, 0.07, "easeOut"],
+              [15, -0.09, "easeInOut"],
+              [24, 0.02, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "dStrokeB"
+          },
+          { "field": "trim", "keys": [[0, 1, "hold"], [5, 0, "easeOut"], [22, 1]], "part": "eSheen" },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [6, -0.11, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 0.08, "easeInOut"],
+              [24, -0.02, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "functions"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.9, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 1.12, "easeInOut"],
+              [24, 0.97, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "functions"
+          },
+          {
+            "field": "trim",
+            "keys": [[0, 1, "hold"], [4, 0.15, "cubic(0.22, 0.9, 0.36, 1)"], [18, 1]],
+            "part": "bBarDepth"
+          },
+          {
+            "field": "trim",
+            "keys": [[0, 1, "hold"], [4, 0.15, "cubic(0.22, 0.9, 0.36, 1)"], [18, 1]],
+            "part": "dBarFace"
+          },
+          { "field": "trim", "keys": [[0, 1, "hold"], [8, 0, "easeOut"], [25, 1]], "part": "eFuncSheen" },
+          {
+            "field": "rotate",
+            "keys": [[0, 0, "easeOut"], [6, -0.04, "easeOut"], [14, 0.03, "easeInOut"], [24, 0]],
+            "part": "cLineADepth"
+          },
+          {
+            "field": "rotate",
+            "keys": [[0, 0, "easeOut"], [6, -0.04, "easeOut"], [14, 0.03, "easeInOut"], [24, 0]],
+            "part": "eLineA"
+          },
+          {
+            "field": "rotate",
+            "keys": [[0, 0, "easeOut"], [6, 0.04, "easeOut"], [14, -0.03, "easeInOut"], [24, 0]],
+            "part": "dLineBDepth"
+          },
+          {
+            "field": "rotate",
+            "keys": [[0, 0, "easeOut"], [6, 0.04, "easeOut"], [14, -0.03, "easeInOut"], [24, 0]],
+            "part": "fLineB"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.72, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 1.32, "easeInOut"],
+              [24, 0.93, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "gNodeDepth"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.72, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 1.32, "easeInOut"],
+              [24, 0.93, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "hNodeFace"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.7, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 1.45, "easeInOut"],
+              [24, 0.92, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "iNodeCore"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 1.1, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 0.93, "easeInOut"],
+              [24, 1.03, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "aCurveDepth"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.88, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 1.09, "easeInOut"],
+              [24, 0.97, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "aCurveDepth"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 1.1, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 0.93, "easeInOut"],
+              [24, 1.03, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "bCurveFace"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.88, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 1.09, "easeInOut"],
+              [24, 0.97, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "bCurveFace"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 1.1, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 0.93, "easeInOut"],
+              [24, 1.03, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "cCurveSheen"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.88, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 1.09, "easeInOut"],
+              [24, 0.97, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "cCurveSheen"
+          },
+          {
+            "field": "translateY",
+            "keys": [
+              [0, 0, "easeOut"],
+              [6, 1.4, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, -2.8, "easeInOut"],
+              [24, 0.5, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "dVertexDepth"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.82, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 1.3, "easeInOut"],
+              [24, 0.94, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "dVertexDepth"
+          },
+          {
+            "field": "translateY",
+            "keys": [
+              [0, 0, "easeOut"],
+              [6, 1.4, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, -2.8, "easeInOut"],
+              [24, 0.5, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "eVertexFace"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.82, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 1.3, "easeInOut"],
+              [24, 0.94, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "eVertexFace"
+          },
+          {
+            "field": "translateY",
+            "keys": [
+              [0, 0, "easeOut"],
+              [6, 1.4, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, -2.8, "easeInOut"],
+              [24, 0.5, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "fVertexCore"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.8, "cubic(0.22, 0.9, 0.36, 1)"],
+              [15, 1.38, "easeInOut"],
+              [24, 0.94, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "fVertexCore"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [6, -0.1, "cubic(0.22, 0.9, 0.36, 1)"],
+              [14, 0.05, "easeInOut"],
+              [24, -0.015, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "aTriLedge"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.92, "cubic(0.22, 0.9, 0.36, 1)"],
+              [14, 1.08, "easeInOut"],
+              [24, 0.98, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "aTriLedge"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [6, -0.1, "cubic(0.22, 0.9, 0.36, 1)"],
+              [14, 0.05, "easeInOut"],
+              [24, -0.015, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "bTriFace"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.92, "cubic(0.22, 0.9, 0.36, 1)"],
+              [14, 1.08, "easeInOut"],
+              [24, 0.98, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "bTriFace"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [6, -0.1, "cubic(0.22, 0.9, 0.36, 1)"],
+              [14, 0.05, "easeInOut"],
+              [24, -0.015, "easeInOut"],
+              [34, 0]
+            ],
+            "part": "cTriInner"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 1, "easeOut"],
+              [6, 0.92, "cubic(0.22, 0.9, 0.36, 1)"],
+              [14, 1.08, "easeInOut"],
+              [24, 0.98, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "cTriInner"
+          },
+          { "field": "trim", "keys": [[0, 1, "hold"], [8, 0, "easeOut"], [25, 1]], "part": "dRightAngle" },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [5, 0.74, "cubic(0.22, 0.9, 0.36, 1)"],
+              [13, 1.24, "easeInOut"],
+              [21, 0.94, "easeInOut"],
+              [30, 1]
+            ],
+            "part": "aBar1"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [5, 1.09, "cubic(0.22, 0.9, 0.36, 1)"],
+              [13, 0.92, "easeInOut"],
+              [21, 1.02, "easeInOut"],
+              [30, 1]
+            ],
+            "part": "aBar1"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "hold"],
+              [4, 1, "easeOut"],
+              [9, 0.76, "cubic(0.22, 0.9, 0.36, 1)"],
+              [17, 1.21, "easeInOut"],
+              [25, 0.95, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "bBar2"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "hold"],
+              [4, 1, "easeOut"],
+              [9, 1.08, "cubic(0.22, 0.9, 0.36, 1)"],
+              [17, 0.93, "easeInOut"],
+              [25, 1.02, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "bBar2"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "hold"],
+              [8, 1, "easeOut"],
+              [13, 0.78, "cubic(0.22, 0.9, 0.36, 1)"],
+              [21, 1.18, "easeInOut"],
+              [29, 0.96, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "cBar3"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "hold"],
+              [8, 1, "easeOut"],
+              [13, 1.07, "cubic(0.22, 0.9, 0.36, 1)"],
+              [21, 0.94, "easeInOut"],
+              [29, 1.02, "easeInOut"],
+              [34, 1]
+            ],
+            "part": "cBar3"
+          }
+        ]
+      },
+      "unlock": {
+        "cues": [{ "at": 28, "emit": "haptic.milestone", "value": 0.8 }],
+        "doc": "Dramatic per-tier build and draw-in celebration reveal when a tier unlocks.",
+        "duration": 54,
+        "tracks": [
+          { "field": "opacity", "keys": [[0, 0, "easeOut"], [6, 1]], "part": "aBlockLeft" },
+          {
+            "field": "translateY",
+            "keys": [[0, -9, "easeIn"], [11, 0.6, "easeOut"], [19, -0.8, "easeInOut"], [25, 0]],
+            "part": "aBlockLeft"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 0.86, "easeIn"],
+              [11, 1.15, "easeOut"],
+              [19, 0.96, "easeInOut"],
+              [25, 1, "hold"],
+              [29, 1, "easeOut"],
+              [33, 1.08, "easeInOut"],
+              [44, 1]
+            ],
+            "part": "aBlockLeft"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1.14, "easeIn"],
+              [11, 0.82, "easeOut"],
+              [19, 1.05, "easeInOut"],
+              [25, 1, "hold"],
+              [29, 1, "easeOut"],
+              [33, 0.9, "easeInOut"],
+              [44, 1]
+            ],
+            "part": "aBlockLeft"
+          },
+          { "field": "opacity", "keys": [[0, 0, "hold"], [6, 0, "easeOut"], [12, 1]], "part": "bBlockRight" },
+          {
+            "field": "translateY",
+            "keys": [[0, -9, "hold"], [6, -9, "easeIn"], [17, 0.6, "easeOut"], [25, -0.8, "easeInOut"], [31, 0]],
+            "part": "bBlockRight"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 0.86, "hold"],
+              [6, 0.86, "easeIn"],
+              [17, 1.15, "easeOut"],
+              [25, 0.96, "easeInOut"],
+              [29, 1, "easeOut"],
+              [33, 1.08, "easeInOut"],
+              [44, 1]
+            ],
+            "part": "bBlockRight"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1.14, "hold"],
+              [6, 1.14, "easeIn"],
+              [17, 0.82, "easeOut"],
+              [25, 1.05, "easeInOut"],
+              [29, 1, "easeOut"],
+              [33, 0.9, "easeInOut"],
+              [44, 1]
+            ],
+            "part": "bBlockRight"
+          },
+          { "field": "opacity", "keys": [[0, 0, "hold"], [16, 0, "easeOut"], [21, 1]], "part": "cBlockTop" },
+          {
+            "field": "translateY",
+            "keys": [
+              [0, -12, "hold"],
+              [16, -12, "easeIn"],
+              [29, 1, "cubic(0.22, 0.9, 0.36, 1)"],
+              [38, -1.6, "easeInOut"],
+              [46, 0.3, "easeInOut"],
+              [54, 0]
+            ],
+            "part": "cBlockTop"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, -0.16, "hold"],
+              [16, -0.16, "easeIn"],
+              [29, 0.05, "easeOut"],
+              [38, -0.02, "easeInOut"],
+              [54, 0]
+            ],
+            "part": "cBlockTop"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 0.86, "hold"],
+              [16, 0.86, "easeIn"],
+              [29, 1.18, "cubic(0.22, 0.9, 0.36, 1)"],
+              [38, 0.94, "easeInOut"],
+              [46, 1.03, "easeInOut"],
+              [54, 1]
+            ],
+            "part": "cBlockTop"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1.16, "hold"],
+              [16, 1.16, "easeIn"],
+              [29, 0.78, "cubic(0.22, 0.9, 0.36, 1)"],
+              [38, 1.08, "easeInOut"],
+              [46, 0.97, "easeInOut"],
+              [54, 1]
+            ],
+            "part": "cBlockTop"
+          },
+          { "field": "trim", "keys": [[0, 0, "cubic(0.22, 0.9, 0.36, 1)"], [20, 1]], "part": "aDepthA" },
+          { "field": "trim", "keys": [[0, 0, "cubic(0.22, 0.9, 0.36, 1)"], [20, 1]], "part": "cStrokeA" },
+          {
+            "field": "trim",
+            "keys": [[0, 0, "hold"], [12, 0, "cubic(0.22, 0.9, 0.36, 1)"], [32, 1]],
+            "part": "bDepthB"
+          },
+          {
+            "field": "trim",
+            "keys": [[0, 0, "hold"], [12, 0, "cubic(0.22, 0.9, 0.36, 1)"], [32, 1]],
+            "part": "dStrokeB"
+          },
+          { "field": "trim", "keys": [[0, 0, "hold"], [24, 0, "easeOut"], [44, 1]], "part": "eSheen" },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 1, "hold"],
+              [24, 1, "cubic(0.22, 0.9, 0.36, 1)"],
+              [34, 1.14, "easeInOut"],
+              [44, 0.96, "easeInOut"],
+              [54, 1]
+            ],
+            "part": "algebra"
+          },
+          { "field": "trim", "keys": [[0, 0, "cubic(0.22, 0.9, 0.36, 1)"], [26, 1]], "part": "aStemDepth" },
+          { "field": "trim", "keys": [[0, 0, "cubic(0.22, 0.9, 0.36, 1)"], [26, 1]], "part": "cStemFace" },
+          {
+            "field": "trim",
+            "keys": [[0, 0, "hold"], [20, 0, "cubic(0.22, 0.9, 0.36, 1)"], [36, 1]],
+            "part": "bBarDepth"
+          },
+          {
+            "field": "trim",
+            "keys": [[0, 0, "hold"], [20, 0, "cubic(0.22, 0.9, 0.36, 1)"], [36, 1]],
+            "part": "dBarFace"
+          },
+          { "field": "trim", "keys": [[0, 0, "hold"], [26, 0, "easeOut"], [46, 1]], "part": "eFuncSheen" },
+          {
+            "field": "rotate",
+            "keys": [[0, -0.08, "easeOut"], [26, 0.06, "easeInOut"], [40, -0.02, "easeInOut"], [54, 0]],
+            "part": "functions"
+          },
+          {
+            "field": "scale",
+            "keys": [[0, 0.94, "easeOut"], [28, 1.09, "easeInOut"], [42, 0.98, "easeInOut"], [54, 1]],
+            "part": "functions"
+          },
+          { "field": "trim", "keys": [[0, 0, "easeOut"], [14, 1]], "part": "aAxesDepth" },
+          { "field": "trim", "keys": [[0, 0, "easeOut"], [14, 1]], "part": "bAxes" },
+          {
+            "field": "trim",
+            "keys": [[0, 0, "hold"], [8, 0, "cubic(0.22, 0.9, 0.36, 1)"], [24, 1]],
+            "part": "cLineADepth"
+          },
+          { "field": "trim", "keys": [[0, 0, "hold"], [8, 0, "cubic(0.22, 0.9, 0.36, 1)"], [24, 1]], "part": "eLineA" },
+          {
+            "field": "trim",
+            "keys": [[0, 0, "hold"], [14, 0, "cubic(0.22, 0.9, 0.36, 1)"], [30, 1]],
+            "part": "dLineBDepth"
+          },
+          { "field": "trim", "keys": [[0, 0, "hold"], [14, 0, "cubic(0.22, 0.9, 0.36, 1)"], [30, 1]], "part": "fLineB" },
+          { "field": "opacity", "keys": [[0, 0, "hold"], [22, 0, "easeOut"], [26, 1]], "part": "gNodeDepth" },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 0.01, "hold"],
+              [22, 0.01, "cubic(0.22, 0.9, 0.36, 1)"],
+              [34, 1.38, "easeInOut"],
+              [44, 0.9, "easeInOut"],
+              [54, 1]
+            ],
+            "part": "gNodeDepth"
+          },
+          { "field": "opacity", "keys": [[0, 0, "hold"], [22, 0, "easeOut"], [26, 1]], "part": "hNodeFace" },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 0.01, "hold"],
+              [22, 0.01, "cubic(0.22, 0.9, 0.36, 1)"],
+              [34, 1.38, "easeInOut"],
+              [44, 0.9, "easeInOut"],
+              [54, 1]
+            ],
+            "part": "hNodeFace"
+          },
+          { "field": "opacity", "keys": [[0, 0, "hold"], [22, 0, "easeOut"], [26, 1]], "part": "iNodeCore" },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 0.01, "hold"],
+              [22, 0.01, "cubic(0.22, 0.9, 0.36, 1)"],
+              [34, 1.5, "easeInOut"],
+              [44, 0.9, "easeInOut"],
+              [54, 1]
+            ],
+            "part": "iNodeCore"
+          },
+          { "field": "trim", "keys": [[0, 0, "cubic(0.22, 0.9, 0.36, 1)"], [28, 1]], "part": "aCurveDepth" },
+          { "field": "trim", "keys": [[0, 0, "cubic(0.22, 0.9, 0.36, 1)"], [28, 1]], "part": "bCurveFace" },
+          { "field": "trim", "keys": [[0, 0, "hold"], [18, 0, "easeOut"], [38, 1]], "part": "cCurveSheen" },
+          { "field": "opacity", "keys": [[0, 0, "hold"], [20, 0, "easeOut"], [25, 1]], "part": "dVertexDepth" },
+          {
+            "field": "translateY",
+            "keys": [[0, -5.5, "hold"], [20, -5.5, "easeIn"], [32, 0.8, "easeOut"], [42, -0.8, "easeInOut"], [54, 0]],
+            "part": "dVertexDepth"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 0.1, "hold"],
+              [20, 0.1, "cubic(0.22, 0.9, 0.36, 1)"],
+              [32, 1.34, "easeInOut"],
+              [42, 0.92, "easeInOut"],
+              [54, 1]
+            ],
+            "part": "dVertexDepth"
+          },
+          { "field": "opacity", "keys": [[0, 0, "hold"], [20, 0, "easeOut"], [25, 1]], "part": "eVertexFace" },
+          {
+            "field": "translateY",
+            "keys": [[0, -5.5, "hold"], [20, -5.5, "easeIn"], [32, 0.8, "easeOut"], [42, -0.8, "easeInOut"], [54, 0]],
+            "part": "eVertexFace"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 0.1, "hold"],
+              [20, 0.1, "cubic(0.22, 0.9, 0.36, 1)"],
+              [32, 1.34, "easeInOut"],
+              [42, 0.92, "easeInOut"],
+              [54, 1]
+            ],
+            "part": "eVertexFace"
+          },
+          { "field": "opacity", "keys": [[0, 0, "hold"], [20, 0, "easeOut"], [25, 1]], "part": "fVertexCore" },
+          {
+            "field": "translateY",
+            "keys": [[0, -5.5, "hold"], [20, -5.5, "easeIn"], [32, 0.8, "easeOut"], [42, -0.8, "easeInOut"], [54, 0]],
+            "part": "fVertexCore"
+          },
+          {
+            "field": "scale",
+            "keys": [
+              [0, 0.1, "hold"],
+              [20, 0.1, "cubic(0.22, 0.9, 0.36, 1)"],
+              [32, 1.44, "easeInOut"],
+              [42, 0.92, "easeInOut"],
+              [54, 1]
+            ],
+            "part": "fVertexCore"
+          },
+          { "field": "opacity", "keys": [[0, 0, "easeOut"], [8, 1]], "part": "aTriLedge" },
+          {
+            "field": "scale",
+            "keys": [[0, 0.08, "cubic(0.22, 0.9, 0.36, 1)"], [22, 1.1, "easeInOut"], [34, 0.96, "easeInOut"], [46, 1]],
+            "part": "aTriLedge"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, -0.24, "cubic(0.22, 0.9, 0.36, 1)"],
+              [22, 0.05, "easeInOut"],
+              [34, -0.02, "easeInOut"],
+              [46, 0]
+            ],
+            "part": "aTriLedge"
+          },
+          { "field": "opacity", "keys": [[0, 0, "easeOut"], [8, 1]], "part": "bTriFace" },
+          {
+            "field": "scale",
+            "keys": [[0, 0.08, "cubic(0.22, 0.9, 0.36, 1)"], [22, 1.1, "easeInOut"], [34, 0.96, "easeInOut"], [46, 1]],
+            "part": "bTriFace"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, -0.24, "cubic(0.22, 0.9, 0.36, 1)"],
+              [22, 0.05, "easeInOut"],
+              [34, -0.02, "easeInOut"],
+              [46, 0]
+            ],
+            "part": "bTriFace"
+          },
+          { "field": "opacity", "keys": [[0, 0, "hold"], [14, 0, "easeOut"], [28, 1]], "part": "cTriInner" },
+          {
+            "field": "scale",
+            "keys": [[0, 0.08, "cubic(0.22, 0.9, 0.36, 1)"], [22, 1.1, "easeInOut"], [34, 0.96, "easeInOut"], [46, 1]],
+            "part": "cTriInner"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, -0.24, "cubic(0.22, 0.9, 0.36, 1)"],
+              [22, 0.05, "easeInOut"],
+              [34, -0.02, "easeInOut"],
+              [46, 0]
+            ],
+            "part": "cTriInner"
+          },
+          { "field": "trim", "keys": [[0, 0, "hold"], [22, 0, "easeOut"], [44, 1]], "part": "dRightAngle" },
+          { "field": "opacity", "keys": [[0, 0, "easeOut"], [6, 1]], "part": "aBar1" },
+          {
+            "field": "scaleY",
+            "keys": [[0, 0.05, "cubic(0.22, 0.9, 0.36, 1)"], [16, 1.22, "easeInOut"], [25, 0.93, "easeInOut"], [35, 1]],
+            "part": "aBar1"
+          },
+          {
+            "field": "scaleX",
+            "keys": [[0, 1.12, "cubic(0.22, 0.9, 0.36, 1)"], [16, 0.91, "easeInOut"], [25, 1.03, "easeInOut"], [35, 1]],
+            "part": "aBar1"
+          },
+          { "field": "opacity", "keys": [[0, 0, "hold"], [8, 0, "easeOut"], [14, 1]], "part": "bBar2" },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 0.05, "hold"],
+              [8, 0.05, "cubic(0.22, 0.9, 0.36, 1)"],
+              [26, 1.2, "easeInOut"],
+              [35, 0.94, "easeInOut"],
+              [45, 1]
+            ],
+            "part": "bBar2"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 1.12, "hold"],
+              [8, 1.12, "cubic(0.22, 0.9, 0.36, 1)"],
+              [26, 0.92, "easeInOut"],
+              [35, 1.03, "easeInOut"],
+              [45, 1]
+            ],
+            "part": "bBar2"
+          },
+          { "field": "opacity", "keys": [[0, 0, "hold"], [16, 0, "easeOut"], [22, 1]], "part": "cBar3" },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 0.05, "hold"],
+              [16, 0.05, "cubic(0.22, 0.9, 0.36, 1)"],
+              [34, 1.18, "easeInOut"],
+              [44, 0.95, "easeInOut"],
+              [54, 1]
+            ],
+            "part": "cBar3"
+          },
+          {
+            "field": "scaleX",
+            "keys": [
+              [0, 1.12, "hold"],
+              [16, 1.12, "cubic(0.22, 0.9, 0.36, 1)"],
+              [34, 0.93, "easeInOut"],
+              [44, 1.02, "easeInOut"],
+              [54, 1]
+            ],
+            "part": "cBar3"
+          }
+        ]
+      },
+      "breathe": {
+        "doc": "Subtle seamless ambient idle loop for the currently active tier logo.",
+        "duration": 120,
+        "loop": true,
+        "tracks": [
+          {
+            "field": "translateY",
+            "keys": [[0, 0, "easeInOut"], [60, -1.1, "easeInOut"], [120, 0]],
+            "part": "cBlockTop"
+          },
+          { "field": "scale", "keys": [[0, 1, "easeInOut"], [60, 1.035, "easeInOut"], [120, 1]], "part": "algebra" },
+          { "field": "rotate", "keys": [[0, 0, "easeInOut"], [60, 0.025, "easeInOut"], [120, 0]], "part": "aDepthA" },
+          { "field": "rotate", "keys": [[0, 0, "easeInOut"], [60, 0.025, "easeInOut"], [120, 0]], "part": "cStrokeA" },
+          { "field": "rotate", "keys": [[0, 0, "easeInOut"], [60, -0.025, "easeInOut"], [120, 0]], "part": "bDepthB" },
+          { "field": "rotate", "keys": [[0, 0, "easeInOut"], [60, -0.025, "easeInOut"], [120, 0]], "part": "dStrokeB" },
+          {
+            "field": "translateY",
+            "keys": [[0, 0, "easeInOut"], [60, -0.9, "easeInOut"], [120, 0]],
+            "part": "functions"
+          },
+          {
+            "field": "rotate",
+            "keys": [[0, 0, "easeInOut"], [30, 0.025, "easeInOut"], [90, -0.025, "easeInOut"], [120, 0]],
+            "part": "functions"
+          },
+          { "field": "scale", "keys": [[0, 1, "easeInOut"], [60, 1.13, "easeInOut"], [120, 1]], "part": "gNodeDepth" },
+          { "field": "scale", "keys": [[0, 1, "easeInOut"], [60, 1.13, "easeInOut"], [120, 1]], "part": "hNodeFace" },
+          { "field": "scale", "keys": [[0, 1, "easeInOut"], [60, 1.2, "easeInOut"], [120, 1]], "part": "iNodeCore" },
+          {
+            "field": "translateY",
+            "keys": [[0, 0, "easeInOut"], [60, -0.9, "easeInOut"], [120, 0]],
+            "part": "dVertexDepth"
+          },
+          { "field": "scale", "keys": [[0, 1, "easeInOut"], [60, 1.11, "easeInOut"], [120, 1]], "part": "dVertexDepth" },
+          {
+            "field": "translateY",
+            "keys": [[0, 0, "easeInOut"], [60, -0.9, "easeInOut"], [120, 0]],
+            "part": "eVertexFace"
+          },
+          { "field": "scale", "keys": [[0, 1, "easeInOut"], [60, 1.11, "easeInOut"], [120, 1]], "part": "eVertexFace" },
+          {
+            "field": "translateY",
+            "keys": [[0, 0, "easeInOut"], [60, -0.9, "easeInOut"], [120, 0]],
+            "part": "fVertexCore"
+          },
+          { "field": "scale", "keys": [[0, 1, "easeInOut"], [60, 1.18, "easeInOut"], [120, 1]], "part": "fVertexCore" },
+          { "field": "scaleX", "keys": [[0, 1, "easeInOut"], [60, 1.03, "easeInOut"], [120, 1]], "part": "aCurveDepth" },
+          { "field": "scaleX", "keys": [[0, 1, "easeInOut"], [60, 1.03, "easeInOut"], [120, 1]], "part": "bCurveFace" },
+          { "field": "scaleX", "keys": [[0, 1, "easeInOut"], [60, 1.03, "easeInOut"], [120, 1]], "part": "cCurveSheen" },
+          {
+            "field": "translateY",
+            "keys": [[0, 0, "easeInOut"], [60, -0.8, "easeInOut"], [120, 0]],
+            "part": "geometryTrig"
+          },
+          { "field": "opacity", "keys": [[0, 1, "easeInOut"], [60, 0.55, "easeInOut"], [120, 1]], "part": "cTriInner" },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [30, 1.11, "easeInOut"],
+              [65, 0.96, "easeInOut"],
+              [100, 1, "easeInOut"],
+              [120, 1]
+            ],
+            "part": "aBar1"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [20, 0.97, "easeInOut"],
+              [55, 1.09, "easeInOut"],
+              [90, 0.97, "easeInOut"],
+              [120, 1]
+            ],
+            "part": "bBar2"
+          },
+          {
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [40, 0.97, "easeInOut"],
+              [78, 1.08, "easeInOut"],
+              [108, 0.98, "easeInOut"],
+              [120, 1]
+            ],
+            "part": "cBar3"
+          }
+        ]
+      },
+      "lockedShake": {
+        "cues": [{ "at": 4, "emit": "haptic.error" }],
+        "doc": "Crisp tactile refusal shake when tapping a locked tier.",
+        "duration": 24,
+        "tracks": [
+          {
+            "field": "translateX",
+            "keys": [
+              [0, 0, "easeOut"],
+              [4, -2.4, "easeInOut"],
+              [9, 2.2, "easeInOut"],
+              [14, -1.4, "easeInOut"],
+              [19, 0.7, "easeInOut"],
+              [24, 0]
+            ],
+            "part": "logo"
+          },
+          {
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [4, -0.08, "easeInOut"],
+              [9, 0.07, "easeInOut"],
+              [14, -0.04, "easeInOut"],
+              [19, 0.02, "easeInOut"],
+              [24, 0]
+            ],
+            "part": "logo"
+          }
+        ]
+      }
+    },
+    "width": 32,
+    "variants": {
+      "muted": { "true": { "logo.opacity": 0.62 } },
+      "tier": {
+        "algebra": { "foundations.opacity": 0, "algebra.opacity": 1 },
+        "functions": { "foundations.opacity": 0, "functions.opacity": 1 },
+        "systems": { "foundations.opacity": 0, "systems.opacity": 1 },
+        "quadratics": { "foundations.opacity": 0, "quadratics.opacity": 1 },
+        "geometryTrig": { "foundations.opacity": 0, "geometryTrig.opacity": 1 },
+        "dataAnalysis": { "foundations.opacity": 0, "dataAnalysis.opacity": 1 }
+      }
+    }
+  }
+}

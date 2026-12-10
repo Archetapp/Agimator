@@ -35,35 +35,35 @@ function ProviderBrandDot({ provider, size = 18 }: { provider: ProviderId; size?
 }
 
 /** Compact header button in the Agent Dock to inspect or switch the active provider. */
-export function ProviderTrigger(): ReactElement {
+export function ProviderTrigger({ compact = false }: { compact?: boolean }): ReactElement {
   const { dock } = useStudio();
   const active = dock.provider ? dock.providers.find((p) => p.id === dock.provider) : undefined;
   return (
     <button
       type="button"
-      className={`provider-trigger${dock.authOpen ? " on" : ""}${active ? " connected" : ""}`}
-      title="Switch AI provider or manage sign-in (Claude, ChatGPT, Google)"
+      className={`provider-trigger${compact ? " compact" : ""}${dock.authOpen ? " on" : ""}${active ? " connected" : ""}`}
+      title={active ? `${active.label} · ${active.model} — click to switch provider or model` : "Switch AI provider or manage sign-in (Claude, ChatGPT, Google)"}
       onClick={() => updateDock({ authOpen: !dock.authOpen })}
     >
       {active ? (
         <>
-          <ProviderBrandDot provider={active.id} size={15} />
+          <ProviderBrandDot provider={active.id} size={compact ? 13 : 15} />
           <span className="provider-trigger-text">
-            <b>{active.label}</b>
-            <span className="muted">{active.model}</span>
+            {!compact ? <b>{active.label}</b> : null}
+            <span className={compact ? "provider-model-name" : "muted"}>{active.model}</span>
           </span>
         </>
       ) : (
         <>
           <span className="provider-status-dot off" />
           <span className="provider-trigger-text">
-            <b>{dock.providersLoading ? "Checking providers…" : "Choose provider"}</b>
-            <span className="muted">Claude · ChatGPT · Google</span>
+            <b>{dock.providersLoading ? "Checking…" : "Sign in"}</b>
+            {!compact ? <span className="muted">Claude · ChatGPT · Google</span> : null}
           </span>
         </>
       )}
       <span className={`provider-chevron${dock.authOpen ? " open" : ""}`}>
-        <Icon name="chevronDown" size={12} />
+        <Icon name="chevronDown" size={11} />
       </span>
     </button>
   );
@@ -353,11 +353,11 @@ export function ProviderAuthPanel({
               </div>
             )}
 
-            {/* Optional Google Cloud Project field for Workspace accounts */}
-            {selected.id === "google" && selected.account.cliInstalled ? (
+            {/* Optional Google Cloud Project field for Gemini CLI Workspace accounts */}
+            {selected.id === "google" && selected.account.cliInstalled && selected.vendor !== "Antigravity" ? (
               <div className="provider-extra-row">
                 <label className="note" htmlFor="agimator-gcp-project">
-                  Google Cloud Project (optional, for Workspace accounts)
+                  Google Cloud Project ID (required by some Google / Workspace accounts)
                 </label>
                 <div className="provider-input-row">
                   <input

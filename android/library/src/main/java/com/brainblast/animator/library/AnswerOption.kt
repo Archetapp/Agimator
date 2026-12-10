@@ -39,7 +39,8 @@ object AnswerOption {
     /** The component's states, for `forcedState`. */
     enum class StateName(override val id: String) : AnimatorName {
         Idle("idle"),
-        Pressed("pressed");
+        Pressed("pressed"),
+        Loading("loading");
     }
 
     /** Events the component sends. */
@@ -67,7 +68,9 @@ object AnswerOption {
         /** Submitted and right, in one run: the bounce starts at once (BrainblastBounce.correctAnswer timing); while the card rises (frames 5 to 12) the selected look fades into the green; from the apex (frame 15) the heat bar grows to heat on a 0.6s spring and the percentage rises in from 0.2s later. Set status correct and the heat props first; frame 0 shows the pre-grading look. Ends at frame 51. */
         SubmitCorrect("submitCorrect"),
         /** Submitted and wrong, in one run: the shake starts at once (BrainblastShake.incorrectAnswer timing); the selected look fades into the red over its first 0.25s (frames 0 to 15); as it settles (frame 15) the heat bar grows to heat on a 0.6s spring and the percentage rises in from 0.2s later. Set status incorrect and the heat props first; frame 0 shows the pre-grading look. Ends at frame 51. */
-        SubmitWrong("submitWrong");
+        SubmitWrong("submitWrong"),
+        /** While loading: a soft sheen sweeps across the skeleton every 1.2s and the bars breathe. Loops; set loading true first. */
+        Loading("loading");
     }
 
     /** Values the host passes. Unset ones use the file's defaults. */
@@ -107,9 +110,11 @@ object AnswerOption {
         val cardFill: Boolean = false,
         /** The look before grading, which the submit timelines start from: the selected (typing) look, or false for the plain card (a right answer revealed on an option nobody picked) */
         val preSelected: Boolean = true,
+        /** The choice is still loading: skeleton bars with a shimmer replace the text; play the loading timeline while it shows */
+        val loading: Boolean = false,
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("text" to PropValue.Text(text), "status" to PropValue.Text(status.id), "dimmed" to PropValue.Bool(dimmed), "crossOff" to PropValue.Text(crossOff.id), "heat" to PropValue.Number(heat), "heatCorrect" to PropValue.Bool(heatCorrect), "heatLabel" to PropValue.Text(heatLabel), "held" to PropValue.Bool(held), "slotted" to PropValue.Bool(slotted), "contentHeight" to PropValue.Number(contentHeight), "contentInset" to PropValue.Number(contentInset), "showsHeat" to PropValue.Bool(showsHeat), "badgeHidden" to PropValue.Bool(badgeHidden), "strikeCount" to PropValue.Number(strikeCount), "strikeTop" to PropValue.Number(strikeTop), "strikeStride" to PropValue.Number(strikeStride), "lockShown" to PropValue.Bool(lockShown), "cardFill" to PropValue.Bool(cardFill), "preSelected" to PropValue.Bool(preSelected))
+        fun values(): Map<String, PropValue> = mapOf("text" to PropValue.Text(text), "status" to PropValue.Text(status.id), "dimmed" to PropValue.Bool(dimmed), "crossOff" to PropValue.Text(crossOff.id), "heat" to PropValue.Number(heat), "heatCorrect" to PropValue.Bool(heatCorrect), "heatLabel" to PropValue.Text(heatLabel), "held" to PropValue.Bool(held), "slotted" to PropValue.Bool(slotted), "contentHeight" to PropValue.Number(contentHeight), "contentInset" to PropValue.Number(contentInset), "showsHeat" to PropValue.Bool(showsHeat), "badgeHidden" to PropValue.Bool(badgeHidden), "strikeCount" to PropValue.Number(strikeCount), "strikeTop" to PropValue.Number(strikeTop), "strikeStride" to PropValue.Number(strikeStride), "lockShown" to PropValue.Bool(lockShown), "cardFill" to PropValue.Bool(cardFill), "preSelected" to PropValue.Bool(preSelected), "loading" to PropValue.Bool(loading))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

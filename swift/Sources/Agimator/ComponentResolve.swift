@@ -89,6 +89,7 @@ extension BBAComponent {
       switch (prop.kind, value) {
       case (.text, .text), (.number, .number), (.bool, .bool): fits = true
       case (.enumeration(let values), .text(let text)): fits = values.contains(text)
+      case (.list(let values), .list(let items)): fits = items.allSatisfy { values.contains($0) }
       default: fits = false
       }
       guard fits else { throw BBAComponentError(description: "\"\(name)\" can't be \(value)") }
@@ -104,7 +105,7 @@ extension BBAComponent {
       switch value {
       case .number(let number): scope[name] = number
       case .bool(let flag): scope[name] = flag ? 1 : 0
-      case .text: break
+      case .text, .list: break
       }
     }
     return scope
@@ -154,25 +155,34 @@ extension BBAComponent {
       fields[part.name] = Dictionary(
         part.fields.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
     }
-    func apply(_ overrides: [(key: String, value: JSONValue)]?) {
+    func apply(_ overrides: [(key: String, value: JSONValue)]?, index: Int? = nil) {
       for (key, value) in overrides ?? [] {
         guard let dot = key.firstIndex(of: ".") else { continue }
-        fields[String(key[..<dot]), default: [:]][String(key[key.index(after: dot)...])] = value
+        let rawPart = String(key[..<dot])
+        let partName = index.map { rawPart.replacingOccurrences(of: "{i}", with: String($0)) } ?? rawPart
+        guard fields[partName] != nil else { continue }
+        fields[partName]![String(key[key.index(after: dot)...])] = value
       }
     }
-    let entries =
-      props.isEmpty
-      ? []
-      : self.props.compactMap { prop -> Overrides? in
+    var entries: [(overrides: Overrides, index: Int?)] = []
+    if !props.isEmpty {
+      for prop in self.props {
         guard let value = props[prop.name],
           let byValue = variants.first(where: { $0.prop == prop.name })?.values
-        else { return nil }
-        return byValue[value.displayText]
+        else { continue }
+        if case .list(let items) = value {
+          for (idx, item) in items.enumerated() {
+            if let entry = byValue[item] { entries.append((entry, idx + 1)) }
+          }
+        } else if let entry = byValue[value.displayText] {
+          entries.append((entry, nil))
+        }
       }
-    for entry in entries { apply(entry.fields) }
+    }
+    for (entry, idx) in entries { apply(entry.fields, index: idx) }
     if let state {
       apply(states[state])
-      for entry in entries { apply(entry.states[state]) }
+      for (entry, idx) in entries { apply(entry.states[state], index: idx) }
     }
     return fields
   }
@@ -311,6 +321,11 @@ extension BBAComponent {
         } else if field == "minScale" {
           look[field] = .number(try Self.number(raw, scope, path, theme: theme))
         }
+      }
+      if let presentRaw = fields["present"],
+        try Self.number(presentRaw, scope, "\(name).present", theme: theme) <= 0
+      {
+        look["opacity"] = .number(0)
       }
       looks[name] = look
     }

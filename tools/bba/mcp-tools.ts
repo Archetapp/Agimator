@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { auditProjectComponents, formatAuditReport } from "./component-audit.js";
 import {
   analyzeScene3DPose,
   checkDocument,
@@ -30,6 +31,7 @@ import { typescriptComponentSource } from "./codegen-ts-component.js";
 import { typescriptScene3DSource } from "./codegen-ts-scene3d.js";
 import { typescriptSource } from "./codegen-ts.js";
 import { formatDocumentText } from "./format.js";
+import { formatLiveAppsList } from "./live-app.js";
 import type { AgentBackend } from "./mcp-backend.js";
 import { renderFrame } from "./render-frame.js";
 
@@ -487,6 +489,70 @@ const readTools: Tool[] = [
       return text(await backend.staged());
     },
   },
+  {
+    name: "list_live_apps",
+    description: "Lists every running live app and device you can visually inspect: DEBUG apps connected to Studio's live link (BBALiveLink), booted iOS Simulators, and connected Android emulators/devices.",
+    inputSchema: schema({}),
+    async call(_args, backend) {
+      return text(formatLiveAppsList(await backend.liveApps()));
+    },
+  },
+  {
+    name: "inspect_live_app",
+    description: "Captures a live screenshot of the user's running app (from a BBALiveLink-connected app, booted iOS Simulator, or Android emulator/device) AND, when connected via BBALiveLink, inspects every mounted Agimator component and 3D scene on screen (exact runtime props, active state, forced state, playing timelines, appearance, live-link vs bundled source, and owning view controller). Call this immediately whenever the user asks about what's happening in their live app, simulator, or device!",
+    inputSchema: schema({
+      target: {
+        type: "string",
+        description: "Optional target: live-link client ID, simulator UDID, device/app name substring (e.g. 'Brainblast', 'iPhone 18 Pro'), or Android serial. Omit to auto-select the active live app or most recently used simulator.",
+      },
+      doc: {
+        type: "string",
+        description: "Optional Agimator document name (e.g. 'answerOption') to highlight mounted instances in the inspection summary.",
+      },
+      maxWidth: {
+        type: "number",
+        description: "Optional max screenshot width in pixels (default 780, range 320–1400).",
+      },
+    }),
+    async call(args, backend) {
+      const result = await backend.captureLiveApp({
+        ...(typeof args.target === "string" && args.target.trim() ? { target: args.target.trim() } : {}),
+        ...(typeof args.doc === "string" && args.doc.trim() ? { doc: args.doc.trim() } : {}),
+        ...(typeof args.maxWidth === "number" ? { maxWidth: args.maxWidth } : {}),
+      });
+      if (!result.ok || !result.image) {
+        return text(result.summary || result.error || "Could not capture the live app.", true);
+      }
+      return {
+        content: [
+          { type: "image", data: result.image, mimeType: result.mimeType ?? "image/png" },
+          { type: "text", text: result.summary },
+        ],
+      };
+    },
+  },
+  {
+    name: "audit_components",
+    description:
+      "Audits a codebase (Web/React/Vue/Svelte, Swift/iOS, Kotlin/Android, Lottie/Rive/3D assets) to identify UI components, micro-interactions, particle effects, and 3D scenes that are strong candidates to convert to Agimator (.agim). Returns ranked tiers (Tier 1 Quick Wins, Tier 2 Strong Candidates, Keep Native), concrete benefits tailored to the repo (cross-platform drift, file size/WASM savings, native a11y, agent iteration), detected design-token sources, and a phased implementation plan.",
+    inputSchema: schema({
+      path: { type: "string", description: "Directory to audit (absolute or relative to the workspace root). Defaults to the workspace root." },
+      maxFiles: { type: "number", description: "Maximum number of source/asset files to scan (default 400, max 1500)." },
+      limit: { type: "number", description: "Maximum candidates per tier to return (default 12)." },
+      format: { type: "string", enum: ["markdown", "json"], description: "Output format: 'markdown' (default, human & agent readable plan) or 'json'." },
+    }),
+    async call(args, backend, root) {
+      const target = typeof args.path === "string" && args.path.trim() ? resolve(root, args.path.trim()) : root;
+      if (!existsSync(target)) return text(`Directory not found: ${target}`, true);
+      const workspace = await backend.workspace();
+      const report = auditProjectComponents(target, workspace.names(), {
+        ...(typeof args.maxFiles === "number" ? { maxFiles: args.maxFiles } : {}),
+        ...(typeof args.limit === "number" ? { limit: args.limit } : {}),
+      });
+      if (args.format === "json") return text(JSON.stringify(report, null, 2));
+      return text(formatAuditReport(report));
+    },
+  },
 ];
 
 const writeTools: Tool[] = [
@@ -847,22 +913,192 @@ const writeTools: Tool[] = [
       return text(outcome.text, !outcome.ok);
     },
   },
+  {
+    name: "submit_feature_request",
+    description:
+      "Submits an Agimator feature request or missing-primitive report directly to the Agimator GitHub Roadmap (tagged `roadmap` so it appears on agimator.com). Uses GITHUB_TOKEN/GH_TOKEN or local `gh` CLI when available, and always returns a 1-click prefilled GitHub issue URL if offline/unauthenticated. Pass dryRun: true to preview without posting.",
+    inputSchema: schema(
+      {
+        title: { type: "string", description: "Short, specific feature request title" },
+        summary: { type: "string", description: "What you are trying to build, why Agimator doesn't support it yet, and the expected benefit" },
+        area: {
+          type: "string",
+          enum: ["web", "apple", "android", "studio", "mcp", "scene3d", "components", "cli"],
+          description: "Primary Agimator subsystem (default: components)",
+        },
+        example: { type: "string", description: "Optional minimal .agim JSON or API sketch showing the desired behavior" },
+        labels: { type: "array", items: { type: "string" }, description: "Optional extra GitHub labels (roadmap is always included)" },
+        dryRun: { type: "boolean", description: "When true, formats the issue and returns the 1-click GitHub URL without posting" },
+      },
+      ["title", "summary"],
+    ),
+    async call(args) {
+      const title = String(args.title ?? "").trim();
+      const summary = String(args.summary ?? "").trim();
+      if (!title || !summary) return text("Both title and summary are required.", true);
+      const area = typeof args.area === "string" && args.area.trim() ? args.area.trim() : "components";
+      const example = typeof args.example === "string" ? args.example : undefined;
+      const extraLabels = Array.isArray(args.labels) ? args.labels.map((l) => String(l).trim()).filter(Boolean) : [];
+      const labels = [...new Set(["roadmap", area, ...extraLabels])];
+      const repo = (process.env.AGIMATOR_FEEDBACK_REPO || DEFAULT_FEEDBACK_REPO).trim();
+      const body = buildFeatureRequestBody({ summary, area, example });
+      const fallbackUrl = prefilledIssueUrl(repo, title, body, labels);
+
+      if (args.dryRun === true) {
+        return text(
+          [
+            `Dry run — feature request prepared for ${repo} (labels: ${labels.join(", ")}):`,
+            `Title: ${title}`,
+            `One-click submit URL: ${fallbackUrl}`,
+            "",
+            body,
+          ].join("\n"),
+        );
+      }
+
+      const submitted = await createGitHubFeatureRequest(repo, title, body, labels);
+      if (submitted.ok) {
+        return text(`Submitted feature request via ${submitted.via}: ${submitted.url}`);
+      }
+
+      return text(
+        [
+          `Could not auto-submit to ${repo} (${submitted.reason}).`,
+          `Open this 1-click prefilled GitHub link to submit it directly:`,
+          fallbackUrl,
+          "",
+          `Title: ${title}`,
+          `Labels: ${labels.join(", ")}`,
+        ].join("\n"),
+      );
+    },
+  },
 ];
+
+const execFileAsync = promisify(execFile);
+const DEFAULT_FEEDBACK_REPO = "Archetapp/Agimator";
+
+function buildFeatureRequestBody(args: { summary: string; area: string; example?: string }): string {
+  const lines = [
+    "## Summary",
+    args.summary.trim(),
+    "",
+    "## Area",
+    `\`${args.area}\``,
+  ];
+  if (args.example?.trim()) {
+    lines.push("", "## Proposed `.agim` / API Example", "```json", args.example.trim(), "```");
+  }
+  lines.push("", "---", "_Submitted via Agimator MCP (`submit_feature_request`)._");
+  return lines.join("\n");
+}
+
+function prefilledIssueUrl(repo: string, title: string, body: string, labels: string[]): string {
+  const params = new URLSearchParams({ title, body, labels: labels.join(",") });
+  return `https://github.com/${repo}/issues/new?${params.toString()}`;
+}
+
+async function createGitHubFeatureRequest(
+  repo: string,
+  title: string,
+  body: string,
+  labels: string[],
+): Promise<{ ok: true; url: string; via: string } | { ok: false; reason: string }> {
+  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+  if (token) {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${repo}/issues`, {
+        method: "POST",
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          "User-Agent": "agimator-mcp",
+        },
+        body: JSON.stringify({ title, body, labels }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { html_url?: string };
+        if (json.html_url) return { ok: true, url: json.html_url, via: "GitHub API" };
+      }
+      const errText = await res.text().catch(() => "");
+      return { ok: false, reason: `GitHub API returned ${res.status}${errText ? `: ${errText.slice(0, 160)}` : ""}` };
+    } catch (error) {
+      return { ok: false, reason: `GitHub API request failed: ${(error as Error).message}` };
+    }
+  }
+
+  try {
+    const labelArgs = labels.flatMap((label) => ["--label", label]);
+    const { stdout } = await execFileAsync(
+      "gh",
+      ["issue", "create", "--repo", repo, "--title", title, "--body", body, ...labelArgs],
+      { timeout: 12000 },
+    );
+    const createdUrl = stdout.trim().split(/\s+/).find((part) => /^https?:\/\//.test(part)) ?? stdout.trim();
+    return { ok: true, url: createdUrl, via: "gh CLI" };
+  } catch (error) {
+    const err = error as Error & { stderr?: string };
+    const detail = (err.stderr || err.message || "gh CLI unavailable").trim().split("\n")[0];
+    return { ok: false, reason: detail ?? "gh CLI unavailable" };
+  }
+}
 
 /** Every tool `bba mcp` and the Studio Agent Dock offer. */
 export const TOOLS: Tool[] = [...readTools, ...writeTools];
+
+/** MCP Prompt skills exposed via `prompts/list` and `prompts/get`. */
+export interface McpPrompt {
+  name: string;
+  description: string;
+  arguments?: Array<{ name: string; description: string; required?: boolean }>;
+  messages(args: Record<string, string>): Array<{ role: "user"; content: { type: "text"; text: string } }>;
+}
+
+export const PROMPTS: McpPrompt[] = [
+  {
+    name: "component-audit",
+    description:
+      "Audit a project for UI components, animations, and 3D scenes worth converting to Agimator (.agim), explain the concrete benefits, and propose a phased implementation plan.",
+    arguments: [
+      { name: "path", description: "Optional subdirectory to audit (defaults to workspace root)", required: false },
+    ],
+    messages: (args) => {
+      const target = args.path?.trim() || ".";
+      return [
+        {
+          role: "user",
+          content: {
+            type: "text",
+            text: `Run an Agimator component audit on "${target}":
+
+1. Call the \`audit_components\` MCP tool with \`{ "path": "${target}" }\`.
+2. Read the top 2–3 Tier 1 candidate source files directly so your plan reflects their real props, visual states, animations, and theme tokens (not just filenames).
+3. Present a concise, senior-engineer migration plan to the user:
+   - **Why convert (benefits for this repo):** quantify cross-platform duplication, binary/Lottie/Rive payload savings (plain 1–7 KB \`.agim\` JSON on ~22–63 KB gzip native runtime), native text/a11y/Reduce Motion gains, and Studio/MCP agent iteration speed.
+   - **Prioritized candidates:** Tier 1 Quick Wins, Tier 2 Strong Candidates, and what to explicitly **Keep Native** (screens, tables, forms, data hooks).
+   - **Phased implementation plan:** Phase 0 (sync theme tokens via \`set_theme_token\`), Phase 1 (pilot 1–2 components via \`run_batch\` + \`render_frame\` Light/Dark check + \`validate\`), Phase 2 (\`codegen-file\` + host integration).
+4. Offer to immediately convert the #1 quick win (staging edits in Agimator Studio if running) once the user approves.`,
+          },
+        },
+      ];
+    },
+  },
+];
 
 /** Sent to the agent when it connects. */
 export const INSTRUCTIONS = `Agimator: agent-first declarative 2D components, animations, and 3D scenes (\`.agim\`), authored once and rendered identically on Apple (\`import Agimator\`), Web (WebGL/DOM), and Android (Compose).
 
 Agent-first workflow:
+0. Audit (for new or existing repos): call \`audit_components\` to scan a project (React/Web, Swift/iOS, Kotlin/Android, Lottie/Rive/3D assets), rank conversion candidates into Tier 1/Tier 2/Keep Native, explain tailored benefits, and build a phased migration plan.
 1. Discover: call \`list_documents\`, \`get_spec\` (topic="capabilities" or "scene3d"/"components"), and \`list_theme\` so you never guess tokens, primitives, procedural textures, or constraints.
 2. Inspect: call \`describe\` on the target document (and \`inspect_scene3d\` for exact 3D transforms/camera/slots in any state, From→To transition frame, or action frame).
 3. Author: call \`list_commands\` (areas: document, component, timeline, scene3d), then edit via \`run_command\` or atomic \`run_batch\` (or \`apply_patch\` when no command fits). Every change is strictly validated; invalid edits change nothing.
 4. Verify & Showcase: call \`render_frame\` (supports components, filmstrips, and WebGL \`scene3d\` single state, \`state: "*"\` all-states grid, \`fromState\`/\`toState\`+\`frames\` transition filmstrip, \`orbitYaw/Pitch\`, and action filmstrips), \`workspace_health\`, \`codegen_preview\`, and \`present_widget\` to stream live interactive previews, feel tuners (sliders & easing curves), side-by-side comparisons, theme palettes, and clickable change suggestions directly into the Agimator Studio Agent Dock!
 
 Authoring guidelines:
-- Design System First (CRITICAL): Always ground UI components in the workspace theme (\`theme/brainblast.theme.json\`) across ALL 6 token scales — call \`list_theme\` (kind: colors, textStyles, radii, spacing, shadows, motion) so you never guess or hardcode arbitrary values:
+- Design System First (CRITICAL): Always ground UI components in the workspace theme (\`theme/*.theme.json\`) across ALL 6 token scales — call \`list_theme\` (kind: colors, textStyles, radii, spacing, shadows, motion) so you never guess or hardcode arbitrary values:
   - **Colors**: \`token:shared.button.primaryBackground\`, \`token:shared.surfaces.card\`, \`token:shared.text.primary\`, etc. (with optional \`alpha(...)\` / \`brightness(...)\` modifiers).
   - **Typography**: \`style: "token:type.button"\`, \`token:type.cardTitle\`, etc.
   - **Corner Radii**: \`cornerRadius: "token:radius.button"\` (or \`radius.card\`, \`radius.cardLarge\`, \`radius.banner\`, \`radius.sheet\`, \`radius.pill\`, etc.).
@@ -876,5 +1112,6 @@ Authoring guidelines:
   1. For ANY curved, arched, curled, flexed, or turning sheet/page/ribbon, ALWAYS use \`peelingSheet\` with its continuous deformation channels (\`peel\`, \`arch\`, \`curl\`, \`cornerCurl\`, \`cols >= 20\`, \`rows >= 12\`). NEVER approximate a curve by chaining 3–5 rigid flat \`box\` or \`plane\` strips — that creates ugly faceted creases and dark backlit panels!
   2. Remember the coordinate frame: +X right, +Y up, +Z toward viewer. A \`peelingSheet\` is anchored along its spine at local \`x = 0\` and extends to \`+width\`. Positive \`arch\` bows toward +Z; positive \`curl\` rolls the outer edge toward +Z; positive \`cornerCurl\` lifts the bottom-right corner. On a left-hand open-book page swept via \`peel: 1\` (with \`maxAngle ≈ 140deg\`), positive \`arch\` bows toward the viewer and negative \`curl\` curls the outer tip toward the viewer.
   3. Always verify 3D changes BEFORE replying: run \`inspect_scene3d\` and fix every \`diagnostics\` warning (backlit dark surfaces, faceted strip chains, low tessellation, frustum clipping), then call \`render_frame\` with \`views: ["default", "threeQuarter", "top"]\` (with \`appearance: "light"\` for fast multi-angle inspection) to inspect curvature, seam alignment, and lighting from above and 3/4 angles.
-  4. If a requested 3D shape/deformer isn't supported by the engine's primitives, be honest and offer the closest native primitive instead of hacking a broken low-poly approximation.
-- While Agimator Studio (\`npm run studio\`) is open, edits are staged for review (Apply/Discard); call \`present_widget\` so the user immediately sees and interacts with what you created or changed, plus a \`suggestions\` or \`tweak\` widget to iterate effortlessly.`;
+  4. If a requested 3D shape/deformer or component capability isn't supported by the engine's primitives, be honest, offer the closest native primitive instead of hacking a broken approximation, and offer to file it with \`submit_feature_request\` (confirming with the user before submitting).
+- While Agimator Studio (\`npm run studio\`) is open, edits are staged for review (Apply/Discard); call \`present_widget\` so the user immediately sees and interacts with what you created or changed, plus a \`suggestions\` or \`tweak\` widget to iterate effortlessly.
+- Live App Vision (CRITICAL): You CAN see the user's live running app! Whenever the user asks about their live app, simulator, device, or why a component/animation looks or behaves a certain way live (e.g. "why does it show loading?", "check the live app", "look at what's on screen"), IMMEDIATELY call \`inspect_live_app\` (and \`list_live_apps\` if you need to switch between multiple connected apps/simulators). Do NOT say you can't see the live app — look first, inspect the screenshot plus any reported live \`BBAComponentView\` props/state/timeline details, and diagnose from what's actually on screen!`;

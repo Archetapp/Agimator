@@ -25,10 +25,13 @@ A component is a `.bba.json` document with a `component` block. Component files 
 | `number` | finite number | `0` |
 | `bool` | `true` / `false` | `false` |
 | `enum` | one of `values` (camelCase strings) | the first of `values` |
+| `list` | array of values from `values` (camelCase strings) | `[]` |
 
 ## 3. Parts
 
 `parts` is the root's children: an ordered map of camelCase names to parts. A part's `children` is the same kind of map. Part names are unique in the whole component, so overrides can name them directly. Later siblings draw above earlier ones.
+
+A part entry may carry `"repeat": { "count", "from"?, "as"? }` (`count` 1…100, `from` defaulting to 1, `as` defaulting to `"i"`). At load time the part and its descendants are expanded `count` times for `as = from, …, from + count − 1`, replacing `{as}` in part names, `text`, `src` and expressions, and standalone `as` identifiers in numeric/layout expressions.
 
 | Type | Draws | Children |
 |---|---|---|
@@ -53,6 +56,7 @@ Rects and ellipses are **solids**: they take fills, strokes, shadows, extrusion 
 | `padding` | group, rect | number, or `[top, right, bottom, left]` | no | 0 |
 | `stack` | group, rect | `overlay`, `row`, `column` | no | `overlay` |
 | `gap` | group, rect | number | no | 0 |
+| `present` | all | number or expression; `≤ 0` excludes the part from layout (frame `[0, 0, 0, 0]`, no gap) and forces `opacity` to `0` | no | 1 |
 | `translateX`, `translateY` | all | number | yes | 0 |
 | `scale`, `scaleX`, `scaleY` | all | number | yes | 1 |
 | `rotate` | all | number (radians) | yes | 0 |
@@ -186,9 +190,9 @@ Each part's frame is reported relative to its parent's frame (the root's relativ
 The look of every part comes from layers of overrides, each a map of `"part.field"` to a value:
 
 1. the parts' own fields;
-2. for each prop in `props` order that has an entry in `variants`, the entry for its current value (bools are keyed `"true"` and `"false"`);
+2. for each prop in `props` order that has an entry in `variants`, the entry for its current value (bools are keyed `"true"` and `"false"`; for a `list` prop, each item at 1-based index `i` applies its entry with `{i}` substituted in override part names, skipping out-of-range parts);
 3. the current state's entry in `states`;
-4. for each prop in `props` order, that value's `states` entry for the current state.
+4. for each prop in `props` order, that value's `states` entry for the current state (applying `{i}` substitution for `list` props).
 
 ```json
 "variants": {
@@ -250,7 +254,7 @@ A runtime tracks presses only when the machine reads `pressed`: otherwise a touc
 ```
 
 - `duration` in frames; `params` are numbers with defaults the host can override when it plays. `"loop": true` plays it again from the start at its end until the host stops it, firing its cues every time round (the coin's pulsing ring, the idle glint sweep).
-- Each track animates one number field of one part (`translateX`, `translateY`, `scale`, `scaleX`, `scaleY`, `rotate`, `opacity`, `strokeWidth`, the shadow numbers, `extrude`, `tiltX`, `tiltY`, `trim`, `trimStart`). Keys are `[frame, value, easing?]` like animation keys (format §5): frames and values may be expressions over the number and bool props, the params, `fps`, and `width` and `height`: the component's laid-out size when it plays, so a motion can scale with the element (the depth button's `bounce` damps its squash on wide buttons and sweeps its sheen across the whole face); a runtime resolves the timeline again when the component is laid out at a new size; the easing of a key shapes the segment it starts; two keys on one frame jump.
+- Each track animates one number field of one part (`translateX`, `translateY`, `scale`, `scaleX`, `scaleY`, `rotate`, `opacity`, `strokeWidth`, the shadow numbers, `extrude`, `tiltX`, `tiltY`, `trim`, `trimStart`). `part` may interpolate `{expr}` over the timeline scope (rounded to an integer), skipping the track if no part with the resolved name exists. A track may carry `"repeat": { "from"?, "to"? | "count"?, "as"? }` (`from` defaults to 1, `as` defaults to `"i"`), emitting one track per integer from `from` through `to` (inclusive) with `as` bound in the scope for both `part` and `keys`. Keys are `[frame, value, easing?]` like animation keys (format §5): frames and values may be expressions over the number and bool props, the params, `fps`, and `width` and `height`: the component's laid-out size when it plays, so a motion can scale with the element (the depth button's `bounce` damps its squash on wide buttons and sweeps its sheen across the whole face); a runtime resolves the timeline again when the component is laid out at a new size; the easing of a key shapes the segment it starts; two keys on one frame jump.
 - Tracks on the same field stack: translations add, scales multiply, other fields take the later track. The result applies on top of the current state's look the same way: translations add to it, scales multiply it, other fields replace it. Fields no track animates keep the state's value, so a timeline can play in any state.
 - `cues` are `{ "at", "emit", "value"? }`; they fire in frame order through the same handlers as events.
 - `with` (optional) maps props to the values the host sets as it plays the timeline: the look it is designed around and ends on (the level button's `complete` plays with `glints` on and `ring` none). Runtimes ignore it; previews and playgrounds apply it before playing, so a timeline shows as the app plays it.

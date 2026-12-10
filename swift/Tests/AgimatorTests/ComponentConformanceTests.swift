@@ -26,6 +26,7 @@ final class ComponentConformanceTests: XCTestCase {
       return .number(number.doubleValue)
     }
     if let text = value as? String { return .text(text) }
+    if let items = value as? [String] { return .list(items) }
     return nil
   }
 

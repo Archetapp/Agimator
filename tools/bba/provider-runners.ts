@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -499,7 +499,10 @@ function extractToolResultDisplay(content: unknown): { text: string; image?: str
     for (const item of content) {
       if (!item || typeof item !== "object") continue;
       const block = item as Record<string, unknown>;
-      if (block.type === "text" && typeof block.text === "string") texts.push(block.text);
+      if (block.type === "text" && typeof block.text === "string") {
+        const cleaned = block.text.trim();
+        if (cleaned && !/^\[Image:\s*source:/i.test(cleaned)) texts.push(block.text);
+      }
       if (block.type === "image") {
         const src = block.source as { data?: string } | undefined;
         if (typeof src?.data === "string") image = src.data;
@@ -530,6 +533,7 @@ export async function runClaudeCli(
     root: string;
     editorUrl: string;
     session: CliSessionRef;
+    attachmentDir?: string;
   },
   callbacks: RunnerCallbacks,
 ): Promise<void> {
@@ -552,13 +556,14 @@ export async function runClaudeCli(
     "--verbose",
     "--include-partial-messages",
     "--tools",
-    "",
+    options.attachmentDir ? "Read" : "",
     "--mcp-config",
     mcpConfig,
     "--strict-mcp-config",
     "--permission-mode",
     "bypassPermissions",
   ];
+  if (options.attachmentDir) args.push("--add-dir", options.attachmentDir);
   if (options.model) args.push("--model", options.model);
   if (options.session.sessionId) {
     args.push("--resume", options.session.sessionId);
@@ -689,6 +694,7 @@ export async function runCodexCli(
     root: string;
     editorUrl: string;
     session: CliSessionRef;
+    attachmentPaths?: string[];
   },
   callbacks: RunnerCallbacks,
 ): Promise<void> {
@@ -712,6 +718,7 @@ export async function runCodexCli(
     : ["exec", "--json", "--skip-git-repo-check", "-s", "read-only", ...mcpFlags];
 
   if (options.model) args.push("-m", options.model);
+  for (const imagePath of options.attachmentPaths ?? []) args.push("-i", imagePath);
   args.push(fullPrompt);
 
   await new Promise<void>((resolvePromise, rejectPromise) => {
@@ -973,7 +980,7 @@ export async function runGeminiCli(
           if (clean.includes("GOOGLE_CLOUD_PROJECT")) {
             callbacks.record({
               type: "error",
-              message: "This Google Workspace account requires a Google Cloud Project ID. Open the provider picker in the header to enter your Google Cloud Project ID, or paste a Google AI Studio API key.",
+              message: "This Google account requires a Google Cloud Project ID for Gemini CLI. Enter your Google Cloud Project ID or paste a Google AI Studio API key in Google settings.",
             });
           } else if (code && code !== 0) {
             callbacks.record({ type: "error", message: clean.split(/\r?\n/).slice(-3).join(" ") || `Gemini CLI exited with code ${code}` });
@@ -989,4 +996,192 @@ export async function runGeminiCli(
   } finally {
     rmSync(tempSettingsFile, { force: true });
   }
+}
+
+/** Ensures `<root>/.agents/mcp_config.json` exposes the live Agimator MCP server for Antigravity CLI (`agy`). */
+function ensureAntigravityMcpConfig(root: string, editorUrl: string): void {
+  const bbaCli = join(root, "build/tools/bba/cli.js");
+  const agentsDir = join(root, ".agents");
+  const configPath = join(agentsDir, "mcp_config.json");
+  let existing: { mcpServers?: Record<string, unknown> } = {};
+  if (existsSync(configPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(configPath, "utf8")) as { mcpServers?: Record<string, unknown> };
+      if (parsed && typeof parsed === "object") existing = parsed;
+    } catch {
+      existing = {};
+    }
+  }
+  const next = {
+    ...existing,
+    mcpServers: {
+      ...(existing.mcpServers ?? {}),
+      agimator: {
+        command: process.execPath,
+        args: [bbaCli, "mcp"],
+        env: { BBA_EDITOR_URL: editorUrl },
+      },
+    },
+  };
+  mkdirSync(agentsDir, { recursive: true });
+  writeFileSync(configPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+}
+
+export async function runAntigravityCli(
+  options: {
+    cliPath: string;
+    model: string;
+    system: string;
+    prompt: string;
+    root: string;
+    editorUrl: string;
+    session: CliSessionRef;
+    attachmentDir?: string;
+  },
+  callbacks: RunnerCallbacks,
+): Promise<void> {
+  ensureAntigravityMcpConfig(options.root, options.editorUrl);
+
+  const isResume = Boolean(options.session.sessionId);
+  const fullPrompt = isResume
+    ? options.prompt
+    : `System instructions:\n${options.system}\n\nImportant: Use the \`agimator\` MCP server tools (via call_mcp_tool with ServerName="agimator") for all workspace reads, edits, renders, and widgets.\n\nUser request:\n${options.prompt}`;
+
+  const args = ["--output-format", "stream-json", "--dangerously-skip-permissions"];
+  if (options.model) args.push("--model", options.model);
+  if (options.session.sessionId) args.push("--resume", options.session.sessionId);
+  if (options.attachmentDir) args.push("--add-dir", options.attachmentDir);
+  args.push("-p", fullPrompt);
+
+  await new Promise<void>((resolvePromise, rejectPromise) => {
+    const child = spawn(options.cliPath, args, {
+      cwd: options.root,
+      env: { ...process.env, BBA_EDITOR_URL: options.editorUrl },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    attachProcessAbort(child, callbacks);
+
+    let sawDone = false;
+    let streamedText = "";
+    let everStreamedText = false;
+    let stderrText = "";
+    const seenToolIds = new Set<string>();
+
+    child.stderr?.on("data", (chunk: Buffer) => {
+      stderrText += chunk.toString("utf8");
+    });
+
+    const rl = createInterface({ input: child.stdout! });
+    rl.on("line", (line) => {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("{")) return;
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(trimmed) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+
+      if (typeof parsed.conversation_id === "string" && parsed.conversation_id) {
+        options.session.sessionId = parsed.conversation_id;
+      }
+
+      if (parsed.event === "step_update") {
+        const step = parsed.step_update as Record<string, unknown> | undefined;
+        if (!step) return;
+        if (typeof step.conversation_id === "string" && step.conversation_id) {
+          options.session.sessionId = step.conversation_id;
+        }
+
+        if (step.step_type === "agent_response") {
+          if (typeof step.text_delta === "string" && step.text_delta) {
+            streamedText += step.text_delta;
+            everStreamedText = true;
+            callbacks.emit({ type: "text", delta: step.text_delta });
+          }
+          if (step.state === "DONE" && streamedText) {
+            callbacks.pushTranscript({ type: "text", delta: streamedText });
+            streamedText = "";
+          }
+          return;
+        }
+
+        if (step.step_type === "tool") {
+          if (streamedText) {
+            callbacks.pushTranscript({ type: "text", delta: streamedText });
+            streamedText = "";
+          }
+          const info = step.tool_info as Record<string, unknown> | undefined;
+          const params = (info?.parameters ?? {}) as Record<string, unknown>;
+          const rawToolName = String(step.tool_name ?? info?.name ?? "tool");
+          // Hide internal MCP schema lookups so the dock only shows real actions
+          if (rawToolName === "read_file" && String(params.Path ?? "").includes("/mcp/agimator/")) {
+            return;
+          }
+          const isMcpCall = rawToolName === "call_mcp_tool";
+          const name = isMcpCall
+            ? normalizeToolName(String(params.ToolName ?? "mcp_tool"))
+            : normalizeToolName(rawToolName);
+          const input = (isMcpCall ? (params.Arguments ?? {}) : params) as Json;
+          const id = `agy_${String(step.step_index ?? Date.now())}`;
+
+          if (!seenToolIds.has(id)) {
+            seenToolIds.add(id);
+            callbacks.record({ type: "tool", id, name, input });
+          }
+          if (step.state === "DONE" || step.state === "ERROR") {
+            const ok = step.state !== "ERROR" && !info?.error;
+            const display = extractToolResultDisplay(info?.output ?? info?.error ?? "");
+            callbacks.record({
+              type: "result",
+              id,
+              ok,
+              text: display.text || (ok ? "ok" : "Tool failed"),
+              ...(display.image ? { image: display.image } : {}),
+            });
+          }
+          return;
+        }
+        return;
+      }
+
+      if (parsed.event === "result") {
+        const res = parsed.result as Record<string, unknown> | undefined;
+        if (typeof res?.conversation_id === "string" && res.conversation_id) {
+          options.session.sessionId = res.conversation_id;
+        }
+        if (streamedText) {
+          callbacks.pushTranscript({ type: "text", delta: streamedText });
+          streamedText = "";
+        }
+        sawDone = true;
+        if (res?.status !== "SUCCESS") {
+          const errMsg = String(res?.error ?? res?.response ?? "Antigravity returned an error");
+          callbacks.record({ type: "error", message: errMsg });
+        } else {
+          if (!everStreamedText && typeof res?.response === "string" && res.response.trim()) {
+            callbacks.record({ type: "text", delta: res.response });
+          }
+          callbacks.record({ type: "done", stop: "end_turn" });
+        }
+      }
+    });
+
+    child.on("error", (error) => rejectPromise(error));
+    child.on("close", (code) => {
+      if (streamedText) {
+        callbacks.pushTranscript({ type: "text", delta: streamedText });
+        streamedText = "";
+      }
+      if (!sawDone) {
+        if (code && code !== 0) {
+          const cleanErr = stderrText.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "").trim().split(/\r?\n/).slice(-3).join(" ");
+          callbacks.record({ type: "error", message: cleanErr || `Antigravity CLI exited with code ${code}` });
+        } else {
+          callbacks.record({ type: "done", stop: "end_turn" });
+        }
+      }
+      resolvePromise();
+    });
+  });
 }

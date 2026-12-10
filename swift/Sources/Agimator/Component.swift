@@ -1,10 +1,11 @@
 import Foundation
 
-/// A prop value the host passes to a component. Enum values are `.text`.
+/// A prop value the host passes to a component. Enum values are `.text`; list props are `.list`.
 public enum BBAPropValue: Sendable, Equatable, Hashable {
   case text(String)
   case number(Double)
   case bool(Bool)
+  case list([String])
 
   /// The value as JavaScript's `String()` would write it, for `"=name"` text.
   public var displayText: String {
@@ -14,6 +15,7 @@ public enum BBAPropValue: Sendable, Equatable, Hashable {
     case .number(let value):
       if value.rounded() == value, abs(value) < 1e15 { return String(Int64(value)) }
       return String(value)
+    case .list(let values): return values.joined(separator: ",")
     }
   }
 }
@@ -27,6 +29,7 @@ public struct BBAComponent: Sendable {
       case number
       case bool
       case enumeration([String])
+      case list([String])
     }
 
     public let name: String
@@ -98,10 +101,18 @@ public struct BBAComponent: Sendable {
 
   /// A timeline the component plays on its own parts (spec §7.1), as written; `prepareTimeline` resolves it.
   struct Timeline: Sendable {
+    struct TrackRepeat: Sendable {
+      let from: JSONValue?
+      let to: JSONValue?
+      let count: JSONValue?
+      let variable: String
+    }
+
     struct Track: Sendable {
       let part: String
       let field: String
       let keys: [(frame: JSONValue, value: JSONValue, easing: String?)]
+      let `repeat`: TrackRepeat?
     }
 
     struct Cue: Sendable {
@@ -177,8 +188,12 @@ extension BBAComponent {
         let values = prop["values"]?.array?.compactMap(\.string) ?? []
         if values.isEmpty { fail("component.props.\(name).values", "An enum needs values") }
         kind = .enumeration(values)
+      case "list":
+        let values = prop["values"]?.array?.compactMap(\.string) ?? []
+        if values.isEmpty { fail("component.props.\(name).values", "A list needs values") }
+        kind = .list(values)
       default:
-        fail("component.props.\(name).type", "Must be text, number, bool or enum")
+        fail("component.props.\(name).type", "Must be text, number, bool, enum or list")
         continue
       }
       let fallback: BBAPropValue
@@ -187,35 +202,129 @@ extension BBAComponent {
       case .number: fallback = .number(prop["default"]?.number ?? 0)
       case .bool: fallback = .bool(prop["default"].flatMap(\.bool) ?? false)
       case .enumeration(let values): fallback = .text(prop["default"]?.string ?? values.first ?? "")
+      case .list: fallback = .list(prop["default"]?.array?.compactMap(\.string) ?? [])
       }
       props.append(Prop(name: name, kind: kind, defaultValue: fallback, doc: prop["doc"]?.string))
     }
 
+    let exprFields: Set<String> = [
+      "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity",
+      "strokeWidth", "shadowOpacity", "shadowRadius", "shadowOffsetX", "shadowOffsetY",
+      "anchorX", "anchorY", "extrude", "tiltX", "tiltY", "viewAngle", "perspective",
+      "trim", "trimStart", "width", "height", "minWidth", "minHeight", "maxWidth",
+      "padding", "gap", "present", "cornerRadius", "outset", "maxLines", "minScale",
+    ]
+    func isIdentChar(_ ch: Character) -> Bool {
+      ch.isLetter || ch.isNumber || ch == "_"
+    }
+    func substituteIdent(_ expr: String, variable: String, value: Int) -> String {
+      if expr == "fill" || expr == "hug" || expr.hasPrefix("token:") { return expr }
+      let rep = String(value)
+      let braced = expr.replacingOccurrences(of: "{\(variable)}", with: rep)
+      let chars = Array(braced)
+      let needle = Array(variable)
+      var out = ""
+      var idx = 0
+      while idx < chars.count {
+        if idx + needle.count <= chars.count,
+          Array(chars[idx..<(idx + needle.count)]) == needle
+        {
+          let beforeOk = idx == 0 || !isIdentChar(chars[idx - 1])
+          let afterOk = idx + needle.count == chars.count || !isIdentChar(chars[idx + needle.count])
+          if beforeOk && afterOk {
+            out += rep
+            idx += needle.count
+            continue
+          }
+        }
+        out.append(chars[idx])
+        idx += 1
+      }
+      return out
+    }
+    func substituteName(_ raw: String, bindings: [(String, Int)]) -> String {
+      var out = raw
+      for (variable, value) in bindings {
+        out = out.replacingOccurrences(of: "{\(variable)}", with: String(value))
+      }
+      return out
+    }
+    func substituteFields(
+      _ rawFields: [(key: String, value: JSONValue)], bindings: [(String, Int)]
+    ) -> [(key: String, value: JSONValue)] {
+      guard !bindings.isEmpty else { return rawFields }
+      return rawFields.map { key, val in
+        if exprFields.contains(key) {
+          switch val {
+          case .string(let s):
+            var next = s
+            for (variable, num) in bindings { next = substituteIdent(next, variable: variable, value: num) }
+            return (key, .string(next))
+          case .array(let arr):
+            return (
+              key,
+              .array(
+                arr.map { item in
+                  guard case .string(let s) = item else { return item }
+                  var next = s
+                  for (variable, num) in bindings { next = substituteIdent(next, variable: variable, value: num) }
+                  return .string(next)
+                }))
+          default:
+            return (key, val)
+          }
+        }
+        if (key == "text" || key == "src"), case .string(let s) = val {
+          return (key, .string(substituteName(s, bindings: bindings)))
+        }
+        return (key, val)
+      }
+    }
+
     var parts: [Part] = []
-    func visit(_ children: JSONValue?, parent: String?, path: String) -> [String] {
+    func visit(
+      _ children: JSONValue?, parent: String?, path: String, bindings: [(String, Int)] = []
+    ) -> [String] {
       guard let entries = children?.entries else {
         fail(path, "Must be an object of parts")
         return []
       }
       var names: [String] = []
-      for (name, value) in entries {
-        guard let fields = value.entries, let type = value.object?["type"]?.string,
+      func addOne(_ rawName: String, _ value: JSONValue, _ curBindings: [(String, Int)]) {
+        guard let rawFields = value.entries, let type = value.object?["type"]?.string,
           let kind = Part.Kind(rawValue: type)
         else {
-          fail("\(path).\(name)", "Needs a \"type\": group, rect, ellipse, path or text")
-          continue
+          fail("\(path).\(rawName)", "Needs a \"type\": group, rect, ellipse, path, text or image")
+          return
         }
+        let name = substituteName(rawName, bindings: curBindings)
         let index = parts.count
-        parts.append(
-          Part(
-            name: name, kind: kind, parent: parent, children: [],
-            fields: fields.filter { $0.key != "children" && $0.key != "type" }))
-        let children =
+        let filtered = rawFields.filter { $0.key != "children" && $0.key != "type" && $0.key != "repeat" }
+        let fields = substituteFields(filtered, bindings: curBindings)
+        parts.append(Part(name: name, kind: kind, parent: parent, children: [], fields: fields))
+        let childNames =
           value.object?["children"] == nil
-          ? [] : visit(value.object?["children"], parent: name, path: "\(path).\(name).children")
+          ? []
+          : visit(
+            value.object?["children"], parent: name, path: "\(path).\(rawName).children",
+            bindings: curBindings)
         parts[index] = Part(
-          name: name, kind: kind, parent: parent, children: children, fields: parts[index].fields)
+          name: name, kind: kind, parent: parent, children: childNames, fields: fields)
         names.append(name)
+      }
+      for (rawName, value) in entries {
+        if let repeatObj = value.object?["repeat"]?.object,
+          let countNum = repeatObj["count"]?.number, countNum >= 1
+        {
+          let count = Int(countNum.rounded())
+          let from = Int((repeatObj["from"]?.number ?? 1).rounded())
+          let variable = repeatObj["as"]?.string ?? "i"
+          for k in 0..<count {
+            addOne(rawName, value, bindings + [(variable, from + k)])
+          }
+        } else {
+          addOne(rawName, value, bindings)
+        }
       }
       return names
     }
@@ -223,7 +332,9 @@ extension BBAComponent {
     let partIndex = Dictionary(
       parts.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { first, _ in first })
 
-    func overrideFields(_ json: JSONValue?, path: String, isVariant: Bool = false) -> [(
+    func overrideFields(
+      _ json: JSONValue?, path: String, isVariant: Bool = false, indexed: Bool = false
+    ) -> [(
       key: String, value: JSONValue
     )] {
       let entries = (json?.entries ?? []).filter { $0.key != "states" }
@@ -233,6 +344,7 @@ extension BBAComponent {
           continue
         }
         let part = key.split(separator: ".", maxSplits: 1).first.map(String.init) ?? ""
+        if indexed && part.contains("{i}") { continue }
         if !key.contains(".") || partIndex[part] == nil {
           fail("\(path).\(key)", "No part named \"\(part)\"")
         }
@@ -248,15 +360,19 @@ extension BBAComponent {
 
     var variants: [(prop: String, values: [String: Overrides])] = []
     for (prop, byValue) in root["variants"]?.entries ?? [] {
+      let isIndexed: Bool
+      if case .list = props.first(where: { $0.name == prop })?.kind { isIndexed = true } else { isIndexed = false }
       var values: [String: Overrides] = [:]
       for (value, entry) in byValue.entries ?? [] {
         let path = "component.variants.\(prop).\(value)"
         var stateOverrides: [String: [(key: String, value: JSONValue)]] = [:]
         for (state, overrides) in entry.object?["states"]?.entries ?? [] {
-          stateOverrides[state] = overrideFields(overrides, path: "\(path).states.\(state)")
+          stateOverrides[state] = overrideFields(
+            overrides, path: "\(path).states.\(state)", indexed: isIndexed)
         }
         values[value] = Overrides(
-          fields: overrideFields(entry, path: path, isVariant: true), states: stateOverrides)
+          fields: overrideFields(entry, path: path, isVariant: true, indexed: isIndexed),
+          states: stateOverrides)
       }
       variants.append((prop, values))
     }
@@ -349,11 +465,16 @@ extension BBAComponent {
       }
       var tracks: [Timeline.Track] = []
       for (index, track) in (object["tracks"]?.array ?? []).enumerated() {
-        guard let part = track.object?["part"]?.string, partIndex[part] != nil,
+        guard let part = track.object?["part"]?.string,
+          part.contains("{") || partIndex[part] != nil,
           let field = track.object?["field"]?.string
         else {
           fail("\(path).tracks[\(index)]", "Needs a known \"part\" and a \"field\"")
           continue
+        }
+        let trackRepeat: Timeline.TrackRepeat? = track.object?["repeat"]?.object.map { r in
+          Timeline.TrackRepeat(
+            from: r["from"], to: r["to"], count: r["count"], variable: r["as"]?.string ?? "i")
         }
         var keys: [(frame: JSONValue, value: JSONValue, easing: String?)] = []
         for (keyIndex, key) in (track.object?["keys"]?.array ?? []).enumerated() {
@@ -370,7 +491,7 @@ extension BBAComponent {
           keys.append((items[0], items[1], easing))
         }
         if keys.isEmpty { fail("\(path).tracks[\(index)].keys", "Needs at least one key") }
-        tracks.append(Timeline.Track(part: part, field: field, keys: keys))
+        tracks.append(Timeline.Track(part: part, field: field, keys: keys, repeat: trackRepeat))
       }
       let cues = (object["cues"]?.array ?? []).enumerated().compactMap { index, cue -> Timeline.Cue? in
         guard let at = cue.object?["at"], let emit = cue.object?["emit"]?.string else {

@@ -7,3 +7,6 @@ preview/catalog.json
 .swiftpm/
 editor/build/
 studio/app/build/
+site/build/
+site/dist/
+.agents/mcp_config.json

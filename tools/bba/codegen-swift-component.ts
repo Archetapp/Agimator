@@ -13,6 +13,10 @@ function swiftLiteral(prop: RawProp, enumType: string): string {
       return String(prop.default ?? false);
     case "enum":
       return `${enumType}.${identifier(String(prop.default ?? prop.values![0]))}`;
+    case "list": {
+      const items = Array.isArray(prop.default) ? prop.default : [];
+      return `[${items.map((item) => `${enumType}.${identifier(String(item))}`).join(", ")}]`;
+    }
   }
 }
 
@@ -26,6 +30,8 @@ function swiftType(name: string, prop: RawProp): string {
       return "Bool";
     case "enum":
       return typeName(name);
+    case "list":
+      return `[${typeName(name)}]`;
   }
 }
 
@@ -40,6 +46,8 @@ function propValue(name: string, prop: RawProp): string {
       return `.bool(${field})`;
     case "enum":
       return `.text(${field}.rawValue)`;
+    case "list":
+      return `.list(${field}.map(\\.rawValue))`;
   }
 }
 
@@ -68,7 +76,7 @@ export function swiftComponentSource(doc: Document, sourcePath: string, sourceTe
     `  public static var document: Result<BBADocument, any Error> { BBALiveDocuments.document(named: "${doc.name}").map { .success($0.themed(try? BBALibrary.bundle.get().theme)) } ?? bundled }`,
     "",
     ...props
-      .filter(([, prop]) => prop.type === "enum")
+      .filter(([, prop]) => prop.type === "enum" || prop.type === "list")
       .flatMap(([name, prop]) => [
         ...docLines(prop.doc, "  "),
         `  public enum ${typeName(name)}: String, Sendable, CaseIterable {`,

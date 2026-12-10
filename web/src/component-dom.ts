@@ -233,7 +233,9 @@ export class DomComponent {
   setProps(props: Record<string, PropValue>): void {
     const next = resolveProps(this.component, { ...this.props, ...props });
     const keys = new Set([...Object.keys(next), ...Object.keys(this.props)]);
-    if ([...keys].every((key) => next[key] === this.props[key])) return;
+    const equal = (a: PropValue | undefined, b: PropValue | undefined) =>
+      a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, index) => v === b[index]));
+    if ([...keys].every((key) => equal(next[key], this.props[key]))) return;
     this.props = next;
     this.updateAccessibility();
     this.relayout(true);
@@ -629,16 +631,12 @@ export class DomComponent {
   private wireInput(): void {
     const element = this.element;
     const disabled = () => componentDisabled(this.component, this.props);
-    const collect = (parts: Record<string, RawPart>) => {
-      for (const [name, part] of Object.entries(parts)) {
-        if (typeof part.tap === "string") {
-          this.partTaps.set(name, part.tap);
-          this.wirePartButton(name, part.tap);
-        }
-        if (part.children) collect(part.children);
+    for (const [name, info] of this.parts) {
+      if (typeof info.raw.tap === "string") {
+        this.partTaps.set(name, info.raw.tap);
+        this.wirePartButton(name, info.raw.tap);
       }
-    };
-    collect(this.component.parts);
+    }
     element.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || disabled() || this.isHostContent(event.target)) return;
       this.setPressedPart(this.tapPartAt(event.clientX, event.clientY));

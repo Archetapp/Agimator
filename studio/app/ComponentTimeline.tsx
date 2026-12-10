@@ -16,9 +16,11 @@ import {
 } from "../../web/src/index.js";
 import { isObject, type Json, type JsonObject, type WorkspaceDocument } from "../core/index.js";
 import { dragFrames } from "./Bottom.js";
+import { autoComponentZoom, isCompactComponent } from "./component-preview.js";
 import { EasingPicker } from "./EasingPicker.js";
 import { Group, ValueField, formatValue } from "./fields.js";
 import { Icon } from "./icons.js";
+import { InteractivePreviewGroup } from "./Inspector.js";
 import { replay, setActivePlayable, type Playable } from "./playback.js";
 import { current, openMenu, openPalette, run, select, toast, update, useStudio, type MenuItem } from "./store.js";
 import { cssColor, webTextStyle } from "./theme-css.js";
@@ -33,18 +35,20 @@ export function componentTimelines(document: WorkspaceDocument | undefined): Rec
   return isObject(component) && isObject(component.timelines) ? (component.timelines as Record<string, JsonObject>) : {};
 }
 
-/** The props a component is previewed with: the editor's preview values over sample text. */
-function previewProps(document: WorkspaceDocument): Record<string, PropValue> {
+/** The props a component timeline is previewed with: sample text, the timeline's `with` defaults, and any editor preview overrides. */
+function previewProps(document: WorkspaceDocument, timelineName?: string): Record<string, PropValue> {
   const declared = ((document.raw.component as JsonObject).props ?? {}) as Record<string, JsonObject>;
   const props: Record<string, PropValue> = {};
   for (const [name, prop] of Object.entries(declared)) if (prop.type === "text" && prop.default === undefined) props[name] = name === "title" || name === "label" ? "UNLOCK NOW" : "Text";
-  return { ...props, ...((current().previewProps[document.name] ?? {}) as Record<string, PropValue>) };
+  const rawTimeline = timelineName ? componentTimelines(document)[timelineName] : undefined;
+  const withProps = isObject(rawTimeline?.with) ? (rawTimeline.with as Record<string, PropValue>) : {};
+  return { ...props, ...withProps, ...((current().previewProps[document.name] ?? {}) as Record<string, PropValue>) };
 }
 
 function prepare(document: WorkspaceDocument, name: string): ComponentTimeline | null {
   try {
     const component = document.raw.component as unknown as RawComponent;
-    return prepareComponentTimeline(component, resolveProps(component, previewProps(document)), name, Number(document.raw.fps ?? 60));
+    return prepareComponentTimeline(component, resolveProps(component, previewProps(document, name)), name, Number(document.raw.fps ?? 60));
   } catch {
     return null;
   }
@@ -113,12 +117,16 @@ function surfaceColor(theme: Theme, token: string, appearance: "light" | "dark")
 
 /** A component's timeline on the canvas: Light and Dark live artboards at the playhead. */
 export function ComponentTimelineCanvas({ document, name }: { document: WorkspaceDocument; name: string }): ReactElement {
-  const { theme, frame, playing, previewProps: preview, draft } = useStudio();
+  const { theme, frame, playing, previewProps: preview, componentZoom, draft } = useStudio();
   const slots = useRef<Array<HTMLDivElement | null>>([]);
   const player = useRef<ComponentTimelinePlayer | null>(null);
   const rawDoc = draft?.doc === document.name ? { ...document, raw: draft.raw } : document;
   const source = JSON.stringify(rawDoc.raw);
   const allTimelines = Object.keys(componentTimelines(rawDoc));
+  const compObj = isObject(rawDoc.raw.component) ? (rawDoc.raw.component as JsonObject) : undefined;
+  const effectiveZoom = componentZoom ?? autoComponentZoom(compObj);
+  const compact = isCompactComponent(compObj);
+  const topPad = compact ? Math.max(36, Math.round(effectiveZoom * 20)) : HEADROOM;
 
   useEffect(() => {
     const { doc } = checkDocument(rawDoc.raw);
@@ -126,7 +134,7 @@ export function ComponentTimelineCanvas({ document, name }: { document: Workspac
     if (!doc || !theme || !timeline) return;
     const components = (["light", "dark"] as const).map((appearance, index) => {
       const component = new DomComponent(doc as Document, {
-        props: previewProps(rawDoc),
+        props: previewProps(rawDoc, name),
         theme,
         resolveColor: themeColorResolver(theme, appearance),
         resolveTextStyle: (token) => webTextStyle(theme, token),
@@ -170,6 +178,13 @@ export function ComponentTimelineCanvas({ document, name }: { document: Workspac
           <Icon name="refresh" size={12} /> Replay
         </button>
         <span className="spacer" />
+        <span className="seg" title="Preview zoom">
+          {([1, 2, 3, 4] as const).map((z) => (
+            <button key={z} className={effectiveZoom === z ? "on" : ""} onClick={() => update({ componentZoom: z })}>
+              {z}×
+            </button>
+          ))}
+        </span>
         <button className="chip" onClick={() => update({ area: "components" })}>
           <Icon name="components" size={12} /> Edit {document.name} Looks
         </button>
@@ -186,11 +201,20 @@ export function ComponentTimelineCanvas({ document, name }: { document: Workspac
                   <span className="surface-dot" style={{ background: appearance === "light" ? "#f59e0b" : "#6366f1" }} />
                   {appearance === "light" ? "Light" : "Dark"} · {name} · f{frame.toFixed(0)}
                 </span>
+                {effectiveZoom !== 1 ? (
+                  <span className="note" style={{ fontSize: 10, opacity: 0.75 }}>
+                    {effectiveZoom}×
+                  </span>
+                ) : null}
               </div>
-              <div className="slot-wrap" style={{ marginTop: HEADROOM, marginBottom: 24 }}>
+              <div className="slot-wrap" style={{ marginTop: topPad, marginBottom: compact ? topPad : 24 }}>
                 <div
                   className="slot"
-                  style={{ display: "flex", justifyContent: "center" }}
+                  style={{
+                    display: "flex",
+                    justifyContent: "center",
+                    ...(effectiveZoom === 1 ? {} : { transform: `scale(${effectiveZoom})`, transformOrigin: "center center" }),
+                  }}
                   ref={(element) => {
                     slots.current[index] = element;
                   }}
@@ -286,7 +310,8 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
         </div>
       </div>
       {tracks.map((track, trackIndex) => {
-        const preparedTrack = prepared?.tracks[trackIndex];
+        const hasRepeat = isObject(track.repeat);
+        const preparedTrack = hasRepeat ? undefined : prepared?.tracks.find((candidate) => candidate.target === String(track.part) && candidate.prop === String(track.field));
         const frames = (track.keys as Json[][]).map((key, keyIndex) =>
           dragging?.kind === "key" && dragging.track === trackIndex && dragging.index === keyIndex
             ? dragging.frame
@@ -304,6 +329,7 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
             >
               <span className="muted">{String(track.part)}</span>
               <b>{String(track.field)}</b>
+              {hasRepeat ? <span className="meta" title="Repeated track">×</span> : null}
             </div>
             <div
               className="lane"
@@ -407,7 +433,7 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
 }
 
 /** The inspector for a component timeline: duration, params, key with visual easing curve, and cues. */
-export function ComponentTimelineInspector({ document, name }: { document: WorkspaceDocument; name: string }): ReactElement {
+export function ComponentTimelineInspector({ document, name, inline = false }: { document: WorkspaceDocument; name: string; inline?: boolean }): ReactElement {
   const { selection } = useStudio();
   const raw = componentTimelines(document)[name];
   if (!raw) return <div className="note">No timeline named {name}.</div>;
@@ -455,8 +481,21 @@ export function ComponentTimelineInspector({ document, name }: { document: Works
         </span>
         <b>{name}</b>
         <span className="title-badge">{document.name}</span>
+        {inline ? (
+          <button
+            type="button"
+            className="chip"
+            style={{ padding: "2px 7px", fontSize: 10.5 }}
+            title="Return to component properties"
+            onClick={() => select({ track: null, key: null, cue: null })}
+          >
+            ← Component
+          </button>
+        ) : null}
       </div>
       <div className="note">{String(raw.doc ?? "") || "Component timeline."}</div>
+
+      {!inline ? <InteractivePreviewGroup document={document} /> : null}
 
       {track && key ? (
         <Group title={`Keyframe · ${String(track.part)}.${String(track.field)}`}>

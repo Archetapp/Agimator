@@ -1,0 +1,562 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "agim": 0,
+  "name": "trialReminderPicker",
+  "doc": "The paywall trust flow's reminder picker: on a deep navy sky, the back arrow and SUPER badge, 'When should we remind you before your trial ends?', the mascot ringing a bell over clouds, two reminder choices (2 or 3 days before, with their dates) on 4pt ledges, the no-penalties note and the CONTINUE TO FREE WEEK button, disabled until a choice is picked",
+  "fps": 60,
+  "component": {
+    "props": {
+      "selected": {
+        "type": "enum",
+        "values": ["none", "twoDays", "threeDays"],
+        "default": "none",
+        "doc": "Which reminder is picked; the continue button stays disabled until one is"
+      },
+      "option1Title": { "type": "text", "default": "2 days before" },
+      "option1Date": { "type": "text", "default": "Dec 12" },
+      "option2Title": { "type": "text", "default": "3 days before" },
+      "option2Date": { "type": "text", "default": "Dec 11" },
+      "note": { "type": "text", "default": "Easy to cancel, no penalties or fees" },
+      "cta": { "type": "text", "default": "CONTINUE TO FREE WEEK" },
+      "question": { "type": "text", "default": "When should we remind you before your trial ends?" }
+    },
+    "width": 368,
+    "height": 800,
+    "parts": {
+      "screen": {
+        "type": "rect",
+        "clip": true,
+        "children": {
+          "sky": {
+            "type": "rect",
+            "gradient": {
+              "colors": [
+                "token:shared.accents.blue.deep brightness(-0.42)",
+                "token:shared.accents.blue.deep brightness(-0.22)",
+                "token:shared.accents.blue.deep brightness(-0.08)"
+              ],
+              "locations": [0, 0.4, 0.7]
+            }
+          },
+          "clouds": {
+            "type": "group",
+            "alignY": "start",
+            "translateY": 395,
+            "children": {
+              "cloud1": {
+                "type": "ellipse",
+                "alignX": "start",
+                "alignY": "start",
+                "gradient": {
+                  "colors": ["token:shared.surfaces.page", "token:shared.surfaces.page", "token:shared.selection.fill"],
+                  "radial": true,
+                  "start": [0.5, 0.5],
+                  "end": [1, 1],
+                  "locations": [0, 0.7, 1]
+                },
+                "width": 230,
+                "height": 200,
+                "translateX": -85,
+                "translateY": 18
+              },
+              "cloud2": {
+                "type": "ellipse",
+                "width": 130,
+                "height": 90,
+                "alignX": "start",
+                "alignY": "start",
+                "fill": "token:shared.surfaces.page",
+                "translateX": 92,
+                "translateY": 64
+              },
+              "cloud3": {
+                "type": "ellipse",
+                "width": 110,
+                "height": 70,
+                "alignX": "start",
+                "alignY": "start",
+                "fill": "token:shared.surfaces.page",
+                "translateX": 168,
+                "translateY": 72
+              },
+              "cloud4": {
+                "type": "ellipse",
+                "alignX": "end",
+                "alignY": "start",
+                "gradient": {
+                  "colors": ["token:shared.surfaces.page", "token:shared.surfaces.page", "token:shared.selection.fill"],
+                  "radial": true,
+                  "start": [0.5, 0.5],
+                  "end": [1, 1],
+                  "locations": [0, 0.7, 1]
+                },
+                "width": 250,
+                "height": 230,
+                "translateX": 105,
+                "translateY": 0
+              }
+            },
+            "height": 400
+          },
+          "page": { "type": "rect", "alignY": "end", "fill": "token:shared.surfaces.page", "height": 305 },
+          "backArrow": {
+            "type": "path",
+            "width": 26,
+            "height": 26,
+            "alignX": "start",
+            "alignY": "start",
+            "translateX": 16,
+            "translateY": 68,
+            "viewBox": [0, 0, 24, 24],
+            "d": "M20 11.1 H7.6 L12.6 6.1 L11.4 4.9 L4.3 12 L11.4 19.1 L12.6 17.9 L7.6 12.9 H20 Z",
+            "fill": "token:shared.text.overlay alpha(0.8)"
+          },
+          "superBadge": {
+            "type": "group",
+            "width": 76,
+            "height": 20,
+            "alignX": "end",
+            "alignY": "start",
+            "translateX": -15,
+            "translateY": 72,
+            "children": {
+              "superPlate": {
+                "type": "path",
+                "viewBox": [0, 0, 76, 20],
+                "d": "M9 0 L74 0 Q77 0 76 3 L69 18 Q68 20 65 20 L2 20 Q-1 20 0 17 L6 2 Q7 0 9 0 Z",
+                "gradient": {
+                  "colors": ["token:brand.rainbow.green", "token:brand.rainbow.blue", "token:brand.rainbow.violet"],
+                  "start": [0, 0.5],
+                  "end": [1, 0.5]
+                }
+              },
+              "superText": {
+                "type": "text",
+                "text": "SUPER",
+                "style": "token:type.badge",
+                "color": "token:shared.text.overlay"
+              }
+            }
+          },
+          "titleText": {
+            "type": "text",
+            "style": "token:type.derdBubble",
+            "color": "token:shared.text.overlay",
+            "textAlign": "center",
+            "width": 290,
+            "alignY": "start",
+            "translateY": 126,
+            "text": "=question"
+          },
+          "optionOne": {
+            "type": "rect",
+            "width": 340,
+            "height": 50,
+            "alignY": "start",
+            "translateY": 500,
+            "cornerRadius": "token:radius.card",
+            "fill": "token:shared.surfaces.card",
+            "stroke": "token:shared.border.default",
+            "strokeWidth": 2,
+            "extrude": 4,
+            "extrudeFill": "token:shared.border.default",
+            "tap": "pickTwoDays",
+            "children": {
+              "optionOneRow": {
+                "type": "group",
+                "stack": "row",
+                "padding": [0, "token:space.md", 0, "token:space.md"],
+                "children": {
+                  "optionOneTitle": {
+                    "type": "text",
+                    "text": "=option1Title",
+                    "style": "token:type.optionBold",
+                    "color": "token:shared.text.primary",
+                    "width": "hug"
+                  },
+                  "optionOneSpacer": { "type": "group" },
+                  "optionOneDate": {
+                    "type": "text",
+                    "text": "=option1Date",
+                    "style": "token:type.option",
+                    "color": "token:shared.text.primary"
+                  }
+                }
+              }
+            }
+          },
+          "optionTwo": {
+            "type": "rect",
+            "width": 340,
+            "height": 50,
+            "alignY": "start",
+            "translateY": 564,
+            "cornerRadius": "token:radius.card",
+            "fill": "token:shared.surfaces.card",
+            "stroke": "token:shared.border.default",
+            "strokeWidth": 2,
+            "extrude": 4,
+            "extrudeFill": "token:shared.border.default",
+            "tap": "pickThreeDays",
+            "children": {
+              "optionTwoRow": {
+                "type": "group",
+                "stack": "row",
+                "padding": [0, "token:space.md", 0, "token:space.md"],
+                "children": {
+                  "optionTwoTitle": {
+                    "type": "text",
+                    "text": "=option2Title",
+                    "style": "token:type.optionBold",
+                    "color": "token:shared.text.primary"
+                  },
+                  "optionTwoSpacer": { "type": "group" },
+                  "optionTwoDate": {
+                    "type": "text",
+                    "text": "=option2Date",
+                    "style": "token:type.option",
+                    "color": "token:shared.text.primary"
+                  }
+                }
+              }
+            }
+          },
+          "noteText": {
+            "type": "text",
+            "text": "=note",
+            "style": "token:type.body",
+            "color": "token:shared.text.secondary",
+            "textAlign": "center",
+            "alignY": "start",
+            "translateY": 676
+          },
+          "ctaButton": {
+            "type": "rect",
+            "width": 340,
+            "height": 40,
+            "alignY": "start",
+            "translateY": 714,
+            "cornerRadius": "token:radius.button",
+            "fill": "token:shared.surfaces.elevated",
+            "extrude": 0,
+            "extrudeFill": "token:shared.button.primaryDepth",
+            "tap": "continue",
+            "children": {
+              "ctaLabel": {
+                "type": "text",
+                "text": "=cta",
+                "style": "token:type.buttonCompact",
+                "color": "token:shared.text.tertiary"
+              }
+            }
+          },
+          "mascot": {
+            "type": "group",
+            "width": 240,
+            "height": 220,
+            "alignY": "start",
+            "translateY": 248,
+            "children": {
+              "stickerOutline": {
+                "type": "group",
+                "children": {
+                  "legLeftOutline": {
+                    "type": "path",
+                    "viewBox": [-12, -6, 240, 220],
+                    "d": "M90 128 L92 146",
+                    "stroke": "token:shared.text.overlay",
+                    "strokeWidth": 25
+                  },
+                  "legRightOutline": {
+                    "type": "path",
+                    "viewBox": [-12, -6, 240, 220],
+                    "d": "M134 160 L138 178",
+                    "stroke": "token:shared.text.overlay",
+                    "strokeWidth": 26
+                  },
+                  "bodyOutline": {
+                    "type": "path",
+                    "viewBox": [-12, -6, 240, 220],
+                    "fill": "token:shared.text.overlay",
+                    "stroke": "token:shared.text.overlay",
+                    "strokeWidth": 12,
+                    "d": "M68 48 C72 26 98 14 118 16 C134 16 140 20 146 16 C166 8 192 14 198 36 C202 52 194 62 198 74 C202 84 214 88 212 102 C210 116 194 118 184 122 C170 134 150 142 128 140 C106 138 88 132 80 116 C70 98 64 72 68 48 Z"
+                  },
+                  "armOutline": {
+                    "type": "path",
+                    "viewBox": [-12, -6, 240, 220],
+                    "d": "M84 70 Q62 58 44 40",
+                    "stroke": "token:shared.text.overlay",
+                    "strokeWidth": 29
+                  }
+                }
+              },
+              "legLeft": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M90 128 L92 146",
+                "stroke": "token:brand.mascot.magenta",
+                "strokeWidth": 15
+              },
+              "legRight": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M134 160 L138 178",
+                "stroke": "token:brand.mascot.magenta",
+                "strokeWidth": 16
+              },
+              "body": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "fill": "token:brand.mascot.blue",
+                "gradient": {
+                  "colors": ["token:brand.mascot.mint", "token:brand.mascot.blue", "token:brand.mascot.violet"],
+                  "locations": [0.05, 0.5, 0.95],
+                  "start": [0.82, 0.1],
+                  "end": [0.42, 0.64]
+                },
+                "d": "M68 48 C72 26 98 14 118 16 C134 16 140 20 146 16 C166 8 192 14 198 36 C202 52 194 62 198 74 C202 84 214 88 212 102 C210 116 194 118 184 122 C170 134 150 142 128 140 C106 138 88 132 80 116 C70 98 64 72 68 48 Z"
+              },
+              "highlightTop": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M104 23 Q112 18 121 21",
+                "stroke": "token:shared.text.overlay alpha(0.85)",
+                "strokeWidth": 3
+              },
+              "highlightBrow": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M146 31 Q160 25 176 29",
+                "stroke": "token:shared.text.overlay alpha(0.85)",
+                "strokeWidth": 3
+              },
+              "eyeLeft": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M87 50 A12 13 0 1 0 111 50 A12 13 0 1 0 87 50 Z",
+                "fill": "token:brand.mascot.eye",
+                "stroke": "token:brand.mascot.ink",
+                "strokeWidth": 3
+              },
+              "pupilLeft": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M90 51 A6 7 0 1 0 102 51 A6 7 0 1 0 90 51 Z",
+                "fill": "token:brand.mascot.ink"
+              },
+              "browLeft": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M84 39 Q96 33 111 42",
+                "stroke": "token:brand.mascot.ink",
+                "strokeWidth": 3.5
+              },
+              "eyeRight": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M119 52 A17 19 0 1 0 153 52 A17 19 0 1 0 119 52 Z",
+                "fill": "token:brand.mascot.eye",
+                "stroke": "token:brand.mascot.ink",
+                "strokeWidth": 3
+              },
+              "pupilRight": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M123 58 A9 11 0 1 0 141 58 A9 11 0 1 0 123 58 Z",
+                "fill": "token:brand.mascot.ink"
+              },
+              "glintRight": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M132 53 A3 3 0 1 0 138 53 A3 3 0 1 0 132 53 Z",
+                "fill": "token:shared.text.overlay"
+              },
+              "glasses": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M86 56 Q88 72 102 72 Q114 72 120 62 M111 48 Q115 44 119 48",
+                "stroke": "token:brand.mascot.ink",
+                "strokeWidth": 3
+              },
+              "nose": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M99 66 Q107 62 108 70 Q107 77 99 75",
+                "stroke": "token:brand.mascot.ink",
+                "strokeWidth": 3
+              },
+              "cheekLines": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M85 95 L94 99 M101 102 L110 106",
+                "stroke": "token:brand.mascot.ink",
+                "strokeWidth": 3
+              },
+              "smile": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M89 110 Q95 117 103 111",
+                "stroke": "token:brand.mascot.ink",
+                "strokeWidth": 3
+              },
+              "bell": {
+                "type": "group",
+                "anchorX": 0.2167,
+                "anchorY": 0.2,
+                "rotate": 0.1,
+                "children": {
+                  "bellOutline": {
+                    "type": "path",
+                    "viewBox": [-12, -6, 240, 220],
+                    "d": "M40 44 C54 44 60 56 61 70 L63 88 C72 92 76 98 72 104 L8 104 C4 98 8 92 17 88 L19 70 C20 56 26 44 40 44 Z M33 106 A7 7 0 1 0 47 106 A7 7 0 1 0 33 106 Z",
+                    "fill": "token:shared.text.overlay",
+                    "stroke": "token:shared.text.overlay",
+                    "strokeWidth": 12
+                  },
+                  "bellBody": {
+                    "type": "path",
+                    "viewBox": [-12, -6, 240, 220],
+                    "d": "M40 44 C54 44 60 56 61 70 L63 88 C72 92 76 98 72 104 L8 104 C4 98 8 92 17 88 L19 70 C20 56 26 44 40 44 Z",
+                    "fill": "token:shared.accents.yellow.base",
+                    "gradient": {
+                      "colors": [
+                        "token:shared.accents.yellow.soft",
+                        "token:shared.accents.yellow.base",
+                        "token:shared.accents.yellow.deep"
+                      ],
+                      "start": [0.1, 0.25],
+                      "end": [0.36, 0.5]
+                    }
+                  },
+                  "bellShine": {
+                    "type": "path",
+                    "viewBox": [-12, -6, 240, 220],
+                    "d": "M25 84 L27 68 C28 60 31 54 35 51",
+                    "stroke": "token:shared.text.overlay alpha(0.6)",
+                    "strokeWidth": 4
+                  },
+                  "bellOpening": {
+                    "type": "path",
+                    "viewBox": [-12, -6, 240, 220],
+                    "d": "M14 101 A26 6 0 1 0 66 101 A26 6 0 1 0 14 101 Z",
+                    "fill": "token:shared.accents.yellow.deep brightness(-0.12)"
+                  },
+                  "clapper": {
+                    "type": "path",
+                    "viewBox": [-12, -6, 240, 220],
+                    "d": "M33 106 A7 7 0 1 0 47 106 A7 7 0 1 0 33 106 Z",
+                    "fill": "token:shared.accents.yellow.base",
+                    "stroke": "token:shared.accents.yellow.deep",
+                    "strokeWidth": 2
+                  }
+                },
+                "scale": 1.12
+              },
+              "arm": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M84 70 Q62 58 44 40",
+                "stroke": "token:brand.mascot.blue",
+                "strokeWidth": 17
+              },
+              "hand": {
+                "type": "path",
+                "viewBox": [-12, -6, 240, 220],
+                "d": "M33 37 A10 9 0 1 0 53 37 A10 9 0 1 0 33 37 Z",
+                "fill": "token:brand.mascot.blue",
+                "gradient": {
+                  "colors": ["token:brand.mascot.blue brightness(0.1)", "token:brand.mascot.blue"],
+                  "start": [0.15, 0.15],
+                  "end": [0.25, 0.22]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "variants": {
+      "selected": {
+        "twoDays": {
+          "optionOne.fill": "token:shared.selection.fill",
+          "optionOne.stroke": "token:shared.accents.blue.base",
+          "optionOne.extrudeFill": "token:shared.accents.blue.base",
+          "optionOneTitle.color": "token:shared.text.link",
+          "optionOneDate.color": "token:shared.text.link",
+          "ctaButton.fill": "token:shared.button.primaryBackground",
+          "ctaButton.extrude": 4,
+          "ctaLabel.color": "token:shared.button.primaryForeground"
+        },
+        "threeDays": {
+          "optionTwo.fill": "token:shared.selection.fill",
+          "optionTwo.stroke": "token:shared.accents.blue.base",
+          "optionTwo.extrudeFill": "token:shared.accents.blue.base",
+          "optionTwoTitle.color": "token:shared.text.link",
+          "optionTwoDate.color": "token:shared.text.link",
+          "ctaButton.fill": "token:shared.button.primaryBackground",
+          "ctaButton.extrude": 4,
+          "ctaLabel.color": "token:shared.button.primaryForeground"
+        }
+      }
+    },
+    "states": {
+      "idle": {},
+      "optionOnePressed": { "optionOne.extrude": 0 },
+      "optionTwoPressed": { "optionTwo.extrude": 0 },
+      "ctaPressed": { "ctaButton.extrude": 0 }
+    },
+    "machine": [
+      { "when": { "pickTwoDaysPressed": true }, "state": "optionOnePressed" },
+      { "when": { "pickThreeDaysPressed": true }, "state": "optionTwoPressed" },
+      { "when": { "selected": "none" }, "state": "idle" },
+      { "when": { "continuePressed": true }, "state": "ctaPressed" },
+      { "state": "idle" }
+    ],
+    "transitions": [
+      { "to": "idle", "duration": "0.18 * fps", "easing": "easeOut" },
+      { "duration": "0.1 * fps", "easing": "easeOut" }
+    ],
+    "events": {
+      "pickTwoDays": { "doc": "The 2 days before choice was tapped; set selected to twoDays" },
+      "pickThreeDays": { "doc": "The 3 days before choice was tapped; set selected to threeDays" },
+      "continue": { "doc": "CONTINUE TO FREE WEEK was tapped (ignore while selected is none)" }
+    },
+    "timelines": {
+      "idle": {
+        "duration": 120,
+        "loop": true,
+        "doc": "The mascot bobs and rings its bell",
+        "tracks": [
+          { "part": "mascot", "field": "translateY", "keys": [[0, 0, "easeInOut"], [60, -8, "easeInOut"], [120, 0]] },
+          {
+            "part": "bell",
+            "field": "rotate",
+            "keys": [
+              [0, 0.1, "easeInOut"],
+              [8, 0.32, "easeInOut"],
+              [16, -0.08, "easeInOut"],
+              [24, 0.24, "easeInOut"],
+              [32, 0.02, "easeInOut"],
+              [40, 0.1, "easeInOut"],
+              [120, 0.1]
+            ]
+          },
+          {
+            "part": "clapper",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "easeInOut"],
+              [8, -6, "easeInOut"],
+              [16, 6, "easeInOut"],
+              [24, -4, "easeInOut"],
+              [32, 2, "easeInOut"],
+              [40, 0],
+              [120, 0]
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

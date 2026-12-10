@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Icon } from "./icons.js";
 import { activeDuration, seekFrame, stepFrame, togglePlay } from "./playback.js";
-import { exportDocument, openPalette, redo, save, select, undo, update, updateDock, useStudio, type Area, type MenuItem } from "./store.js";
+import { connectBridge, disconnectBridge, exportDocument, openPalette, redo, resetSandbox, save, select, toast, undo, update, updateDock, useStudio, type Area, type MenuItem } from "./store.js";
 
 const AREAS: Array<{ area: Area; label: string; shortcut: string }> = [
   { area: "components", label: "Components", shortcut: "1" },
@@ -26,7 +26,7 @@ export function RightTabs(): ReactElement {
 
 /** Compact left navigation rail: workspaces at top, utility toggles at bottom. */
 export function NavRail(): ReactElement {
-  const { area, documents } = useStudio();
+  const { area, documents, selection } = useStudio();
   return (
     <nav className="rail" aria-label="Studio workspaces">
       <div className="rail-brand" title="Agimator Studio">
@@ -39,6 +39,20 @@ export function NavRail(): ReactElement {
             className={`rail-btn${item.area === area ? " on" : ""}`}
             title={`${item.label} (${item.shortcut})`}
             onClick={() => {
+              const currentDoc = selection.doc ? documents[selection.doc] : undefined;
+              const currentCompTimelines =
+                currentDoc?.kind === "component" && typeof currentDoc.raw.component === "object" && currentDoc.raw.component !== null
+                  ? Object.keys(((currentDoc.raw.component as { timelines?: Record<string, unknown> }).timelines) ?? {})
+                  : [];
+              if (item.area === "animations" && currentDoc?.kind === "component" && currentCompTimelines.length > 0) {
+                update({ area: "animations", frame: 0, playing: false, componentPreview: null });
+                select({ timeline: selection.timeline ?? currentCompTimelines[0]!, track: null, key: null, cue: null });
+                return;
+              }
+              if (item.area === "components" && currentDoc?.kind === "component") {
+                update({ area: "components", playing: false });
+                return;
+              }
               const kind = item.area === "components" ? "component" : item.area === "animations" ? "animation" : null;
               const first = kind
                 ? Object.values(documents)
@@ -65,6 +79,146 @@ function formatTime(frame: number, fps = 60): string {
   const mins = Math.floor(seconds / 60);
   const secs = (seconds % 60).toFixed(2).padStart(5, "0");
   return `${mins}:${secs}`;
+}
+
+function BridgeMenu(): ReactElement | null {
+  const { connection } = useStudio();
+  const [open, setOpen] = useState(false);
+  const [urlInput, setUrlInput] = useState(connection.url || "http://127.0.0.1:4142");
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setUrlInput(connection.url || "http://127.0.0.1:4142");
+  }, [connection.url]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  // Hide clutter when served directly from local `npx agimator studio`
+  if (connection.mode === "local-server") return null;
+
+  const isConnected = connection.mode === "bridge";
+  const mcpSnippet = JSON.stringify(
+    {
+      mcpServers: {
+        agimator: {
+          command: "npx",
+          args: ["-y", "agimator", "mcp"],
+          env: { BBA_EDITOR_URL: urlInput || "http://127.0.0.1:4142" },
+        },
+      },
+    },
+    null,
+    2,
+  );
+
+  return (
+    <div className="export-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className={`icon-button wide bridge-trigger${open ? " on" : ""}${isConnected ? " connected" : ""}`}
+        title={isConnected ? `Connected to local bridge (${connection.url})` : "Running in Browser Sandbox — click to connect your local repo & MCP"}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className={`bridge-dot${isConnected ? " live" : ""}`} />
+        <span>{isConnected ? "Connected" : "Connect MCP"}</span>
+      </button>
+      {open ? (
+        <div className="export-pop bridge-pop" role="dialog" aria-label="Connect local repo and MCP">
+          <div className="export-section">
+            {isConnected ? "Local Repo Bridge · Connected" : "Browser Sandbox · Connect Local Repo"}
+          </div>
+          <p className="bridge-copy">
+            {isConnected
+              ? "Synced directly with your local project over loopback. Edits from MCP clients stage in the ⌘J Agent Dock."
+              : "You are editing in a browser sandbox (saved to localStorage). Run the bridge in your project to sync files & MCP agents:"}
+          </p>
+          <div className="bridge-cmd">
+            <code>npx agimator studio</code>
+            <button
+              type="button"
+              className="bridge-mini"
+              onClick={() => {
+                void navigator.clipboard?.writeText("npx agimator studio");
+                toast("Copied npx agimator studio");
+              }}
+            >
+              Copy
+            </button>
+          </div>
+          <form
+            className="bridge-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void connectBridge(urlInput).then((ok) => {
+                if (ok) setOpen(false);
+              });
+            }}
+          >
+            <input
+              type="url"
+              className="bridge-input"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="http://127.0.0.1:4142"
+            />
+            <button type="submit" className="bridge-btn primary" disabled={connection.connecting}>
+              {connection.connecting ? "…" : isConnected ? "Reconnect" : "Connect"}
+            </button>
+          </form>
+          {connection.error ? <div className="bridge-error">{connection.error}</div> : null}
+          <div className="bridge-footer">
+            <button
+              type="button"
+              className="bridge-mini"
+              onClick={() => {
+                void navigator.clipboard?.writeText(mcpSnippet);
+                toast("Copied .mcp.json config");
+              }}
+            >
+              Copy .mcp.json
+            </button>
+            {isConnected ? (
+              <button
+                type="button"
+                className="bridge-mini"
+                onClick={() => {
+                  disconnectBridge();
+                  setOpen(false);
+                }}
+              >
+                Use Sandbox
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="bridge-mini"
+                onClick={() => {
+                  resetSandbox();
+                  setOpen(false);
+                }}
+              >
+                Reset Demos
+              </button>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function ExportMenu({ docName }: { docName: string | null }): ReactElement {
@@ -196,14 +350,20 @@ function ExportMenu({ docName }: { docName: string | null }): ReactElement {
 
 /** The top studio bar: breadcrumb, save status, playback transport, ⌘K command bar, undo/redo, JSON source, Export, and Agent dock. */
 export function Toolbar(): ReactElement {
-  const { area, selection, documents, status, appearance, frame, playing, loop, dock, sourceOpen } = useStudio();
+  const { area, selection, documents, status, appearance, frame, playing, loop, dock, sourceOpen, componentBottomTab } = useStudio();
   const document = selection.doc ? documents[selection.doc] : undefined;
   const areaLabel = area === "components" ? "Components" : area === "animations" ? "Animations" : "Theme";
+  const compTimelines =
+    document?.kind === "component"
+      ? Object.keys(((document.raw.component as { timelines?: object }).timelines) ?? {})
+      : [];
   const componentTimeline =
-    area === "animations" && document?.kind === "component"
-      ? (selection.timeline ?? Object.keys(((document.raw.component as { timelines?: object }).timelines) ?? {})[0] ?? null)
+    (area === "animations" || (area === "components" && componentBottomTab === "timeline")) && document?.kind === "component"
+      ? (selection.timeline && compTimelines.includes(selection.timeline) ? selection.timeline : compTimelines[0] ?? null)
       : null;
-  const isAnimation = area === "animations" && (document?.kind === "animation" || componentTimeline !== null);
+  const isAnimation =
+    (area === "animations" && (document?.kind === "animation" || componentTimeline !== null)) ||
+    (area === "components" && componentBottomTab === "timeline" && componentTimeline !== null);
   const fps = Number(document?.raw.fps ?? 60);
   const durInfo = activeDuration();
   const dirtyCount = status.dirty.length;
@@ -321,31 +481,30 @@ export function Toolbar(): ReactElement {
           <span>JSON</span>
         </button>
 
+        <BridgeMenu />
+
         <ExportMenu docName={document?.name ?? null} />
 
-        <div className="seg" title="Studio & preview appearance">
-          <button className={appearance === "light" ? "on" : ""} onClick={() => update({ appearance: "light" })}>
-            <Icon name="sun" size={12} />
-            <span>Light</span>
-          </button>
-          <button className={appearance === "dark" ? "on" : ""} onClick={() => update({ appearance: "dark" })}>
-            <Icon name="moon" size={12} />
-            <span>Dark</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          className="icon-button"
+          title={`Switch to ${appearance === "light" ? "Dark" : "Light"} appearance`}
+          onClick={() => update({ appearance: appearance === "light" ? "dark" : "light" })}
+        >
+          <Icon name={appearance === "light" ? "sun" : "moon"} size={14} />
+        </button>
 
         <button
           className={`agent${dock.open ? " on" : ""}`}
-          title="Toggle Agent Co-pilot (⌘J)"
+          title="Toggle Agent (⌘J)"
           onClick={() => {
             const next = !dock.open;
             updateDock({ open: next });
             update({ rightTab: next ? "agent" : "design" });
           }}
         >
-          <Icon name="sparkles" size={13} />
           <span>Agent</span>
-          {status.staged.count > 0 ? <span className="agent-badge">{status.staged.count}</span> : <kbd className="agent-kbd">⌘J</kbd>}
+          {status.staged.count > 0 ? <span className="agent-badge">{status.staged.count}</span> : null}
         </button>
       </div>
     </header>

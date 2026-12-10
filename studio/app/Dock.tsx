@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import type { Json, StagedChange, WorkspaceDocument } from "../core/index.js";
 import {
   AgentWidgetCard,
@@ -15,6 +15,7 @@ import { Icon } from "./icons.js";
 import { MarkdownView } from "./markdown.js";
 import { ProviderAuthPanel, ProviderQuickConnect, ProviderTrigger } from "./ProviderAuthPanel.js";
 import {
+  apiUrl,
   createChatThread,
   deleteChatThread,
   exportDocument,
@@ -223,26 +224,25 @@ const SLASH_COMMANDS: SlashCommand[] = [
   { cmd: "/export", label: "Export .agim", desc: "Download the selected document as a .agim file", icon: "download", local: true },
   { cmd: "/dark", label: "Toggle Light / Dark", desc: "Switch Studio appearance instantly", icon: "moon", local: true },
   { cmd: "/render", label: "Render & Audit", desc: "Ask Agent to render and visually critique selection", icon: "sparkles" },
+  { cmd: "/live", label: "Inspect Live App", desc: "Capture the live simulator or connected app and inspect it", icon: "phone" },
   { cmd: "/health", label: "Workspace Health", desc: "Ask Agent to validate every document in workspace", icon: "check" },
-];
-
-const WORKING_PHRASES = [
-  "Sculpting motion…",
-  "Dialing in spring physics…",
-  "Checking Light & Dark…",
-  "Crafting interactive preview…",
-  "Polishing keyframes…",
 ];
 
 function argSummary(input: Json): string {
   if (typeof input !== "object" || input === null || Array.isArray(input)) return "";
   const args = (input as Record<string, Json>).args ?? input;
   if (typeof args !== "object" || args === null || Array.isArray(args)) return "";
-  return Object.entries(args as Record<string, Json>)
-    .filter(([key]) => !["doc", "controls", "items", "variants", "changes", "nextSteps", "actions", "highlights"].includes(key))
-    .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
-    .join(" · ")
-    .slice(0, 100);
+  const scalar = Object.entries(args as Record<string, Json>)
+    .filter(([key, value]) => {
+      if (["doc", "controls", "items", "variants", "changes", "nextSteps", "actions", "highlights", "patch", "keys", "tracks", "constraint", "nodes"].includes(key)) {
+        return false;
+      }
+      return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+    })
+    .slice(0, 3)
+    .map(([key, value]) => `${key}: ${String(value)}`)
+    .join(" · ");
+  return scalar.slice(0, 72);
 }
 
 function friendlyToolName(item: Extract<ChatItem, { kind: "tool" }>): string {
@@ -263,6 +263,8 @@ function friendlyToolName(item: Extract<ChatItem, { kind: "tool" }>): string {
     run_batch: "Run atomic batch",
     apply_patch: "Apply patch",
     render_frame: "Render preview",
+    list_live_apps: "List live apps",
+    inspect_live_app: "Inspect live app",
     present_widget: "Present widget",
     play_on_device: "Send to device",
     run_fixtures: "Run tests",
@@ -349,18 +351,19 @@ function ToolGroupRow({
         <div className="dock-renders-grid">
           {renders.map((tool) => {
             const src = `data:image/png;base64,${tool.image!}`;
-            const label = tool.text || friendlyToolName(tool);
+            const rawLabel = tool.text || friendlyToolName(tool);
+            const label = rawLabel.split("\n")[0] || friendlyToolName(tool);
             return (
               <button
                 key={tool.id}
                 type="button"
                 className="dock-render-card"
-                title="Click to inspect full render"
+                title="Click to inspect full image"
                 onClick={() => onZoomImage(src, label)}
               >
                 <img src={src} alt={label} />
                 <span className="dock-render-cap">
-                  <Icon name="eye" size={11} />
+                  <Icon name={tool.name === "inspect_live_app" ? "phone" : "eye"} size={11} />
                   <span>{label}</span>
                 </span>
               </button>
@@ -399,11 +402,10 @@ function changeVerb(command: string): "added" | "removed" | "updated" {
   return "updated";
 }
 
-function StagedTray({ onApplied }: { onApplied: () => void }): ReactElement | null {
+function StagedTray(): ReactElement | null {
   const { status, dock, area } = useStudio();
   const staged = status.staged;
-  const [open, setOpen] = useState(true);
-  const [burst, setBurst] = useState(false);
+  const [open, setOpen] = useState(false);
 
   if (staged.count === 0) return null;
   const ticked = staged.changes.filter((change) => !dock.unticked.includes(change.id)).length;
@@ -412,23 +414,15 @@ function StagedTray({ onApplied }: { onApplied: () => void }): ReactElement | nu
       unticked: dock.unticked.includes(id) ? dock.unticked.filter((other) => other !== id) : [...dock.unticked, id],
     });
 
-  const handleApply = async () => {
-    setBurst(true);
-    onApplied();
-    await settleAgent(true);
-    window.setTimeout(() => setBurst(false), 750);
-  };
-
   return (
     <div className="dock-staged-tray">
       <div className="dock-staged-head">
         <button type="button" className="dock-staged-toggle" onClick={() => setOpen((o) => !o)}>
-          <span className="dock-staged-count">{staged.count}</span>
-          <span>
-            <b>Staged change{staged.count === 1 ? "" : "s"}</b>
+          <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
+          <span className="dock-staged-summary">
+            <b>{staged.count} staged</b>
             <span className="muted"> · {staged.documents.join(", ")}</span>
           </span>
-          <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
         </button>
         <div className="dock-staged-actions">
           <button type="button" className="dock-btn-ghost" onClick={() => void settleAgent(false)}>
@@ -438,17 +432,9 @@ function StagedTray({ onApplied }: { onApplied: () => void }): ReactElement | nu
             type="button"
             className="dock-btn-apply"
             disabled={ticked === 0}
-            onClick={() => void handleApply()}
+            onClick={() => void settleAgent(true)}
           >
-            <Icon name="check" size={12} />
             {ticked === staged.count ? "Apply" : `Apply ${ticked}/${staged.count}`}
-            {burst ? (
-              <span className="dock-confetti" aria-hidden="true">
-                {Array.from({ length: 10 }, (_, i) => (
-                  <span key={i} className="dock-confetti-bit" style={{ "--i": i } as CSSProperties} />
-                ))}
-              </span>
-            ) : null}
           </button>
         </div>
       </div>
@@ -457,6 +443,7 @@ function StagedTray({ onApplied }: { onApplied: () => void }): ReactElement | nu
         <div className="dock-staged-list">
           {staged.changes.map((change) => {
             const verb = changeVerb(change.command);
+            const summary = argSummary(change.args);
             return (
               <label key={change.id} className="dock-change" onMouseEnter={() => reveal(change, area)}>
                 <input
@@ -469,7 +456,7 @@ function StagedTray({ onApplied }: { onApplied: () => void }): ReactElement | nu
                 </span>
                 <span className="dock-change-copy">
                   <b>{change.label}</b>
-                  {argSummary(change.args) ? <span className="muted"> {argSummary(change.args)}</span> : null}
+                  {summary ? <span className="muted"> · {summary}</span> : null}
                 </span>
               </label>
             );
@@ -485,20 +472,7 @@ function StagedTray({ onApplied }: { onApplied: () => void }): ReactElement | nu
   );
 }
 
-/** Living animated Agimator Orb avatar in the Dock header. */
-function AgentOrb({ state }: { state: "idle" | "working" | "celebrate" }): ReactElement {
-  return (
-    <div className={`dock-orb ${state}`} aria-hidden="true">
-      <span className="dock-orb-ring r1" />
-      <span className="dock-orb-ring r2" />
-      <span className="dock-orb-core">
-        <Icon name="sparkles" size={13} />
-      </span>
-    </div>
-  );
-}
-
-/** Interactive context bar showing target scope (selected doc vs freeform/new), live selection chips & appearance toggle. */
+/** Minimal context bar showing target scope (selected doc vs new/freeform) and active sub-selection. */
 function ContextStrip({
   docObj,
   kind,
@@ -508,7 +482,7 @@ function ContextStrip({
   kind: string;
   onFocusComposer: () => void;
 }): ReactElement {
-  const { selection, appearance, frame, dock } = useStudio();
+  const { selection, frame, dock } = useStudio();
   const detached = dock.scope === "workspace" || !docObj;
   return (
     <div className="dock-context-bar">
@@ -525,37 +499,25 @@ function ContextStrip({
           </button>
           <button
             type="button"
-            className={`dock-scope-btn${detached ? " on new-mode" : ""}`}
+            className={`dock-scope-btn${detached ? " on" : ""}`}
             title="Detach from current document — describe a new component or chat freely"
             onClick={() => {
               updateDock({ scope: "workspace" });
               onFocusComposer();
             }}
           >
-            <Icon name="sparkles" size={11} />
             <span>New</span>
           </button>
         </div>
       ) : (
-        <span className="dock-ctx-chip primary" title={selectionContext("workspace")}>
-          <Icon name="sparkles" size={11} />
-          <span>New / Freeform</span>
+        <span className="dock-ctx-chip" title={selectionContext("workspace")}>
+          <span>New</span>
         </span>
       )}
-      {!detached && selection.part ? <span className="dock-ctx-chip">part · {selection.part}</span> : null}
-      {!detached && selection.node ? <span className="dock-ctx-chip">node · {selection.node}</span> : null}
-      {!detached && selection.state ? <span className="dock-ctx-chip">state · {selection.state}</span> : null}
-      {!detached && docObj && kind === "animation" ? <span className="dock-ctx-chip">f {frame.toFixed(0)}</span> : null}
-      <span className="spacer" />
-      <button
-        type="button"
-        className="dock-ctx-toggle"
-        title="Toggle Light / Dark appearance"
-        onClick={() => update({ appearance: appearance === "light" ? "dark" : "light" })}
-      >
-        <Icon name={appearance === "light" ? "sun" : "moon"} size={11} />
-        {appearance === "light" ? "Light" : "Dark"}
-      </button>
+      {!detached && selection.part ? <span className="dock-ctx-chip">{selection.part}</span> : null}
+      {!detached && selection.node ? <span className="dock-ctx-chip">{selection.node}</span> : null}
+      {!detached && selection.state ? <span className="dock-ctx-chip">{selection.state}</span> : null}
+      {!detached && docObj && kind === "animation" ? <span className="dock-ctx-chip">f{frame.toFixed(0)}</span> : null}
     </div>
   );
 }
@@ -564,12 +526,11 @@ function ContextStrip({
 export function Dock(): ReactElement | null {
   const { dock, selection, documents, theme, appearance, rightTab, area } = useStudio();
   const [pickedProvider, setPickedProvider] = useState<ProviderId | null>(null);
-  const [width, setWidth] = useState(416);
+  const [width, setWidth] = useState(400);
   const [slashIndex, setSlashIndex] = useState(0);
-  const [celebrating, setCelebrating] = useState(false);
-  const [phraseIdx, setPhraseIdx] = useState(0);
   const [lightbox, setLightbox] = useState<{ src: string; label: string } | null>(null);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [capturingLive, setCapturingLive] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [threadsOpen, setThreadsOpen] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -582,6 +543,49 @@ export function Dock(): ReactElement | null {
     const { attachments: added, skipped } = await readImageFiles(files, attachments.length);
     if (added.length > 0) setAttachments((prev) => [...prev, ...added].slice(0, MAX_ATTACHMENTS));
     if (skipped > 0 && added.length === 0) toast(`Only up to ${MAX_ATTACHMENTS} image references can be attached`, "error");
+  };
+
+  const attachLiveCapture = async () => {
+    if (capturingLive) return;
+    if (attachments.length >= MAX_ATTACHMENTS) {
+      toast(`Only up to ${MAX_ATTACHMENTS} image references can be attached`, "error");
+      return;
+    }
+    setCapturingLive(true);
+    try {
+      const response = await fetch(apiUrl("/api/live/capture"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(selection.doc ? { doc: selection.doc } : {}),
+      });
+      const json = (await response.json()) as {
+        ok?: boolean;
+        image?: string;
+        mimeType?: string;
+        targetLabel?: string;
+        error?: string;
+        summary?: string;
+      };
+      if (!response.ok || !json.ok || !json.image) {
+        toast(json.error || json.summary || "No live app or booted simulator found", "error");
+        return;
+      }
+      const mimeType = json.mimeType || "image/png";
+      const label = (json.targetLabel || "Live app").replace(/[^\w.\-() ]+/g, "").trim() || "Live app";
+      const att: ChatAttachment = {
+        id: `live_${Date.now().toString(36)}`,
+        name: `${label}.png`,
+        mimeType,
+        dataUrl: `data:${mimeType};base64,${json.image}`,
+      };
+      setAttachments((prev) => [...prev, att].slice(0, MAX_ATTACHMENTS));
+      toast(`Captured ${label}`);
+      textareaRef.current?.focus();
+    } catch {
+      toast("Couldn't capture live app", "error");
+    } finally {
+      setCapturingLive(false);
+    }
   };
 
   const draft = dock.draft;
@@ -617,12 +621,6 @@ export function Dock(): ReactElement | null {
   useEffect(() => {
     if (dock.open && dock.draft) textareaRef.current?.focus();
   }, [dock.open, dock.draft]);
-
-  useEffect(() => {
-    if (!dock.busy) return;
-    const id = window.setInterval(() => setPhraseIdx((i) => (i + 1) % WORKING_PHRASES.length), 2400);
-    return () => window.clearInterval(id);
-  }, [dock.busy]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -693,6 +691,14 @@ export function Dock(): ReactElement | null {
       dispatchPrompt("Render the current selection in Light and Dark mode, critique what you see, and send a preview + suggestions widget.");
       return true;
     }
+    if (clean === "/live") {
+      dispatchPrompt(
+        docObj
+          ? `Inspect the live app using inspect_live_app (focusing on "${docObj.name}") and tell me what you see on screen and whether anything looks off.`
+          : "Inspect the live app using inspect_live_app and tell me what you see on screen.",
+      );
+      return true;
+    }
     if (clean === "/health") {
       dispatchPrompt("Run workspace_health across every document and send a summary widget with the findings.");
       return true;
@@ -734,65 +740,22 @@ export function Dock(): ReactElement | null {
     window.addEventListener("pointerup", up);
   };
 
-  const triggerCelebrate = () => {
-    setCelebrating(true);
-    window.setTimeout(() => setCelebrating(false), 1100);
-  };
-
-  const orbState = dock.busy ? "working" : celebrating ? "celebrate" : "idle";
-  const starters = STARTERS[effectiveKind] ?? STARTERS.none!;
+  const starters = (STARTERS[effectiveKind] ?? STARTERS.none!).slice(0, 3);
 
   return (
     <aside className="dock dock-v2" style={{ "--dock-w": `${width}px` } as CSSProperties}>
       <div className="dock-resize-handle" title="Drag to resize Agent Dock" onPointerDown={startResize} />
       <RightTabs />
 
-      {/* Living Animated Header */}
+      {/* Compact Header */}
       <div className="dock-head">
-        <AgentOrb state={orbState} />
-        <div className="dock-title">
-          <div className="dock-title-row">
-            <b>Agent Co-pilot</b>
-            <span className={`dock-status-pill${dock.busy ? " busy" : dock.available ? " live" : " mcp"}`}>
-              <span className="dock-status-dot" />
-              {dock.busy ? "Creating" : dock.available ? (dock.providerLabel ?? "Ready") : "Sign in"}
-            </span>
-          </div>
-          <span className="dock-subtitle">
-            {dock.available
-              ? `${dock.providerLabel ?? "Agent"} · ${dock.method === "account" ? "Account" : "API key"}`
-              : "Connect Claude, ChatGPT, or Google"}
-          </span>
-        </div>
+        <b className="dock-head-label">Agent</b>
+        <ProviderTrigger compact />
         <span className="spacer" />
         <button
           type="button"
-          className="dock-head-btn"
-          title="Drop a live interactive preview widget"
-          onClick={() => void spawnWidget("preview")}
-        >
-          <Icon name="eye" size={13} />
-        </button>
-        <button
-          type="button"
-          className="dock-head-btn"
-          title="Open Feel & Param Tuner widget"
-          onClick={() => void spawnWidget("tweak")}
-        >
-          <Icon name="sliders" size={13} />
-        </button>
-        <button
-          type="button"
-          className="dock-head-btn"
-          title="New component or animation with Agent (⌘N)"
-          onClick={() => openPalette("document.create", { kind: area === "animations" ? "animation" : "component" })}
-        >
-          <Icon name="plus" size={13} />
-        </button>
-        <button
-          type="button"
           className={`dock-head-btn${threadsOpen ? " on" : ""}`}
-          title="Saved chat threads"
+          title="Chat history"
           onClick={() => setThreadsOpen((open) => !open)}
         >
           <Icon name="messages" size={13} />
@@ -800,18 +763,18 @@ export function Dock(): ReactElement | null {
         <button
           type="button"
           className="dock-head-btn"
-          title="Start a new chat thread (keeps previous chats)"
+          title="New chat"
           onClick={() => {
             setThreadsOpen(false);
             void createChatThread();
           }}
         >
-          <Icon name="refresh" size={13} />
+          <Icon name="plus" size={13} />
         </button>
         <button
           type="button"
           className="dock-head-btn"
-          title="Close Agent Dock (⌘J)"
+          title="Close Agent (⌘J)"
           onClick={() => updateDock({ open: false })}
         >
           <Icon name="close" size={13} />
@@ -892,11 +855,6 @@ export function Dock(): ReactElement | null {
         </div>
       ) : null}
 
-      {/* Multi-Provider Switcher Bar */}
-      <div className="dock-provider-bar">
-        <ProviderTrigger />
-      </div>
-
       {dock.authOpen ? (
         <ProviderAuthPanel
           initialProvider={pickedProvider}
@@ -907,7 +865,7 @@ export function Dock(): ReactElement | null {
         />
       ) : null}
 
-      {/* Live Context Strip */}
+      {/* Minimal Context Strip */}
       <ContextStrip docObj={docObj} kind={kind} onFocusComposer={() => textareaRef.current?.focus()} />
 
       {/* Scrollable Chat & Interactive Widget Stream */}
@@ -916,82 +874,27 @@ export function Dock(): ReactElement | null {
         {dock.items.length === 0 ? (
           <div className="dock-empty">
             <div className="dock-hero">
-              <div className="dock-hero-emblem" aria-hidden="true">
-                <span className="hero-ring h1" />
-                <span className="hero-ring h2" />
-                <span className="hero-dot d1" />
-                <span className="hero-dot d2" />
-                <span className="hero-core"><Icon name="sparkles" size={19} /></span>
-              </div>
-              <h3>{isDetached ? "Build something new" : `Co-create on ${docObj!.name}`}</h3>
+              <h3>{isDetached ? "Start something new" : docObj!.name}</h3>
               <p>
                 {isDetached
-                  ? "Describe any component, 2D animation, or 3D scene from scratch — not tied to what's currently open on the canvas."
-                  : "Trigger animations right in chat, tune springs with live sliders, compare variants, and apply staged changes in one click."}
+                  ? "Describe a component, 2D animation, or 3D scene to create."
+                  : "Ask for edits, tune feel, or type / for preview widgets."}
               </p>
-
-              {/* 1-Click Live Widget / Creation Launcher */}
-              {isDetached ? (
-                <div className="dock-widget-pills">
-                  <button
-                    type="button"
-                    className="dock-wpill purple"
-                    onClick={() => openPalette("document.create", { kind: "component" })}
-                  >
-                    <Icon name="components" size={10} /> New Component
-                  </button>
-                  <button
-                    type="button"
-                    className="dock-wpill blue"
-                    onClick={() => openPalette("document.create", { kind: "animation" })}
-                  >
-                    <Icon name="animations" size={10} /> 2D Animation
-                  </button>
-                  <button
-                    type="button"
-                    className="dock-wpill pink"
-                    onClick={() => openPalette("document.create", { kind: "scene3d" })}
-                  >
-                    <Icon name="cube" size={10} /> 3D Scene
-                  </button>
-                  <button type="button" className="dock-wpill orange" onClick={() => void spawnWidget("palette")}>
-                    <Icon name="palette" size={10} /> Palette
-                  </button>
-                </div>
-              ) : (
-                <div className="dock-widget-pills">
-                  <button type="button" className="dock-wpill purple" onClick={() => void spawnWidget("preview")}>
-                    <Icon name="play" size={10} /> Live Preview
-                  </button>
-                  <button type="button" className="dock-wpill blue" onClick={() => void spawnWidget("tweak")}>
-                    <Icon name="sliders" size={10} /> Feel Tuner
-                  </button>
-                  <button type="button" className="dock-wpill pink" onClick={() => void spawnWidget("compare")}>
-                    <Icon name="compare" size={10} /> Compare
-                  </button>
-                  <button type="button" className="dock-wpill orange" onClick={() => void spawnWidget("palette")}>
-                    <Icon name="palette" size={10} /> Palette
-                  </button>
-                </div>
-              )}
             </div>
 
             <div className="dock-starters">
-              <div className="dock-section-label">TRY ASKING</div>
-              {starters.map((card, idx) => (
+              {starters.map((card) => (
                 <button
                   key={card.label}
                   type="button"
-                  className={`dock-starter accent-${card.accent}`}
-                  style={{ "--stagger": idx } as CSSProperties}
+                  className="dock-starter"
                   onClick={() => dispatchPrompt(card.prompt)}
                 >
-                  <span className="dock-starter-icon"><Icon name={card.icon} size={14} /></span>
                   <span className="dock-starter-copy">
                     <b>{card.label}</b>
                     <span>{card.desc}</span>
                   </span>
-                  <Icon name="chevronRight" size={13} />
+                  <Icon name="chevronRight" size={12} />
                 </button>
               ))}
             </div>
@@ -1011,15 +914,13 @@ export function Dock(): ReactElement | null {
               const item = entry.item;
               if (item.kind === "user") {
                 return (
-                  <div key={`u-${entry.index}`} className={`dock-user dock-slide-user${item.steer ? " steered" : ""}`}>
+                  <div key={`u-${entry.index}`} className={`dock-user${item.steer ? " steered" : ""}`}>
                     {item.steer ? (
-                      <span className="dock-steer-tag">
-                        <Icon name="zap" size={9} /> Steered live
-                      </span>
+                      <span className="dock-steer-tag">Steered</span>
                     ) : null}
                     <div className="bubble" title={`Context: ${item.context}`}>
                       {item.attachments && item.attachments.length > 0 ? (
-                        <div className="dock-user-attachments">
+                        <div className={`dock-user-attachments${item.attachments.length === 1 ? " single" : ""}`}>
                           {item.attachments.map((att) => (
                             <button
                               key={att.id}
@@ -1034,44 +935,49 @@ export function Dock(): ReactElement | null {
                         </div>
                       ) : null}
                       <span>{item.text}</span>
-                      <svg className="bubble-tail" viewBox="0 0 12 16" aria-hidden="true">
-                        <path d="M0 0 L0 12.2 C3.2 14.8 7.5 16 11.6 15.6 C8.1 13.7 6.5 10.6 6.5 6.4 L6.5 0 Z" fill="currentColor" />
-                      </svg>
                     </div>
                   </div>
                 );
               }
               if (item.kind === "assistant") {
                 return (
-                  <div key={`a-${entry.index}`} className="dock-assistant dock-slide-agent">
-                    <div className="dock-assistant-badge"><Icon name="sparkles" size={10} /></div>
+                  <div key={`a-${entry.index}`} className="dock-assistant">
                     <RichText text={item.text} docNames={docNames} />
                   </div>
                 );
               }
               if (item.kind === "widget") {
                 return (
-                  <div key={item.id} className="dock-widget-slot dock-widget-pop">
+                  <div key={item.id} className="dock-widget-slot">
                     <AgentWidgetCard widget={item.widget} />
                   </div>
                 );
               }
+              const needsGoogleConfig =
+                item.text.includes("Google Cloud Project ID") || item.text.includes("Google AI Studio API key");
               return (
-                <div key={`e-${entry.index}`} className="dock-error dock-animate-in">
-                  {item.text}
+                <div key={`e-${entry.index}`} className="dock-error">
+                  <div>{item.text}</div>
+                  {needsGoogleConfig ? (
+                    <button
+                      type="button"
+                      className="dock-error-action"
+                      onClick={() => {
+                        setPickedProvider("google");
+                        updateDock({ authOpen: true });
+                      }}
+                    >
+                      Open Google settings
+                    </button>
+                  ) : null}
                 </div>
               );
             })}
 
             {dock.busy ? (
-              <div className="dock-thinking dock-animate-in">
-                <div className="dock-wave" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                  <span />
-                </div>
-                <span>{WORKING_PHRASES[phraseIdx]}</span>
+              <div className="dock-thinking">
+                <span className="dock-spinner" aria-hidden="true" />
+                <span>Working…</span>
               </div>
             ) : null}
           </>
@@ -1079,26 +985,8 @@ export function Dock(): ReactElement | null {
         </div>
       </div>
 
-      {/* Floating Staged Changes Tray */}
-      <StagedTray onApplied={triggerCelebrate} />
-
-      {/* Contextual Quick Widget Strip when conversation is active */}
-      {dock.items.length > 0 && !dock.busy ? (
-        <div className="dock-quick-strip">
-          <button type="button" className="dock-qchip" onClick={() => void spawnWidget("preview")}>
-            <Icon name="play" size={10} /> Live preview
-          </button>
-          <button type="button" className="dock-qchip" onClick={() => void spawnWidget("tweak")}>
-            <Icon name="sliders" size={10} /> Tune feel
-          </button>
-          <button type="button" className="dock-qchip" onClick={() => void spawnWidget("suggest")}>
-            <Icon name="wand" size={10} /> Ideas
-          </button>
-          <button type="button" className="dock-qchip" onClick={() => void spawnWidget("compare")}>
-            <Icon name="compare" size={10} /> Compare
-          </button>
-        </div>
-      ) : null}
+      {/* Collapsible Staged Changes Bar */}
+      <StagedTray />
 
       {/* Composer or Multi-Provider Quick Connect */}
       {dock.available ? (
@@ -1165,10 +1053,10 @@ export function Dock(): ReactElement | null {
               value={draft}
               placeholder={
                 dock.busy
-                  ? "Steer the agent while it works… (Enter to redirect)"
+                  ? "Steer the agent… (Enter)"
                   : isDetached
-                    ? "Describe a new component, animation, or 3D scene… (paste ⌘V or drop image)"
-                    : `Describe a change for ${docObj?.name ?? "anything"}, paste a ref, or type /…`
+                    ? "Describe a component, animation, or 3D scene…"
+                    : `Ask about ${docObj?.name ?? "anything"} or type /…`
               }
               onChange={(event) => setDraft(event.target.value)}
               onPaste={(event) => {
@@ -1213,17 +1101,6 @@ export function Dock(): ReactElement | null {
               }}
             />
             <div className="dock-composer-bar">
-              <button
-                type="button"
-                className="dock-bar-pill"
-                title="Open slash commands"
-                onClick={() => {
-                  setDraft("/");
-                  textareaRef.current?.focus();
-                }}
-              >
-                <span>/</span> Widgets
-              </button>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -1242,8 +1119,29 @@ export function Dock(): ReactElement | null {
                 title="Attach reference image (or paste ⌘V / drag & drop)"
                 onClick={() => fileInputRef.current?.click()}
               >
-                <Icon name="image" size={11} />
-                <span>{attachments.length > 0 ? `Ref (${attachments.length})` : "Image"}</span>
+                <Icon name="image" size={12} />
+                {attachments.length > 0 ? <span>{attachments.length}</span> : null}
+              </button>
+              <button
+                type="button"
+                className={`dock-bar-pill${capturingLive ? " on" : ""}`}
+                disabled={capturingLive}
+                title="Capture live app / simulator screenshot"
+                onClick={() => void attachLiveCapture()}
+              >
+                <Icon name="phone" size={12} />
+                {capturingLive ? <span>…</span> : null}
+              </button>
+              <button
+                type="button"
+                className="dock-bar-pill"
+                title="Commands & widgets (/)"
+                onClick={() => {
+                  setDraft("/");
+                  textareaRef.current?.focus();
+                }}
+              >
+                <span>/</span>
               </button>
               <span className="spacer" />
               {dock.busy ? (

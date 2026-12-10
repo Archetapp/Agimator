@@ -38,6 +38,10 @@ function swiftPropLiteral(name: string, prop: RawProp): string {
       return String(prop.default ?? false);
     case "enum":
       return `.${swiftIdent(String(prop.default ?? prop.values?.[0] ?? "default"))}`;
+    case "list": {
+      const items = Array.isArray(prop.default) ? prop.default : [];
+      return `[${items.map((item) => `.${swiftIdent(String(item))}`).join(", ")}]`;
+    }
   }
 }
 
@@ -51,6 +55,8 @@ function tsPropLiteral(name: string, prop: RawProp): string {
       return String(Boolean(prop.default ?? false));
     case "enum":
       return JSON.stringify(prop.default ?? prop.values?.[0] ?? "");
+    case "list":
+      return JSON.stringify(Array.isArray(prop.default) ? prop.default : []);
   }
 }
 
@@ -64,6 +70,10 @@ function kotlinPropLiteral(name: string, prop: RawProp): string {
       return String(Boolean(prop.default ?? false));
     case "enum":
       return `${typeName(name)}.${kotlinEntry(String(prop.default ?? prop.values?.[0] ?? "default"))}`;
+    case "list": {
+      const items = Array.isArray(prop.default) ? prop.default : [];
+      return items.length === 0 ? "emptyList()" : `listOf(${items.map((item) => `${typeName(name)}.${kotlinEntry(String(item))}`).join(", ")})`;
+    }
   }
 }
 

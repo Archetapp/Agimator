@@ -12,6 +12,7 @@ import {
   prepareComponentTimeline,
   resolveProps,
   sampleComponentTimeline,
+  type PropValue,
   type RawComponent,
 } from "../src/index.js";
 
@@ -24,9 +25,9 @@ const measure = (text: string, style: string, maxWidth: number): [number, number
   if (width <= maxWidth) return [width, lineHeight];
   return [maxWidth, Math.ceil(width / maxWidth) * lineHeight];
 };
-const looks = (raw: RawComponent, props: Record<string, string | number | boolean>, state: string) =>
+const looks = (raw: RawComponent, props: Record<string, PropValue>, state: string) =>
   componentLooks(raw, resolveProps(raw, props), state, () => [0, 0, 0, 1], APP_THEME);
-const layout = (raw: RawComponent, props: Record<string, string | number | boolean>, size: [number, number]) =>
+const layout = (raw: RawComponent, props: Record<string, PropValue>, size: [number, number]) =>
   layoutComponent(raw, props, size, measure, APP_THEME);
 const transition = (raw: RawComponent, from: string, to: string, fps: number) =>
   componentTransition(raw, from, to, fps, APP_THEME);

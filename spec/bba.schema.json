@@ -223,14 +223,16 @@
                   "text",
                   "number",
                   "bool",
-                  "enum"
+                  "enum",
+                  "list"
                 ]
               },
               "default": {
                 "type": [
                   "string",
                   "number",
-                  "boolean"
+                  "boolean",
+                  "array"
                 ]
               },
               "values": {
@@ -765,8 +767,32 @@
               "rect",
               "ellipse",
               "path",
-              "text"
+              "text",
+              "image"
             ]
+          },
+          "present": {
+            "$ref": "#/$defs/scalar"
+          },
+          "repeat": {
+            "type": "object",
+            "required": [
+              "count"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "from": {
+                "type": "integer"
+              },
+              "as": {
+                "$ref": "#/$defs/identifier"
+              }
+            },
+            "additionalProperties": false
           },
           "children": {
             "$ref": "#/$defs/componentParts"

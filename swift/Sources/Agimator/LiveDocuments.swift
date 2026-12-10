@@ -23,6 +23,13 @@ public final class BBALiveDocuments: @unchecked Sendable {
     shared.lock.unlock()
   }
 
+  /// Names of every document currently overridden in `BBALiveDocuments`.
+  public static func names() -> [String] {
+    shared.lock.lock()
+    defer { shared.lock.unlock() }
+    return shared.documents.keys.sorted()
+  }
+
   /// Drops every live copy, so generated code reads its bundled files again.
   public static func clear() {
     shared.lock.lock()

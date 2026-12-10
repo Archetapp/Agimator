@@ -1,6 +1,13 @@
 import { checkTheme } from "../../web/src/index.js";
 import { CommandError, Workspace, createRegistry, validateWidget, type AgentWidget, type Json, type JsonObject, type StagedSummary, type WorkspaceDocument } from "../../studio/core/index.js";
 import { loadWorkspace, saveDocuments, saveTheme } from "../../studio/core/files.js";
+import {
+  captureLiveApp,
+  discoverHostDevices,
+  type LiveAppsStatus,
+  type LiveCaptureOptions,
+  type LiveCaptureResult,
+} from "./live-app.js";
 
 /** Where the editor server listens; agents' changes go there while it runs. */
 export const EDITOR_URL = process.env.BBA_EDITOR_URL ?? "http://127.0.0.1:4142";
@@ -135,6 +142,36 @@ export class AgentBackend {
     if (!ok) return String(json.error ?? "Couldn't send");
     const listeners = Number(json.listeners);
     return listeners === 0 ? "Sent, but no device is listening. Open the AnimatorPlayground or a Brainblast DEBUG build with the live link." : `Sent ${doc} to ${listeners} listening device(s); they use it on their next play.`;
+  }
+
+  async liveApps(): Promise<LiveAppsStatus> {
+    if ((await this.mode()) === "editor") {
+      try {
+        const response = await fetch(`${EDITOR_URL}/api/live/apps`, { signal: AbortSignal.timeout(6000) });
+        if (response.ok) return (await response.json()) as LiveAppsStatus;
+      } catch {
+        // Fall through to local host discovery
+      }
+    }
+    const { simulators, android } = await discoverHostDevices();
+    return { listeners: 0, clients: [], simulators, android };
+  }
+
+  async captureLiveApp(options: LiveCaptureOptions = {}): Promise<LiveCaptureResult> {
+    if ((await this.mode()) === "editor") {
+      try {
+        const response = await fetch(`${EDITOR_URL}/api/live/capture`, {
+          method: "POST",
+          body: JSON.stringify(options),
+          signal: AbortSignal.timeout(15_000),
+        });
+        const json = (await response.json()) as LiveCaptureResult;
+        if (json && typeof json.summary === "string") return json;
+      } catch {
+        // Fall through to direct local host simulator/emulator capture
+      }
+    }
+    return captureLiveApp(null, options);
   }
 
   async presentWidget(raw: unknown): Promise<AgentRun> {

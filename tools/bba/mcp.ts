@@ -1,10 +1,11 @@
 import { createInterface } from "node:readline";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Json } from "../../studio/core/index.js";
 import { AgentBackend } from "./mcp-backend.js";
-import { INSTRUCTIONS, TOOLS } from "./mcp-tools.js";
+import { INSTRUCTIONS, PROMPTS, TOOLS } from "./mcp-tools.js";
 import { closeRenderer } from "./render-frame.js";
 
 interface Message {
@@ -32,7 +33,7 @@ async function handle(message: Message, backend: AgentBackend, root: string, ver
       const requested = String(params.protocolVersion ?? "");
       return reply(id, {
         protocolVersion: SUPPORTED_VERSIONS.includes(requested) ? requested : SUPPORTED_VERSIONS[0],
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, prompts: {} },
         serverInfo: { name: "agimator", version },
         instructions: INSTRUCTIONS,
       });
@@ -50,6 +51,16 @@ async function handle(message: Message, backend: AgentBackend, root: string, ver
         return reply(id, { content: [{ type: "text", text: `Failed: ${(error as Error).message}` }], isError: true });
       }
     }
+    case "prompts/list":
+      return reply(id, { prompts: PROMPTS.map(({ name, description, arguments: args }) => ({ name, description, ...(args ? { arguments: args } : {}) })) });
+    case "prompts/get": {
+      const prompt = PROMPTS.find((candidate) => candidate.name === params.name);
+      if (!prompt) return fail(id, -32602, `Unknown prompt ${String(params.name)}`);
+      const rawArgs = (params.arguments ?? {}) as Record<string, unknown>;
+      const stringArgs: Record<string, string> = {};
+      for (const [k, v] of Object.entries(rawArgs)) stringArgs[k] = String(v ?? "");
+      return reply(id, { description: prompt.description, messages: prompt.messages(stringArgs) });
+    }
     default:
       return fail(id, -32601, `Method not found: ${String(method)}`);
   }
@@ -62,7 +73,8 @@ async function handle(message: Message, backend: AgentBackend, root: string, ver
  */
 export function startMcp(root: string): void {
   const backend = new AgentBackend(root);
-  const version = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string }).version;
+  const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const version = (JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")) as { version: string }).version;
   const lines = createInterface({ input: process.stdin });
   let queue = Promise.resolve();
   lines.on("line", (line) => {
