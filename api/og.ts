@@ -4,8 +4,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { Resvg } from "@resvg/resvg-js";
-import { decodeSharePayload } from "../studio/app/share-link.js";
+import { decodeSharePayload, type SharePayload } from "../studio/app/share-link.js";
 import { renderDefaultOgSvg, renderShareOgSvg } from "../tools/bba/og-render.js";
+import { loadSharePayloadById, SHARE_ID_RE } from "./_share-store.js";
 
 const MAX_TOKEN_LENGTH = 32_000;
 
@@ -47,15 +48,29 @@ export function rasterizeOgSvg(svg: string): Uint8Array {
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? "/", "https://agimator.com");
+  const id = url.searchParams.get("id")?.trim() ?? "";
   const token = url.searchParams.get("share")?.trim() ?? "";
   const format = url.searchParams.get("format");
 
+  let payload: SharePayload | null = null;
+  if (id && SHARE_ID_RE.test(id)) {
+    try {
+      payload = await loadSharePayloadById(id);
+    } catch {
+      payload = null;
+    }
+  } else if (token && token.length <= MAX_TOKEN_LENGTH) {
+    try {
+      payload = await decodeSharePayload(token);
+    } catch {
+      payload = null;
+    }
+  }
+
   let svg: string;
   let hasValidShare = false;
-
-  if (token && token.length <= MAX_TOKEN_LENGTH) {
+  if (payload) {
     try {
-      const payload = await decodeSharePayload(token);
       svg = renderShareOgSvg(payload, { deflate: deflateSync });
       hasValidShare = true;
     } catch {

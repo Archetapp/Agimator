@@ -80,6 +80,7 @@
     "@types/node": "^22.10.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@vercel/blob": "^2.9.0",
     "esbuild": "^0.24.0",
     "puppeteer-core": "^24.43.1",
     "react": "^19.3.1",

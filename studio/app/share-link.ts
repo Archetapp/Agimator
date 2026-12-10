@@ -1,7 +1,9 @@
 import { checkDocument, checkTheme, type Appearance } from "../../web/src/index.js";
 import type { JsonObject, WorkspaceDocument } from "../core/index.js";
 
-export const HOSTED_STUDIO_URL = "https://agimator.com/studio";
+export const HOSTED_ORIGIN = "https://agimator.com";
+export const HOSTED_STUDIO_URL = `${HOSTED_ORIGIN}/studio`;
+export const SHARE_ID_PATTERN = /^[a-zA-Z0-9_-]{6,24}$/;
 
 export interface SharePayload {
   v: 1;
@@ -145,6 +147,89 @@ export async function decodeSharePayload(token: string): Promise<SharePayload> {
   }
 
   return obj;
+}
+
+/** Extracts a short share ID from `/s/<id>` or `?id=<id>`. */
+export function extractShareId(locationLike: { pathname?: string; search?: string }): string | null {
+  const pathname = locationLike.pathname ?? "";
+  const pathMatch = pathname.match(/^\/s\/([a-zA-Z0-9_-]{6,24})\/?$/);
+  if (pathMatch?.[1]) return pathMatch[1];
+  const search = locationLike.search ?? "";
+  if (search) {
+    const id = new URLSearchParams(search).get("id")?.trim() ?? "";
+    if (SHARE_ID_PATTERN.test(id)) return id;
+  }
+  return null;
+}
+
+/** Validates an untrusted object as a SharePayload. */
+export function assertValidSharePayload(parsed: unknown): SharePayload {
+  if (!parsed || typeof parsed !== "object" || (parsed as { v?: unknown }).v !== 1) {
+    throw new Error("Unsupported share link version");
+  }
+  const obj = parsed as SharePayload;
+  if (!obj.doc || typeof obj.doc.name !== "string" || (obj.doc.kind !== "component" && obj.doc.kind !== "animation") || !obj.doc.raw || typeof obj.doc.raw !== "object") {
+    throw new Error("Shared link is missing a valid .agim document");
+  }
+  const docCheck = checkDocument(obj.doc.raw);
+  if (docCheck.issues.length > 0) {
+    throw new Error(`Shared document "${obj.doc.name}" failed validation: ${docCheck.issues[0]!.message}`);
+  }
+  if (obj.theme) {
+    const themeCheck = checkTheme(obj.theme);
+    if (themeCheck.issues.length > 0) {
+      throw new Error(`Shared theme failed validation: ${themeCheck.issues[0]!.message}`);
+    }
+  }
+  return obj;
+}
+
+/**
+ * Mints a short hosted share URL (`https://agimator.com/s/<id>`) via `/api/share`.
+ * Returns `null` if the endpoint is unreachable or Blob storage is not configured so
+ * callers can transparently fall back to inline `?share=` / `#share=` URLs.
+ */
+export async function createShortShareUrl(
+  payload: SharePayload,
+  apiOrigin = HOSTED_ORIGIN,
+): Promise<{ id: string; url: string } | null> {
+  if (typeof fetch !== "function") return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`${apiOrigin.replace(/\/$/, "")}/api/share`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ payload }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { id?: unknown; url?: unknown };
+    if (typeof data.id === "string" && typeof data.url === "string" && SHARE_ID_PATTERN.test(data.id)) {
+      return { id: data.id, url: data.url };
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Loads a stored short-link SharePayload from server bootstrap or `/api/share?id=...`. */
+export async function fetchShortSharePayload(id: string, apiOrigin = ""): Promise<SharePayload> {
+  if (typeof window !== "undefined") {
+    const preloaded = (window as unknown as { __AGIMATOR_SHARE__?: unknown }).__AGIMATOR_SHARE__;
+    if (preloaded) {
+      return assertValidSharePayload(preloaded);
+    }
+  }
+  const base = apiOrigin ? apiOrigin.replace(/\/$/, "") : "";
+  const res = await fetch(`${base}/api/share?id=${encodeURIComponent(id)}`);
+  if (!res.ok) {
+    throw new Error(res.status === 404 ? "This shared link was not found" : `Couldn't load shared link (${res.status})`);
+  }
+  return assertValidSharePayload(await res.json());
 }
 
 /** Extracts the `share` token from either `#share=...` (preferred) or `?share=...`. */

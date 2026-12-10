@@ -226,7 +226,8 @@ function BridgeMenu(): ReactElement | null {
 function ShareMenu({ docName }: { docName: string | null }): ReactElement {
   const [open, setOpen] = useState(false);
   const [includeTheme, setIncludeTheme] = useState(true);
-  const [prepared, setPrepared] = useState<{ hostedUrl: string; localUrl: string; previewSrc: string | null } | null>(null);
+  const [prepared, setPrepared] = useState<{ hostedUrl: string; hostedShort: boolean; localUrl: string; previewSrc: string | null } | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const [copiedTarget, setCopiedTarget] = useState<"hosted" | "local" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -260,23 +261,37 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
     let cancelled = false;
     setError(null);
     setCopiedTarget(null);
-    void Promise.all([
-      createShareLink({ doc: docName, includeTheme, hosted: true, copy: false }),
-      createShareLink({ doc: docName, includeTheme, hosted: false, copy: false }),
-    ]).then(([hostedRes, localRes]) => {
-      if (cancelled) return;
-      if (hostedRes && localRes) {
-        let previewSrc: string | null = null;
-        try {
-          const svg = renderShareOgSvg(hostedRes.payload, { rasterScale: 0.5 });
-          previewSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-        } catch {
-          previewSrc = null;
-        }
-        setPrepared({ hostedUrl: hostedRes.url, localUrl: localRes.url, previewSrc });
-      } else {
-        setError("Couldn't encode this document into a share link.");
+    setPreparing(true);
+    // Build local inline link + thumbnail preview first so the preview appears instantly while short URL mints
+    void createShareLink({ doc: docName, includeTheme, hosted: false, copy: false }).then((localRes) => {
+      if (cancelled || !localRes) return;
+      let previewSrc: string | null = null;
+      try {
+        const svg = renderShareOgSvg(localRes.payload, { rasterScale: 0.5 });
+        previewSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      } catch {
+        previewSrc = null;
       }
+      setPrepared((prev) => ({
+        hostedUrl: prev?.hostedUrl ?? "",
+        hostedShort: prev?.hostedShort ?? false,
+        localUrl: localRes.url,
+        previewSrc,
+      }));
+      void createShareLink({ doc: docName, includeTheme, hosted: true, copy: false }).then((hostedRes) => {
+        if (cancelled) return;
+        setPreparing(false);
+        if (hostedRes) {
+          setPrepared({
+            hostedUrl: hostedRes.url,
+            hostedShort: hostedRes.short,
+            localUrl: localRes.url,
+            previewSrc,
+          });
+        } else {
+          setError("Couldn't encode this document into a share link.");
+        }
+      });
     });
     return () => {
       cancelled = true;
@@ -297,6 +312,7 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
       url = res.url;
       setPrepared((prev) => ({
         hostedUrl: hosted ? res.url : (prev?.hostedUrl ?? res.url),
+        hostedShort: hosted ? res.short : (prev?.hostedShort ?? false),
         localUrl: hosted ? (prev?.localUrl ?? res.url) : res.url,
         previewSrc: prev?.previewSrc ?? null,
       }));
@@ -332,7 +348,7 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
         <div className="export-pop bridge-pop" role="dialog" aria-label="Share Studio playground link">
           <div className="export-section">Shareable Playground Link</div>
           <p className="bridge-copy">
-            Embeds <b>{docName}</b> directly in a compressed URL — zero server storage, live preview thumbnail, instant review at <code>agimator.com/studio</code>.
+            Shares <b>{docName}</b> with a live thumbnail preview and instant browser playground at <code>agimator.com</code>.
           </p>
           {prepared?.previewSrc ? (
             <div
@@ -403,9 +419,15 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
               </div>
               <span className="note" style={{ fontSize: 10 }}>
                 {copiedTarget ? "Copied to clipboard · " : ""}
-                {activeUrl.length.toLocaleString()} chars compressed
+                {copiedTarget !== "local" && prepared?.hostedShort
+                  ? `Short link · ${activeUrl.length} chars · X & iMessage ready`
+                  : `${activeUrl.length.toLocaleString()} chars compressed`}
               </span>
             </div>
+          ) : preparing ? (
+            <span className="note" style={{ fontSize: 10, marginTop: 8, display: "block" }}>
+              Creating short link…
+            </span>
           ) : null}
         </div>
       ) : null}

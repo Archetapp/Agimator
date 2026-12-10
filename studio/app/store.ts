@@ -8,7 +8,19 @@ import { swiftUIWrapperSource } from "../../tools/bba/codegen-swiftui.js";
 import { formatDocumentText } from "../../tools/bba/format.js";
 import { BrowserSandbox } from "./browser-sandbox.js";
 import { revealPartProps } from "./component-preview.js";
-import { buildShareUrl, decodeSharePayload, encodeSharePayload, extractShareToken, HOSTED_STUDIO_URL, pruneThemeForDocument, type SharePayload } from "./share-link.js";
+import {
+  buildShareUrl,
+  createShortShareUrl,
+  decodeSharePayload,
+  encodeSharePayload,
+  extractShareId,
+  extractShareToken,
+  fetchShortSharePayload,
+  HOSTED_ORIGIN,
+  HOSTED_STUDIO_URL,
+  pruneThemeForDocument,
+  type SharePayload,
+} from "./share-link.js";
 
 /** Where Studio's workspace & MCP bridge live: same-origin local server, connected loopback bridge (from agimator.com/studio), or in-browser sandbox. */
 export interface BridgeConnection {
@@ -1027,12 +1039,15 @@ function enterSandboxMode(bridgeUrl: string, error: string | null = null): void 
 export async function load(): Promise<void> {
   const bridgeUrl = state.connection.url || DEFAULT_BRIDGE_URL;
 
-  // 0. If a shareable playground link (#share=... or ?share=...) is present, boot straight into it
+  // 0. If a shared playground link (`/s/<id>`, `?id=...`, `#share=...`, or `?share=...`) is present, boot straight into it
   if (typeof window !== "undefined") {
-    const shareToken = extractShareToken(window.location);
-    if (shareToken) {
+    const shareId = extractShareId(window.location);
+    const shareToken = shareId ? null : extractShareToken(window.location);
+    if (shareId || shareToken) {
       try {
-        const shared = await decodeSharePayload(shareToken);
+        const shared = shareId
+          ? await fetchShortSharePayload(shareId)
+          : await decodeSharePayload(shareToken!);
         apiBase = "";
         const snap = getSandbox().loadSharedDocument(shared.doc, shared.theme);
         applyLoadedSnapshot(snap, { mode: "sandbox", url: bridgeUrl, connecting: false, error: null });
@@ -1397,7 +1412,7 @@ export async function createShareLink(opts?: {
   includeTheme?: boolean;
   hosted?: boolean;
   copy?: boolean;
-}): Promise<{ url: string; length: number; copied: boolean; payload: SharePayload } | null> {
+}): Promise<{ url: string; length: number; copied: boolean; payload: SharePayload; short: boolean } | null> {
   const docName = opts?.doc === undefined ? state.selection.doc : opts.doc;
   const docObj = docName ? state.documents[docName] : undefined;
   if (!docObj) {
@@ -1414,22 +1429,46 @@ export async function createShareLink(opts?: {
       ...(state.selection.state ? { state: state.selection.state } : {}),
       ...(state.selection.timeline ? { timeline: state.selection.timeline } : {}),
     };
-    const token = await encodeSharePayload(payload);
-    const base =
-      opts?.hosted !== false || typeof window === "undefined"
+
+    const hosted = opts?.hosted !== false || typeof window === "undefined";
+    let url: string | null = null;
+    let short = false;
+
+    if (hosted) {
+      const apiOrigin =
+        typeof window !== "undefined" &&
+        (window.location.hostname === "agimator.com" || window.location.hostname.endsWith(".agimator.com"))
+          ? window.location.origin
+          : HOSTED_ORIGIN;
+      const minted = await createShortShareUrl(payload, apiOrigin);
+      if (minted) {
+        url = minted.url;
+        short = true;
+      }
+    }
+
+    if (!url) {
+      const token = await encodeSharePayload(payload);
+      const base = hosted
         ? HOSTED_STUDIO_URL
         : `${window.location.origin}${window.location.pathname}`;
-    const url = buildShareUrl(token, base);
+      url = buildShareUrl(token, base);
+    }
+
     let copied = false;
     if (opts?.copy !== false) {
       copied = await copyTextToClipboard(url);
       if (copied) {
-        toast(`Copied share link for ${docObj.name} (${url.length.toLocaleString()} chars)`);
+        toast(
+          short
+            ? `Copied short link for ${docObj.name}`
+            : `Copied share link for ${docObj.name} (${url.length.toLocaleString()} chars)`,
+        );
       } else {
         toast("Couldn't access clipboard — copy the link from the Share box", "error");
       }
     }
-    return { url, length: url.length, copied, payload };
+    return { url, length: url.length, copied, payload, short };
   } catch (error) {
     toast(`Couldn't build share link: ${(error as Error).message}`, "error");
     return null;

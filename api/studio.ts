@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
-import { decodeSharePayload } from "../studio/app/share-link.js";
+import { decodeSharePayload, type SharePayload } from "../studio/app/share-link.js";
 import { extractShareMetadata } from "../tools/bba/og-render.js";
+import { loadSharePayloadById, SHARE_ID_RE } from "./_share-store.js";
 
 const MAX_TOKEN_LENGTH = 32_000;
 const SITE_ORIGIN = "https://agimator.com";
@@ -63,11 +64,28 @@ function buildMetaTags(opts: {
   ].join("\n    ");
 }
 
-function injectHeadMetadata(html: string, title: string, metaTags: string): string {
+function safeInlineJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+function injectHeadMetadata(
+  html: string,
+  title: string,
+  metaTags: string,
+  bootstrapPayload?: SharePayload | null,
+): string {
   let out = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeAttr(title)}</title>`);
   // Remove static default OG/Twitter tags if present before injecting fresh ones
   out = out.replace(/<!--\s*og:start\s*-->[\s\S]*?<!--\s*og:end\s*-->/i, "");
-  return out.replace("</head>", `    ${metaTags}\n  </head>`);
+  const bootstrapScript = bootstrapPayload
+    ? `\n    <script>window.__AGIMATOR_SHARE__=${safeInlineJson(bootstrapPayload)};</script>`
+    : "";
+  return out.replace("</head>", `    ${metaTags}${bootstrapScript}\n  </head>`);
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -76,6 +94,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const origin = host.endsWith("agimator.com") ? SITE_ORIGIN : `${proto}://${host}`;
 
   const reqUrl = new URL(req.url ?? "/studio", origin);
+  const id = reqUrl.searchParams.get("id")?.trim() ?? "";
   const token = reqUrl.searchParams.get("share")?.trim() ?? "";
 
   let title = "Agimator Studio — Browser 2D, 2.5D & 3D Editor";
@@ -84,8 +103,25 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   let imageUrl = `${origin}/api/og`;
   let imageAlt = "Agimator Studio";
   let isShared = false;
+  let bootstrapPayload: SharePayload | null = null;
 
-  if (token && token.length <= MAX_TOKEN_LENGTH) {
+  if (id && SHARE_ID_RE.test(id)) {
+    try {
+      const payload = await loadSharePayloadById(id);
+      if (payload) {
+        const meta = extractShareMetadata(payload);
+        title = `${meta.title} — Agimator Studio`;
+        description = meta.description;
+        pageUrl = `${origin}/s/${id}`;
+        imageUrl = `${origin}/api/og?id=${id}`;
+        imageAlt = `${meta.title} (${meta.kindLabel.toLowerCase()}, ${meta.sizeLabel})`;
+        isShared = true;
+        bootstrapPayload = payload;
+      }
+    } catch {
+      // Fall back to default Studio metadata
+    }
+  } else if (token && token.length <= MAX_TOKEN_LENGTH) {
     try {
       const payload = await decodeSharePayload(token);
       const meta = extractShareMetadata(payload);
@@ -106,6 +142,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     template,
     title,
     buildMetaTags({ title, description, url: pageUrl, imageUrl, imageAlt }),
+    bootstrapPayload,
   );
 
   res.statusCode = 200;

@@ -8,9 +8,11 @@ import {
   TACTILE_BUTTON_RAW,
 } from "../../site/demos.js";
 import {
+  assertValidSharePayload,
   buildShareUrl,
   decodeSharePayload,
   encodeSharePayload,
+  extractShareId,
   extractShareToken,
   MAX_QUERY_SHARE_TOKEN,
   pruneThemeForDocument,
@@ -69,6 +71,20 @@ test("renderShareOgSvg renders component, 3D scene, and animation share payloads
       assert.ok(svg.includes("<rect ") && svg.includes("rotate("));
     }
   }
+});
+
+test("extractShareId parses /s/<id> and ?id=<id> short links", () => {
+  assert.equal(extractShareId(new URL("https://agimator.com/s/k8x2m9p4Qa")), "k8x2m9p4Qa");
+  assert.equal(extractShareId(new URL("https://agimator.com/s/k8x2m9p4Qa/")), "k8x2m9p4Qa");
+  assert.equal(extractShareId(new URL("https://agimator.com/studio?id=abc_123-XY")), "abc_123-XY");
+  assert.equal(extractShareId(new URL("https://agimator.com/studio")), null);
+  assert.equal(extractShareId(new URL("https://agimator.com/s/bad")), null);
+
+  const valid = assertValidSharePayload({
+    v: 1,
+    doc: { name: "tactileButton", kind: "component", raw: TACTILE_BUTTON_RAW as unknown as JsonObject },
+  });
+  assert.equal(valid.doc.name, "tactileButton");
 });
 
 test("renderDefaultOgSvg produces a valid 1200x630 branded SVG", () => {
