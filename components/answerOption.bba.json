@@ -215,7 +215,7 @@
             "fill": "token:shared.surfaces.card",
             "stroke": "token:shared.border.default",
             "strokeWidth": 1,
-            "extrude": 0,
+            "extrude": 4,
             "extrudeFill": "token:shared.border.default",
             "doc": "The face on its 4pt ledge; the ledge is the stroke color",
             "children": {
