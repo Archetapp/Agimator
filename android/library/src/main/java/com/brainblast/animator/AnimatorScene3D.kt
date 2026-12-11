@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -55,28 +56,121 @@ class Scene3DController(
     var currentState: String by mutableStateOf(scene.initialState)
         private set
 
-    var currentPose: Scene3DEvaluatedPose by mutableStateOf(Scene3DEvaluator.evaluateState(scene, scene.initialState))
-        private set
+    private var _currentPose: Scene3DEvaluatedPose = Scene3DEvaluator.evaluateState(scene, scene.initialState)
+    private var composePoseState: Scene3DEvaluatedPose by mutableStateOf(_currentPose)
+    private val poseListeners = ArrayList<(Scene3DEvaluatedPose) -> Unit>(2)
+
+    val currentPose: Scene3DEvaluatedPose
+        get() = _currentPose
+
+    /** Read by the fallback Compose Canvas renderer so it redraws without forcing GL TextureView recompositions. */
+    internal val observedCanvasPose: Scene3DEvaluatedPose
+        get() = composePoseState
+
+    internal fun hasActiveAnimation(): Boolean =
+        idleJob?.isActive == true || transitionJob?.isActive == true || actionJob?.isActive == true
+
+    internal fun addPoseListener(listener: (Scene3DEvaluatedPose) -> Unit) {
+        if (listener !in poseListeners) poseListeners += listener
+    }
+
+    internal fun removePoseListener(listener: (Scene3DEvaluatedPose) -> Unit) {
+        poseListeners.remove(listener)
+    }
+
+    private fun publishPose(next: Scene3DEvaluatedPose) {
+        _currentPose = next
+        if (poseListeners.isNotEmpty()) {
+            for (i in poseListeners.indices) poseListeners[i](next)
+        } else {
+            composePoseState = next
+        }
+    }
 
     fun setProps(newProps: Map<String, Json>) {
         currentProps.putAll(newProps)
         scene = Scene3DEvaluator.prepare(document, allParams, resolveColor, colorSlots, currentProps)
-        currentPose = Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch)
+        publishPose(Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch))
     }
 
     private var orbitYaw = 0.0
     private var orbitPitch = 0.0
     private var transitionJob: Job? = null
     private var actionJob: Job? = null
+    private var idleJob: Job? = null
+
+    init {
+        syncIdleLoop()
+    }
+
+    private fun resolveActiveLoopConfig(): Pair<String, Double>? {
+        val st = scene.states[currentState]
+        if (st?.timeline != null && st.timeline in document.timelines) {
+            return st.timeline to st.speed
+        }
+        val idle = scene.idle
+        if (idle != null && idle.timeline in document.timelines) {
+            if (idle.whenState == null || currentState in idle.whenState) {
+                return idle.timeline to idle.speed
+            }
+        }
+        return null
+    }
+
+    private fun syncIdleLoop() {
+        idleJob?.cancel()
+        idleJob = null
+        val cfg = resolveActiveLoopConfig() ?: return
+        val (timelineName, speed) = cfg
+        val prepared = try {
+            Preparer.prepare(document, timelineName, params = timelineParams, resolveColor = resolveColor ?: Preparer.defaultColors(document))
+        } catch (_: Exception) {
+            return
+        }
+        if (prepared.duration <= 0.0) return
+        idleJob = scope.launch {
+            var startNanos = -1L
+            var cachedState = ""
+            var cachedYaw = Double.NaN
+            var cachedPitch = Double.NaN
+            var cachedBase: Scene3DEvaluatedPose? = null
+            while (true) {
+                val elapsedSec = withFrameNanos { nanos ->
+                    if (startNanos < 0L) startNanos = nanos
+                    max(0.0, (nanos - startNanos) / 1_000_000_000.0)
+                }
+                if (transitionJob?.isActive == true || actionJob?.isActive == true) continue
+                val f = (elapsedSec * prepared.fps * speed) % prepared.duration
+                val frame = Sampler.timeline(prepared, f)
+                val basePose = if (cachedBase != null && cachedState == currentState && cachedYaw == orbitYaw && cachedPitch == orbitPitch) {
+                    cachedBase!!
+                } else {
+                    Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch).also {
+                        cachedState = currentState
+                        cachedYaw = orbitYaw
+                        cachedPitch = orbitPitch
+                        cachedBase = it
+                    }
+                }
+                publishPose(Scene3DEvaluator.evaluateIdleFrame(scene, basePose, frame))
+            }
+        }
+    }
+
+    fun resetOrbit() {
+        orbitYaw = 0.0
+        orbitPitch = 0.0
+        publishPose(Scene3DEvaluator.evaluateState(scene, currentState))
+    }
 
     fun setSlotColor(slot: String, rgba: List<Double>) {
         colorSlots[slot] = rgba
-        currentPose = currentPose.copy()
+        publishPose(_currentPose.copy())
     }
 
     fun setSlotImage(slot: String, image: ImageBitmap?) {
         if (image != null) imageSlots[slot] = image else imageSlots.remove(slot)
-        currentPose = currentPose.copy()
+        publishPose(_currentPose.copy())
     }
 
     internal fun imageForMaterial(matName: String?): ImageBitmap? {
@@ -96,7 +190,8 @@ class Scene3DController(
 
         val rule = Scene3DEvaluator.findTransition(scene, from, toState)
         if (rule == null || rule.timeline !in document.timelines) {
-            currentPose = Scene3DEvaluator.evaluateState(scene, toState)
+            publishPose(Scene3DEvaluator.evaluateState(scene, toState))
+            syncIdleLoop()
             return
         }
         val prepared = Preparer.prepare(document, rule.timeline, params = timelineParams, resolveColor = resolveColor ?: Preparer.defaultColors(document))
@@ -114,9 +209,10 @@ class Scene3DController(
                     onCue?.invoke(cue.emit, cue.value)
                 }
                 prevFrame = clamped
-                currentPose = Scene3DEvaluator.evaluateTransition(scene, startPose, toState, prepared, clamped, targetName)
+                publishPose(Scene3DEvaluator.evaluateTransition(scene, startPose, toState, prepared, clamped, targetName))
                 if (clamped >= prepared.duration) break
             }
+            syncIdleLoop()
         }
     }
 
@@ -152,18 +248,20 @@ class Scene3DController(
                 prevFrame = clamped
                 val sampled = Sampler.timeline(prepared, clamped)
                 val targetPose = Scene3DEvaluator.evaluateActionFrame(scene, basePose, action, sampled)
-                currentPose = if (blendInCfg != null && blendInCfg.durationMs > 0.0 && elapsedSec * 1000.0 < blendInCfg.durationMs) {
-                    val w = blendInCfg.easing.progress((elapsedSec * 1000.0) / blendInCfg.durationMs, blendInCfg.durationMs / 1000.0)
-                    Scene3DEvaluator.blendPoses(scene, startPose, targetPose, w)
-                } else {
-                    targetPose
-                }
+                publishPose(
+                    if (blendInCfg != null && blendInCfg.durationMs > 0.0 && elapsedSec * 1000.0 < blendInCfg.durationMs) {
+                        val w = blendInCfg.easing.progress((elapsedSec * 1000.0) / blendInCfg.durationMs, blendInCfg.durationMs / 1000.0)
+                        Scene3DEvaluator.blendPoses(scene, startPose, targetPose, w)
+                    } else {
+                        targetPose
+                    },
+                )
                 if (clamped >= prepared.duration) break
             }
             if (action.then != null && action.then != "resumeStateTimeline" && action.then in scene.states) {
                 transition(action.then)
             } else {
-                currentPose = basePose
+                publishPose(basePose)
             }
             onComplete?.invoke()
         }
@@ -174,7 +272,7 @@ class Scene3DController(
         val degToRad = PI / 180.0
         orbitYaw += dx * orbit.yawSensitivity * degToRad
         orbitPitch = min(orbit.maxOrbitPitch, max(-orbit.maxOrbitPitch, orbitPitch + dy * orbit.pitchSensitivity * degToRad))
-        currentPose = Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch)
+        publishPose(Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch))
     }
 
     fun handleTap(normalizedX: Double, normalizedY: Double? = null, aspect: Double = 1.0) {
@@ -245,26 +343,39 @@ fun AnimatorScene3D(
     controller: Scene3DController,
     modifier: Modifier = Modifier,
 ) {
-    val pose = controller.currentPose
     val scene = controller.scene
+    val useGpuGl = remember(scene) {
+        scene.materials.values.any { it.transmission > 0.001 } ||
+            scene.nodeMap.values.any { it.type == Scene3DNodeType.Extrude }
+    }
 
-    Canvas(
-        modifier = modifier
-            .pointerInput(controller) {
-                detectDragGestures { change, dragAmount ->
-                    change.consume()
-                    controller.applyOrbitDelta(dragAmount.x.toDouble(), dragAmount.y.toDouble())
-                }
+    val gestureMod = modifier
+        .pointerInput(controller) {
+            detectDragGestures { change, dragAmount ->
+                change.consume()
+                controller.applyOrbitDelta(dragAmount.x.toDouble(), dragAmount.y.toDouble())
             }
-            .pointerInput(controller) {
-                detectTapGestures { offset ->
-                    val normX = (offset.x / max(size.width, 1)).toDouble()
-                    val normY = (offset.y / max(size.height, 1)).toDouble()
-                    val aspect = size.width.toDouble() / max(size.height, 1).toDouble()
-                    controller.handleTap(normX, normY, aspect)
-                }
-            },
-    ) {
+        }
+        .pointerInput(controller) {
+            detectTapGestures { offset ->
+                val normX = (offset.x / max(size.width, 1)).toDouble()
+                val normY = (offset.y / max(size.height, 1)).toDouble()
+                val aspect = size.width.toDouble() / max(size.height, 1).toDouble()
+                controller.handleTap(normX, normY, aspect)
+            }
+        }
+
+    if (useGpuGl) {
+        // Direct SurfaceFlinger GLSurfaceView path: bypasses TextureView's Skia copy & RenderThread sync stall.
+        AndroidView(
+            modifier = gestureMod,
+            factory = { ctx -> Scene3DGLSurfaceView(ctx, scene, controller) },
+        )
+        return
+    }
+
+    val pose = controller.observedCanvasPose
+    Canvas(modifier = gestureMod) {
         val tris = ArrayList<ProjectedTri>(256)
         val aspect = size.width / max(size.height, 1f)
         val f = 1.0 / tan((pose.cameraFov * PI / 180.0) * 0.5)

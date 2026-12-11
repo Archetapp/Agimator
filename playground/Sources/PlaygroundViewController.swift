@@ -1,5 +1,5 @@
-import BrainblastAnimator
-import BrainblastAnimatorLibrary
+import Agimator
+import AgimatorLibrary
 import UIKit
 
 /// The playground's one screen: a stage whose scene origin is its center,

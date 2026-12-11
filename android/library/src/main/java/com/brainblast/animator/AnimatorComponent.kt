@@ -220,28 +220,30 @@ fun AnimatorComponent(
         }
     }
 
-    LaunchedEffect(component, pointer, hovered, pressed, focused, state, resolved, baseDisplayed.value) {
+    LaunchedEffect(component, pointer, hovered, pressed, focused, state, resolved) {
         if (!component.hasBindings) {
             boundLooks.value = null
             return@LaunchedEffect
         }
-        val (initial, active) = ComponentBindings.step(
-            component, baseDisplayed.value, bindingStates, currentProps, currentInputs,
-            currentState, document.fps, laidOutSize.value, pointer, 0.0, reduceMotion, theme,
-        )
-        boundLooks.value = initial
-        if (!active) return@LaunchedEffect
-        var lastNanos = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            val dt = ((now - lastNanos) / 1e9).coerceAtLeast(0.0)
-            lastNanos = now
-            val (nextLooks, stillActive) = ComponentBindings.step(
-                component, baseDisplayed.value, bindingStates, currentProps, currentInputs,
-                currentState, document.fps, laidOutSize.value, pointer, dt, reduceMotion, theme,
+        snapshotFlow { baseDisplayed.value }.collect { latestBase ->
+            val (initial, active) = ComponentBindings.step(
+                component, latestBase, bindingStates, currentProps, currentInputs,
+                currentState, document.fps, laidOutSize.value, pointer, 0.0, reduceMotion, theme,
             )
-            boundLooks.value = nextLooks
-            if (!stillActive) break
+            boundLooks.value = initial
+            if (!active) return@collect
+            var lastNanos = withFrameNanos { it }
+            while (true) {
+                val now = withFrameNanos { it }
+                val dt = ((now - lastNanos) / 1e9).coerceAtLeast(0.0)
+                lastNanos = now
+                val (nextLooks, stillActive) = ComponentBindings.step(
+                    component, baseDisplayed.value, bindingStates, currentProps, currentInputs,
+                    currentState, document.fps, laidOutSize.value, pointer, dt, reduceMotion, theme,
+                )
+                boundLooks.value = nextLooks
+                if (!stillActive) break
+            }
         }
     }
 
@@ -474,6 +476,7 @@ private fun ComponentPart(
 ) {
     val part = component.part(name) ?: return
     val frame = layout.frames[name] ?: return
+    val drawCache = remember(name) { PartDrawCache() }
     Box(
         Modifier
             .offset(frame.x.dp, frame.y.dp)
@@ -493,26 +496,44 @@ private fun ComponentPart(
             .drawWithContent {
                 val look = shown.value[name] ?: return@drawWithContent drawContent()
                 val focused = ring != null && ring.part == name
-                if (part.kind == Component.Part.Kind.Path) drawPathPart(look)
+                if (part.kind == Component.Part.Kind.Path) drawPathPart(look, drawCache)
                 if (part.kind == Component.Part.Kind.Image) drawImagePart(look)
                 if (!part.kind.isSolid) {
                     if (focused) drawFocusRing(look, ring!!, resolveColor, oval = false)
                     return@drawWithContent drawContent()
                 }
                 val oval = part.kind == Component.Part.Kind.Ellipse
-                val solid = solidOf(look, oval)
+                val extrude = look.num("extrude", 0.0)
+                val tiltX = look.num("tiltX", 0.0)
+                val tiltY = look.num("tiltY", 0.0)
+                val isFlat = extrude == 0.0 && tiltX == 0.0 && tiltY == 0.0
+                if (isFlat) {
+                    val face = cachedFacePath(look, oval, drawCache)
+                    drawFlatShadow(look, face, drawCache)
+                    drawFace(look, oval, face)
+                    val square = !oval && ((look["cornerRadius"] as? LookValue.Vec)?.parts ?: emptyList()).all { it == 0.0 }
+                    when {
+                        look.num("clip", 0.0) == 0.0 -> drawContent()
+                        square -> clipRect { this@drawWithContent.drawContent() }
+                        else -> clipPath(face) { this@drawWithContent.drawContent() }
+                    }
+                    if (focused) drawFocusRing(look, ring!!, resolveColor, oval)
+                    return@drawWithContent
+                }
                 val pivotX = look.num("anchorX", 0.5).toFloat() * size.width
                 val pivotY = look.num("anchorY", 0.5).toFloat() * size.height
-                drawSolid(look, solid, pivotX, pivotY)
+                val cachedSolid = cachedSolidGeometry(look, oval, pivotX, pivotY, drawCache)
+                val solid = cachedSolid.solid
+                drawSolid(look, cachedSolid, drawCache)
                 if (!solid.facing) return@drawWithContent
-                val tilt = tiltMatrix(solid, density)
+                val tilt = tiltMatrix(solid, density, drawCache.tiltMatrix)
                 withTransform({
                     translate(pivotX, pivotY)
                     transform(tilt)
                     translate(-pivotX, -pivotY)
                 }) {
-                    drawFace(look, oval)
-                    val face = facePath(look, oval)
+                    val face = cachedFacePath(look, oval, drawCache)
+                    drawFace(look, oval, face)
                     val square = !oval && ((look["cornerRadius"] as? LookValue.Vec)?.parts ?: emptyList()).all { it == 0.0 }
                     when {
                         look.num("clip", 0.0) == 0.0 -> this@drawWithContent.drawContent()
@@ -525,24 +546,90 @@ private fun ComponentPart(
             },
     ) {
         if (part.kind == Component.Part.Kind.Text) {
-            val look = shown.value[name]
+            val textProps by remember(shown, name) {
+                derivedStateOf {
+                    val look = shown.value[name]
+                    TextRenderProps(
+                        text = (look?.get("text") as? LookValue.Txt)?.value ?: "",
+                        styleToken = (look?.get("style") as? LookValue.Txt)?.value ?: "",
+                        alignToken = (look?.get("textAlign") as? LookValue.Txt)?.value,
+                        maxLines = (look?.get("maxLines") as? LookValue.Num)?.value?.toInt()?.takeIf { it > 0 } ?: Int.MAX_VALUE,
+                    )
+                }
+            }
             BasicText(
-                text = (look?.get("text") as? LookValue.Txt)?.value ?: "",
-                style = resolveTextStyle((look?.get("style") as? LookValue.Txt)?.value ?: "").copy(
-                    textAlign = when ((look?.get("textAlign") as? LookValue.Txt)?.value) {
+                text = textProps.text,
+                style = resolveTextStyle(textProps.styleToken).copy(
+                    textAlign = when (textProps.alignToken) {
                         "center" -> androidx.compose.ui.text.style.TextAlign.Center
                         "end" -> androidx.compose.ui.text.style.TextAlign.Right
                         else -> androidx.compose.ui.text.style.TextAlign.Left
                     },
                 ),
                 color = { shown.value[name]?.color("color") ?: Color.Unspecified },
-                maxLines = (look?.get("maxLines") as? LookValue.Num)?.value?.toInt()?.takeIf { it > 0 } ?: Int.MAX_VALUE,
+                maxLines = textProps.maxLines,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
         slots[name]?.invoke()
         for (child in part.children) ComponentPart(component, child, layout, shown, resolveTextStyle, ring, resolveColor, slots)
     }
+}
+
+private data class TextRenderProps(
+    val text: String,
+    val styleToken: String,
+    val alignToken: String?,
+    val maxLines: Int,
+)
+
+private data class CachedSolid(
+    val solid: SolidGeometry,
+    val outlinePath: Path,
+    val wallBatches: List<Pair<Double, Path>>,
+    val backPath: Path?,
+)
+
+private class PartDrawCache {
+    var cachedD: String? = null
+    var cachedVb0: Double = Double.NaN
+    var cachedVb1: Double = Double.NaN
+    var cachedVb2: Double = Double.NaN
+    var cachedVb3: Double = Double.NaN
+    var cachedW: Float = -1f
+    var cachedH: Float = -1f
+    var cachedPath: Path? = null
+
+    var faceKey: Long = 0L
+    var faceStyle: String? = null
+    var cachedFace: Path? = null
+
+    var solidKey: Long = 0L
+    var solidStyle: String? = null
+    var cachedSolid: CachedSolid? = null
+
+    var shadowKey: Long = 0L
+    var shadowOriginX: Float = 0f
+    var shadowOriginY: Float = 0f
+    var cachedShadowBitmap: android.graphics.Bitmap? = null
+
+    val shadowPaint: android.graphics.Paint by lazy {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.FILL
+        }
+    }
+    val bitmapPaint: android.graphics.Paint by lazy {
+        android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
+    }
+    val tiltMatrix = Matrix()
+}
+
+private val parsedPathCache = object : LinkedHashMap<String, PathData>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PathData>?): Boolean = size > 128
+}
+
+private fun parsePathCached(d: String): PathData = synchronized(parsedPathCache) {
+    parsedPathCache.getOrPut(d) { PathData.parse(d) }
 }
 
 private fun DrawScope.roundRect(look: Look, inset: Float = 0f): RoundRect {
@@ -608,18 +695,43 @@ private fun DrawScope.polygon(points: List<Pair<Double, Double>>, pivotX: Float,
 }
 
 /** A path part (spec §3.1): its drawing fitted inside its box, filled. */
-private fun DrawScope.drawPathPart(look: Look) {
+private fun DrawScope.drawPathPart(look: Look, cache: PartDrawCache) {
     val viewBox = (look["viewBox"] as? LookValue.Vec)?.parts ?: return
-    val (scale, tx, ty) = PathData.fit(viewBox, size.width.toDouble(), size.height.toDouble())
-    fun x(value: Double) = (tx + value * scale).toFloat()
-    fun y(value: Double) = (ty + value * scale).toFloat()
-    val path = Path()
-    for (command in PathData.parse(ComponentWave.resolvedPathData(look)).commands) {
-        when (command) {
-            is PathData.Command.Move -> path.moveTo(x(command.x), y(command.y))
-            is PathData.Command.Line -> path.lineTo(x(command.x), y(command.y))
-            is PathData.Command.Cubic -> path.cubicTo(x(command.x1), y(command.y1), x(command.x2), y(command.y2), x(command.x), y(command.y))
-            PathData.Command.Close -> path.close()
+    if (viewBox.size < 4) return
+    val d = ComponentWave.resolvedPathData(look)
+    val path = if (
+        cache.cachedPath != null &&
+        cache.cachedD == d &&
+        cache.cachedW == size.width &&
+        cache.cachedH == size.height &&
+        cache.cachedVb0 == viewBox[0] &&
+        cache.cachedVb1 == viewBox[1] &&
+        cache.cachedVb2 == viewBox[2] &&
+        cache.cachedVb3 == viewBox[3]
+    ) {
+        cache.cachedPath!!
+    } else {
+        val (scale, tx, ty) = PathData.fit(viewBox, size.width.toDouble(), size.height.toDouble())
+        fun x(value: Double) = (tx + value * scale).toFloat()
+        fun y(value: Double) = (ty + value * scale).toFloat()
+        Path().apply {
+            for (command in parsePathCached(d).commands) {
+                when (command) {
+                    is PathData.Command.Move -> moveTo(x(command.x), y(command.y))
+                    is PathData.Command.Line -> lineTo(x(command.x), y(command.y))
+                    is PathData.Command.Cubic -> cubicTo(x(command.x1), y(command.y1), x(command.x2), y(command.y2), x(command.x), y(command.y))
+                    PathData.Command.Close -> close()
+                }
+            }
+        }.also {
+            cache.cachedD = d
+            cache.cachedVb0 = viewBox[0]
+            cache.cachedVb1 = viewBox[1]
+            cache.cachedVb2 = viewBox[2]
+            cache.cachedVb3 = viewBox[3]
+            cache.cachedW = size.width
+            cache.cachedH = size.height
+            cache.cachedPath = it
         }
     }
     look.color("fill")?.let { drawPath(path, it) }
@@ -661,7 +773,8 @@ private fun DrawScope.drawImagePart(look: Look) {
 }
 
 /** The face's tilt and sink about its anchor, in pixels: x' = a·x + c·y + tx, y' = b·x + d·y + ty. */
-private fun tiltMatrix(solid: SolidGeometry, density: Float) = Matrix().apply {
+private fun tiltMatrix(solid: SolidGeometry, density: Float, out: Matrix) = out.apply {
+    reset()
     this[0, 0] = solid.a.toFloat()
     this[0, 1] = solid.b.toFloat()
     this[1, 0] = solid.c.toFloat()
@@ -672,52 +785,184 @@ private fun tiltMatrix(solid: SolidGeometry, density: Float) = Matrix().apply {
     this[1, 3] = (solid.py / density).toFloat()
 }
 
+private fun DrawScope.drawCachedShadow(
+    path: Path,
+    shapeKey: Long,
+    look: Look,
+    cache: PartDrawCache,
+) {
+    val shadowOpacity = look.num("shadowOpacity", 0.0)
+    val shadowColor = look.color("shadowColor") ?: return
+    if (shadowOpacity <= 0.0) return
+    val sigma = (look.num("shadowRadius", 0.0) / 2.0 * density).toFloat()
+    val blurRadius = max(0.5f, (sigma - 0.5f) / 0.57735f)
+    val offsetX = look.num("shadowOffsetX", 0.0).toFloat() * density
+    val offsetY = look.num("shadowOffsetY", 0.0).toFloat() * density
+    val opaqueArgb = shadowColor.toArgb()
+
+    var key = shapeKey
+    key = key * 31L + blurRadius.toRawBits().toLong()
+    key = key * 31L + opaqueArgb.toLong()
+
+    var bmp = cache.cachedShadowBitmap
+    if (bmp == null || cache.shadowKey != key) {
+        val bounds = path.getBounds()
+        if (bounds.width <= 0f || bounds.height <= 0f) return
+        val pad = max(4, kotlin.math.ceil(blurRadius * 2.5f).toInt())
+        val w = (kotlin.math.ceil(bounds.width).toInt() + pad * 2).coerceIn(1, 2048)
+        val h = (kotlin.math.ceil(bounds.height).toInt() + pad * 2).coerceIn(1, 2048)
+        val newBmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(newBmp)
+        c.translate(pad - bounds.left, pad - bounds.top)
+        val paint = cache.shadowPaint
+        paint.color = opaqueArgb
+        paint.maskFilter = android.graphics.BlurMaskFilter(blurRadius, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        c.drawPath(path.asAndroidPath(), paint)
+        paint.maskFilter = null
+        bmp?.recycle()
+        cache.cachedShadowBitmap = newBmp
+        cache.shadowKey = key
+        cache.shadowOriginX = bounds.left - pad
+        cache.shadowOriginY = bounds.top - pad
+        bmp = newBmp
+    }
+    val paint = cache.bitmapPaint
+    paint.alpha = (shadowOpacity.coerceIn(0.0, 1.0) * 255.0).roundToInt()
+    drawIntoCanvas { canvas ->
+        canvas.nativeCanvas.drawBitmap(bmp, cache.shadowOriginX + offsetX, cache.shadowOriginY + offsetY, paint)
+    }
+}
+
+private fun DrawScope.drawFlatShadow(look: Look, face: Path, cache: PartDrawCache) {
+    drawCachedShadow(face, cache.faceKey, look, cache)
+}
+
+private fun DrawScope.cachedFacePath(look: Look, oval: Boolean, cache: PartDrawCache): Path {
+    val corners = (look["cornerRadius"] as? LookValue.Vec)?.parts
+    val c0 = corners?.getOrNull(0) ?: 0.0
+    val c1 = corners?.getOrNull(1) ?: 0.0
+    val c2 = corners?.getOrNull(2) ?: 0.0
+    val c3 = corners?.getOrNull(3) ?: 0.0
+    val style = if (oval) "oval" else cornerStyle(look)
+    var h = size.width.toRawBits().toLong()
+    h = h * 31L + size.height.toRawBits().toLong()
+    h = h * 31L + density.toRawBits().toLong()
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(c0)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(c1)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(c2)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(c3)
+    val existing = cache.cachedFace
+    if (existing != null && cache.faceKey == h && cache.faceStyle == style) return existing
+    return facePath(look, oval).also {
+        cache.faceKey = h
+        cache.faceStyle = style
+        cache.cachedFace = it
+    }
+}
+
+private fun DrawScope.cachedSolidGeometry(
+    look: Look,
+    oval: Boolean,
+    pivotX: Float,
+    pivotY: Float,
+    cache: PartDrawCache,
+): CachedSolid {
+    val corners = (look["cornerRadius"] as? LookValue.Vec)?.parts
+    val c0 = corners?.getOrNull(0) ?: 0.0
+    val c1 = corners?.getOrNull(1) ?: 0.0
+    val c2 = corners?.getOrNull(2) ?: 0.0
+    val c3 = corners?.getOrNull(3) ?: 0.0
+    val ax = look.num("anchorX", 0.5)
+    val ay = look.num("anchorY", 0.5)
+    val ext = look.num("extrude", 0.0)
+    val extRest = look.num("extrudeRest", 0.0)
+    val tx = look.num("tiltX", 0.0)
+    val ty = look.num("tiltY", 0.0)
+    val va = look.num("viewAngle", SolidGeometry.VIEW_ELEVATION)
+    val persp = look.num("perspective", 0.0)
+    val lit = look.num("lit", 1.0) != 0.0
+    val style = if (oval) "circular" else cornerStyle(look)
+    var h = size.width.toRawBits().toLong()
+    h = h * 31L + size.height.toRawBits().toLong()
+    h = h * 31L + density.toRawBits().toLong()
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(c0)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(c1)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(c2)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(c3)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(ax)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(ay)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(ext)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(extRest)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(tx)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(ty)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(va)
+    h = h * 31L + java.lang.Double.doubleToRawLongBits(persp)
+    h = h * 31L + (if (lit) 1L else 0L)
+    h = h * 31L + (if (oval) 1L else 0L)
+    val existing = cache.cachedSolid
+    if (existing != null && cache.solidKey == h && cache.solidStyle == style) return existing
+
+    val solid = solidOf(look, oval)
+    val outlinePath = polygon(solid.outline, pivotX, pivotY)
+    // Batch consecutive wall strips with nearly identical shade into shared Paths (~10x fewer Skia draws)
+    val batches = ArrayList<Pair<Double, Path>>(8)
+    var curShade = Double.NaN
+    var curPath: Path? = null
+    for (strip in solid.walls) {
+        val pts = strip.points
+        if (pts.isEmpty()) continue
+        if (curPath == null || abs(strip.shade - curShade) > 0.012) {
+            curShade = strip.shade
+            curPath = Path().also { batches += curShade to it }
+        }
+        val p = curPath!!
+        pts.forEachIndexed { idx, (x, y) ->
+            val px = x.toFloat() * density + pivotX
+            val py = y.toFloat() * density + pivotY
+            if (idx == 0) p.moveTo(px, py) else p.lineTo(px, py)
+        }
+        p.close()
+    }
+    val backPath = solid.back?.let { polygon(it.points, pivotX, pivotY) }
+    return CachedSolid(solid, outlinePath, batches, backPath).also {
+        cache.solidKey = h
+        cache.solidStyle = style
+        cache.cachedSolid = it
+    }
+}
+
 /**
  * A rect's or ellipse's solid (spec §3.3 to §3.5): the shadow cast by its
  * whole outline, then its walls, each strip lit by its own direction, then
  * the back when the face turns away, all under the face. The outline already
  * holds the tilt.
  */
-private fun DrawScope.drawSolid(look: Look, solid: SolidGeometry, pivotX: Float, pivotY: Float) {
-    val outline = polygon(solid.outline, pivotX, pivotY)
-    val shadowOpacity = look.num("shadowOpacity", 0.0)
-    val shadowColor = look.color("shadowColor")
-    if (shadowOpacity > 0 && shadowColor != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        val sigma = look.num("shadowRadius", 0.0) / 2 * density
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.TRANSPARENT
-            setShadowLayer(
-                max(0.01, (sigma - 0.5) / 0.57735).toFloat(),
-                look.num("shadowOffsetX", 0.0).toFloat() * density,
-                look.num("shadowOffsetY", 0.0).toFloat() * density,
-                shadowColor.copy(alpha = shadowColor.alpha * shadowOpacity.toFloat()).toArgb(),
-            )
-        }
-        drawIntoCanvas { canvas -> canvas.nativeCanvas.drawPath(outline.asAndroidPath(), paint) }
-    }
+private fun DrawScope.drawSolid(look: Look, cached: CachedSolid, cache: PartDrawCache) {
+    val outline = cached.outlinePath
+    drawCachedShadow(outline, cache.solidKey, look, cache)
     val wall = look.color("extrudeFill")
     if (look.num("extrude", 0.0) > 0 && wall != null) {
         drawPath(outline, wall)
         val seam = Stroke(0.6f * density, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-        for (strip in solid.walls) {
-            val path = polygon(strip.points, pivotX, pivotY)
-            val color = shaded(wall, strip.shade)
+        for ((shade, path) in cached.wallBatches) {
+            val color = shaded(wall, shade)
             drawPath(path, color)
             drawPath(path, color, style = seam)
         }
     }
     val fill = look.color("backFill") ?: look.color("fill")
-    val back = solid.back
-    if (back != null && fill != null) {
-        val path = polygon(back.points, pivotX, pivotY)
-        drawPath(path, shaded(fill, back.shade))
-        drawPath(path, shaded(fill, back.shade), style = Stroke(0.6f * density))
+    val back = cached.solid.back
+    val backPath = cached.backPath
+    if (back != null && backPath != null && fill != null) {
+        val color = shaded(fill, back.shade)
+        drawPath(backPath, color)
+        drawPath(backPath, color, style = Stroke(0.6f * density))
     }
 }
 
-private fun DrawScope.drawFace(look: Look, oval: Boolean) {
-    look.color("fill")?.let { drawPath(facePath(look, oval), it) }
-    drawGradient(look, facePath(look, oval))
+private fun DrawScope.drawFace(look: Look, oval: Boolean, face: Path) {
+    look.color("fill")?.let { drawPath(face, it) }
+    drawGradient(look, face)
     val strokeWidth = look.num("strokeWidth", 0.0).toFloat() * density
     val stroke = look.color("stroke")
     if (strokeWidth <= 0 || stroke == null) return

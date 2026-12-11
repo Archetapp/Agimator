@@ -26,9 +26,12 @@ final class PlaygroundSceneDelegate: UIResponder, UIWindowSceneDelegate {
     animations.tabBarItem = UITabBarItem(title: "Animations", image: UIImage(systemName: "play.circle"), tag: 0)
     let components = ComponentsViewController()
     components.tabBarItem = UITabBarItem(title: "Components", image: UIImage(systemName: "square.on.square"), tag: 1)
+    let scenes3d = Scene3DViewController()
+    scenes3d.tabBarItem = UITabBarItem(title: "3D Glass", image: UIImage(systemName: "cube.transparent"), tag: 2)
     let tabs = UITabBarController()
-    tabs.viewControllers = [animations, components]
-    tabs.selectedIndex = UserDefaults.standard.string(forKey: "tab") == "components" ? 1 : 0
+    tabs.viewControllers = [scenes3d, animations, components]
+    let tabArg = UserDefaults.standard.string(forKey: "tab")
+    tabs.selectedIndex = tabArg == "components" ? 2 : (tabArg == "animations" ? 1 : 0)
     window.rootViewController = tabs
     if UserDefaults.standard.bool(forKey: "slowAnimations") { window.layer.speed = 0.1 }
     window.makeKeyAndVisible()

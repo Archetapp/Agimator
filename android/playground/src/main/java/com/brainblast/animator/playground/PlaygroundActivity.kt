@@ -59,7 +59,7 @@ import com.brainblast.animator.library.PathCoinDropIn
 class PlaygroundActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val animation = intent.getStringExtra("animation") ?: PathCoinDropIn.NAME
+        val animation = intent.getStringExtra("animation") ?: PRISM_GLASS_TAB
         val timeline = intent.getStringExtra("timeline")
         val frame = if (intent.hasExtra("frame")) intent.getFloatExtra("frame", 0f).toDouble() else null
         val state = intent.getStringExtra("state")
@@ -75,10 +75,14 @@ private val accent = Color(0xFF1CB0F6)
 private fun Playground(startAnimation: String, startTimeline: String?, holdFrame: Double?, startState: String?) {
     var animation by remember { mutableStateOf(startAnimation) }
     var lastCue by remember { mutableStateOf("") }
+    if (animation == PRISM_GLASS_TAB) {
+        PrismGlassPage(onOpenAllDemos = { animation = DepthButton.NAME })
+        return
+    }
     Column(Modifier.fillMaxSize().background(page).systemBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         BasicText("BrainblastAnimator", style = TextStyle(color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (name in listOf(PathCoinDropIn.NAME, CoinLightning.NAME, CardConfetti.NAME, LevelUpBurst.NAME) + sceneConfetti + AnimatorLibrary.componentNames) {
+            for (name in listOf(PRISM_GLASS_TAB, PathCoinDropIn.NAME, CoinLightning.NAME, CardConfetti.NAME, LevelUpBurst.NAME) + sceneConfetti + AnimatorLibrary.componentNames) {
                 Chip(name, selected = name == animation) {
                     animation = name
                     lastCue = ""

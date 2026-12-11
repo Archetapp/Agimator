@@ -1,5 +1,5 @@
-import BrainblastAnimator
-import BrainblastAnimatorLibrary
+import Agimator
+import AgimatorLibrary
 import UIKit
 
 /// Every component in the library on a Light and a Dark panel sized to it, in a scroll view, with its
@@ -225,7 +225,7 @@ final class ComponentsViewController: UIViewController {
             self?.set(prop.name, .text(values[index]))
           }, for: .valueChanged)
         control = segments
-      case .number:
+      case .number, .list:
         continue
       }
       control.accessibilityIdentifier = "prop.\(prop.name)"

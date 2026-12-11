@@ -1,5 +1,5 @@
-import BrainblastAnimator
-import BrainblastAnimatorLibrary
+import Agimator
+import AgimatorLibrary
 import UIKit
 
 /// Times the main-thread work of starting every component timeline and state transition, the
