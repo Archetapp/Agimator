@@ -1529,9 +1529,10 @@ export function prepareScene3D(
     const segs = Math.max(3, Math.round(evalScalar(
       n.segments,
       scope,
-      n.type === "sphere" || n.type === "waveSphere" ? 48 : n.type === "tube" ? 48 : n.type === "torus" || n.type === "lathe" ? 64 : 72,
+      n.type === "waveSphere" ? 128 : n.type === "sphere" || n.type === "tube" ? 48 : n.type === "torus" || n.type === "lathe" ? 64 : 72,
     )));
-    const latSegments = Math.max(6, Math.round(evalScalar(n.latSegments, scope, Math.round(segs * 0.67))));
+    const defaultLat = n.type === "waveSphere" ? Math.min(64, Math.max(24, Math.round(segs * 0.45))) : Math.round(segs * 0.67);
+    const latSegments = Math.max(6, Math.round(evalScalar(n.latSegments, scope, defaultLat)));
     const wave: Scene3DWave | undefined = n.wave || n.type === "waveSphere"
       ? {
           lobes: evalScalar(n.wave?.lobes, scope, 6),
@@ -1623,8 +1624,8 @@ export function prepareScene3D(
         ? n.profile.map((pt) => [evalScalar(pt[0], scope, 0), evalScalar(pt[1], scope, 0)] as Vec2)
         : [],
       ...(() => {
-        const curveSegs = Math.max(4, Math.min(96, Math.round(evalScalar(n.curveSegments, scope, 12))));
-        const bevelSegs = Math.max(1, Math.min(24, Math.round(evalScalar(n.bevelSegments, scope, 6))));
+        const curveSegs = Math.max(4, Math.min(96, Math.round(evalScalar(n.curveSegments, scope, 24))));
+        const bevelSegs = Math.max(1, Math.min(24, Math.round(evalScalar(n.bevelSegments, scope, 8))));
         const center = n.center ?? false;
         const flipY = n.flipY ?? false;
         let points: Vec2[] = [];
@@ -2939,16 +2940,16 @@ function triangulatePolygon2D(pts: ReadonlyArray<Vec2>): number[] {
       const iCurr = active[i]!;
       const iNext = active[(i + 1) % len]!;
       const a = pts[iPrev]!, b = pts[iCurr]!, c = pts[iNext]!;
-      if (cross(a, b, c) <= 1e-9) continue;
+      if (cross(a, b, c) <= 1e-11) continue;
       let hasInside = false;
       for (let j = 0; j < len; j++) {
         const idx = active[j]!;
         if (idx === iPrev || idx === iCurr || idx === iNext) continue;
         const p = pts[idx]!;
         if (
-          (Math.abs(p[0] - a[0]) <= 1e-9 && Math.abs(p[1] - a[1]) <= 1e-9) ||
-          (Math.abs(p[0] - b[0]) <= 1e-9 && Math.abs(p[1] - b[1]) <= 1e-9) ||
-          (Math.abs(p[0] - c[0]) <= 1e-9 && Math.abs(p[1] - c[1]) <= 1e-9)
+          (Math.abs(p[0] - a[0]) <= 1e-11 && Math.abs(p[1] - a[1]) <= 1e-11) ||
+          (Math.abs(p[0] - b[0]) <= 1e-11 && Math.abs(p[1] - b[1]) <= 1e-11) ||
+          (Math.abs(p[0] - c[0]) <= 1e-11 && Math.abs(p[1] - c[1]) <= 1e-11)
         ) continue;
         if (inTri(p, a, b, c)) {
           hasInside = true;
@@ -2963,6 +2964,19 @@ function triangulatePolygon2D(pts: ReadonlyArray<Vec2>): number[] {
       }
     }
     if (!clipped) {
+      // Remove any near-collinear vertex safely before falling back
+      let removedCollinear = false;
+      for (let i = 0; i < len; i++) {
+        const iPrev = active[(i + len - 1) % len]!;
+        const iCurr = active[i]!;
+        const iNext = active[(i + 1) % len]!;
+        if (Math.abs(cross(pts[iPrev]!, pts[iCurr]!, pts[iNext]!)) <= 1e-11) {
+          active.splice(i, 1);
+          removedCollinear = true;
+          break;
+        }
+      }
+      if (removedCollinear) continue;
       // Fallback fan for near-degenerate polygons
       for (let i = 1; i + 1 < active.length; i++) out.push(active[0]!, active[i]!, active[i + 1]!);
       return out;
@@ -3212,6 +3226,105 @@ function computeMiterVectors(poly: ReadonlyArray<Vec2>): Vec2[] {
   return miter;
 }
 
+function pointToSegmentDistSq2D(p: Vec2, a: Vec2, b: Vec2): number {
+  const abx = b[0] - a[0], aby = b[1] - a[1];
+  const abLenSq = abx * abx + aby * aby;
+  if (abLenSq <= 1e-14) return (p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * abx + (p[1] - a[1]) * aby) / abLenSq));
+  const dx = p[0] - (a[0] + t * abx);
+  const dy = p[1] - (a[1] + t * aby);
+  return dx * dx + dy * dy;
+}
+
+function segmentsProperlyIntersect2D(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+  const cross = (p: Vec2, q: Vec2, r: Vec2) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = cross(c, d, a);
+  const d2 = cross(c, d, b);
+  const d3 = cross(a, b, c);
+  const d4 = cross(a, b, d);
+  return ((d1 > 1e-11 && d2 < -1e-11) || (d1 < -1e-11 && d2 > 1e-11)) &&
+    ((d3 > 1e-11 && d4 < -1e-11) || (d3 < -1e-11 && d4 > 1e-11));
+}
+
+function hasPolygonSelfIntersection2D(poly: ReadonlyArray<Vec2>): boolean {
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i]!, b = poly[(i + 1) % n]!;
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (segmentsProperlyIntersect2D(a, b, poly[j]!, poly[(j + 1) % n]!)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Computes per-vertex bevel displacement vectors (`miter * localAmount`) guaranteed to keep
+ * thin concave shapes (crescent arches, chevrons, sharp star tips) non-self-intersecting.
+ */
+function computeSafeBevelOffsets(
+  contour: ReadonlyArray<Vec2>,
+  miter: ReadonlyArray<Vec2>,
+  bevel: number,
+): Vec2[] {
+  const n = contour.length;
+  if (bevel <= 1e-7 || n < 3) return contour.map(() => [0, 0] as Vec2);
+
+  // 1. Clamp each vertex's inset against distance to non-adjacent edges (so thin tips taper cleanly)
+  const amounts = new Array<number>(n).fill(bevel);
+  for (let i = 0; i < n; i++) {
+    const p = contour[i]!;
+    const m = miter[i]!;
+    const mLen = Math.hypot(m[0], m[1]) || 1;
+    let minClearSq = Infinity;
+    for (let j = 0; j < n; j++) {
+      if (j === i || (j + 1) % n === i) continue;
+      const dSq = pointToSegmentDistSq2D(p, contour[j]!, contour[(j + 1) % n]!);
+      if (dSq < minClearSq) minClearSq = dSq;
+    }
+    const maxSafe = (Math.sqrt(minClearSq) * 0.42) / mLen;
+    if (maxSafe < amounts[i]!) amounts[i] = Math.max(0, maxSafe);
+  }
+
+  // 2. Smoothly taper bevel amounts into narrow tips without ever exceeding any vertex's safe limit
+  for (let pass = 0; pass < 2; pass++) {
+    const prev = [...amounts];
+    for (let i = 0; i < n; i++) {
+      const avg = (prev[(i + n - 1) % n]! + 2 * prev[i]! + prev[(i + 1) % n]!) * 0.25;
+      amounts[i] = Math.min(prev[i]!, avg);
+    }
+  }
+
+  const baseOffsets: Vec2[] = contour.map((_, i) => [miter[i]![0] * amounts[i]!, miter[i]![1] * amounts[i]!] as Vec2);
+  const origAreaSign = Math.sign(signedArea2D(contour)) || 1;
+
+  const isOffsetValid = (scale: number): boolean => {
+    const pts: Vec2[] = contour.map(([x, y], i) => [x + baseOffsets[i]![0] * scale, y + baseOffsets[i]![1] * scale]);
+    const area = signedArea2D(pts);
+    if (area * origAreaSign <= 1e-10) return false;
+    // Reject any edge that reversed direction relative to the original contour
+    for (let i = 0; i < n; i++) {
+      const next = (i + 1) % n;
+      const ox = contour[next]![0] - contour[i]![0], oy = contour[next]![1] - contour[i]![1];
+      const nx = pts[next]![0] - pts[i]![0], ny = pts[next]![1] - pts[i]![1];
+      if (ox * nx + oy * ny <= 0) return false;
+    }
+    return !hasPolygonSelfIntersection2D(pts);
+  };
+
+  if (isOffsetValid(1)) return baseOffsets;
+
+  // 3. Binary-search global multiplier if an extreme cusp still flipped an edge
+  let lo = 0;
+  let hi = 1;
+  for (let iter = 0; iter < 8; iter++) {
+    const mid = (lo + hi) * 0.5;
+    if (isOffsetValid(mid)) lo = mid;
+    else hi = mid;
+  }
+  return baseOffsets.map(([dx, dy]) => [dx * lo, dy * lo] as Vec2);
+}
+
 /**
  * Extrudes one or more 2D closed shapes (each with optional holes) along Z by `depth`,
  * with smooth rounded edge bevels (`chamferRadius`, `bevelSegments`) and creased-angle normals.
@@ -3273,24 +3386,24 @@ export function evaluateExtrudeShapes(
 
   const creaseCos = Math.cos((35 * Math.PI) / 180);
 
-  const appendSideWall = (contour: ReadonlyArray<Vec2>, miter: ReadonlyArray<Vec2>) => {
+  const appendSideWall = (contour: ReadonlyArray<Vec2>, offsets: ReadonlyArray<Vec2>) => {
     const n = contour.length;
-    const insetContour = (amount: number): Vec2[] =>
-      amount <= 1e-7 ? [...contour] : contour.map(([x, y], i) => [x + miter[i]![0] * amount, y + miter[i]![1] * amount] as Vec2);
+    const insetContour = (frac: number): Vec2[] =>
+      frac <= 1e-7 ? [...contour] : contour.map(([x, y], i) => [x + offsets[i]![0] * frac, y + offsets[i]![1] * frac] as Vec2);
 
     const rings: Array<{ pts: Vec2[]; z: number; nr: number; nz: number }> = [];
     if (bevelSteps > 0) {
       for (let s = 0; s <= bevelSteps; s++) {
         const a = (s / bevelSteps) * (Math.PI * 0.5);
-        const inset = bevel * (1 - Math.sin(a));
+        const insetFrac = 1 - Math.sin(a);
         const z = (hd - bevel) + bevel * Math.cos(a);
-        rings.push({ pts: insetContour(inset), z, nr: Math.sin(a), nz: Math.cos(a) });
+        rings.push({ pts: insetContour(insetFrac), z, nr: Math.sin(a), nz: Math.cos(a) });
       }
       for (let s = 0; s <= bevelSteps; s++) {
         const a = (s / bevelSteps) * (Math.PI * 0.5);
-        const inset = bevel * (1 - Math.cos(a));
+        const insetFrac = 1 - Math.cos(a);
         const z = -(hd - bevel) - bevel * Math.sin(a);
-        rings.push({ pts: insetContour(inset), z, nr: Math.cos(a), nz: -Math.sin(a) });
+        rings.push({ pts: insetContour(insetFrac), z, nr: Math.cos(a), nz: -Math.sin(a) });
       }
     } else {
       rings.push({ pts: [...contour], z: hd, nr: 1, nz: 0 });
@@ -3358,12 +3471,14 @@ export function evaluateExtrudeShapes(
   for (const sh of preparedShapes) {
     const outerMiter = computeMiterVectors(sh.outer);
     const holeMiters = sh.holes.map((h) => computeMiterVectors(h));
+    const outerOffsets = computeSafeBevelOffsets(sh.outer, outerMiter, bevel);
+    const holeOffsets = sh.holes.map((h, idx) => computeSafeBevelOffsets(h, holeMiters[idx]!, bevel));
 
-    const insetContour = (pts: ReadonlyArray<Vec2>, miter: ReadonlyArray<Vec2>, amount: number): Vec2[] =>
-      amount <= 1e-7 ? [...pts] : pts.map(([x, y], i) => [x + miter[i]![0] * amount, y + miter[i]![1] * amount] as Vec2);
+    const applyOffsets = (pts: ReadonlyArray<Vec2>, offsets: ReadonlyArray<Vec2>): Vec2[] =>
+      bevel <= 1e-7 ? [...pts] : pts.map(([x, y], i) => [x + offsets[i]![0], y + offsets[i]![1]] as Vec2);
 
-    const outerCap = insetContour(sh.outer, outerMiter, bevel);
-    const holeCaps = sh.holes.map((h, idx) => insetContour(h, holeMiters[idx]!, bevel));
+    const outerCap = applyOffsets(sh.outer, outerOffsets);
+    const holeCaps = sh.holes.map((h, idx) => applyOffsets(h, holeOffsets[idx]!));
     const { verts: capVerts, tris: capTris } = triangulatePolygonWithHoles(outerCap, holeCaps);
 
     const fBase = fPos.length / 3;
@@ -3380,9 +3495,9 @@ export function evaluateExtrudeShapes(
       bIdx.push(bBase + a, bBase + c, bBase + b);
     }
 
-    appendSideWall(sh.outer, outerMiter);
+    appendSideWall(sh.outer, outerOffsets);
     for (let hi = 0; hi < sh.holes.length; hi++) {
-      appendSideWall(sh.holes[hi]!, holeMiters[hi]!);
+      appendSideWall(sh.holes[hi]!, holeOffsets[hi]!);
     }
   }
 
@@ -3858,12 +3973,12 @@ export function evaluateWaveSphereMesh(
   radiusXY: number,
   radiusZ: number,
   wave: Scene3DWave,
-  segments = 48,
+  segments = 128,
   latSegments?: number,
   flatShading = false,
 ): Scene3DIndexedMesh {
   const lon = Math.max(8, Math.round(segments));
-  const lat = Math.max(6, Math.round(latSegments ?? lon * 0.67));
+  const lat = Math.max(6, Math.round(latSegments ?? Math.min(64, Math.max(24, lon * 0.45))));
   const stride = lon + 1;
   const vertCount = (lat + 1) * stride;
 
@@ -3881,30 +3996,46 @@ export function evaluateWaveSphereMesh(
   const a2 = wave.secondaryAmplitude;
   const p2 = wave.secondaryPhase;
 
-  const evalPos = (theta: number, phi: number): Vec3 => {
-    const st = Math.sin(theta);
-    const ct = Math.cos(theta);
-    const waveOff = a1 * Math.cos(k1 * phi + p1) + a2 * Math.cos(k2 * phi + p2);
-    const r = Math.max(0.001, rxyBase + waveOff * st) * st;
-    return [r * Math.cos(phi), r * Math.sin(phi), rzBase * ct];
-  };
+  // Precompute longitude trig & harmonic wave values once per column
+  const cosPhi = new Float64Array(stride);
+  const sinPhi = new Float64Array(stride);
+  const waveVal = new Float64Array(stride);
+  const dWaveDPhi = new Float64Array(stride);
+  for (let i = 0; i <= lon; i++) {
+    const phi = (i / lon) * Math.PI * 2;
+    cosPhi[i] = Math.cos(phi);
+    sinPhi[i] = Math.sin(phi);
+    const a1Arg = k1 * phi + p1;
+    const a2Arg = k2 * phi + p2;
+    waveVal[i] = a1 * Math.cos(a1Arg) + a2 * Math.cos(a2Arg);
+    dWaveDPhi[i] = -a1 * k1 * Math.sin(a1Arg) - a2 * k2 * Math.sin(a2Arg);
+  }
 
   for (let j = 0; j <= lat; j++) {
     const v = j / lat;
     const theta = v * Math.PI;
+    const st = Math.sin(theta);
+    const ct = Math.cos(theta);
+    const st2 = st * st;
+    const pz = rzBase * ct;
+    const tz = -rzBase * st;
+
     for (let i = 0; i <= lon; i++) {
       const u = i / lon;
-      const phi = u * Math.PI * 2;
+      const cp = cosPhi[i]!;
+      const sp = sinPhi[i]!;
+      const w = waveVal[i]!;
+      const dw = dWaveDPhi[i]!;
       const idx = j * stride + i;
-      const p = evalPos(theta, phi);
-      positions[idx * 3] = p[0];
-      positions[idx * 3 + 1] = p[1];
-      positions[idx * 3 + 2] = p[2];
-      // Front-facing spherical UV: u = 0.5 + x/(2*rxy), v = 0.5 - y/(2*rxy) or spherical (u, v)
+
+      const r = Math.max(0.001, rxyBase + w * st) * st;
+      positions[idx * 3] = r * cp;
+      positions[idx * 3 + 1] = r * sp;
+      positions[idx * 3 + 2] = pz;
       uvs[idx * 2] = u;
       uvs[idx * 2 + 1] = v;
 
-      // Analytic / finite-difference outward normal
+      // Exact analytic outward normal: dP/dtheta × dP/dphi
       if (j === 0) {
         normals[idx * 3] = 0;
         normals[idx * 3 + 1] = 0;
@@ -3914,19 +4045,19 @@ export function evaluateWaveSphereMesh(
         normals[idx * 3 + 1] = 0;
         normals[idx * 3 + 2] = -1;
       } else {
-        const eps = 1e-4;
-        const pThA = evalPos(Math.max(0, theta - eps), phi);
-        const pThB = evalPos(Math.min(Math.PI, theta + eps), phi);
-        const pPhA = evalPos(theta, phi - eps);
-        const pPhB = evalPos(theta, phi + eps);
-        // dP/dtheta × dP/dphi points outward (verified at theta=pi/2, phi=0: dP/dtheta=(0,0,-rz), dP/dphi=(0,r,0), cross=(r*rz,0,0) = +X!)
-        const tx = pThB[0] - pThA[0], ty = pThB[1] - pThA[1], tz = pThB[2] - pThA[2];
-        const bx = pPhB[0] - pPhA[0], by = pPhB[1] - pPhA[1], bz = pPhB[2] - pPhA[2];
-        let nx = ty * bz - tz * by;
-        let ny = tz * bx - tx * bz;
+        const drDTheta = (rxyBase + 2 * w * st) * ct;
+        const drDPhi = dw * st2;
+        const tx = drDTheta * cp;
+        const ty = drDTheta * sp;
+        const bx = drDPhi * cp - r * sp;
+        const by = drDPhi * sp + r * cp;
+        let nx = -tz * by;
+        let ny = tz * bx;
         let nz = tx * by - ty * bx;
         const len = Math.hypot(nx, ny, nz) || 1;
-        nx /= len; ny /= len; nz /= len;
+        nx /= len;
+        ny /= len;
+        nz /= len;
         normals[idx * 3] = nx;
         normals[idx * 3 + 1] = ny;
         normals[idx * 3 + 2] = nz;

@@ -655,7 +655,7 @@ export const scene3dCommands: Command[] = [
       radius: { type: "json", doc: "Radius for cylinder, sphere, waveSphere, or torus major ring", optional: true },
       radiusXY: { type: "json", doc: "Equatorial XY radius for waveSphere nodes", optional: true },
       radiusZ: { type: "json", doc: "Front/back Z thickness radius for waveSphere nodes", optional: true },
-      latSegments: { type: "json", doc: "Latitudinal rings for waveSphere nodes", optional: true },
+      latSegments: { type: "json", doc: "Latitudinal rings for waveSphere nodes (default 56; use 48–64 for smooth multi-lobe silhouettes)", optional: true },
       wave: { type: "json", doc: "Procedural two-harmonic wave config ({ lobes, amplitude, phase, secondaryLobes, secondaryAmplitude, secondaryPhase }) for waveSphere", optional: true },
       morphTargets: { type: "json", doc: "Named blendshape targets for mesh or lathe nodes", optional: true },
       morphWeights: { type: "json", doc: "Initial blendshape target weights", optional: true },
@@ -742,7 +742,7 @@ export const scene3dCommands: Command[] = [
       radius: { type: "json", doc: "Radius for cylinder, sphere, waveSphere, or torus major ring", optional: true },
       radiusXY: { type: "json", doc: "Equatorial XY radius for waveSphere nodes", optional: true },
       radiusZ: { type: "json", doc: "Front/back Z thickness radius for waveSphere nodes", optional: true },
-      latSegments: { type: "json", doc: "Latitudinal rings for waveSphere nodes", optional: true },
+      latSegments: { type: "json", doc: "Latitudinal rings for waveSphere nodes (default 56; use 48–64 for smooth multi-lobe silhouettes)", optional: true },
       wave: { type: "json", doc: "Procedural two-harmonic wave config ({ lobes, amplitude, phase, secondaryLobes, secondaryAmplitude, secondaryPhase }) for waveSphere", optional: true },
       morphTargets: { type: "json", doc: "Named blendshape targets for mesh or lathe nodes", optional: true },
       morphWeights: { type: "json", doc: "Initial blendshape target weights", optional: true },
@@ -1163,10 +1163,10 @@ export const scene3dCommands: Command[] = [
     name: "scene3d.setBindings",
     title: "Set 3D reactive bindings",
     area: "scene3d",
-    doc: "Replaces or clears (when bindings is null) scene3d.bindings for hover/pointer reactive motion.",
+    doc: "Replaces or clears (when bindings is null) scene3d.bindings for spring-smoothed hover/pointer reactive motion (+rotateY right, +rotateX down, +translateY up via 0.5-pointerY, clockwise tilt -rotateZ, additive: true for wave.phase/wave.secondaryPhase).",
     args: {
       doc: docArg,
-      bindings: { type: "json", doc: "Array of binding objects ({ target, prop, expr, when?, motion?, additive? }) or null to clear" },
+      bindings: { type: "json", doc: "Array of binding objects ({ target|node, prop|field, expr, when?, motion|spring?, additive?, doc? }) or null to clear" },
     },
     run(context, args) {
       editScene(context, args, (scene) => {

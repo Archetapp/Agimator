@@ -47,6 +47,7 @@ import {
   type Scene3DNodeTransform,
   type Vec3,
 } from "./scene3d.js";
+import type { Theme } from "./theme.js";
 import type { ColorResolver, Document, Frame, RGBA } from "./types.js";
 
 // MARK: - Minimal 4x4 Column-Major Matrix Math
@@ -896,13 +897,13 @@ vec3 sampleStudioEnv(vec3 R, float rough) {
     keyTint = vec3(1.08, 0.96, 0.80);
     rimTint = vec3(1.0, 0.90, 0.74);
   } else if (uEnvMode >= 1.5 && uEnvMode < 2.5) {
-    // dramaticDark: moody obsidian studio with razor-bright rim & key strips
-    skyLo = vec3(0.18, 0.21, 0.30);
-    skyHi = vec3(0.55, 0.60, 0.76);
-    floorLo = vec3(0.10, 0.11, 0.16);
-    floorHi = vec3(0.24, 0.26, 0.34);
-    keyTint = vec3(1.25, 1.18, 1.08);
-    rimTint = vec3(0.65, 0.88, 1.35);
+    // Crisp dark studio room softboxes for jewel-like glass bevels
+    skyLo = vec3(0.05, 0.06, 0.09);
+    skyHi = vec3(0.18, 0.21, 0.28);
+    floorLo = vec3(0.03, 0.035, 0.05);
+    floorHi = vec3(0.09, 0.10, 0.14);
+    keyTint = vec3(1.45, 1.48, 1.55);
+    rimTint = vec3(1.15, 1.28, 1.48);
   } else if (uEnvMode >= 2.5) {
     // softPastel: airy lavender-peach studio glow
     skyLo = vec3(0.82, 0.80, 0.92);
@@ -980,20 +981,23 @@ vec4 sampleRefracted(vec3 V, vec3 N, vec3 worldPos, float ior, float rough, floa
     refr = reflect(-V, N);
   }
   vec3 envCol = sampleStudioEnv(refr, rough);
-  vec3 darkGlass = mix(vec3(0.045, 0.055, 0.075), envCol * 0.24, 0.5);
+  vec3 darkGlass = mix(vec3(0.036, 0.044, 0.056), envCol * 0.22, 0.45);
   if (uHasTransmissionTex < 0.5) return vec4(darkGlass, 0.0);
   vec2 clampedUv = refractedUv(V, N, worldPos, ior, thick);
-  float blurPx = (rough * 18.0 + 0.75) / max(min(uResolution.x, uResolution.y), 1.0);
-  vec2 d1 = dispBlurDir * 0.38;
-  vec2 d2 = dispBlurDir * 0.72;
-  vec4 s0 = texture2D(uTransmissionTex, clampedUv);
-  vec4 s1 = texture2D(uTransmissionTex, clamp(clampedUv + d1 + vec2(blurPx, 0.0), vec2(0.002), vec2(0.998)));
-  vec4 s2 = texture2D(uTransmissionTex, clamp(clampedUv - d1 + vec2(-blurPx, 0.0), vec2(0.002), vec2(0.998)));
-  vec4 s3 = texture2D(uTransmissionTex, clamp(clampedUv + d2 + vec2(0.0, blurPx), vec2(0.002), vec2(0.998)));
-  vec4 s4 = texture2D(uTransmissionTex, clamp(clampedUv - d2 + vec2(0.0, -blurPx), vec2(0.002), vec2(0.998)));
-  vec4 bg = s0 * 0.32 + (s1 + s2) * 0.20 + (s3 + s4) * 0.14;
-  vec3 col = mix(darkGlass, bg.rgb, bg.a);
-  return vec4(col, bg.a);
+  // Hardware-mipmapped optical bokeh blur + continuous directional chromatic smear
+  float lodBias = clamp(rough * 4.2 + thick * 1.05, 0.4, 3.2);
+  vec2 bOff = (2.6 + thick * 1.6) / max(uResolution, vec2(1.0));
+  vec2 d1 = dispBlurDir * 0.48;
+  vec4 s0 = texture2D(uTransmissionTex, clampedUv, lodBias);
+  vec4 s1 = texture2D(uTransmissionTex, clamp(clampedUv + d1 + vec2(bOff.x, 0.0), vec2(0.002), vec2(0.998)), lodBias);
+  vec4 s2 = texture2D(uTransmissionTex, clamp(clampedUv - d1 + vec2(-bOff.x, 0.0), vec2(0.002), vec2(0.998)), lodBias);
+  vec4 s3 = texture2D(uTransmissionTex, clamp(clampedUv + vec2(0.0, bOff.y), vec2(0.002), vec2(0.998)), lodBias);
+  vec4 s4 = texture2D(uTransmissionTex, clamp(clampedUv + vec2(0.0, -bOff.y), vec2(0.002), vec2(0.998)), lodBias);
+  vec4 bg = s0 * 0.34 + (s1 + s2) * 0.21 + (s3 + s4) * 0.12;
+  float cov = clamp(bg.a * 2.45, 0.0, 1.0);
+  vec3 refrLit = bg.rgb * 2.85;
+  vec3 col = mix(darkGlass, refrLit, cov);
+  return vec4(col, cov);
 }
 
 void main() {
@@ -1040,7 +1044,7 @@ void main() {
     float halfSpread = min((ior - 1.0) * 0.025 * max(uDispersion, 0.0), (ior - 1.0) * 0.85);
     if (uHasTransmissionTex > 0.5) {
       vec2 screenUv = clamp(gl_FragCoord.xy / max(uResolution, vec2(1.0)), vec2(0.002), vec2(0.998));
-      unbentCoverage = texture2D(uTransmissionTex, screenUv).a;
+      unbentCoverage = texture2D(uTransmissionTex, screenUv, -4.0).a;
     }
     vec3 transmitted;
     if (halfSpread > 0.001) {
@@ -1048,7 +1052,7 @@ void main() {
       vec2 uvEnd = refractedUv(V, N, vWorld, ior + halfSpread, thick);
       vec2 bandStep = (uvEnd - uvStart) * (1.0 / 6.0);
       float stepLen = length(bandStep);
-      vec2 dispBlurDir = stepLen > 0.018 ? bandStep * (0.018 / stepLen) : bandStep;
+      vec2 dispBlurDir = stepLen > 0.06 ? bandStep * (0.06 / stepLen) : bandStep;
       vec4 s0 = sampleRefracted(V, N, vWorld, max(1.001, ior - halfSpread), r, thick, dispBlurDir);
       vec4 s1 = sampleRefracted(V, N, vWorld, max(1.001, ior - halfSpread * 0.66), r, thick, dispBlurDir);
       vec4 s2 = sampleRefracted(V, N, vWorld, max(1.001, ior - halfSpread * 0.33), r, thick, dispBlurDir);
@@ -1101,10 +1105,11 @@ void main() {
   // Translucent crystal/gem internal rim luminescence & Fresnel alpha boost
   float outAlpha = clamp(base.a * uOpacity, 0.0, 1.0);
   if (trans > 0.001) {
-    float rim = pow(1.0 - ndv, 2.2);
-    // Crisp dark-glass edge rim + full replacement wherever scene geometry sits behind glass (no unbent ghosting!)
-    lit += vec3(0.88, 0.93, 1.0) * rim * 0.20 * (0.4 + 0.6 * coat);
-    float glassBodyAlpha = clamp(mix(0.84, 0.98, clamp(Fenv.r * 1.8 + rim * 0.65, 0.0, 1.0)) * uOpacity, 0.2, 1.0);
+    float rim = pow(1.0 - ndv, 2.8);
+    float edgeHighlight = pow(1.0 - ndv, 4.5);
+    // Razor-crisp liquid-glass silver bevel reflection + clean dark interior
+    lit += vec3(0.86, 0.91, 0.98) * (rim * 0.22 + edgeHighlight * 0.68) * (0.4 + 0.6 * coat);
+    float glassBodyAlpha = clamp(mix(0.76, 0.98, clamp(Fenv.r * 2.2 + rim * 0.82, 0.0, 1.0)) * uOpacity, 0.2, 1.0);
     float replaceUnbent = smoothstep(0.02, 0.12, unbentCoverage);
     float refractedBoost = clamp(refractedCoverage * 1.15, 0.0, 1.0);
     outAlpha = clamp(mix(outAlpha, max(max(glassBodyAlpha, refractedBoost), replaceUnbent), trans), 0.2, 1.0);
@@ -1388,6 +1393,13 @@ export class Scene3DWebRenderer {
         gl.disable(gl.BLEND);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      // Generate hardware mipmap pyramid for gap-free optical bokeh blur through thick glass
+      if (this.transmissionTex) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.transmissionTex);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+      }
       hasTransmissionTex = true;
     }
 
@@ -1604,7 +1616,10 @@ export class Scene3DWebRenderer {
   private ensureTransmissionFbo(width: number, height: number): boolean {
     const gl = this.gl;
     if (!gl || width <= 0 || height <= 0) return false;
-    if (this.transmissionFbo && this.transmissionTex && this.transmissionW === width && this.transmissionH === height) {
+    // Use power-of-two 512x512 transmission buffer so hardware mipmaps (LINEAR_MIPMAP_LINEAR) work universally on WebGL1 & WebGL2
+    const potW = 512;
+    const potH = 512;
+    if (this.transmissionFbo && this.transmissionTex && this.transmissionW === potW && this.transmissionH === potH) {
       return true;
     }
     if (this.transmissionTex) gl.deleteTexture(this.transmissionTex);
@@ -1617,14 +1632,14 @@ export class Scene3DWebRenderer {
     if (!fbo || !tex || !depth) return false;
 
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, potW, potH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, potW, potH);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -1641,8 +1656,8 @@ export class Scene3DWebRenderer {
     this.transmissionFbo = fbo;
     this.transmissionTex = tex;
     this.transmissionDepth = depth;
-    this.transmissionW = width;
-    this.transmissionH = height;
+    this.transmissionW = potW;
+    this.transmissionH = potH;
     return true;
   }
 
@@ -2228,6 +2243,7 @@ export function renderComponentToCanvas(
 export interface WebScene3DOptions {
   params?: Record<string, number>;
   props?: Record<string, PropValue>;
+  theme?: Theme;
   resolveColor?: ColorResolver;
   colorSlots?: Record<string, RGBA>;
   componentTextures?: Record<string, Document>;
@@ -2267,6 +2283,7 @@ export class WebScene3DController {
   private sceneParams: Record<string, number>;
   private sceneProps: Record<string, PropValue>;
   private timelineParams: Record<string, number>;
+  private readonly theme?: Theme;
   private readonly resolveColor?: ColorResolver;
   private readonly clock: Clock;
   private readonly reduceMotion: boolean;
@@ -2285,6 +2302,8 @@ export class WebScene3DController {
   private stateTimelineBlendInStartPose: Scene3DEvaluatedPose | null = null;
   private idlePrepared: ReturnType<typeof prepareTimeline> | null = null;
   private timeSec = 0.35;
+  /** When true, external timeline scrubbing owns the rendered pose and pauses the idle/bindings loop. */
+  private scrubFrozen = false;
 
   // Hover, pointer, press anticipation & reactive binding springs
   private hovered = false;
@@ -2304,6 +2323,7 @@ export class WebScene3DController {
     if (!document.scene3d) throw new Error(`Document "${document.name}" has no scene3d`);
     this.clock = options.clock ?? animationFrameClock;
     this.reduceMotion = options.reduceMotion ?? false;
+    this.theme = options.theme ?? document.theme;
     this.resolveColor = options.resolveColor;
     this.onEvent = options.onEvent;
     this.onStateChange = options.onStateChange;
@@ -2371,7 +2391,7 @@ export class WebScene3DController {
         this.stateTimelineName = cfg.timeline;
         this.stateTimelineSpeed = cfg.speed;
         this.stateTimelineStartMs = this.nowMs();
-        const blend = resolveBlendConfig(cfg.blendIn, this.document.theme);
+        const blend = resolveBlendConfig(cfg.blendIn, this.theme);
         this.stateTimelineBlendInMs = blend ? blend.durationMs : 0;
         this.stateTimelineBlendInStartPose = captureBlendStart && blend ? this.currentPose : null;
       } catch {
@@ -2384,7 +2404,7 @@ export class WebScene3DController {
   }
 
   private needsFrameLoop(): boolean {
-    if (this.reduceMotion || typeof requestAnimationFrame !== "function") return false;
+    if (this.reduceMotion || this.scrubFrozen || typeof requestAnimationFrame !== "function") return false;
     if (this.idlePrepared) return true;
     if (this.actionBlendOut) return true;
     if (this.scene.bindings.length > 0) return true;
@@ -2451,7 +2471,7 @@ export class WebScene3DController {
           inputs: this.activeInputs,
           dt,
           springStates: this.bindingSprings,
-          theme: this.document.theme,
+          theme: this.theme,
         });
         pose = res.pose;
       }
@@ -2481,7 +2501,7 @@ export class WebScene3DController {
       inputs: this.activeInputs,
       dt,
       springStates: this.bindingSprings,
-      theme: this.document.theme,
+      theme: this.theme,
     }).pose;
   }
 
@@ -2562,6 +2582,7 @@ export class WebScene3DController {
   }
 
   snap(state: string): void {
+    this.scrubFrozen = false;
     this.actionPlayer?.cancel();
     this.actionPlayer = null;
     this.activeActionName = null;
@@ -2605,10 +2626,12 @@ export class WebScene3DController {
     this.renderer = new Scene3DWebRenderer(this.canvas, this.scene);
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
     for (const entry of this.componentTextures.values()) entry.lastKey = undefined;
-    this.currentPose = this.applyBindingsInstant(
-      evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch }),
-      0,
-    );
+    if (!this.scrubFrozen) {
+      this.currentPose = this.applyBindingsInstant(
+        evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch }),
+        0,
+      );
+    }
     this.syncComponentTextures();
     this.renderer.render(this.currentPose, { timeSec: this.timeSec });
   }
@@ -2632,10 +2655,12 @@ export class WebScene3DController {
     this.renderer = new Scene3DWebRenderer(this.canvas, this.scene);
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
     for (const entry of this.componentTextures.values()) entry.lastKey = undefined;
-    this.currentPose = this.applyBindingsInstant(
-      evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch }),
-      0,
-    );
+    if (!this.scrubFrozen) {
+      this.currentPose = this.applyBindingsInstant(
+        evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch }),
+        0,
+      );
+    }
     this.syncComponentTextures();
     this.renderer.render(this.currentPose, { timeSec: this.timeSec });
   }
@@ -2646,15 +2671,16 @@ export class WebScene3DController {
     this.hovered = hovered;
     this.pointerX = Math.min(1, Math.max(0, x));
     this.pointerY = Math.min(1, Math.max(0, y));
+    if (this.scrubFrozen) return;
 
     if (this.scene.hover?.state && this.scene.states[this.scene.hover.state]) {
       if (hovered && !wasHovered && !this.pressed) {
         this.preHoverState = this.currentState;
-        if (this.currentState !== this.scene.hover.state) this.transition(this.scene.hover.state);
+        if (this.currentState !== this.scene.hover.state) this.transition(this.scene.hover.state, { preserveOrbit: true });
       } else if (!hovered && wasHovered && this.preHoverState) {
         const restore = this.preHoverState;
         this.preHoverState = null;
-        if (this.currentState === this.scene.hover.state) this.transition(restore);
+        if (this.currentState === this.scene.hover.state) this.transition(restore, { preserveOrbit: true });
       }
     }
 
@@ -2691,13 +2717,22 @@ export class WebScene3DController {
     let lastX = 0;
     let lastY = 0;
 
-    const releasePressAnticipation = (restoreState: boolean) => {
+    const releasePressAnticipation = (restoreMode: "transition" | "silent" | "none") => {
       this.pressed = false;
       this.activeInputs = {};
-      if (restoreState && this.prePressState) {
+      if (restoreMode !== "none" && this.prePressState) {
         const prev = this.prePressState;
         this.prePressState = null;
-        if (this.currentState !== prev) this.transition(prev);
+        if (this.currentState !== prev) {
+          if (restoreMode === "transition") {
+            this.transition(prev, { preserveOrbit: true });
+          } else {
+            this.transitionPlayer?.cancel();
+            this.transitionPlayer = null;
+            this.currentState = prev;
+            this.onStateChange?.(prev);
+          }
+        }
       } else {
         this.prePressState = null;
       }
@@ -2711,6 +2746,7 @@ export class WebScene3DController {
       this.setPointer(0.5, 0.5, false);
     };
     const onDown = (e: PointerEvent) => {
+      if (this.scrubFrozen) return;
       dragging = true;
       moved = false;
       lastX = e.clientX;
@@ -2728,10 +2764,11 @@ export class WebScene3DController {
       const pressState = matchScene3DPress(this.scene, this.currentState, nx, ny, hit?.ancestors);
       if (pressState && this.scene.states[pressState]) {
         this.prePressState = this.currentState;
-        this.transition(pressState);
+        this.transition(pressState, { preserveOrbit: true });
       }
     };
     const onMove = (e: PointerEvent) => {
+      if (this.scrubFrozen) return;
       const [nx, ny] = this.eventNormalizedXY(e);
       if (!dragging) {
         this.setPointer(nx, ny, true);
@@ -2742,7 +2779,7 @@ export class WebScene3DController {
       if (Math.hypot(dx, dy) > 2) {
         moved = true;
         if (this.scene.orbit && this.prePressState) {
-          releasePressAnticipation(true);
+          releasePressAnticipation("transition");
         }
       }
       lastX = e.clientX;
@@ -2754,13 +2791,15 @@ export class WebScene3DController {
     const onUp = (e: PointerEvent) => {
       if (!dragging) return;
       dragging = false;
+      if (this.scrubFrozen) return;
       const [nx, ny] = this.eventNormalizedXY(e);
       if (!moved) {
         const tapState = this.prePressState ?? this.currentState;
         const hit = raycastScene3D(this.scene, this.currentPose, nx, ny, this.canvasAspect());
         const rule = matchScene3DTap(this.scene, tapState, nx, ny, hit?.ancestors);
         if (rule) {
-          releasePressAnticipation(!rule.transitionTo);
+          const restoreMode = rule.transitionTo ? "none" : rule.action ? "silent" : "transition";
+          releasePressAnticipation(restoreMode);
           if (rule.transitionTo) this.transition(rule.transitionTo);
           if (rule.action) {
             const action = this.scene.actions[rule.action];
@@ -2769,10 +2808,10 @@ export class WebScene3DController {
           }
           if (rule.emit) this.onEvent?.(rule.emit);
         } else {
-          releasePressAnticipation(true);
+          releasePressAnticipation("transition");
         }
       } else {
-        releasePressAnticipation(true);
+        releasePressAnticipation("transition");
       }
     };
 
@@ -2792,7 +2831,8 @@ export class WebScene3DController {
     });
   }
 
-  transition(toState: string): void {
+  transition(toState: string, options?: { preserveOrbit?: boolean }): void {
+    this.scrubFrozen = false;
     this.actionPlayer?.cancel();
     this.actionPlayer = null;
     this.activeActionName = null;
@@ -2803,14 +2843,19 @@ export class WebScene3DController {
     const fromState = this.currentState;
     const startPose = this.currentPose;
     this.currentState = toState;
-    this.orbitYaw = 0;
-    this.orbitPitch = 0;
+    if (!options?.preserveOrbit) {
+      this.orbitYaw = 0;
+      this.orbitPitch = 0;
+    }
     this.onStateChange?.(toState);
 
     const rule = findScene3DTransition(this.scene, fromState, toState);
     if (!rule || !this.document.timelines[rule.timeline]) {
       this.prepareActiveLoopTimeline(true);
-      this.currentPose = this.applyBindingsInstant(evaluateScene3DState(this.scene, toState), 0);
+      this.currentPose = this.applyBindingsInstant(
+        evaluateScene3DState(this.scene, toState, { yaw: this.orbitYaw, pitch: this.orbitPitch }),
+        0,
+      );
       this.syncComponentTextures();
       this.renderer.render(this.currentPose, { timeSec: this.timeSec });
       if (!this.idleRaf && this.needsFrameLoop()) this.syncIdleLoop();
@@ -2856,9 +2901,12 @@ export class WebScene3DController {
     const action = this.scene.actions[actionName];
     if (!action) return;
     if (action.requireState && this.currentState !== action.requireState) return;
+    this.scrubFrozen = false;
     this.actionPlayer?.cancel();
     this.actionPlayer = null;
     this.actionBlendOut = null;
+    this.transitionPlayer?.cancel();
+    this.transitionPlayer = null;
 
     const mergedParams: Record<string, number> = {
       ...this.timelineParams,
@@ -2866,8 +2914,8 @@ export class WebScene3DController {
     };
     const basePose = evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
     const startLivePose = this.currentPose;
-    const blendIn = resolveBlendConfig(action.blendIn, this.document.theme);
-    const blendOut = resolveBlendConfig(action.blendOut, this.document.theme);
+    const blendIn = resolveBlendConfig(action.blendIn, this.theme);
+    const blendOut = resolveBlendConfig(action.blendOut, this.theme);
     const actionStartMs = this.nowMs();
     this.activeActionName = actionName;
     this.activeActionFrame = 0;
@@ -2941,27 +2989,48 @@ export class WebScene3DController {
     player.play();
   }
 
+  /** True when the controller is frozen on an externally scrubbed timeline frame. */
+  get isScrubFrozen(): boolean {
+    return this.scrubFrozen;
+  }
+
+  /** Freezes live idle/binding loops and renders an exact scrubbed pose on the canvas. */
+  showScrubbedPose(pose: Scene3DEvaluatedPose, timeSec = 0): void {
+    this.scrubFrozen = true;
+    this.stop();
+    this.currentPose = pose;
+    this.timeSec = timeSec;
+    this.syncComponentTextures();
+    this.renderer.render(pose, { timeSec });
+  }
+
+  /** Releases an externally frozen scrubbed frame and resumes live idle/binding loops. */
+  releaseScrub(): void {
+    if (!this.scrubFrozen) return;
+    this.scrubFrozen = false;
+    if (!this.idleRaf && this.needsFrameLoop()) this.syncIdleLoop();
+  }
+
   /** Scrubs a state transition timeline at normalized progress `t` (0..1) for live preview. */
   showTransitionAt(fromState: string, toState: string, timelineName: string, t: number, targetName = "transition"): void {
-    this.stop();
     const fromPose = evaluateScene3DState(this.scene, fromState);
     const clamped = Math.max(0, Math.min(1, t));
     if (!this.document.timelines[timelineName]) {
-      this.currentPose = clamped >= 0.5 ? evaluateScene3DState(this.scene, toState) : fromPose;
-      this.renderer.render(this.currentPose);
+      const pose = clamped >= 0.5 ? evaluateScene3DState(this.scene, toState) : fromPose;
+      this.showScrubbedPose(pose, 0);
       return;
     }
     const prepared = prepareTimeline(this.document, timelineName, { params: this.timelineParams });
-    const frame = sampleTimeline(prepared, clamped * prepared.duration);
-    this.currentPose = evaluateScene3DTransitionFrame(this.scene, fromPose, toState, frame, targetName);
-    this.renderer.render(this.currentPose);
+    const atFrame = clamped * prepared.duration;
+    const frame = sampleTimeline(prepared, atFrame);
+    const pose = evaluateScene3DTransitionFrame(this.scene, fromPose, toState, frame, targetName);
+    this.showScrubbedPose(pose, atFrame / Math.max(1, prepared.fps));
   }
 
   /** Scrubs a 3D action timeline at normalized progress `t` (0..1) for live preview. */
   showActionAt(actionName: string, t: number, runtimeParams?: Record<string, number>): void {
     const action = this.scene.actions[actionName];
     if (!action) return;
-    this.stop();
     const stateName = action.requireState ?? this.currentState;
     const basePose = evaluateScene3DState(this.scene, stateName);
     const mergedParams: Record<string, number> = {
@@ -2969,9 +3038,10 @@ export class WebScene3DController {
       ...resolveScene3DActionParams(this.scene, action, undefined, runtimeParams),
     };
     const prepared = prepareTimeline(this.document, action.timeline, { params: mergedParams });
-    const frame = sampleTimeline(prepared, Math.max(0, Math.min(1, t)) * prepared.duration);
-    this.currentPose = evaluateScene3DActionFrame(this.scene, basePose, action, frame);
-    this.renderer.render(this.currentPose);
+    const atFrame = Math.max(0, Math.min(1, t)) * prepared.duration;
+    const frame = sampleTimeline(prepared, atFrame);
+    const pose = evaluateScene3DActionFrame(this.scene, basePose, action, frame);
+    this.showScrubbedPose(pose, atFrame / Math.max(1, prepared.fps));
   }
 
   applyOrbitDelta(deltaX: number, deltaY: number): void {
@@ -3007,6 +3077,7 @@ export class WebScene3DController {
   }
 
   stop(): void {
+    this.stopIdleLoop();
     this.transitionPlayer?.cancel();
     this.transitionPlayer = null;
     this.actionPlayer?.cancel();

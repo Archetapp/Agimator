@@ -150,7 +150,7 @@ function ExploreLiveStage({
     const canvas = canvas3dRef.current;
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
       canvas.width = Math.max(1, Math.round(rect.width * dpr));
       canvas.height = Math.max(1, Math.round(rect.height * dpr));
     };
@@ -158,6 +158,8 @@ function ExploreLiveStage({
 
     const textures = doc.name === "agimatorFieldGuide" ? createBookTextures() : null;
     const controller = new WebScene3DController(doc, canvas, {
+      theme: resolvedTheme,
+      resolveColor: makeFallbackColorResolver(resolvedTheme, appearance),
       colorSlots: textures ? { clothColor: textures.clothColor } : undefined,
       interactive: true,
       onStateChange: (next) => setActiveState(next),

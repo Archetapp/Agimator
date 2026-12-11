@@ -3,6 +3,7 @@ import {
   WebScene3DController,
   checkDocument,
   evaluateScene3DActionFrame,
+  evaluateScene3DIdleFrame,
   evaluateScene3DState,
   evaluateScene3DTransition,
   findScene3DTransition,
@@ -17,8 +18,8 @@ import {
 } from "../../web/src/index.js";
 import { isObject, type JsonObject, type WorkspaceDocument } from "../core/index.js";
 import { Icon } from "./icons.js";
-import { setActivePlayable, togglePlay, type Playable } from "./playback.js";
-import { openPalette, run, select, toast, update, useStudio } from "./store.js";
+import { setActivePlayable, stopPlayback, togglePlay, type Playable } from "./playback.js";
+import { current, openPalette, run, select, toast, update, useStudio } from "./store.js";
 import { cssColor } from "./theme-css.js";
 
 function surfaceColor(theme: Theme, token: string, appearance: Appearance): string {
@@ -40,6 +41,7 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
   const { theme, appearance, selection, frame, playing, draft, scene3dStage } = useStudio();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const controllerRef = useRef<WebScene3DController | null>(null);
+  const poseScrubActiveRef = useRef(false);
   const raw = draft?.doc === document.name ? draft.raw : document.raw;
   const rawScene = raw.scene3d as JsonObject;
   const states = useMemo(() => (isObject(rawScene.states) ? Object.keys(rawScene.states) : []), [rawScene]);
@@ -108,7 +110,7 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
       try {
         const prepared = prepareTimeline(doc, timelineName, { params: declaredOnly, resolveColor });
         const isExact = Boolean(rule && rule.from === fromState && rule.to === toState);
-        return { kind: "transition" as const, doc, timelineName, targetName, prepared, isExact, fromState, toState };
+        return { kind: "transition" as const, doc, timelineName, targetName, prepared, isExact, fromState, toState, autoEngage: true as const };
       } catch {
         return null;
       }
@@ -119,21 +121,48 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
       const timelineName = actionDef.timeline;
       if (!doc.timelines[timelineName]) return null;
       try {
-        const prepared = prepareTimeline(doc, timelineName, { params: declaredOnly, resolveColor });
-        return { kind: "action" as const, doc, timelineName, actionName: activeAction, prepared };
+        const actionParams: Record<string, number> = { ...declaredOnly };
+        if (actionDef.params) {
+          for (const [k, v] of Object.entries(actionDef.params)) {
+            if (typeof v === "number" && Number.isFinite(v)) actionParams[k] = v;
+          }
+        }
+        const prepared = prepareTimeline(doc, timelineName, { params: actionParams, resolveColor });
+        return { kind: "action" as const, doc, timelineName, actionName: activeAction, prepared, autoEngage: true as const };
       } catch {
         return null;
       }
     }
 
+    if (scene3dStage.mode === "pose") {
+      const selectedTl = selection.timeline && doc.timelines[selection.timeline] ? selection.timeline : null;
+      if (selectedTl) {
+        const isActionTl = Object.values(doc.scene3d.actions ?? {}).some((a) => a.timeline === selectedTl);
+        const isTransitionTl = (doc.scene3d.transitions ?? []).some((tr) => tr.timeline === selectedTl);
+        if (!isActionTl && !isTransitionTl) {
+          const activeDef = activeState ? doc.scene3d.states?.[activeState] : undefined;
+          const matchingState =
+            activeDef?.timeline === selectedTl
+              ? activeState
+              : (Object.entries(doc.scene3d.states ?? {}).find(([, st]) => st.timeline === selectedTl)?.[0] ?? activeState ?? doc.scene3d.initialState);
+          try {
+            const prepared = prepareTimeline(doc, selectedTl, { params: declaredOnly, resolveColor });
+            return { kind: "idle" as const, doc, timelineName: selectedTl, baseState: matchingState, prepared, autoEngage: false as const };
+          } catch {
+            return null;
+          }
+        }
+      }
+    }
+
     return null;
-  }, [source, paramsKey, theme, appearance, scene3dStage.mode, fromState, toState, activeAction]);
+  }, [source, paramsKey, theme, appearance, scene3dStage.mode, fromState, toState, activeAction, selection.timeline, activeState]);
 
   useEffect(() => {
-    if (scrubPlan && selection.timeline !== scrubPlan.timelineName) {
+    if (scrubPlan?.autoEngage && selection.timeline !== scrubPlan.timelineName) {
       select({ timeline: scrubPlan.timelineName, track: null, key: null, cue: null });
     }
-  }, [scrubPlan?.timelineName]);
+  }, [scrubPlan?.autoEngage, scrubPlan?.timelineName]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -145,7 +174,7 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
     }
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
       canvas.width = Math.max(1, Math.round(rect.width * dpr));
       canvas.height = Math.max(1, Math.round(rect.height * dpr));
     };
@@ -154,6 +183,7 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
     const controller = new WebScene3DController(doc as Document, canvas, {
       params: paramValues,
       props: propValues,
+      theme,
       resolveColor: themeColorResolver(theme, appearance),
       interactive: true,
       onEvent: (emit) => {
@@ -203,22 +233,25 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
   const renderScrubbedFrame = (atFrame: number, plan: NonNullable<typeof scrubPlan>): void => {
     const controller = controllerRef.current;
     if (!controller) return;
-    controller.stop();
     const clamped = Math.max(0, Math.min(plan.prepared.duration, atFrame));
+    const timeSec = clamped / Math.max(1, plan.prepared.fps);
     if (plan.kind === "transition") {
       const startPose = evaluateScene3DState(controller.scene, plan.fromState);
       const pose = evaluateScene3DTransition(controller.scene, startPose, plan.toState, plan.prepared, clamped, plan.targetName);
-      controller.currentPose = pose;
-      controller.renderer.render(pose);
-    } else {
+      controller.showScrubbedPose(pose, timeSec);
+    } else if (plan.kind === "action") {
       const action = controller.scene.actions[plan.actionName];
       if (!action) return;
       const baseState = action.requireState ?? controller.scene.initialState;
       const basePose = evaluateScene3DState(controller.scene, baseState);
       const sampled = sampleTimeline(plan.prepared, clamped);
       const pose = evaluateScene3DActionFrame(controller.scene, basePose, action, sampled);
-      controller.currentPose = pose;
-      controller.renderer.render(pose);
+      controller.showScrubbedPose(pose, timeSec);
+    } else {
+      const basePose = evaluateScene3DState(controller.scene, plan.baseState || controller.scene.initialState);
+      const sampled = sampleTimeline(plan.prepared, clamped);
+      const pose = evaluateScene3DIdleFrame(controller.scene, basePose, sampled);
+      controller.showScrubbedPose(pose, timeSec);
     }
   };
 
@@ -241,10 +274,12 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
         return timeline.fps;
       },
       show(at: number) {
+        if (!scrubPlan.autoEngage) poseScrubActiveRef.current = true;
         currentFrame = Math.max(0, Math.min(timeline.duration, at));
         renderScrubbedFrame(currentFrame, scrubPlan);
       },
       play(from: number, onEnd: () => void) {
+        if (!scrubPlan.autoEngage) poseScrubActiveRef.current = true;
         cancelAnimationFrame(raf);
         const startFrame = from >= timeline.duration - 0.1 ? 0 : Math.max(0, from);
         const startTime = performance.now();
@@ -268,7 +303,13 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
       },
     };
     setActivePlayable(playable);
-    playable.show(frame);
+    const st = current();
+    if (scrubPlan.autoEngage) {
+      poseScrubActiveRef.current = false;
+      playable.show(st.frame);
+    } else if (poseScrubActiveRef.current || st.frame > 0 || st.playing) {
+      playable.show(st.frame);
+    }
     return () => {
       cancelAnimationFrame(raf);
       setActivePlayable(null, playable);
@@ -276,18 +317,23 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
   }, [scrubPlan]);
 
   useEffect(() => {
-    if (!playing && scrubPlan) {
+    if (!playing && scrubPlan && (scrubPlan.autoEngage || poseScrubActiveRef.current)) {
       renderScrubbedFrame(frame, scrubPlan);
     }
-  }, [frame, playing, scrubPlan]);
+  }, [frame, playing, scrubPlan, propsKey, paramsKey]);
 
   useEffect(() => {
-    if (scene3dStage.mode === "pose" && controllerRef.current && activeState) {
-      controllerRef.current.snap(activeState);
+    if (scene3dStage.mode === "pose") {
+      poseScrubActiveRef.current = false;
+      if (controllerRef.current && activeState) {
+        controllerRef.current.snap(activeState);
+      }
     }
   }, [scene3dStage.mode]);
 
   const setMode = (mode: "pose" | "transition" | "action") => {
+    if (mode === "pose") poseScrubActiveRef.current = false;
+    stopPlayback();
     update({
       playing: false,
       frame: 0,
@@ -316,12 +362,15 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
   };
 
   const bg = theme ? surfaceColor(theme, "shared.surfaces.page", appearance) : "#14161c";
+  const isPoseScrub = scene3dStage.mode === "pose" && scrubPlan?.kind === "idle" && (poseScrubActiveRef.current || playing || frame > 0);
   const stageLabel =
     scene3dStage.mode === "transition"
       ? `3D Transition · ${fromState} → ${toState} · f${frame.toFixed(0)}`
       : scene3dStage.mode === "action"
         ? `3D Action · ${activeAction} · f${frame.toFixed(0)}`
-        : `3D Pose · ${activeState || "rest"}`;
+        : isPoseScrub
+          ? `3D Timeline · ${scrubPlan.timelineName} · f${frame.toFixed(0)}`
+          : `3D Pose · ${activeState || "rest"}`;
 
   return (
     <>
@@ -351,6 +400,9 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
                     key={st}
                     className={activeState === st ? "on" : ""}
                     onClick={() => {
+                      poseScrubActiveRef.current = false;
+                      stopPlayback();
+                      update({ frame: 0 });
                       select({ state: st });
                       controllerRef.current?.transition(st);
                     }}
@@ -364,11 +416,27 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
               + State
             </button>
             {actions.map((act) => (
-              <button key={act} className="chip" onClick={() => controllerRef.current?.runAction(act)}>
+              <button
+                key={act}
+                className="chip"
+                onClick={() => {
+                  poseScrubActiveRef.current = false;
+                  stopPlayback();
+                  controllerRef.current?.runAction(act);
+                }}
+              >
                 <Icon name="play" size={10} /> {act}
               </button>
             ))}
-            <button className="chip" onClick={() => controllerRef.current?.snap(activeState)}>
+            <button
+              className="chip"
+              onClick={() => {
+                poseScrubActiveRef.current = false;
+                stopPlayback();
+                update({ frame: 0 });
+                controllerRef.current?.snap(activeState);
+              }}
+            >
               Reset Orbit
             </button>
             {Object.entries(declaredProps).map(([propName, spec]) => {

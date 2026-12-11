@@ -105,10 +105,10 @@ Color slots (`slot:<name>`) and texture slots (`slot:<name>`) allow a host app t
 | `plane` | `width`, `height`, `cols`?, `rows`? (subdivision grid for curved `conformTo` decals) | `[front]` |
 | `cylinder` | `radius`, `height`, `chamferRadius`?, `segments`? (default `72`), `flatShading`? | `[side, top, bottom]` or `[all]` |
 | `sphere` | `radius`, `segments`? (default `48`), `flatShading`? | `[all]` |
-| `waveSphere` | `radius`?, `radiusXY`?, `radiusZ`?, `segments`? (default `48`), `latSegments`?, `flatShading`?, `wave`: `{ lobes?, amplitude?, phase?, secondaryLobes?, secondaryAmplitude?, secondaryPhase? }` | `[all]` |
+| `waveSphere` | `radius`?, `radiusXY`?, `radiusZ`?, `segments`? (default `128`), `latSegments`? (default `56`), `flatShading`?, `wave`: `{ lobes?, amplitude?, phase?, secondaryLobes?, secondaryAmplitude?, secondaryPhase? }` | `[all]` |
 | `torus` | `radius`, `tubeRadius`, `segments`? (default `64`), `tubeSegments`? (default `28`), `flatShading`? | `[all]` |
 | `lathe` | `profile` (`[[r, y], ...]`), `morphTargets`? (`Record<name, [[r, y], ...]>`), `morphWeights`?, `segments`? (default `64`), `flatShading`? | `[all]` |
-| `extrude` | `points` (`[[x, y], ...]`) + optional `holes` (`[[[x, y], ...], ...]`), or compound SVG path `d` (animatable/morphable across states & timelines; multi-subpath `evenodd` holes supported, including `A`/`a` arcs), `depth`, `chamferRadius`?, `bevelSegments`?, `curveSegments`?, `center`?, `flipY`?, `conformTo`?, `conformOffset`?, `flatShading`? | `[front, back, side]` |
+| `extrude` | `points` (`[[x, y], ...]`) + optional `holes` (`[[[x, y], ...], ...]`), or compound SVG path `d` (animatable/morphable across states & timelines; multi-subpath `evenodd` holes supported, including `A`/`a` arcs), `depth`, `chamferRadius`? (per-vertex local clearance clamping prevents self-intersection on thin concave tips), `bevelSegments`? (default `8`), `curveSegments`? (default `24`), `center`?, `flipY`?, `conformTo`?, `conformOffset`?, `flatShading`? | `[front, back, side]` |
 | `tube` | `path` (`[[x, y, z], ...]`), `tubeRadius`?, `segments`? (default `48`), `tubeSegments`? (default `20`), `closed`?, `flatShading`? | `[all]` |
 | `sparkle` | `size`?, `phase`?, `speed`? | `[colorMat]` |
 | `mesh` | `vertices` (`[[x, y, z], ...]`), `faces` (`[[i0, i1, i2, ...], ...]`), `morphTargets`? (`Record<name, [[x, y, z], ...]>`), `morphWeights`?, `conformTo`?, `conformOffset`?, `flatShading`? (default `true`) | `[all]` |
@@ -242,7 +242,7 @@ Named one-shot timelines (e.g. `turnPage`, `celebrate`, `hurt`) that animate any
 
 ### 6.5 Reactive `bindings`
 
-Continuous hover/pointer reactive expressions with optional closed-form spring smoothing (same semantics as 2D `component.bindings`):
+Continuous hover/pointer reactive expressions with optional closed-form spring smoothing (same semantics as 2D `component.bindings`). Right-handed 3D sign conventions for cursor tracking (`pointerX` / `pointerY ∈ [0, 1]`, origin top-left): `+rotateY` turns `+Z` right (`(pointerX - 0.5) * k`), `+rotateX` pitches `+Z` down (`(pointerY - 0.5) * k`), `+translateY` moves up (`(0.5 - pointerY) * k`), and clockwise face tilt is `-rotateZ`. Host Web controllers should pass `theme` to `WebScene3DController` so `"token:motion.*"` spring tokens resolve:
 
 ```json
 [

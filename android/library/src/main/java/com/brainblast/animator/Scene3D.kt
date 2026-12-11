@@ -1472,8 +1472,8 @@ object Scene3DEvaluator {
             val rot = evalVec3(n.rotation, scope, Vec3(0.0, 0.0, 0.0))
             val scl = evalVec3(n.scale, scope, Vec3(1.0, 1.0, 1.0))
             val children = n.children.map { resolveNode(it, n.name) }
-            val curveSegs = evalScalar(n.curveSegments, scope, 12.0).roundToInt().coerceIn(4, 96)
-            val bevelSegs = evalScalar(n.bevelSegments, scope, 6.0).roundToInt().coerceIn(1, 24)
+            val curveSegs = evalScalar(n.curveSegments, scope, 24.0).roundToInt().coerceIn(4, 96)
+            val bevelSegs = evalScalar(n.bevelSegments, scope, 8.0).roundToInt().coerceIn(1, 24)
             val resolvedPoints: List<Vec2>
             val resolvedHoles: List<List<Vec2>>
             val resolvedShapes: List<Scene3DExtrudeShape>
@@ -1571,7 +1571,8 @@ object Scene3DEvaluator {
                         n.segments,
                         scope,
                         when (n.type) {
-                            Scene3DNodeType.Sphere, Scene3DNodeType.WaveSphere -> 48.0
+                            Scene3DNodeType.WaveSphere -> 128.0
+                            Scene3DNodeType.Sphere -> 48.0
                             Scene3DNodeType.Torus, Scene3DNodeType.Lathe -> 64.0
                             else -> 72.0
                         },
@@ -2786,8 +2787,7 @@ object Scene3DEvaluator {
                 listOf(evaluateMorphedLatheMesh(prof, segments = min(node.segments, 32)))
             }
             Scene3DNodeType.Torus -> {
-                val r = node.radius + node.tubeRadius
-                listOf(evaluateWaveSphereMesh(r, node.tubeRadius, Scene3DWave(), 24, 14))
+                listOf(evaluateTorusMesh(node.radius, node.tubeRadius, node.segments, node.tubeSegments))
             }
             Scene3DNodeType.Lathe -> {
                 listOf(evaluateMorphedLatheMesh(node.profile, node.morphTargets, t.morphWeights, min(node.segments, 48)))
@@ -2801,47 +2801,15 @@ object Scene3DEvaluator {
                     classifyExtrudeContours(parseSvgPathContours(activeD, node.curveSegments))
                 } else if (node.shapes.isNotEmpty()) node.shapes
                 else listOf(Scene3DExtrudeShape(node.points, node.holes))
-                val nonEmpty = shapes.filter { it.outer.size >= 3 }
-                if (nonEmpty.isEmpty()) emptyList()
-                else {
-                    val hd = max(node.depth, 0.002) * 0.5
-                    fun mapPt(p: Vec2) = if (node.flipY) Vec2(p.x, -p.y) else p
-                    var minX = Double.POSITIVE_INFINITY; var maxX = Double.NEGATIVE_INFINITY
-                    var minY = Double.POSITIVE_INFINITY; var maxY = Double.NEGATIVE_INFINITY
-                    for (sh in nonEmpty) for (raw in sh.outer) {
-                        val p = mapPt(raw)
-                        minX = min(minX, p.x); maxX = max(maxX, p.x)
-                        minY = min(minY, p.y); maxY = max(maxY, p.y)
-                    }
-                    val cx = if (node.center) (minX + maxX) * 0.5 else 0.0
-                    val cy = if (node.center) (minY + maxY) * 0.5 else 0.0
-                    val posList = ArrayList<Double>()
-                    val normList = ArrayList<Double>()
-                    val uvList = ArrayList<Double>()
-                    val idxList = ArrayList<Int>()
-                    for (sh in nonEmpty) {
-                        val outer = sh.outer.map { val m = mapPt(it); Vec2(m.x - cx, m.y - cy) }
-                        val n = outer.size
-                        for (i in 1 until n - 1) {
-                            val a = outer[0]; val b = outer[i]; val cPt = outer[i + 1]
-                            val bi = posList.size / 3
-                            for (pt in listOf(Vec3(a.x, a.y, hd), Vec3(b.x, b.y, hd), Vec3(cPt.x, cPt.y, hd))) {
-                                posList += pt.x; posList += pt.y; posList += pt.z
-                                normList += 0.0; normList += 0.0; normList += 1.0
-                                uvList += 0.0; uvList += 0.0
-                            }
-                            idxList += bi; idxList += bi + 1; idxList += bi + 2
-                            val bi2 = posList.size / 3
-                            for (pt in listOf(Vec3(a.x, a.y, -hd), Vec3(cPt.x, cPt.y, -hd), Vec3(b.x, b.y, -hd))) {
-                                posList += pt.x; posList += pt.y; posList += pt.z
-                                normList += 0.0; normList += 0.0; normList += -1.0
-                                uvList += 0.0; uvList += 0.0
-                            }
-                            idxList += bi2; idxList += bi2 + 1; idxList += bi2 + 2
-                        }
-                    }
-                    listOf(Scene3DMeshData(posList.toDoubleArray(), normList.toDoubleArray(), uvList.toDoubleArray(), idxList.toIntArray(), 0))
-                }
+                evaluateExtrudeShapes(
+                    shapes = shapes,
+                    depth = node.depth,
+                    chamferRadius = node.chamferRadius,
+                    flatShading = node.flatShading,
+                    bevelSegments = node.bevelSegments,
+                    center = node.center,
+                    flipY = node.flipY,
+                )
             }
             Scene3DNodeType.PeelingSheet -> {
                 val peel = pose.peel
@@ -2863,6 +2831,478 @@ object Scene3DEvaluator {
         val hostNode = scene.nodeMap[hostName] ?: return baseMeshes
         val hostTransform = pose.nodes[hostName] ?: hostNode.base
         return baseMeshes.map { evaluateConformedMesh(it, hostNode, hostTransform, node.conformOffset) }
+    }
+
+    fun evaluateTorusMesh(
+        radius: Double,
+        tubeRadius: Double,
+        segments: Int = 64,
+        tubeSegments: Int = 16,
+    ): Scene3DMeshData {
+        val segs = segments.coerceIn(6, 128)
+        val tSegs = tubeSegments.coerceIn(4, 32)
+        val positions = ArrayList<Double>()
+        val normals = ArrayList<Double>()
+        val uvs = ArrayList<Double>()
+        val indices = ArrayList<Int>()
+        for (i in 0..segs) {
+            val u = i.toDouble() / segs.toDouble()
+            val phi = u * 2.0 * PI
+            val cPhi = cos(phi)
+            val sPhi = sin(phi)
+            for (j in 0..tSegs) {
+                val v = j.toDouble() / tSegs.toDouble()
+                val th = v * 2.0 * PI
+                val cTh = cos(th)
+                val sTh = sin(th)
+                val rr = radius + tubeRadius * cTh
+                positions += rr * cPhi
+                positions += tubeRadius * sTh
+                positions += rr * sPhi
+                normals += cTh * cPhi
+                normals += sTh
+                normals += cTh * sPhi
+                uvs += u
+                uvs += v
+            }
+        }
+        val stride = tSegs + 1
+        for (i in 0 until segs) {
+            for (j in 0 until tSegs) {
+                val a = i * stride + j
+                val b = (i + 1) * stride + j
+                val c = b + 1
+                val d = a + 1
+                indices += a; indices += d; indices += c
+                indices += a; indices += c; indices += b
+            }
+        }
+        return Scene3DMeshData(positions.toDoubleArray(), normals.toDoubleArray(), uvs.toDoubleArray(), indices.toIntArray(), 0)
+    }
+
+    private fun cleanContour2D(pts: List<Vec2>): List<Vec2> {
+        val out = ArrayList<Vec2>()
+        for (p in pts) {
+            if (out.isEmpty() || hypot(p.x - out.last().x, p.y - out.last().y) > 1e-5) {
+                out += p
+            }
+        }
+        if (out.size > 1 && hypot(out.first().x - out.last().x, out.first().y - out.last().y) < 1e-5) {
+            out.removeAt(out.lastIndex)
+        }
+        return out
+    }
+
+    private fun pointToSegmentDistSq2D(p: Vec2, a: Vec2, b: Vec2): Double {
+        val abx = b.x - a.x; val aby = b.y - a.y
+        val abLenSq = abx * abx + aby * aby
+        if (abLenSq <= 1e-14) {
+            val dx = p.x - a.x; val dy = p.y - a.y
+            return dx * dx + dy * dy
+        }
+        val t = (((p.x - a.x) * abx + (p.y - a.y) * aby) / abLenSq).coerceIn(0.0, 1.0)
+        val dx = p.x - (a.x + t * abx); val dy = p.y - (a.y + t * aby)
+        return dx * dx + dy * dy
+    }
+
+    private fun segmentsProperlyIntersect2D(a: Vec2, b: Vec2, c: Vec2, d: Vec2): Boolean {
+        fun cr(p: Vec2, q: Vec2, r: Vec2) = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+        val d1 = cr(c, d, a); val d2 = cr(c, d, b); val d3 = cr(a, b, c); val d4 = cr(a, b, d)
+        return ((d1 > 1e-11 && d2 < -1e-11) || (d1 < -1e-11 && d2 > 1e-11)) &&
+            ((d3 > 1e-11 && d4 < -1e-11) || (d3 < -1e-11 && d4 > 1e-11))
+    }
+
+    private fun hasPolygonSelfIntersection2D(poly: List<Vec2>): Boolean {
+        val n = poly.size
+        if (n < 4) return false
+        for (i in 0 until n) {
+            val a = poly[i]; val b = poly[(i + 1) % n]
+            for (j in (i + 2) until n) {
+                if (i == 0 && j == n - 1) continue
+                if (segmentsProperlyIntersect2D(a, b, poly[j], poly[(j + 1) % n])) return true
+            }
+        }
+        return false
+    }
+
+    private fun computeSafeBevelOffsets(pts: List<Vec2>, bevel: Double): List<Vec2> {
+        val n = pts.size
+        if (n < 3 || bevel <= 1e-7) return List(n) { Vec2(0.0, 0.0) }
+        val miters = ArrayList<Vec2>(n)
+        for (i in 0 until n) {
+            val prev = pts[(i - 1 + n) % n]
+            val curr = pts[i]
+            val next = pts[(i + 1) % n]
+            val e1x = curr.x - prev.x; val e1y = curr.y - prev.y
+            val l1 = hypot(e1x, e1y).coerceAtLeast(1e-6)
+            val e2x = next.x - curr.x; val e2y = next.y - curr.y
+            val l2 = hypot(e2x, e2y).coerceAtLeast(1e-6)
+            val n1x = -e1y / l1; val n1y = e1x / l1
+            val n2x = -e2y / l2; val n2y = e2x / l2
+            var bx = n1x + n2x; var by = n1y + n2y
+            val bl = hypot(bx, by)
+            if (bl < 1e-5) {
+                miters += Vec2(n1x, n1y)
+            } else {
+                bx /= bl; by /= bl
+                val dot = (bx * n1x + by * n1y).coerceAtLeast(0.55)
+                val sc = (1.0 / dot).coerceAtMost(1.6)
+                miters += Vec2(bx * sc, by * sc)
+            }
+        }
+        val amounts = DoubleArray(n) { bevel }
+        for (i in 0 until n) {
+            val p = pts[i]; val m = miters[i]
+            val mLen = hypot(m.x, m.y).coerceAtLeast(1e-8)
+            val mnx = m.x / mLen; val mny = m.y / mLen
+            var minClearSq = Double.POSITIVE_INFINITY
+            for (j in 0 until n) {
+                if (j == i || (j + 1) % n == i) continue
+                val ejA = pts[j]; val ejB = pts[(j + 1) % n]
+                val edx = ejB.x - ejA.x; val edy = ejB.y - ejA.y
+                val el = hypot(edx, edy).coerceAtLeast(1e-6)
+                // Only clamp against opposing walls, not neighboring segments along the same smooth curve
+                val enx = -edy / el; val eny = edx / el
+                if (enx * mnx + eny * mny > -0.15) continue
+                val dSq = pointToSegmentDistSq2D(p, ejA, ejB)
+                if (dSq < minClearSq) minClearSq = dSq
+            }
+            if (minClearSq.isFinite()) {
+                val maxSafe = (sqrt(minClearSq) * 0.42) / mLen
+                if (maxSafe < amounts[i]) amounts[i] = max(0.0, maxSafe)
+            }
+        }
+        repeat(2) {
+            val prev = amounts.copyOf()
+            for (i in 0 until n) {
+                val avg = (prev[(i - 1 + n) % n] + 2.0 * prev[i] + prev[(i + 1) % n]) * 0.25
+                amounts[i] = min(prev[i], avg)
+            }
+        }
+        val baseOffsets = List(n) { i -> Vec2(miters[i].x * amounts[i], miters[i].y * amounts[i]) }
+        val origSign = if (signedArea2D(pts) >= 0.0) 1.0 else -1.0
+        fun isValid(scale: Double): Boolean {
+            val cand = List(n) { i -> Vec2(pts[i].x + baseOffsets[i].x * scale, pts[i].y + baseOffsets[i].y * scale) }
+            if (signedArea2D(cand) * origSign <= 1e-10) return false
+            for (i in 0 until n) {
+                val next = (i + 1) % n
+                val ox = pts[next].x - pts[i].x; val oy = pts[next].y - pts[i].y
+                val nx = cand[next].x - cand[i].x; val ny = cand[next].y - cand[i].y
+                if (ox * nx + oy * ny <= 0.0) return false
+            }
+            return !hasPolygonSelfIntersection2D(cand)
+        }
+        if (isValid(1.0)) return baseOffsets
+        var lo = 0.0; var hi = 1.0
+        repeat(8) {
+            val mid = (lo + hi) * 0.5
+            if (isValid(mid)) lo = mid else hi = mid
+        }
+        return baseOffsets.map { Vec2(it.x * lo, it.y * lo) }
+    }
+
+    private fun applyBevelOffsets(pts: List<Vec2>, offsets: List<Vec2>, frac: Double): List<Vec2> {
+        if (frac <= 1e-7) return pts
+        return List(pts.size) { i -> Vec2(pts[i].x + offsets[i].x * frac, pts[i].y + offsets[i].y * frac) }
+    }
+
+    private fun offsetContour2D(pts: List<Vec2>, inset: Double): List<Vec2> {
+        val n = pts.size
+        if (n < 3 || abs(inset) < 1e-7) return pts
+        val out = ArrayList<Vec2>(n)
+        for (i in 0 until n) {
+            val prev = pts[(i - 1 + n) % n]
+            val curr = pts[i]
+            val next = pts[(i + 1) % n]
+            val e1x = curr.x - prev.x; val e1y = curr.y - prev.y
+            val l1 = hypot(e1x, e1y).coerceAtLeast(1e-6)
+            val e2x = next.x - curr.x; val e2y = next.y - curr.y
+            val l2 = hypot(e2x, e2y).coerceAtLeast(1e-6)
+            // Leftward inward normal for CCW polygon (outward for CW hole)
+            val n1x = -e1y / l1; val n1y = e1x / l1
+            val n2x = -e2y / l2; val n2y = e2x / l2
+            var bx = n1x + n2x; var by = n1y + n2y
+            val bl = hypot(bx, by)
+            if (bl < 1e-5) {
+                out += Vec2(curr.x + n1x * inset, curr.y + n1y * inset)
+            } else {
+                bx /= bl; by /= bl
+                val dot = (bx * n1x + by * n1y).coerceAtLeast(0.35)
+                val miter = (inset / dot).coerceIn(-abs(inset) * 2.5, abs(inset) * 2.5)
+                out += Vec2(curr.x + bx * miter, curr.y + by * miter)
+            }
+        }
+        return out
+    }
+
+    private fun bridgePolygonWithHoles(outerCCW: List<Vec2>, holesCW: List<List<Vec2>>): List<Vec2> {
+        var poly = outerCCW.toMutableList()
+        if (holesCW.isEmpty()) return poly
+        val sortedHoles = holesCW.filter { it.size >= 3 }.sortedByDescending { h -> h.maxOf { it.x } }
+        for (hole in sortedHoles) {
+            var hIdx = 0
+            for (i in 1 until hole.size) {
+                if (hole[i].x > hole[hIdx].x) hIdx = i
+            }
+            val hp = hole[hIdx]
+            var bestX = Double.POSITIVE_INFINITY
+            var bestEdge = -1
+            for (i in poly.indices) {
+                val a = poly[i]
+                val b = poly[(i + 1) % poly.size]
+                if ((a.y > hp.y) != (b.y > hp.y)) {
+                    val t = (hp.y - a.y) / (b.y - a.y)
+                    val ix = a.x + t * (b.x - a.x)
+                    if (ix >= hp.x - 1e-7 && ix < bestX) {
+                        bestX = ix
+                        bestEdge = i
+                    }
+                }
+            }
+            var attachIdx = 0
+            if (bestEdge >= 0) {
+                val a = poly[bestEdge]
+                val b = poly[(bestEdge + 1) % poly.size]
+                attachIdx = if (a.x >= b.x) bestEdge else (bestEdge + 1) % poly.size
+            } else {
+                var minD = Double.POSITIVE_INFINITY
+                for (i in poly.indices) {
+                    val d = hypot(poly[i].x - hp.x, poly[i].y - hp.y)
+                    if (d < minD) { minD = d; attachIdx = i }
+                }
+            }
+            val merged = ArrayList<Vec2>(poly.size + hole.size + 2)
+            for (i in 0..attachIdx) merged += poly[i]
+            for (k in hole.indices) merged += hole[(hIdx + k) % hole.size]
+            merged += hp
+            merged += poly[attachIdx]
+            for (i in (attachIdx + 1) until poly.size) merged += poly[i]
+            poly = merged
+        }
+        return poly
+    }
+
+    private fun triangulatePolygon2D(pts: List<Vec2>): IntArray {
+        val n = pts.size
+        if (n < 3) return IntArray(0)
+        val idx = MutableList(n) { it }
+        val tris = ArrayList<Int>((n - 2) * 3)
+        fun cross(a: Vec2, b: Vec2, c: Vec2) = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+        fun samePt(p: Vec2, q: Vec2) = abs(p.x - q.x) < 1e-7 && abs(p.y - q.y) < 1e-7
+        fun inTri(p: Vec2, a: Vec2, b: Vec2, c: Vec2): Boolean {
+            if (samePt(p, a) || samePt(p, b) || samePt(p, c)) return false
+            val c1 = cross(a, b, p)
+            val c2 = cross(b, c, p)
+            val c3 = cross(c, a, p)
+            return c1 >= -1e-7 && c2 >= -1e-7 && c3 >= -1e-7
+        }
+        var guard = n * n + 64
+        while (idx.size > 3 && guard-- > 0) {
+            var clipped = false
+            val m = idx.size
+            for (i in 0 until m) {
+                val iPrev = idx[(i - 1 + m) % m]
+                val iCurr = idx[i]
+                val iNext = idx[(i + 1) % m]
+                val a = pts[iPrev]; val b = pts[iCurr]; val c = pts[iNext]
+                if (cross(a, b, c) <= 1e-9) continue
+                var hasInside = false
+                for (j in 0 until m) {
+                    val k = idx[j]
+                    if (k == iPrev || k == iCurr || k == iNext) continue
+                    if (inTri(pts[k], a, b, c)) { hasInside = true; break }
+                }
+                if (!hasInside) {
+                    tris += iPrev; tris += iCurr; tris += iNext
+                    idx.removeAt(i)
+                    clipped = true
+                    break
+                }
+            }
+            if (!clipped) break
+        }
+        if (idx.size == 3) {
+            tris += idx[0]; tris += idx[1]; tris += idx[2]
+        }
+        return tris.toIntArray()
+    }
+
+    fun evaluateExtrudeShapes(
+        shapes: List<Scene3DExtrudeShape>,
+        depth: Double,
+        chamferRadius: Double,
+        flatShading: Boolean = false,
+        bevelSegments: Int = 6,
+        center: Boolean = false,
+        flipY: Boolean = false,
+    ): List<Scene3DMeshData> {
+        val nonEmpty = shapes.filter { it.outer.size >= 3 }
+        if (nonEmpty.isEmpty()) return emptyList()
+        fun mapPt(p: Vec2) = if (flipY) Vec2(p.x, -p.y) else p
+        var minX = Double.POSITIVE_INFINITY; var maxX = Double.NEGATIVE_INFINITY
+        var minY = Double.POSITIVE_INFINITY; var maxY = Double.NEGATIVE_INFINITY
+        for (sh in nonEmpty) for (raw in sh.outer) {
+            val p = mapPt(raw)
+            minX = min(minX, p.x); maxX = max(maxX, p.x)
+            minY = min(minY, p.y); maxY = max(maxY, p.y)
+        }
+        val cx = if (center) (minX + maxX) * 0.5 else 0.0
+        val cy = if (center) (minY + maxY) * 0.5 else 0.0
+        val spanX = max(maxX - minX, 1e-5)
+        val spanY = max(maxY - minY, 1e-5)
+        val hd = max(depth, 0.002) * 0.5
+        val bevel = min(max(chamferRadius, 0.0), min(hd * 0.92, min(spanX, spanY) * 0.22))
+        val bSegs = if (bevel > 1e-5) bevelSegments.coerceIn(1, 20) else 0
+        val zFlat = hd - bevel
+
+        val fPos = ArrayList<Double>(); val fNorm = ArrayList<Double>(); val fUv = ArrayList<Double>(); val fIdx = ArrayList<Int>()
+        val bPos = ArrayList<Double>(); val bNorm = ArrayList<Double>(); val bUv = ArrayList<Double>(); val bIdx = ArrayList<Int>()
+        val sPos = ArrayList<Double>(); val sNorm = ArrayList<Double>(); val sUv = ArrayList<Double>(); val sIdx = ArrayList<Int>()
+
+        fun emitQuad(
+            pos: ArrayList<Double>, norm: ArrayList<Double>, uv: ArrayList<Double>, idx: ArrayList<Int>,
+            p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3,
+            n0: Vec3, n1: Vec3, n2: Vec3, n3: Vec3,
+            u0: Double, v0: Double, u1: Double, v1: Double,
+        ) {
+            val bi = pos.size / 3
+            pos += p0.x; pos += p0.y; pos += p0.z; norm += n0.x; norm += n0.y; norm += n0.z; uv += u0; uv += v0
+            pos += p1.x; pos += p1.y; pos += p1.z; norm += n1.x; norm += n1.y; norm += n1.z; uv += u1; uv += v0
+            pos += p2.x; pos += p2.y; pos += p2.z; norm += n2.x; norm += n2.y; norm += n2.z; uv += u1; uv += v1
+            pos += p3.x; pos += p3.y; pos += p3.z; norm += n3.x; norm += n3.y; norm += n3.z; uv += u0; uv += v1
+            idx += bi; idx += bi + 1; idx += bi + 2
+            idx += bi; idx += bi + 2; idx += bi + 3
+        }
+
+        val creaseCos = cos(35.0 * PI / 180.0)
+
+        fun emitBeveledRing(ringCCWOrCW: List<Vec2>, safeOffsets: List<Vec2>) {
+            val n = ringCCWOrCW.size
+            if (n < 3) return
+            val edgeOut = ArrayList<Vec2>(n)
+            for (i in 0 until n) {
+                val a = ringCCWOrCW[i]; val b = ringCCWOrCW[(i + 1) % n]
+                val dx = b.x - a.x; val dy = b.y - a.y
+                val l = hypot(dx, dy).coerceAtLeast(1e-6)
+                // Outward for CCW outer, inward-facing-into-hole for CW hole
+                edgeOut += Vec2(dy / l, -dx / l)
+            }
+
+            // Build radial profile from front cap (+hd) through bevels to back cap (-hd)
+            val rings = ArrayList<Pair<Double, Double>>() // (insetFrac, z)
+            if (bSegs > 0) {
+                for (s in 0..bSegs) {
+                    val ang = (s.toDouble() / bSegs.toDouble()) * (PI * 0.5)
+                    rings += Pair(1.0 - sin(ang), zFlat + bevel * cos(ang))
+                }
+                for (s in 0..bSegs) {
+                    val ang = (s.toDouble() / bSegs.toDouble()) * (PI * 0.5)
+                    rings += Pair(1.0 - cos(ang), -zFlat - bevel * sin(ang))
+                }
+            } else {
+                rings += Pair(0.0, hd)
+                rings += Pair(0.0, -hd)
+            }
+            val offsetContours = rings.map { (frac, _) -> applyBevelOffsets(ringCCWOrCW, safeOffsets, frac) }
+            val ringNormZ = ArrayList<Double>(rings.size)
+            val ringNormR = ArrayList<Double>(rings.size)
+            if (bSegs > 0) {
+                for (s in 0..bSegs) {
+                    val ang = (s.toDouble() / bSegs.toDouble()) * (PI * 0.5)
+                    ringNormR += sin(ang); ringNormZ += cos(ang)
+                }
+                for (s in 0..bSegs) {
+                    val ang = (s.toDouble() / bSegs.toDouble()) * (PI * 0.5)
+                    ringNormR += cos(ang); ringNormZ += -sin(ang)
+                }
+            } else {
+                ringNormR += 1.0; ringNormZ += 0.0
+                ringNormR += 1.0; ringNormZ += 0.0
+            }
+
+            for (i in 0 until n) {
+                val iNext = (i + 1) % n
+                val iPrev = (i - 1 + n) % n
+                val eCur = edgeOut[i]
+                val ePrev = edgeOut[iPrev]
+                val eNext = edgeOut[iNext]
+
+                fun smoothOut(a: Vec2, b: Vec2): Vec2 {
+                    if (flatShading || (a.x * b.x + a.y * b.y) < creaseCos) return a
+                    val sx = a.x + b.x; val sy = a.y + b.y
+                    val sl = hypot(sx, sy).coerceAtLeast(1e-6)
+                    return Vec2(sx / sl, sy / sl)
+                }
+                val nA = smoothOut(eCur, ePrev)
+                val nB = smoothOut(eCur, eNext)
+
+                val u0 = i.toDouble() / n.toDouble()
+                val u1 = (i + 1).toDouble() / n.toDouble()
+                for (r in 0 until rings.size - 1) {
+                    val p00 = offsetContours[r][i]; val p10 = offsetContours[r][iNext]
+                    val p01 = offsetContours[r + 1][i]; val p11 = offsetContours[r + 1][iNext]
+                    val z0 = rings[r].second; val z1 = rings[r + 1].second
+                    val nr0 = ringNormR[r]; val nz0 = ringNormZ[r]
+                    val nr1 = ringNormR[r + 1]; val nz1 = ringNormZ[r + 1]
+                    val v0 = r.toDouble() / (rings.size - 1).toDouble()
+                    val v1 = (r + 1).toDouble() / (rings.size - 1).toDouble()
+                    emitQuad(
+                        sPos, sNorm, sUv, sIdx,
+                        Vec3(p00.x, p00.y, z0), Vec3(p01.x, p01.y, z1),
+                        Vec3(p11.x, p11.y, z1), Vec3(p10.x, p10.y, z0),
+                        Vec3(nA.x * nr0, nA.y * nr0, nz0), Vec3(nA.x * nr1, nA.y * nr1, nz1),
+                        Vec3(nB.x * nr1, nB.y * nr1, nz1), Vec3(nB.x * nr0, nB.y * nr0, nz0),
+                        u0, v0, u1, v1,
+                    )
+                }
+            }
+        }
+
+        for (sh in nonEmpty) {
+            var outer = cleanContour2D(sh.outer.map { val m = mapPt(it); Vec2(m.x - cx, m.y - cy) })
+            if (outer.size < 3) continue
+            if (signedArea2D(outer) < 0.0) outer = outer.reversed()
+            val holesCW = sh.holes.mapNotNull { h ->
+                var ch = cleanContour2D(h.map { val m = mapPt(it); Vec2(m.x - cx, m.y - cy) })
+                if (ch.size < 3) null else {
+                    if (signedArea2D(ch) > 0.0) ch = ch.reversed()
+                    ch
+                }
+            }
+
+            val outerOffsets = computeSafeBevelOffsets(outer, bevel)
+            val holeOffsets = holesCW.map { computeSafeBevelOffsets(it, bevel) }
+
+            emitBeveledRing(outer, outerOffsets)
+            for (hi in holesCW.indices) emitBeveledRing(holesCW[hi], holeOffsets[hi])
+
+            val capOuter = if (bevel > 1e-5) applyBevelOffsets(outer, outerOffsets, 1.0) else outer
+            val capHoles = if (bevel > 1e-5) holesCW.indices.map { applyBevelOffsets(holesCW[it], holeOffsets[it], 1.0) } else holesCW
+            val bridged = bridgePolygonWithHoles(capOuter, capHoles)
+            val capTris = triangulatePolygon2D(bridged)
+
+            val fBase = fPos.size / 3
+            val bBase = bPos.size / 3
+            for (p in bridged) {
+                val u = (p.x + cx - minX) / spanX
+                val v = 1.0 - (p.y + cy - minY) / spanY
+                fPos += p.x; fPos += p.y; fPos += hd; fNorm += 0.0; fNorm += 0.0; fNorm += 1.0; fUv += u; fUv += v
+                bPos += p.x; bPos += p.y; bPos += -hd; bNorm += 0.0; bNorm += 0.0; bNorm += -1.0; bUv += 1.0 - u; bUv += v
+            }
+            var k = 0
+            while (k + 2 < capTris.size) {
+                val i0 = capTris[k]; val i1 = capTris[k + 1]; val i2 = capTris[k + 2]
+                fIdx += fBase + i0; fIdx += fBase + i1; fIdx += fBase + i2
+                bIdx += bBase + i0; bIdx += bBase + i2; bIdx += bBase + i1
+                k += 3
+            }
+        }
+
+        val out = ArrayList<Scene3DMeshData>(3)
+        if (fIdx.isNotEmpty()) out += Scene3DMeshData(fPos.toDoubleArray(), fNorm.toDoubleArray(), fUv.toDoubleArray(), fIdx.toIntArray(), 0)
+        if (bIdx.isNotEmpty()) out += Scene3DMeshData(bPos.toDoubleArray(), bNorm.toDoubleArray(), bUv.toDoubleArray(), bIdx.toIntArray(), 1)
+        if (sIdx.isNotEmpty()) out += Scene3DMeshData(sPos.toDoubleArray(), sNorm.toDoubleArray(), sUv.toDoubleArray(), sIdx.toIntArray(), 2)
+        return out
     }
 
     private fun evalTrsMat4(t: Scene3DNodeTransform): DoubleArray {

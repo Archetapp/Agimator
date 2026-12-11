@@ -1670,8 +1670,8 @@ public enum BBAScene3DEvaluator {
       let rot = try evalVec3(n.rotation, scope: scope, fallback: (0, 0, 0))
       let scl = try evalVec3(n.scale, scope: scope, fallback: (1, 1, 1))
       let children = try n.children.map(resolveNode)
-      let curveSegs = max(4, min(96, Int((try evalScalar(n.curveSegments, scope: scope, fallback: 12)).rounded())))
-      let bevelSegs = max(1, min(24, Int((try evalScalar(n.bevelSegments, scope: scope, fallback: 6)).rounded())))
+      let curveSegs = max(4, min(96, Int((try evalScalar(n.curveSegments, scope: scope, fallback: 24)).rounded())))
+      let bevelSegs = max(1, min(24, Int((try evalScalar(n.bevelSegments, scope: scope, fallback: 8)).rounded())))
       var resolvedPoints: [BBAVec2] = []
       var resolvedHoles: [[BBAVec2]] = []
       var resolvedShapes: [BBAScene3DExtrudeShape] = []
@@ -1695,9 +1695,10 @@ public enum BBAScene3DEvaluator {
       let segs = max(3, Int((try evalScalar(
         n.segments,
         scope: scope,
-        fallback: (n.type == .sphere || n.type == .waveSphere) ? 48 : (n.type == .torus || n.type == .lathe ? 64 : 72)
+        fallback: n.type == .waveSphere ? 128 : (n.type == .sphere ? 48 : (n.type == .torus || n.type == .lathe ? 64 : 72))
       )).rounded()))
-      let latSegs = max(6, Int((try evalScalar(n.latSegments, scope: scope, fallback: Double(segs) * 0.67)).rounded()))
+      let defaultLat = n.type == .waveSphere ? min(64.0, max(24.0, Double(segs) * 0.45)) : Double(segs) * 0.67
+      let latSegs = max(6, Int((try evalScalar(n.latSegments, scope: scope, fallback: defaultLat)).rounded()))
       let wave: BBAScene3DWave? = (n.wave != nil || n.type == .waveSphere)
         ? BBAScene3DWave(
             lobes: try evalScalar(n.wave?.lobes, scope: scope, fallback: 6),
@@ -3167,6 +3168,87 @@ public enum BBAScene3DEvaluator {
     return miter
   }
 
+  private static func pointToSegmentDistSq2D(_ p: BBAVec2, _ a: BBAVec2, _ b: BBAVec2) -> Double {
+    let abx = b.x - a.x, aby = b.y - a.y
+    let abLenSq = abx * abx + aby * aby
+    if abLenSq <= 1e-14 {
+      let dx = p.x - a.x, dy = p.y - a.y
+      return dx * dx + dy * dy
+    }
+    let t = max(0.0, min(1.0, ((p.x - a.x) * abx + (p.y - a.y) * aby) / abLenSq))
+    let dx = p.x - (a.x + t * abx), dy = p.y - (a.y + t * aby)
+    return dx * dx + dy * dy
+  }
+
+  private static func segmentsProperlyIntersect2D(_ a: BBAVec2, _ b: BBAVec2, _ c: BBAVec2, _ d: BBAVec2) -> Bool {
+    func cr(_ p: BBAVec2, _ q: BBAVec2, _ r: BBAVec2) -> Double {
+      (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+    }
+    let d1 = cr(c, d, a), d2 = cr(c, d, b), d3 = cr(a, b, c), d4 = cr(a, b, d)
+    return ((d1 > 1e-11 && d2 < -1e-11) || (d1 < -1e-11 && d2 > 1e-11)) &&
+      ((d3 > 1e-11 && d4 < -1e-11) || (d3 < -1e-11 && d4 > 1e-11))
+  }
+
+  private static func hasPolygonSelfIntersection2D(_ poly: [BBAVec2]) -> Bool {
+    let n = poly.count
+    guard n >= 4 else { return false }
+    for i in 0..<n {
+      let a = poly[i], b = poly[(i + 1) % n]
+      if i + 2 < n {
+        for j in (i + 2)..<n {
+          if i == 0 && j == n - 1 { continue }
+          if segmentsProperlyIntersect2D(a, b, poly[j], poly[(j + 1) % n]) { return true }
+        }
+      }
+    }
+    return false
+  }
+
+  private static func computeSafeBevelOffsets(_ contour: [BBAVec2], _ miter: [BBAVec2], _ bevel: Double) -> [BBAVec2] {
+    let n = contour.count
+    guard bevel > 1e-7, n >= 3 else { return Array(repeating: (0, 0), count: n) }
+    var amounts = Array(repeating: bevel, count: n)
+    for i in 0..<n {
+      let p = contour[i], m = miter[i]
+      let mLen = max(hypot(m.x, m.y), 1e-8)
+      var minClearSq = Double.infinity
+      for j in 0..<n {
+        if j == i || (j + 1) % n == i { continue }
+        let dSq = pointToSegmentDistSq2D(p, contour[j], contour[(j + 1) % n])
+        if dSq < minClearSq { minClearSq = dSq }
+      }
+      let maxSafe = (sqrt(minClearSq) * 0.42) / mLen
+      if maxSafe < amounts[i] { amounts[i] = max(0.0, maxSafe) }
+    }
+    for _ in 0..<2 {
+      let prev = amounts
+      for i in 0..<n {
+        let avg = (prev[(i + n - 1) % n] + 2.0 * prev[i] + prev[(i + 1) % n]) * 0.25
+        amounts[i] = min(prev[i], avg)
+      }
+    }
+    let baseOffsets: [BBAVec2] = (0..<n).map { (miter[$0].x * amounts[$0], miter[$0].y * amounts[$0]) }
+    let origSign: Double = signedArea2D(contour) >= 0 ? 1.0 : -1.0
+    func isValid(_ scale: Double) -> Bool {
+      let pts: [BBAVec2] = (0..<n).map { (contour[$0].x + baseOffsets[$0].x * scale, contour[$0].y + baseOffsets[$0].y * scale) }
+      if signedArea2D(pts) * origSign <= 1e-10 { return false }
+      for i in 0..<n {
+        let next = (i + 1) % n
+        let ox = contour[next].x - contour[i].x, oy = contour[next].y - contour[i].y
+        let nx = pts[next].x - pts[i].x, ny = pts[next].y - pts[i].y
+        if ox * nx + oy * ny <= 0 { return false }
+      }
+      return !hasPolygonSelfIntersection2D(pts)
+    }
+    if isValid(1.0) { return baseOffsets }
+    var lo = 0.0, hi = 1.0
+    for _ in 0..<8 {
+      let mid = (lo + hi) * 0.5
+      if isValid(mid) { lo = mid } else { hi = mid }
+    }
+    return baseOffsets.map { ($0.x * lo, $0.y * lo) }
+  }
+
   public static func evaluateExtrudeShapes(
     shapes rawShapes: [BBAScene3DExtrudeShape],
     depth: Double,
@@ -3214,22 +3296,22 @@ public enum BBAScene3DEvaluator {
     var sPos: [Double] = [], sNorm: [Double] = [], sUv: [Double] = [], sIdx: [Int32] = []
     let creaseCos = cos(35.0 * .pi / 180.0)
 
-    func insetContour(_ pts: [BBAVec2], _ miter: [BBAVec2], _ amount: Double) -> [BBAVec2] {
-      guard amount > 1e-7 else { return pts }
-      return (0..<pts.count).map { (pts[$0].x + miter[$0].x * amount, pts[$0].y + miter[$0].y * amount) }
+    func insetContour(_ pts: [BBAVec2], _ offsets: [BBAVec2], _ frac: Double) -> [BBAVec2] {
+      guard frac > 1e-7 else { return pts }
+      return (0..<pts.count).map { (pts[$0].x + offsets[$0].x * frac, pts[$0].y + offsets[$0].y * frac) }
     }
 
-    func appendSideWall(_ contour: [BBAVec2], _ miter: [BBAVec2]) {
+    func appendSideWall(_ contour: [BBAVec2], _ offsets: [BBAVec2]) {
       let n = contour.count
       var rings: [(pts: [BBAVec2], z: Double, nr: Double, nz: Double)] = []
       if bevelSteps > 0 {
         for s in 0...bevelSteps {
           let a = (Double(s) / Double(bevelSteps)) * (.pi * 0.5)
-          rings.append((insetContour(contour, miter, bevel * (1 - sin(a))), (hd - bevel) + bevel * cos(a), sin(a), cos(a)))
+          rings.append((insetContour(contour, offsets, 1 - sin(a)), (hd - bevel) + bevel * cos(a), sin(a), cos(a)))
         }
         for s in 0...bevelSteps {
           let a = (Double(s) / Double(bevelSteps)) * (.pi * 0.5)
-          rings.append((insetContour(contour, miter, bevel * (1 - cos(a))), -(hd - bevel) - bevel * sin(a), cos(a), -sin(a)))
+          rings.append((insetContour(contour, offsets, 1 - cos(a)), -(hd - bevel) - bevel * sin(a), cos(a), -sin(a)))
         }
       } else {
         rings.append((contour, hd, 1, 0))
@@ -3279,8 +3361,10 @@ public enum BBAScene3DEvaluator {
     for sh in prepared {
       let outerMiter = computeMiterVectors(sh.outer)
       let holeMiters = sh.holes.map(computeMiterVectors)
-      let outerCap = insetContour(sh.outer, outerMiter, bevel)
-      let holeCaps = zip(sh.holes, holeMiters).map { insetContour($0.0, $0.1, bevel) }
+      let outerOffsets = computeSafeBevelOffsets(sh.outer, outerMiter, bevel)
+      let holeOffsets = zip(sh.holes, holeMiters).map { computeSafeBevelOffsets($0.0, $0.1, bevel) }
+      let outerCap = bevel > 1e-7 ? insetContour(sh.outer, outerOffsets, 1.0) : sh.outer
+      let holeCaps = zip(sh.holes, holeOffsets).map { bevel > 1e-7 ? insetContour($0.0, $0.1, 1.0) : $0.0 }
       let (capVerts, capTris) = triangulatePolygonWithHoles(outerCCW: outerCap, holesCW: holeCaps)
       let fBase = Int32(fPos.count / 3), bBase = Int32(bPos.count / 3)
       for pt in capVerts {
@@ -3295,8 +3379,8 @@ public enum BBAScene3DEvaluator {
         bIdx.append(contentsOf: [bBase + a, bBase + c, bBase + b])
         k += 3
       }
-      appendSideWall(sh.outer, outerMiter)
-      for (h, hm) in zip(sh.holes, holeMiters) { appendSideWall(h, hm) }
+      appendSideWall(sh.outer, outerOffsets)
+      for (h, ho) in zip(sh.holes, holeOffsets) { appendSideWall(h, ho) }
     }
 
     let side = IndexedMesh(positions: sPos, normals: sNorm, uvs: sUv, indices: sIdx, materialSlot: 2)

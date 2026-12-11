@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import {
   FlightStageController,
+  WebScene3DController,
   analyzeScene3DPose,
   blendScene3DPoses,
   checkDocument,
@@ -1226,4 +1227,160 @@ test("scene3d Issue #18: waveSphere, morphs, conformTo, raycast, press/hover bin
     { command: "scene3d.setNode", args: { doc: "studioOrbi", name: "convertible", type: "waveSphere", radiusXY: 0.5, radiusZ: 0.4, wave: { lobes: 6, amplitude: 0.05, phase: 0 } } },
   ]);
   assert.deepEqual(workspace.check(workspace.get("studioOrbi")!), [], "In-place mesh -> waveSphere conversion is valid");
+});
+
+test("beveled concave extrude shapes (crescent arch & hurt chevron) taper safely with zero cap triangles outside silhouette", () => {
+  const shapesToTest: Array<[string, string]> = [
+    [
+      "happyArch",
+      "M 0 0.0899 C 0.1054 0.0899 0.186 0.0248 0.186 -0.0589 C 0.186 -0.0992 0.0992 0.0186 0 0.0186 C -0.0992 0.0186 -0.186 -0.0992 -0.186 -0.0589 C -0.186 0.0248 -0.1054 0.0899 0 0.0899 Z",
+    ],
+    [
+      "hurtChevron",
+      "M -0.124 0.1008 C -0.031 0.0852 0.1395 0.0387 0.1395 0 C 0.1395 -0.0387 -0.031 -0.0852 -0.124 -0.1008 C -0.1628 -0.1085 -0.0155 -0.0341 -0.0155 0 C -0.0155 0.0341 -0.1628 0.1085 -0.124 0.1008 Z",
+    ],
+  ];
+  const pointInPoly = (pt: [number, number], poly: ReadonlyArray<[number, number]>) => {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i]![0], yi = poly[i]![1];
+      const xj = poly[j]![0], yj = poly[j]![1];
+      if (((yi > pt[1]) !== (yj > pt[1])) && pt[0] < ((xj - xi) * (pt[1] - yi)) / ((yj - yi) || 1e-12) + xi) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  };
+  for (const [label, d] of shapesToTest) {
+    const shapes = classifyExtrudeContours(parseSvgPathContours(d, 28));
+    assert.equal(shapes.length, 1, `${label} should classify as 1 shape`);
+    const outer = shapes[0]!.outer;
+    const meshes = evaluateExtrudeShapes(shapes, 0.056, 0.02, false, 8, false, false);
+    const front = meshes[0]!;
+    assert.ok(front.indices.length >= 30, `${label} should produce valid front cap triangles`);
+    let outside = 0;
+    for (let i = 0; i + 2 < front.indices.length; i += 3) {
+      const a = front.indices[i]! * 3, b = front.indices[i + 1]! * 3, c = front.indices[i + 2]! * 3;
+      const cx = (front.positions[a]! + front.positions[b]! + front.positions[c]!) / 3;
+      const cy = (front.positions[a + 1]! + front.positions[b + 1]! + front.positions[c + 1]!) / 3;
+      if (!pointInPoly([cx, cy], outer)) outside++;
+    }
+    assert.equal(outside, 0, `${label} front cap must have 0 triangles leaking outside its concave silhouette`);
+  }
+});
+
+test("WebScene3DController scrubbing stops idle/binding loops, resists hover overwrites, and resumes on snap/release", () => {
+  const { doc, issues } = checkDocument({
+    agim: 0,
+    name: "scrubTest3d",
+    fps: 60,
+    targets: { transition: {} },
+    scene3d: {
+      camera: { fov: 35, position: [0, 0, 5], lookAt: [0, 0, 0] },
+      materials: { body: { color: "#223355" } },
+      nodes: [
+        {
+          name: "rig",
+          type: "group",
+          children: [
+            { name: "orb", type: "waveSphere", radiusXY: 1, radiusZ: 0.7, wave: { lobes: 6, amplitude: 0.1, phase: 0 }, materials: ["body"] },
+          ],
+        },
+      ],
+      initialState: "idle",
+      states: {
+        idle: { nodes: { rig: { translateX: 0 } }, timeline: "breathe" },
+        happy: { nodes: { rig: { translateX: 0.5 } } },
+      },
+      transitions: [{ from: "*", to: "*", timeline: "stateTransition", target: "transition" }],
+      actions: {
+        hurt: { timeline: "hurtReact", params: { side: 1 } },
+      },
+      bindings: [
+        { node: "rig", field: "rotateY", expr: "(pointerX - 0.5) * 0.6", when: { hovered: true } },
+      ],
+    },
+    timelines: {
+      stateTransition: {
+        duration: 30,
+        tracks: [{ target: "transition", prop: "x-pose", keys: [[0, 0], [30, 1]] }],
+      },
+      breathe: {
+        duration: 60,
+        tracks: [{ target: "rig", prop: "translateY", keys: [[0, 0], [30, 0.25], [60, 0]] }],
+      },
+      hurtReact: {
+        duration: 60,
+        params: { side: { default: 1 } },
+        tracks: [{ target: "rig", prop: "translateX", keys: [[0, 0], [15, "side * -0.4"], [60, 0]] }],
+      },
+    },
+  });
+  assert.deepEqual(issues, []);
+  assert.ok(doc);
+
+  const origRaf = globalThis.requestAnimationFrame;
+  const origCancel = globalThis.cancelAnimationFrame;
+  let nextId = 1;
+  const scheduled = new Map<number, FrameRequestCallback>();
+  globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+    const id = nextId++;
+    scheduled.set(id, cb);
+    return id;
+  }) as typeof requestAnimationFrame;
+  globalThis.cancelAnimationFrame = ((id: number) => {
+    scheduled.delete(id);
+  }) as typeof cancelAnimationFrame;
+
+  const fakeCanvas = {
+    width: 300,
+    height: 300,
+    getContext: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 300 }),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as HTMLCanvasElement;
+
+  try {
+    const controller = new WebScene3DController(doc, fakeCanvas, { interactive: true });
+    assert.equal(scheduled.size, 1, "live controller schedules idle RAF loop for state timeline + bindings");
+    assert.equal(controller.isScrubFrozen, false);
+
+    // Scrub action to frame 15 (t = 0.25) -> translateX should become -0.4 and idle loop must stop.
+    controller.showActionAt("hurt", 15 / 60);
+    assert.equal(controller.isScrubFrozen, true);
+    assert.equal(scheduled.size, 0, "showActionAt must cancel the idle RAF loop so it cannot overwrite scrubbed frames");
+    approx(controller.currentPose.nodes.rig!.translateX, -0.4, "action frame pose applied");
+
+    // Hovering pointer while scrubbed must NOT restart idle RAF or wipe out the scrubbed pose.
+    controller.setPointer(0.95, 0.5, true);
+    assert.equal(scheduled.size, 0, "setPointer while scrubFrozen must not restart idle loop");
+    approx(controller.currentPose.nodes.rig!.translateX, -0.4, "scrubbed pose preserved after hover");
+
+    // Scrub transition to midpoint (t = 0.5) -> translateX should become 0.25 and stay frozen.
+    controller.showTransitionAt("idle", "happy", "stateTransition", 0.5);
+    assert.equal(controller.isScrubFrozen, true);
+    assert.equal(scheduled.size, 0);
+    approx(controller.currentPose.nodes.rig!.translateX, 0.25, "transition midpoint pose applied");
+
+    // Scrub idle/state timeline pose via showScrubbedPose (as Studio's Scene3DCanvas does).
+    const idleTl = prepareTimeline(doc, "breathe");
+    const basePose = evaluateScene3DState(controller.scene, "idle");
+    const idleMid = evaluateScene3DIdleFrame(controller.scene, basePose, sampleTimeline(idleTl, 30));
+    controller.showScrubbedPose(idleMid, 0.5);
+    assert.equal(controller.isScrubFrozen, true);
+    assert.equal(scheduled.size, 0);
+    approx(controller.currentPose.nodes.rig!.translateY, 0.25, "idle timeline scrubbed pose applied");
+
+    // Returning to live Pose via snap() clears scrubFrozen and resumes the idle RAF loop.
+    controller.snap("idle");
+    assert.equal(controller.isScrubFrozen, false);
+    assert.equal(scheduled.size, 1, "snap() resumes live idle RAF loop");
+
+    controller.destroy();
+    assert.equal(scheduled.size, 0);
+  } finally {
+    globalThis.requestAnimationFrame = origRaf;
+    globalThis.cancelAnimationFrame = origCancel;
+  }
 });
