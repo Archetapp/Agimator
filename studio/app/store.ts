@@ -108,7 +108,7 @@ export interface ChatThreadSummary {
 
 /** One row of the dock's conversation. */
 export type ChatItem =
-  | { kind: "user"; text: string; context: string; steer?: boolean; attachments?: ChatAttachment[] }
+  | { kind: "user"; text: string; context: string; steer?: boolean; attachments?: ChatAttachment[]; clientId?: string; pending?: boolean }
   | { kind: "assistant"; text: string }
   | { kind: "tool"; id: string; name: string; input: Json; status: "running" | "ok" | "error"; text?: string; image?: string }
   | { kind: "widget"; id: string; widget: AgentWidget }
@@ -1791,21 +1791,43 @@ export function resetComponentPreviewProps(docName: string): void {
 /** Folds one streamed chat event into the dock's rows: text deltas join the last reply, a tool result fills in its call. */
 export function chatItems(items: ChatItem[], event: { type: string } & Record<string, unknown>): ChatItem[] {
   const next = [...items];
-  const last = next.at(-1);
+  const trailingInsertIndex = () => {
+    let index = next.length;
+    while (index > 0) {
+      const candidate = next[index - 1];
+      if (candidate?.kind === "user" && candidate.pending) index--;
+      else break;
+    }
+    return index;
+  };
   if (event.type === "user") {
     const attachments = Array.isArray(event.attachments) ? (event.attachments as ChatAttachment[]) : undefined;
-    next.push({
+    const clientId = typeof event.clientId === "string" ? event.clientId : undefined;
+    const confirmed: Extract<ChatItem, { kind: "user" }> = {
       kind: "user",
       text: String(event.text),
       context: String(event.context),
       ...(event.steer ? { steer: true } : {}),
       ...(attachments && attachments.length > 0 ? { attachments } : {}),
-    });
+      ...(clientId ? { clientId } : {}),
+    };
+    const pendingIndex = next.findIndex(
+      (item) =>
+        item.kind === "user" &&
+        item.pending &&
+        (clientId ? item.clientId === clientId : item.text === confirmed.text),
+    );
+    if (pendingIndex >= 0) next[pendingIndex] = confirmed;
+    else next.push(confirmed);
   } else if (event.type === "text") {
-    if (last?.kind === "assistant") next[next.length - 1] = { kind: "assistant", text: last.text + String(event.delta) };
-    else next.push({ kind: "assistant", text: String(event.delta) });
-  } else if (event.type === "tool") next.push({ kind: "tool", id: String(event.id), name: String(event.name), input: event.input as Json, status: "running" });
-  else if (event.type === "result") {
+    const insertAt = trailingInsertIndex();
+    const prev = insertAt > 0 ? next[insertAt - 1] : undefined;
+    if (prev?.kind === "assistant") next[insertAt - 1] = { kind: "assistant", text: prev.text + String(event.delta) };
+    else next.splice(insertAt, 0, { kind: "assistant", text: String(event.delta) });
+  } else if (event.type === "tool") {
+    const insertAt = trailingInsertIndex();
+    next.splice(insertAt, 0, { kind: "tool", id: String(event.id), name: String(event.name), input: event.input as Json, status: "running" });
+  } else if (event.type === "result") {
     const index = next.findIndex((item) => item.kind === "tool" && item.id === event.id);
     if (index >= 0) next[index] = { ...(next[index] as Extract<ChatItem, { kind: "tool" }>), status: event.ok ? "ok" : "error", text: String(event.text ?? ""), ...(event.image ? { image: String(event.image) } : {}) };
   } else if (event.type === "widget" && event.widget) {
@@ -1819,7 +1841,15 @@ export function chatItems(items: ChatItem[], event: { type: string } & Record<st
 
 /** Applies one streamed chat event to the dock. */
 export function chatEvent(event: { type: string } & Record<string, unknown>): void {
-  update((previous) => ({ dock: { ...previous.dock, items: chatItems(previous.dock.items, event), busy: event.type === "done" || event.type === "error" ? false : previous.dock.busy || event.type === "user" } }));
+  update((previous) => {
+    const items = chatItems(previous.dock.items, event);
+    const hasPendingUser = items.some((item) => item.kind === "user" && item.pending);
+    const busy =
+      event.type === "done" || event.type === "error"
+        ? hasPendingUser
+        : previous.dock.busy || event.type === "user";
+    return { dock: { ...previous.dock, items, busy } };
+  });
 }
 
 interface ProviderPayload {
@@ -2055,14 +2085,67 @@ export async function sendChat(
   text: string,
   opts?: { scope?: ChatScope; context?: string; attachments?: ChatAttachment[] },
 ): Promise<void> {
-  const context = opts?.context ?? selectionContext(opts?.scope);
+  const trimmed = text.trim();
   const sentAttachments = opts?.attachments ?? [];
-  const { ok, json } = await post("/api/agent/chat", {
-    text,
-    context,
-    ...(sentAttachments.length > 0 ? { attachments: sentAttachments } : {}),
-  });
+  if (!trimmed && sentAttachments.length === 0) return;
+  const messageText = trimmed || "Use the attached reference image(s) to guide your design.";
+  const context = opts?.context ?? selectionContext(opts?.scope);
+  const clientId = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  const wasBusy = state.dock.busy;
+
+  // Render the user's message and working indicator immediately without waiting for the server round-trip.
+  update((previous) => ({
+    dock: {
+      ...previous.dock,
+      busy: true,
+      items: [
+        ...previous.dock.items,
+        {
+          kind: "user",
+          text: messageText,
+          context,
+          ...(previous.dock.busy ? { steer: true } : {}),
+          ...(sentAttachments.length > 0 ? { attachments: sentAttachments } : {}),
+          clientId,
+          pending: true,
+        },
+      ],
+    },
+  }));
+
+  const rollback = () => {
+    update((previous) => {
+      const remaining = previous.dock.items.filter(
+        (item) => !(item.kind === "user" && item.clientId === clientId && item.pending),
+      );
+      const hasOtherPending = remaining.some((item) => item.kind === "user" && item.pending);
+      return {
+        dock: {
+          ...previous.dock,
+          items: remaining,
+          busy: wasBusy || hasOtherPending ? previous.dock.busy : false,
+        },
+      };
+    });
+  };
+
+  let ok = false;
+  let json: Record<string, unknown> = {};
+  try {
+    ({ ok, json } = await post("/api/agent/chat", {
+      text: messageText,
+      context,
+      clientId,
+      ...(sentAttachments.length > 0 ? { attachments: sentAttachments } : {}),
+    }));
+  } catch (error) {
+    rollback();
+    toast(`Couldn't reach the agent server: ${String(error)}`, "error");
+    return;
+  }
+
   if (!ok) {
+    rollback();
     toast(String(json.error ?? "The agent couldn't start"), "error");
     return;
   }

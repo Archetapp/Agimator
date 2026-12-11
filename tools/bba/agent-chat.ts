@@ -54,7 +54,7 @@ export interface ThreadsSnapshot {
 
 /** What the editor sees of a chat, streamed over /api/events. */
 export type ChatEvent =
-  | { type: "user"; text: string; context: string; steer?: boolean; attachments?: ChatAttachment[] }
+  | { type: "user"; text: string; context: string; steer?: boolean; attachments?: ChatAttachment[]; clientId?: string }
   | { type: "text"; delta: string }
   | { type: "tool"; id: string; name: string; input: Json }
   | { type: "result"; id: string; ok: boolean; text: string; image?: string }
@@ -631,13 +631,20 @@ export class AgentChat {
    * - For account CLI runs (Claude Code / Codex / Gemini CLI), interrupts the current turn cleanly and immediately resumes
    *   the same session with the user's new instruction while keeping all already-staged changes.
    */
-  steer(text: string, context: string, rawAttachments?: ChatAttachment[]): { queued: boolean; redirected: boolean } {
+  steer(text: string, context: string, rawAttachments?: ChatAttachment[], clientId?: string): { queued: boolean; redirected: boolean } {
     const attachments = sanitizeAttachments(rawAttachments);
     if (!this.busy) {
-      void this.send(text, context, attachments);
+      void this.send(text, context, attachments, clientId);
       return { queued: false, redirected: false };
     }
-    this.record({ type: "user", text, context, steer: true, ...(attachments.length > 0 ? { attachments } : {}) });
+    this.record({
+      type: "user",
+      text,
+      context,
+      steer: true,
+      ...(attachments.length > 0 ? { attachments } : {}),
+      ...(clientId ? { clientId } : {}),
+    });
     this.pendingSteers.push({ text, context, ...(attachments.length > 0 ? { attachments } : {}) });
     if (this.activeMethod === "account" && this.abortCurrent) {
       this.redirecting = true;
@@ -714,10 +721,10 @@ export class AgentChat {
   }
 
   /** Sends what the person typed, with optional reference images and context, and runs the active provider. */
-  async send(text: string, context: string, rawAttachments?: ChatAttachment[]): Promise<void> {
+  async send(text: string, context: string, rawAttachments?: ChatAttachment[], clientId?: string): Promise<void> {
     const attachments = sanitizeAttachments(rawAttachments);
     if (this.busy) {
-      this.steer(text, context, attachments);
+      this.steer(text, context, attachments, clientId);
       return;
     }
     const execution = await this.auth.resolveExecution();
@@ -727,7 +734,13 @@ export class AgentChat {
 
     this.busy = true;
     this.activeMethod = execution.method;
-    this.record({ type: "user", text, context, ...(attachments.length > 0 ? { attachments } : {}) });
+    this.record({
+      type: "user",
+      text,
+      context,
+      ...(attachments.length > 0 ? { attachments } : {}),
+      ...(clientId ? { clientId } : {}),
+    });
     let nextPrompt: string | null = formatUserTurnPrompt(text, context);
     let nextAttachments: ChatAttachment[] = attachments;
     let finalDone: ChatEvent | null = null;

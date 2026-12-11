@@ -55,6 +55,41 @@ test("the dock folds streamed chat events and interactive widgets into rows", ()
   assert.equal((rows[4] as { kind: "widget"; widget: AgentWidget }).widget.type, "preview");
 });
 
+test("chatItems reconciles optimistic pending user messages without duplicating or reordering", () => {
+  const initial: ChatItem[] = [
+    { kind: "assistant", text: "Working on " },
+    { kind: "user", text: "Steer now", context: "component orbi", steer: true, clientId: "c_1", pending: true },
+  ];
+  // An in-flight delta from the previous turn folds before the pending steer bubble
+  const afterDelta = chatItems(initial, { type: "text", delta: "orbi." });
+  assert.deepEqual(afterDelta.map((r) => r.kind), ["assistant", "user"]);
+  assert.equal((afterDelta[0] as { text: string }).text, "Working on orbi.");
+
+  // Server echo with matching clientId confirms in place without duplicating
+  const afterConfirm = chatItems(afterDelta, {
+    type: "user",
+    text: "Steer now",
+    context: "component orbi",
+    steer: true,
+    clientId: "c_1",
+  });
+  assert.equal(afterConfirm.length, 2);
+  assert.equal((afterConfirm[1] as Extract<ChatItem, { kind: "user" }>).pending, undefined);
+
+  // Subsequent delta starts a new assistant message after the confirmed user bubble
+  const afterReply = chatItems(afterConfirm, { type: "text", delta: "Got it." });
+  assert.deepEqual(afterReply.map((r) => r.kind), ["assistant", "user", "assistant"]);
+  assert.equal((afterReply[2] as { text: string }).text, "Got it.");
+
+  // Fallback reconciliation when an older server doesn't echo clientId
+  const pendingNoId: ChatItem[] = [
+    { kind: "user", text: "Try again", context: "component orbi", clientId: "c_2", pending: true },
+  ];
+  const reconciled = chatItems(pendingNoId, { type: "user", text: "Try again", context: "component orbi" });
+  assert.equal(reconciled.length, 1);
+  assert.equal((reconciled[0] as Extract<ChatItem, { kind: "user" }>).pending, undefined);
+});
+
 test("validateWidget accepts all 6 interactive widget types and rejects malformed payloads", () => {
   assert.equal(validateWidget({ type: "preview", doc: "depthButton", autoplay: true, highlights: ["Springy press"] }).widget?.type, "preview");
   assert.equal(

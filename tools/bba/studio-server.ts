@@ -515,19 +515,24 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const body = JSON.parse(await readBody(request)) as {
       text?: string;
       context?: string;
+      clientId?: string;
       attachments?: ChatAttachment[];
     };
     const attachments = sanitizeAttachments(body.attachments);
     const trimmed = body.text?.trim() ?? "";
     if (!trimmed && attachments.length === 0) return send(response, 400, { error: "Say something or attach a reference image" });
     const messageText = trimmed || "Use the attached reference image(s) to guide your design.";
+    const clientId = typeof body.clientId === "string" && body.clientId.trim() ? body.clientId.trim() : undefined;
     if (chat.busy) {
-      const outcome = chat.steer(messageText, body.context ?? "nothing selected", attachments);
+      const outcome = chat.steer(messageText, body.context ?? "nothing selected", attachments, clientId);
       return send(response, 202, { steered: true, attachmentsCount: attachments.length, ...outcome });
     }
-    const { availability } = await chat.refreshAvailability(false);
+    let availability = chat.availability();
+    if (!availability.available) {
+      ({ availability } = await chat.refreshAvailability(false));
+    }
     if (!availability.available) return send(response, 503, { error: availability.reason });
-    void chat.send(messageText, body.context ?? "nothing selected", attachments);
+    void chat.send(messageText, body.context ?? "nothing selected", attachments, clientId);
     return send(response, 202, { started: true, attachmentsCount: attachments.length });
   }
   if (path === "/api/agent/widget" && method === "POST") {

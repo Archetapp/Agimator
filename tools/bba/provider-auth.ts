@@ -533,7 +533,10 @@ export class ProviderAuthManager {
 
   /** Resolves the active provider, auth method, credentials, and model for a chat turn. */
   async resolveExecution(): Promise<ResolvedExecution | null> {
-    const snap = await this.refresh(false);
+    let snap = this.snapshot();
+    if (!snap.activeProvider || (!this.skipCliProbes && this.probeTime === 0)) {
+      snap = await this.refresh(false);
+    }
     if (!snap.activeProvider) return null;
     const status = snap.providers.find((p) => p.id === snap.activeProvider);
     if (!status || !status.connected || !status.activeMethod) return null;
