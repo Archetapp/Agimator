@@ -157,12 +157,37 @@ export interface RawScene3DMaterial {
   doc?: string;
 }
 
+/** True for a dense skin weight row (`jointCount` non-negative numbers) or a sparse one (`[jointIndex, weight]` pairs). */
+export function isScene3DSkinWeightRow(row: unknown, jointCount: number): boolean {
+  if (!Array.isArray(row)) return false;
+  if (row.length > 0 && row.every((x) => typeof x === "number")) return row.length === jointCount && row.every((x) => x >= 0);
+  const seen = new Set<number>();
+  return row.every((pair) => {
+    if (!Array.isArray(pair) || pair.length !== 2) return false;
+    const [j, w] = pair as unknown[];
+    if (typeof j !== "number" || !Number.isInteger(j) || j < 0 || j >= jointCount || seen.has(j)) return false;
+    seen.add(j);
+    return typeof w === "number" && w >= 0;
+  });
+}
+
+/** A skin weight row as one weight per joint: sparse `[jointIndex, weight]` pairs expand, unlisted joints weigh 0. */
+export function denseScene3DSkinWeightRow(row: number[] | Array<[number, number]>, jointCount: number): number[] {
+  if (row.length === 0 || typeof row[0] === "number") return [...(row as number[])];
+  const out = new Array<number>(jointCount).fill(0);
+  for (const [j, w] of row as Array<[number, number]>) if (j >= 0 && j < jointCount) out[j] = w;
+  return out;
+}
+
 /** Linear-blend skin binding (spec/scene3d.md §5.5). */
 export interface RawScene3DSkin {
   /** Joint (or any node) names whose motion deforms this surface. */
   joints: string[];
-  /** `"auto"` (default): weights from joint-bone proximity. `mesh` nodes may list one row per vertex, one column per joint. */
-  weights?: "auto" | number[][];
+  /**
+   * `"auto"` (default): weights from joint-bone proximity. `mesh` nodes may list one row per vertex, either dense (one
+   * number per joint) or sparse (`[jointIndex, weight]` pairs, the form glTF imports write).
+   */
+  weights?: "auto" | Array<number[] | Array<[number, number]>>;
   /** Most joints that may move one vertex (1–4, default 4). */
   influences?: number;
   /** Auto-weight distance falloff exponent (default 4): higher gives sharper bends at joints. */
@@ -1264,11 +1289,11 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
             const jCount = Array.isArray(joints) ? joints.length : 0;
             if (node.type !== "mesh") {
               issues.push({ path: `${sp}.weights`, message: 'Only a mesh can list weights; use "auto" for generated surfaces' });
-            } else if (
-              !Array.isArray(w) || w.length !== vCount ||
-              !w.every((row) => Array.isArray(row) && row.length === jCount && row.every((x) => typeof x === "number" && x >= 0))
-            ) {
-              issues.push({ path: `${sp}.weights`, message: `Must have ${vCount} rows (one per vertex) of ${jCount} non-negative numbers (one per joint)` });
+            } else if (!Array.isArray(w) || w.length !== vCount || !w.every((row) => isScene3DSkinWeightRow(row, jCount))) {
+              issues.push({
+                path: `${sp}.weights`,
+                message: `Must have ${vCount} rows (one per vertex), each ${jCount} non-negative numbers (one per joint) or [jointIndex, weight] pairs with distinct indices from 0 to ${jCount - 1}`,
+              });
             }
           }
           const inf = node.skin.influences;
@@ -2072,7 +2097,7 @@ export function prepareScene3D(
         ? {
             skin: {
               joints: [...n.skin.joints],
-              ...(Array.isArray(n.skin.weights) ? { weights: n.skin.weights.map((row) => [...row]) } : {}),
+              ...(Array.isArray(n.skin.weights) ? { weights: n.skin.weights.map((row) => denseScene3DSkinWeightRow(row, n.skin!.joints.length)) } : {}),
               influences: Math.max(1, Math.min(4, Math.round(n.skin.influences ?? 4))),
               falloff: n.skin.falloff ?? 4,
             },

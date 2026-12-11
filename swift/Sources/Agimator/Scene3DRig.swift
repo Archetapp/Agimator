@@ -417,28 +417,42 @@ public enum BBAScene3DRig {
     return BBAScene3DSkinWeights(k: k, joints: joints, weights: weights)
   }
 
-  /// Explicit `mesh` weights: output vertex `i` takes the row of the source vertex at the same position (flat shading
-  /// splits one source vertex into several output vertices), else of the nearest source vertex.
+  /// Explicit `mesh` weights: output vertex `i` takes the row of the first source vertex at exactly the same position
+  /// (flat shading splits one source vertex into several output vertices), else of the nearest source vertex.
   private static func explicitWeights(node: BBAScene3DNode, positions: [Double]) -> BBAScene3DSkinWeights {
     guard let skin = node.skin, let rows = skin.weights else { return BBAScene3DSkinWeights(k: 0, joints: [], weights: []) }
     let k = min(skin.influences, skin.joints.count)
     let count = positions.count / 3
     var joints = [Int](repeating: 0, count: count * k)
     var weights = [Double](repeating: 0, count: count * k)
+    var exact: [ExactPositionKey: Int] = [:]
+    exact.reserveCapacity(node.vertices.count)
+    for s in node.vertices.indices.reversed() {
+      exact[ExactPositionKey(node.vertices[s])] = s
+    }
     for v in 0..<count {
       let p: BBAVec3 = (positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2])
-      var best = 0, bestD = Double.infinity
-      for s in 0..<node.vertices.count {
-        let d = len(sub(p, node.vertices[s]))
-        if d < bestD {
-          bestD = d
-          best = s
-          if d < 1e-9 { break }
+      var best = exact[ExactPositionKey(p)] ?? -1
+      if best < 0 {
+        var bestD = Double.infinity
+        best = 0
+        for s in 0..<node.vertices.count {
+          let d = len(sub(p, node.vertices[s]))
+          if d < bestD {
+            bestD = d
+            best = s
+          }
         }
       }
       topInfluences(best < rows.count ? rows[best] : [1], k, &joints, &weights, v * k)
     }
     return BBAScene3DSkinWeights(k: k, joints: joints, weights: weights)
+  }
+
+  /// A vertex position keyed on its exact coordinates (web keys on `"x,y,z"`; `0` and `-0` match there and here).
+  private struct ExactPositionKey: Hashable {
+    let x: Double, y: Double, z: Double
+    init(_ p: BBAVec3) { (x, y, z) = (p.0, p.1, p.2) }
   }
 
   /// Skin weights for one submesh, cached per node, material slot and vertex count.

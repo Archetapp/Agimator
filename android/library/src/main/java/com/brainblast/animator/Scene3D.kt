@@ -321,10 +321,36 @@ data class RawScene3DMaterial(
     }
 }
 
+/**
+ * One skin weight row as one weight per joint, or null when invalid (spec/scene3d.md §5.5, §5.7). A row is either
+ * dense (`jointCount` non-negative numbers) or sparse (`[jointIndex, weight]` pairs with distinct whole indices in
+ * `0 until jointCount` and non-negative weights); sparse rows expand with unlisted joints at 0, and `[]` is all zero.
+ */
+fun denseScene3DSkinWeightRow(row: Json, jointCount: Int): List<Double>? {
+    val items = row.arr ?: return null
+    if (items.isNotEmpty() && items.all { it.num != null }) {
+        val nums = items.map { it.num!! }
+        return if (nums.size == jointCount && nums.all { it >= 0.0 }) nums else null
+    }
+    val out = MutableList(jointCount) { 0.0 }
+    val seen = HashSet<Int>()
+    for (pair in items) {
+        val pv = pair.arr ?: return null
+        if (pv.size != 2) return null
+        val j = pv[0].num ?: return null
+        val w = pv[1].num ?: return null
+        if (j != kotlin.math.floor(j) || j < 0.0 || j >= jointCount) return null
+        if (!seen.add(j.toInt())) return null
+        if (!(w >= 0.0)) return null
+        out[j.toInt()] = w
+    }
+    return out
+}
+
 /** Linear-blend skin binding (spec/scene3d.md §5.5). */
 data class RawScene3DSkin(
     val joints: List<String>,
-    /** Explicit per-vertex weights (`mesh` only); null means `"auto"`. */
+    /** Explicit per-vertex weights (`mesh` only), dense (sparse rows expand at parse); null means `"auto"`. */
     val weights: List<List<Double>>? = null,
     val influences: Double? = null,
     val falloff: Double? = null,
@@ -1402,15 +1428,18 @@ data class RawScene3D(
             if (w != null && w.str != "auto") {
                 val vCount = nodeObj["vertices"]?.arr?.size ?: -1
                 val jCount = joints?.size ?: 0
-                val rows = w.arr?.map { row -> row.arr?.map { it.num } }
-                val valid = rows != null && rows.size == vCount &&
-                    rows.all { row -> row != null && row.size == jCount && row.all { it != null && it >= 0.0 } }
+                val rows = w.arr?.map { row -> denseScene3DSkinWeightRow(row, jCount) }
+                val valid = rows != null && rows.size == vCount && rows.all { it != null }
                 if (nType != Scene3DNodeType.Mesh) {
                     issues += Issue("$sp.weights", "Only a mesh can list weights; use \"auto\" for generated surfaces")
                 } else if (!valid) {
-                    issues += Issue("$sp.weights", "Must have $vCount rows (one per vertex) of $jCount non-negative numbers (one per joint)")
+                    issues += Issue(
+                        "$sp.weights",
+                        "Must have $vCount rows (one per vertex), each $jCount non-negative numbers (one per joint) or " +
+                            "[jointIndex, weight] pairs with distinct indices from 0 to ${jCount - 1}",
+                    )
                 } else {
-                    weights = rows!!.map { row -> row!!.map { it!! } }
+                    weights = rows!!.map { it!! }
                 }
             }
             val inf = sk["influences"]
@@ -3548,6 +3577,8 @@ object Scene3DEvaluator {
         morphWeights: Map<String, Double> = emptyMap(),
         flatShading: Boolean = true,
     ): Scene3DMeshData {
+        // Smooth shading keeps shared vertices in source order with area-weighted normals, as on web.
+        if (!flatShading) return evaluateSmoothCustomMesh(baseVertices, faces, morphTargets, morphWeights)
         val blended = baseVertices.mapIndexed { idx, base ->
             var x = base.x; var y = base.y; var z = base.z
             for ((name, weight) in morphWeights) {
