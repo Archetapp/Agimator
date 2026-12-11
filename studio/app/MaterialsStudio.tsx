@@ -1,6 +1,6 @@
 // Theme ▸ Materials: a gallery of theme material tokens rendered on a sample shape, and an inspector that edits a
 // token's fields, showing values it inherits through `use`. See spec/bundle.md §1.1.
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
   checkDocument,
   MATERIAL_FIELDS,
@@ -104,13 +104,34 @@ export function MaterialThumb({
   );
 }
 
+/** The one canvas gallery cards share while hovered, so the gallery holds a single WebGL context. */
+let galleryCanvas: HTMLCanvasElement | null = null;
+/** Ends the live view currently drawing into the gallery canvas, so the next card can take it over. */
+let releaseGalleryCanvas: (() => void) | null = null;
+
 /**
- * The inspector's preview: a live scene whose probe the user drags to turn under the fixed lights (double-click
- * resets it), so highlights, reflections, anisotropy and thin film can be seen moving. Edits re-render it in place,
- * at most once a frame, keeping the angle. Falls back to the still image when WebGL is unavailable.
+ * A live preview: a scene whose probe the user drags to turn under the fixed lights (double-click resets it), so
+ * highlights, reflections, anisotropy and thin film can be seen moving. Edits re-render it in place, at most once a
+ * frame, keeping the angle. `shared` draws into the gallery's one canvas instead of a canvas of its own. Falls
+ * back to the still image when WebGL is unavailable.
  */
-function MaterialLivePreview({ theme, token, shape, appearance }: { theme: Theme; token: string; shape: MaterialPreviewShape; appearance: Appearance }): ReactElement {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+function MaterialLivePreview({
+  theme,
+  token,
+  shape,
+  appearance,
+  className,
+  shared = false,
+}: {
+  theme: Theme;
+  token: string;
+  shape: MaterialPreviewShape;
+  appearance: Appearance;
+  className?: string;
+  shared?: boolean;
+}): ReactElement {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const ownCanvas = useRef<HTMLCanvasElement | null>(null);
   const controller = useRef<WebScene3DController | null>(null);
   const shownKey = useRef("");
   const themeRef = useRef(theme);
@@ -119,12 +140,34 @@ function MaterialLivePreview({ theme, token, shape, appearance }: { theme: Theme
   const [failed, setFailed] = useState(false);
   const flatKey = JSON.stringify(themeMaterial(theme, token) ?? null);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const size = Math.round((canvas.clientWidth || 360) * Math.min(2, window.devicePixelRatio || 1));
-    canvas.width = canvas.height = size;
+  // Before paint, so a card going live never shows a frame without its probe.
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let canvas: HTMLCanvasElement;
+    if (shared) {
+      releaseGalleryCanvas?.();
+      canvas = galleryCanvas ??= document.createElement("canvas");
+    } else {
+      canvas = ownCanvas.current ??= document.createElement("canvas");
+    }
+    host.appendChild(canvas);
+    const scale = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.max(1, Math.round((host.clientWidth || 360) * scale));
+    canvas.height = Math.max(1, Math.round((host.clientHeight || 360) * scale));
     let made: WebScene3DController | null = null;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      cancelAnimationFrame(frame.current);
+      frame.current = 0;
+      made?.destroy();
+      if (controller.current === made) controller.current = null;
+      if (canvas.parentElement === host) host.removeChild(canvas);
+      if (shared && releaseGalleryCanvas === release) releaseGalleryCanvas = null;
+    };
+    if (shared) releaseGalleryCanvas = release;
     try {
       const { doc } = checkDocument(materialPreviewDocument(token, shape, appearance, "slot", { orbit: true }));
       if (!doc?.scene3d) throw new Error("No preview scene");
@@ -135,16 +178,11 @@ function MaterialLivePreview({ theme, token, shape, appearance }: { theme: Theme
       shownKey.current = JSON.stringify(themeMaterial(current, token) ?? null);
       setFailed(false);
     } catch {
-      made?.destroy();
+      release();
       setFailed(true);
     }
-    return () => {
-      cancelAnimationFrame(frame.current);
-      frame.current = 0;
-      made?.destroy();
-      controller.current = null;
-    };
-  }, [token, shape, appearance]);
+    return release;
+  }, [token, shape, appearance, shared]);
 
   useEffect(() => {
     if (!controller.current || shownKey.current === flatKey || frame.current) return;
@@ -158,16 +196,79 @@ function MaterialLivePreview({ theme, token, shape, appearance }: { theme: Theme
     });
   }, [flatKey, token, appearance]);
 
-  if (failed) return <MaterialThumb theme={theme} token={token} shape={shape} appearance={appearance} size={360} className="large" />;
+  if (failed) return <MaterialThumb theme={theme} token={token} shape={shape} appearance={appearance} size={360} className={className} />;
   return (
-    <div className="material-thumb large live" style={{ background: materialPreviewBackdropCss(appearance) }} title="Drag to turn · double-click to reset">
-      <canvas
-        ref={canvasRef}
-        onDoubleClick={() => {
-          const live = controller.current;
-          if (live) live.snap(live.scene.initialState);
-        }}
-      />
+    <div
+      ref={hostRef}
+      className={`material-thumb live ${className ?? ""}`}
+      style={{ background: materialPreviewBackdropCss(appearance) }}
+      title="Drag to turn · double-click to reset"
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        const live = controller.current;
+        if (live) live.snap(live.scene.initialState);
+      }}
+    />
+  );
+}
+
+/** How long the pointer rests on a gallery card before it goes live, so sweeping across the grid stays cheap. */
+const HOVER_LIVE_MS = 120;
+
+/**
+ * A gallery card's preview: the still image, turned live (draggable) while the pointer is on it. A drag that leaves
+ * the card keeps it live until release, and does not count as a click that selects the card.
+ */
+function GalleryThumb({ theme, token, appearance }: { theme: Theme; token: string; appearance: Appearance }): ReactElement {
+  const [live, setLive] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hovering = useRef(false);
+  const pressed = useRef(false);
+  const dragged = useRef(false);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <div
+      onPointerEnter={() => {
+        hovering.current = true;
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setLive(true), HOVER_LIVE_MS);
+      }}
+      onPointerLeave={() => {
+        hovering.current = false;
+        clearTimeout(timer.current);
+        if (!pressed.current) setLive(false);
+      }}
+      onPointerDown={(e) => {
+        pressed.current = true;
+        dragged.current = false;
+        const [x, y] = [e.clientX, e.clientY];
+        const done = new AbortController();
+        window.addEventListener(
+          "pointermove",
+          (move) => {
+            if (Math.hypot(move.clientX - x, move.clientY - y) > 4) dragged.current = true;
+          },
+          { signal: done.signal },
+        );
+        const end = () => {
+          done.abort();
+          pressed.current = false;
+          if (!hovering.current) setLive(false);
+        };
+        window.addEventListener("pointerup", end, { signal: done.signal });
+        window.addEventListener("pointercancel", end, { signal: done.signal });
+      }}
+      onClickCapture={(e) => {
+        if (!dragged.current) return;
+        dragged.current = false;
+        e.stopPropagation();
+      }}
+    >
+      {live ? (
+        <MaterialLivePreview theme={theme} token={token} shape="sphere" appearance={appearance} shared />
+      ) : (
+        <MaterialThumb theme={theme} token={token} shape="sphere" appearance={appearance} size={220} />
+      )}
     </div>
   );
 }
@@ -209,7 +310,7 @@ export function MaterialGallery({ theme, needle, onCreate }: { theme: Theme; nee
               const base = materialUseToken(entry.use);
               return (
                 <div key={token} className={`theme-card${themeSelection === token ? " on" : ""}`} onClick={() => update({ themeSelection: token })}>
-                  <MaterialThumb theme={theme} token={token} shape="sphere" appearance={appearance} size={220} />
+                  <GalleryThumb theme={theme} token={token} appearance={appearance} />
                   <div className="theme-card-name">{token}</div>
                   {base ? <div className="note material-uses">↳ {base}</div> : null}
                   {entry.doc ? <div className="note">{entry.doc}</div> : null}
@@ -493,7 +594,7 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
       </div>
 
       <div className="inspector-card" style={{ alignItems: "stretch", padding: 10, gap: 8 }}>
-        <MaterialLivePreview theme={previewTheme} token={token} shape={shape} appearance={appearance} />
+        <MaterialLivePreview theme={previewTheme} token={token} shape={shape} appearance={appearance} className="large" />
         <div className="chips" style={{ justifyContent: "center" }}>
           {MATERIAL_PREVIEW_SHAPES.map((s) => (
             <button key={s.id} className={`chip${shape === s.id ? " on" : ""}`} onClick={() => setShape(s.id)}>
