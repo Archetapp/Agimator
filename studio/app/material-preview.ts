@@ -13,7 +13,7 @@ import {
 } from "../../web/src/index.js";
 import { MATERIAL_PREVIEW_BACKDROP_SLOT as BACKDROP_SLOT, materialPreviewDocument, type MaterialPreviewShape } from "../core/material-preview.js";
 
-export { MATERIAL_PREVIEW_SHAPES, materialPreviewDocument, type MaterialPreviewShape } from "../core/material-preview.js";
+export { MATERIAL_PREVIEW_BACKDROP_SLOT, MATERIAL_PREVIEW_SHAPES, materialPreviewDocument, type MaterialPreviewShape } from "../core/material-preview.js";
 
 /** The stage behind every preview, as CSS, matching the texture transmissive materials refract. */
 export function materialPreviewBackdropCss(appearance: Appearance): string {
@@ -25,7 +25,8 @@ let sharedCanvas: HTMLCanvasElement | null = null;
 let backdropCanvas: { appearance: Appearance; canvas: HTMLCanvasElement } | null = null;
 const cache = new Map<string, string>();
 
-function backdropFor(appearance: Appearance): HTMLCanvasElement {
+/** The striped stage transmissive materials refract, as a texture for the backdrop slot. */
+export function materialPreviewBackdrop(appearance: Appearance): HTMLCanvasElement {
   if (backdropCanvas?.appearance === appearance) return backdropCanvas.canvas;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 512;
@@ -79,7 +80,7 @@ export function renderMaterialPreview(theme: Theme, token: string, shape: Materi
     if (!gl) return null;
     const renderer = new Scene3DWebRenderer(canvas, scene);
     try {
-      renderer.setSlotTexture(BACKDROP_SLOT, backdropFor(appearance));
+      renderer.setSlotTexture(BACKDROP_SLOT, materialPreviewBackdrop(appearance));
       renderer.render(evaluateScene3DState(scene, scene.initialState), { timeSec: 0.35 });
       const url = canvas.toDataURL("image/png");
       if (url.length < 100) return null;

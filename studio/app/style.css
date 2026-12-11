@@ -5907,6 +5907,8 @@ a.rail-btn:hover {
 }
 .material-thumb.large { aspect-ratio: 1; }
 .material-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.material-thumb.live canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.material-thumb.live canvas:active { cursor: grabbing; }
 .material-thumb-loading {
   width: 46%;
   aspect-ratio: 1;

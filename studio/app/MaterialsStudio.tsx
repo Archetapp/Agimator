@@ -2,12 +2,15 @@
 // token's fields, showing values it inherits through `use`. See spec/bundle.md §1.1.
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
+  checkDocument,
   MATERIAL_FIELDS,
   materialUseToken,
   PROCEDURAL_TEXTURES,
   STARTER_MATERIALS,
   themeColor,
+  themeColorResolver,
   themeMaterial,
+  WebScene3DController,
   type Appearance,
   type MaterialFieldGroup,
   type MaterialFieldInfo,
@@ -18,8 +21,11 @@ import { Group } from "./fields.js";
 import { Icon } from "./icons.js";
 import { groupThemeMaterials } from "./keyboard.js";
 import {
+  MATERIAL_PREVIEW_BACKDROP_SLOT,
   MATERIAL_PREVIEW_SHAPES,
+  materialPreviewBackdrop,
   materialPreviewBackdropCss,
+  materialPreviewDocument,
   renderMaterialPreview,
   type MaterialPreviewShape,
 } from "./material-preview.js";
@@ -94,6 +100,74 @@ export function MaterialThumb({
   return (
     <div className={`material-thumb ${className ?? ""}`} style={{ background: materialPreviewBackdropCss(appearance) }}>
       {url ? <img src={url} alt={token} draggable={false} /> : <span className="material-thumb-loading" />}
+    </div>
+  );
+}
+
+/**
+ * The inspector's preview: a live scene whose probe the user drags to turn under the fixed lights (double-click
+ * resets it), so highlights, reflections, anisotropy and thin film can be seen moving. Edits re-render it in place,
+ * at most once a frame, keeping the angle. Falls back to the still image when WebGL is unavailable.
+ */
+function MaterialLivePreview({ theme, token, shape, appearance }: { theme: Theme; token: string; shape: MaterialPreviewShape; appearance: Appearance }): ReactElement {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const controller = useRef<WebScene3DController | null>(null);
+  const shownKey = useRef("");
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+  const frame = useRef(0);
+  const [failed, setFailed] = useState(false);
+  const flatKey = JSON.stringify(themeMaterial(theme, token) ?? null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const size = Math.round((canvas.clientWidth || 360) * Math.min(2, window.devicePixelRatio || 1));
+    canvas.width = canvas.height = size;
+    let made: WebScene3DController | null = null;
+    try {
+      const { doc } = checkDocument(materialPreviewDocument(token, shape, appearance, "slot", { orbit: true }));
+      if (!doc?.scene3d) throw new Error("No preview scene");
+      const current = themeRef.current;
+      made = new WebScene3DController(doc, canvas, { theme: current, resolveColor: themeColorResolver(current, appearance) });
+      made.setSlotTexture(MATERIAL_PREVIEW_BACKDROP_SLOT, materialPreviewBackdrop(appearance));
+      controller.current = made;
+      shownKey.current = JSON.stringify(themeMaterial(current, token) ?? null);
+      setFailed(false);
+    } catch {
+      made?.destroy();
+      setFailed(true);
+    }
+    return () => {
+      cancelAnimationFrame(frame.current);
+      frame.current = 0;
+      made?.destroy();
+      controller.current = null;
+    };
+  }, [token, shape, appearance]);
+
+  useEffect(() => {
+    if (!controller.current || shownKey.current === flatKey || frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      const live = controller.current;
+      if (!live) return;
+      const latest = themeRef.current;
+      shownKey.current = JSON.stringify(themeMaterial(latest, token) ?? null);
+      live.setTheme(latest, themeColorResolver(latest, appearance));
+    });
+  }, [flatKey, token, appearance]);
+
+  if (failed) return <MaterialThumb theme={theme} token={token} shape={shape} appearance={appearance} size={360} className="large" />;
+  return (
+    <div className="material-thumb large live" style={{ background: materialPreviewBackdropCss(appearance) }} title="Drag to turn · double-click to reset">
+      <canvas
+        ref={canvasRef}
+        onDoubleClick={() => {
+          const live = controller.current;
+          if (live) live.snap(live.scene.initialState);
+        }}
+      />
     </div>
   );
 }
@@ -419,7 +493,7 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
       </div>
 
       <div className="inspector-card" style={{ alignItems: "stretch", padding: 10, gap: 8 }}>
-        <MaterialThumb theme={previewTheme} token={token} shape={shape} appearance={appearance} size={360} className="large" />
+        <MaterialLivePreview theme={previewTheme} token={token} shape={shape} appearance={appearance} />
         <div className="chips" style={{ justifyContent: "center" }}>
           {MATERIAL_PREVIEW_SHAPES.map((s) => (
             <button key={s.id} className={`chip${shape === s.id ? " on" : ""}`} onClick={() => setShape(s.id)}>

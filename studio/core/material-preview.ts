@@ -35,13 +35,15 @@ function probeNode(shape: MaterialPreviewShape): Record<string, unknown> {
 /**
  * A `scene3d` document showing theme material `token` on `shape`. `backdrop: "slot"` refracts the host-supplied
  * striped texture (Studio); `"bars"` puts two opaque colored bars behind the probe so refraction, absorption and
- * dispersion read in a headless render without host textures.
+ * dispersion read in a headless render without host textures. `orbit` lets a pointer drag turn the probe under the
+ * fixed lights, nearly all the way over and any number of turns around, so its highlights and reflections move.
  */
 export function materialPreviewDocument(
   token: string,
   shape: MaterialPreviewShape,
   appearance: Appearance,
   backdrop: "slot" | "bars" = "slot",
+  options: { orbit?: boolean } = {},
 ): Record<string, unknown> {
   const nodes: Array<Record<string, unknown>> = [probeNode(shape)];
   const materials: Record<string, unknown> = { probe: { use: `token:${token}` } };
@@ -69,6 +71,9 @@ export function materialPreviewDocument(
       ],
       materials,
       nodes,
+      ...(options.orbit
+        ? { interaction: { orbit: { target: "probe", yawSensitivity: 0.6, pitchSensitivity: 0.6, minPitch: -Math.PI, maxPitch: Math.PI, maxOrbitPitch: (80 * Math.PI) / 180 } } }
+        : {}),
     },
   };
 }

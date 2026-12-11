@@ -2566,14 +2566,16 @@ export class WebScene3DController {
   private sceneParams: Record<string, number>;
   private sceneProps: Record<string, PropValue>;
   private timelineParams: Record<string, number>;
-  private readonly theme?: Theme;
-  private readonly resolveColor?: ColorResolver;
+  private theme?: Theme;
+  private resolveColor?: ColorResolver;
   private readonly clock: Clock;
   private readonly reduceMotion: boolean;
   private readonly onEvent?: (event: string, value?: number) => void;
   private readonly onStateChange?: (state: string) => void;
   private readonly detachListeners: Array<() => void> = [];
   private readonly colorSlots = new Map<string, RGBA>();
+  /** Host textures by slot, replayed onto each renderer a rebuild (setProps, setTheme, updateParams) creates. */
+  private readonly slotTextures = new Map<string, TexImageSource>();
   private readonly componentTextures = new Map<string, RegisteredComponentTexture>();
   private idleRaf = 0;
   private idleStartMs = 0;
@@ -2926,14 +2928,30 @@ export class WebScene3DController {
   }
 
   setSlotTexture(slot: string, source: TexImageSource): void {
+    this.slotTextures.set(slot, source);
     this.renderer.setSlotTexture(slot, source);
     this.renderer.render(this.currentPose, { timeSec: this.timeSec });
   }
 
   /** Updates orthogonal `scene3d.props` (applying `variants`) live without losing state or orbit. */
   setProps(props: Record<string, PropValue>): void {
-    if (!this.document.scene3d) return;
     this.sceneProps = { ...this.sceneProps, ...props };
+    this.rebuild();
+  }
+
+  /**
+   * Swaps the theme the scene resolves `token:` colors and materials from (and, optionally, its color resolver)
+   * without losing state or orbit, so an editor can show a material change on a scene the user has turned.
+   */
+  setTheme(theme: Theme | undefined, resolveColor?: ColorResolver): void {
+    this.theme = theme;
+    if (resolveColor) this.resolveColor = resolveColor;
+    this.rebuild();
+  }
+
+  /** Re-prepares the scene and replaces the renderer, keeping state, orbit, color slots and slot textures. */
+  private rebuild(): void {
+    if (!this.document.scene3d) return;
     const slotRecord: Record<string, RGBA> = {};
     for (const [k, v] of this.colorSlots) slotRecord[k] = v;
     this.scene = prepareScene3D(this.document.scene3d, this.sceneParams, {
@@ -2946,6 +2964,7 @@ export class WebScene3DController {
     this.renderer.dispose();
     this.renderer = new Scene3DWebRenderer(this.canvas, this.scene);
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
+    for (const [k, v] of this.slotTextures) this.renderer.setSlotTexture(k, v);
     for (const entry of this.componentTextures.values()) entry.lastKey = undefined;
     if (!this.scrubFrozen) {
       this.currentRestPose = evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
@@ -2976,6 +2995,7 @@ export class WebScene3DController {
     this.renderer.dispose();
     this.renderer = new Scene3DWebRenderer(this.canvas, this.scene);
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
+    for (const [k, v] of this.slotTextures) this.renderer.setSlotTexture(k, v);
     for (const entry of this.componentTextures.values()) entry.lastKey = undefined;
     if (!this.scrubFrozen) {
       this.currentRestPose = evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
