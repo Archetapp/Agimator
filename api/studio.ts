@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { decodeSharePayload, type SharePayload } from "../studio/app/share-link.js";
-import { extractShareMetadata } from "../tools/bba/og-render.js";
+import { extractShareMetadata, withOgRenderVersion } from "../tools/bba/og-render.js";
 import { loadSharePayloadById, SHARE_ID_RE } from "./_share-store.js";
 
 const MAX_TOKEN_LENGTH = 32_000;
@@ -122,7 +122,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         title = `${meta.title} — Agimator Studio`;
         description = meta.description;
         pageUrl = `${origin}/s/${id}`;
-        imageUrl = `${origin}/api/og?id=${id}`;
+        imageUrl = withOgRenderVersion(`${origin}/api/og?id=${id}`);
         imageAlt = `${meta.title} (${meta.kindLabel.toLowerCase()}, ${meta.sizeLabel})`;
         isShared = true;
         bootstrapPayload = payload;
@@ -138,7 +138,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       description = meta.description;
       const encoded = encodeURIComponent(token);
       pageUrl = `${origin}/studio?share=${encoded}`;
-      imageUrl = `${origin}/api/og?share=${encoded}`;
+      imageUrl = withOgRenderVersion(`${origin}/api/og?share=${encoded}`);
       imageAlt = `${meta.title} (${meta.kindLabel.toLowerCase()}, ${meta.sizeLabel})`;
       isShared = true;
     } catch {

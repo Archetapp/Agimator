@@ -11,13 +11,14 @@ import type { JsonObject } from "../core/index.js";
 import {
   CONFETTI_BURST_RAW,
   createBookTextures,
+  DEMO_THEME,
   DEMO_THEME_RAW,
   HARDCOVER_BOOK_RAW,
   HERO_MEDALLION_RAW,
   PRISM_GLASS_MARK_RAW,
   TACTILE_BUTTON_RAW,
 } from "../../site/demos.js";
-import { extractShareMetadata, renderShareOgSvg } from "../../tools/bba/og-render.js";
+import { extractShareMetadata, renderShareOgSvg, withOgRenderVersion } from "../../tools/bba/og-render.js";
 import { AGIMATOR_LOGO_RAW, AGIMATOR_LOGO_THEME_RAW } from "./agimator-logo-doc.js";
 import { STUDIO_RAIL_TAB_RAW, STUDIO_RAIL_THEME_RAW } from "./studio-rail-tab-doc.js";
 import {
@@ -177,9 +178,12 @@ function renderScene3DWebGLDataUrl(payload: SharePayload): string | null {
   try {
     const doc = loadDocument(JSON.stringify(rawDoc));
     if (!doc.scene3d) return null;
-    const appearance: Appearance = payload.appearance === "light" ? "light" : "dark";
-    const theme = payload.theme ? (checkTheme(JSON.stringify(payload.theme)).theme ?? doc.theme) : doc.theme;
-    const resolveColor = theme ? themeColorResolver(theme, appearance) : undefined;
+    const appearance: Appearance =
+      payload.appearance ?? (doc.scene3d.environment === "dramaticDark" ? "dark" : "light");
+    const theme = payload.theme ? (checkTheme(payload.theme).theme ?? doc.theme) : doc.theme;
+    const primaryResolve = theme ? themeColorResolver(theme, appearance) : undefined;
+    const demoResolve = themeColorResolver(DEMO_THEME, appearance);
+    const resolveColor = (token: string) => primaryResolve?.(token) ?? demoResolve(token);
     const bookTextures = doc.name === "agimatorFieldGuide" ? createBookTextures() : null;
     const scene = prepareScene3D(doc.scene3d, {}, {
       resolveColor,
@@ -387,7 +391,9 @@ export async function fetchExploreFeed(): Promise<{
     const freshLocal = recentPublished.filter((item) => !seen.has(item.id));
     const merged = [...freshLocal, ...remote].map((item) => ({
       ...item,
-      previewUrl: item.previewUrl || (item.ogUrl ? `${item.ogUrl}&view=stage` : `${origin}/api/og?id=${item.id}&view=stage`),
+      previewUrl: withOgRenderVersion(
+        item.previewUrl || (item.ogUrl ? `${item.ogUrl}&view=stage` : `${origin}/api/og?id=${item.id}&view=stage`),
+      ),
       ...(payloadCache.has(item.id) ? { payload: payloadCache.get(item.id) } : {}),
     }));
     return { community: merged, featured, online: true };
@@ -433,7 +439,7 @@ export async function publishToExplore(opts: {
     }
     const entry: ExploreFeedItem = {
       ...data.entry,
-      previewUrl: data.entry.previewUrl || `${origin}/api/og?id=${data.entry.id}&view=stage`,
+      previewUrl: withOgRenderVersion(data.entry.previewUrl || `${origin}/api/og?id=${data.entry.id}&view=stage`),
       payload: opts.payload,
     };
     payloadCache.set(entry.id, opts.payload);

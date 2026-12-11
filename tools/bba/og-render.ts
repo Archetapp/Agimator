@@ -1,22 +1,28 @@
 import {
   checkDocument,
   checkTheme,
+  classifyExtrudeContours,
   componentLooks,
   componentParts,
   componentRootSize,
   componentState,
-  evaluateCustomMesh,
+  evaluateConformedMesh,
   evaluateExtrudeMesh,
   evaluateExtrudeShapes,
-  evaluateLatheMesh,
+  evaluateMorphedCustomMesh,
+  evaluateMorphedLatheMesh,
   evaluatePeelingSheetMesh,
   evaluateScene3DState,
+  evaluateSubdividedPlaneMesh,
   evaluateTorusMesh,
   evaluateTubeMesh,
+  evaluateWaveSphereMesh,
   layoutComponent,
   outlineSvg,
+  parseSvgPathContours,
   prepareScene3D,
   prepareTimeline,
+  resolvedPathData,
   resolveProps,
   roundedRectOutline,
   sampleParticle,
@@ -52,6 +58,14 @@ const FOOTER_H = 98;
 const STAGE_H = CARD_H - FOOTER_H;
 const OG_SANS_FONT = "Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif";
 const OG_MONO_FONT = "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace";
+
+/** Bump when OG/stage rendering fixes should bust immutable CDN/browser caches on existing share URLs. */
+export const OG_RENDER_VERSION = "2";
+
+export function withOgRenderVersion(url: string): string {
+  if (!url || /[?&]v=/.test(url)) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}v=${OG_RENDER_VERSION}`;
+}
 
 export interface OgMetadata {
   title: string;
@@ -131,7 +145,7 @@ function defaultFallbackColorResolver(appearance: Appearance): ColorResolver {
   const dark = appearance === "dark";
   return (token: string): RGBA => {
     const t = token.toLowerCase();
-    if (t.includes("surface.page") || t.includes("canvas")) return dark ? [0.05, 0.06, 0.09, 1] : [0.97, 0.97, 0.98, 1];
+    if (t.includes("surface.page") || t.includes("surfaces.page") || t.includes("canvas")) return dark ? [0.05, 0.06, 0.09, 1] : [0.97, 0.97, 0.98, 1];
     if (t.includes("surface") || t.includes("card")) return dark ? [0.11, 0.13, 0.17, 1] : [1, 1, 1, 1];
     if (t.includes("border") || t.includes("hairline")) return dark ? [0.22, 0.25, 0.31, 1] : [0.87, 0.89, 0.92, 1];
     if (t.includes("accent") || t.includes("primary") || t.includes("blue")) return [0.15, 0.39, 0.92, 1];
@@ -618,7 +632,7 @@ function renderComponentStage(
     }
 
     if (part.type === "path") {
-      const d = typeof look.d === "string" ? look.d : "";
+      const d = resolvedPathData(look);
       const vb = Array.isArray(look.viewBox) ? (look.viewBox as number[]) : [0, 0, w, h];
       const [vx = 0, vy = 0, vw = w || 24, vh = h || 24] = vb;
       if (!d || vw <= 0 || vh <= 0) return "";
@@ -628,10 +642,42 @@ function renderComponentStage(
       const fillC = rgbaToSvg(look.fill as number[] | undefined);
       const strokeW = num(look, "strokeWidth", 0);
       const strokeC = rgbaToSvg(look.stroke as number[] | undefined);
-      const strokeAttr = strokeW > 0 && strokeC.opacity > 0.001
-        ? ` stroke="${strokeC.color}" stroke-opacity="${strokeC.opacity}" stroke-width="${fmt(strokeW / (fit || 1))}" stroke-linecap="round" stroke-linejoin="round"`
+      const trim = num(look, "trim", 1);
+      const trimStart = num(look, "trimStart", 0);
+      const trimLen = clamp(trim - trimStart, 0, 1);
+      const dashAttr = trimLen < 0.999 || trimStart > 0.001
+        ? ` pathLength="1" stroke-dasharray="${fmt(trimLen)} 2" stroke-dashoffset="${fmt(-trimStart)}"`
         : "";
-      return `<g ${gAttrs}><g transform="translate(${fmt(ox)} ${fmt(oy)}) scale(${fmt(fit)})"><path d="${escapeXml(d)}" fill="${fillC.opacity > 0.001 ? fillC.color : "none"}" fill-opacity="${fillC.opacity}"${strokeAttr} /></g></g>`;
+      const strokeAttr = strokeW > 0 && trimLen > 0.001 && strokeC.opacity > 0.001
+        ? ` stroke="${strokeC.color}" stroke-opacity="${strokeC.opacity}" stroke-width="${fmt(strokeW / (fit || 1))}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}`
+        : "";
+      let gradOverlay = "";
+      const gradArr = Array.isArray(look.gradient) ? (look.gradient as number[]) : [];
+      if (gradArr.length >= 15 && fit > 0) {
+        const gId = nextId("pgrad");
+        const boxW = w / fit;
+        const boxH = h / fit;
+        const boxTx = -ox / fit;
+        const boxTy = -oy / fit;
+        const [radial, sx, sy, ex, ey] = gradArr as [number, number, number, number, number];
+        const stops: string[] = [];
+        for (let i = 5; i + 4 < gradArr.length; i += 5) {
+          const c = rgbaToSvg(gradArr.slice(i + 1, i + 5));
+          stops.push(`<stop offset="${fmt(gradArr[i]!)}" stop-color="${c.color}" stop-opacity="${c.opacity}" />`);
+        }
+        if (radial === 1) {
+          const rx = Math.abs(ex - sx) * boxW;
+          const ry = Math.abs(ey - sy) * boxH;
+          if (rx > 0 && ry > 0) {
+            defs.push(`<radialGradient id="${gId}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(${fmt(rx)} 0 0 ${fmt(ry)} ${fmt(boxTx + sx * boxW)} ${fmt(boxTy + sy * boxH)})">${stops.join("")}</radialGradient>`);
+            gradOverlay = `<path d="${escapeXml(d)}" fill="url(#${gId})" />`;
+          }
+        } else {
+          defs.push(`<linearGradient id="${gId}" gradientUnits="userSpaceOnUse" x1="${fmt(sx)}" y1="${fmt(sy)}" x2="${fmt(ex)}" y2="${fmt(ey)}" gradientTransform="matrix(${fmt(boxW)} 0 0 ${fmt(boxH)} ${fmt(boxTx)} ${fmt(boxTy)})">${stops.join("")}</linearGradient>`);
+          gradOverlay = `<path d="${escapeXml(d)}" fill="url(#${gId})" />`;
+        }
+      }
+      return `<g ${gAttrs}><g transform="translate(${fmt(ox)} ${fmt(oy)}) scale(${fmt(fit)})"><path d="${escapeXml(d)}" fill="${fillC.opacity > 0.001 ? fillC.color : "none"}" fill-opacity="${fillC.opacity}"${strokeAttr} />${gradOverlay}</g></g>`;
     }
 
     if (part.type === "text") {
@@ -975,67 +1021,95 @@ function buildCpuCylinder(radius: number, height: number, segs = 56, chamferRadi
   ];
 }
 
-function buildCpuSphere(radius: number, segs = 28, flatShading = false): CpuSubMesh[] {
-  const lon = clamp(Math.round(segs), 8, 28);
+function buildCpuSphere(radius: number, segs = 32, flatShading = false): CpuSubMesh[] {
+  const lon = clamp(Math.round(segs), 8, 36);
   const lat = Math.max(6, Math.round(lon * 0.65));
-  const pos: number[] = [], norm: number[] = [], uv: number[] = [], idx: number[] = [];
-  for (let j = 0; j <= lat; j++) {
-    const v = j / lat, theta = v * Math.PI, st = Math.sin(theta), ct = Math.cos(theta);
-    for (let i = 0; i <= lon; i++) {
-      const u = i / lon, phi = u * Math.PI * 2;
-      const nx = st * Math.cos(phi), ny = ct, nz = st * Math.sin(phi);
-      pos.push(nx * radius, ny * radius, nz * radius);
-      norm.push(nx, ny, nz);
-      uv.push(u, v);
-    }
-  }
-  const stride = lon + 1;
-  for (let j = 0; j < lat; j++) {
-    for (let i = 0; i < lon; i++) {
-      const a = j * stride + i, b = a + 1, c = a + stride, dd = c + 1;
-      idx.push(a, c, b, b, c, dd);
-    }
-  }
-  if (!flatShading) return [{ positions: pos, normals: norm, uvs: uv, indices: idx, materialSlot: 0 }];
-  return [{ positions: pos, normals: norm, uvs: uv, indices: idx, materialSlot: 0 }];
+  return [
+    indexedToCpu(
+      evaluateWaveSphereMesh(
+        radius,
+        radius,
+        { lobes: 0, amplitude: 0, phase: 0, secondaryLobes: 0, secondaryAmplitude: 0, secondaryPhase: 0 },
+        lon,
+        lat,
+        flatShading,
+      ),
+    ),
+  ];
 }
 
-function buildNodeSubMeshes(node: Scene3DNode, pose: Scene3DEvaluatedPose): CpuSubMesh[] {
-  if (node.type === "box") return buildCpuBox(node.width, node.height, node.depth, node.chamferRadius);
-  if (node.type === "roundedBoard") return buildCpuRoundedBoard(node.width, node.height, node.depth, node.spineRadius, node.outerRadius, node.chamferRadius);
-  if (node.type === "plane") return buildCpuPlane(node.width, node.height);
-  if (node.type === "cylinder") return buildCpuCylinder(node.radius, node.height, node.segments, node.chamferRadius, node.flatShading);
-  if (node.type === "sphere") return buildCpuSphere(node.radius, node.segments, node.flatShading);
-  if (node.type === "torus") {
-    return [indexedToCpu(evaluateTorusMesh(node.radius, node.tubeRadius, Math.min(node.segments, 48), Math.min(node.tubeSegments, 20), node.flatShading))];
-  }
-  if (node.type === "lathe") {
-    const m = evaluateLatheMesh(node.profile, Math.min(node.segments, 56), node.flatShading);
-    return m.indices.length > 0 ? [indexedToCpu(m)] : [];
-  }
-  if (node.type === "extrude") {
-    return evaluateExtrudeShapes(
-      node.shapes.length > 0 ? node.shapes : [{ outer: node.points, holes: node.holes }],
-      node.depth,
-      node.chamferRadius,
-      node.flatShading,
-      node.bevelSegments,
-      node.center,
-      node.flipY,
-    )
-      .filter((m) => m.indices.length > 0)
-      .map(indexedToCpu);
-  }
-  if (node.type === "tube") {
+function buildNodeSubMeshes(scene: Scene3D, node: Scene3DNode, pose: Scene3DEvaluatedPose): CpuSubMesh[] {
+  const t = pose.nodes[node.name] ?? node.base;
+  let subs: CpuSubMesh[] = [];
+
+  if (node.type === "box") {
+    subs = buildCpuBox(node.width, node.height, node.depth, node.chamferRadius);
+  } else if (node.type === "roundedBoard") {
+    subs = buildCpuRoundedBoard(node.width, node.height, node.depth, node.spineRadius, node.outerRadius, node.chamferRadius);
+  } else if (node.type === "plane") {
+    subs = node.conformTo
+      ? [indexedToCpu(evaluateSubdividedPlaneMesh(node.width, node.height, Math.min(node.cols, 16), Math.min(node.rows, 16)))]
+      : buildCpuPlane(node.width, node.height);
+  } else if (node.type === "cylinder") {
+    subs = buildCpuCylinder(node.radius, node.height, node.segments, node.chamferRadius, node.flatShading);
+  } else if (node.type === "sphere") {
+    subs = buildCpuSphere(node.radius, node.segments, node.flatShading);
+  } else if (node.type === "waveSphere") {
+    subs = [
+      indexedToCpu(
+        evaluateWaveSphereMesh(
+          node.radiusXY,
+          node.radiusZ,
+          {
+            lobes: t.waveLobes,
+            amplitude: t.waveAmplitude,
+            phase: t.wavePhase,
+            secondaryLobes: t.waveSecondaryLobes,
+            secondaryAmplitude: t.waveSecondaryAmplitude,
+            secondaryPhase: t.waveSecondaryPhase,
+          },
+          Math.min(node.segments, 96),
+          Math.min(node.latSegments, 40),
+          node.flatShading,
+        ),
+      ),
+    ];
+  } else if (node.type === "torus") {
+    subs = [indexedToCpu(evaluateTorusMesh(node.radius, node.tubeRadius, Math.min(node.segments, 48), Math.min(node.tubeSegments, 20), node.flatShading))];
+  } else if (node.type === "lathe") {
+    const m = evaluateMorphedLatheMesh(node.profile, node.morphTargets, t.morphWeights, Math.min(node.segments, 56), node.flatShading);
+    if (m.indices.length > 0) subs = [indexedToCpu(m)];
+  } else if (node.type === "extrude") {
+    let shapes = node.shapes;
+    if (typeof t.d === "string" && t.d.trim().length > 0 && t.d !== node.d) {
+      const contours = parseSvgPathContours(t.d, node.curveSegments);
+      shapes = classifyExtrudeContours(contours);
+    } else if (shapes.length === 0 && node.points.length >= 3) {
+      shapes = [{ outer: node.points, holes: node.holes }];
+    }
+    if (shapes.length > 0) {
+      subs = evaluateExtrudeShapes(
+        shapes,
+        node.depth,
+        node.chamferRadius,
+        node.flatShading,
+        node.bevelSegments,
+        node.center,
+        node.flipY,
+      )
+        .filter((m) => m.indices.length > 0)
+        .map(indexedToCpu);
+    }
+  } else if (node.type === "tube") {
     const m = evaluateTubeMesh(node.path, node.tubeRadius, Math.min(node.segments, 28), Math.min(node.tubeSegments, 12), node.closed, node.flatShading);
-    return m.indices.length > 0 ? [indexedToCpu(m)] : [];
-  }
-  if (node.type === "mesh") {
-    const m = evaluateCustomMesh(node.vertices, node.faces, node.flatShading);
-    return m.indices.length > 0 ? [indexedToCpu(m)] : [];
-  }
-  if (node.type === "peelingSheet") {
-    const t = pose.nodes[node.name] ?? node.base;
+    if (m.indices.length > 0) subs = [indexedToCpu(m)];
+  } else if (node.type === "mesh") {
+    const m = evaluateMorphedCustomMesh(node.vertices, node.faces, node.morphTargets, t.morphWeights, node.flatShading);
+    if (m.indices.length > 0) subs = [indexedToCpu(m)];
+  } else if (node.type === "peelingSheet") {
+    const isActivePeel = pose.peel?.active && pose.peel.sheetNode === node.name;
+    const progress = isActivePeel ? pose.peel!.progress : t.peel;
+    const forward = isActivePeel ? pose.peel!.forward : (t.peelForward ?? true);
     const data = evaluatePeelingSheetMesh(
       {
         width: node.width,
@@ -1049,15 +1123,39 @@ function buildNodeSubMeshes(node: Scene3DNode, pose: Scene3DEvaluatedPose): CpuS
         curl: t.curl,
         cornerCurl: t.cornerCurl,
       },
-      t.peel,
-      t.peelForward ?? true,
+      progress,
+      forward,
     );
-    return [
+    subs = [
       { positions: data.positions, normals: data.normals, uvs: data.uvs, indices: data.frontIndices, materialSlot: 0 },
       { positions: data.positions, normals: data.normals, uvs: data.uvs, indices: data.backIndices, materialSlot: 1 },
     ];
   }
-  return [];
+
+  if (node.conformTo && subs.length > 0) {
+    const targetNode = scene.nodeMap[node.conformTo];
+    if (targetNode && targetNode.name !== node.name) {
+      const targetTransform = pose.nodes[targetNode.name] ?? targetNode.base;
+      const targetMeshes =
+        targetNode.type !== "waveSphere" && targetNode.type !== "sphere"
+          ? buildNodeSubMeshes(scene, targetNode, pose)
+          : undefined;
+      subs = subs.map((m) =>
+        indexedToCpu(
+          evaluateConformedMesh(
+            m,
+            [t.translateX - targetTransform.translateX, t.translateY - targetTransform.translateY],
+            targetNode,
+            targetTransform,
+            node.conformOffset,
+            targetMeshes,
+          ),
+        ),
+      );
+    }
+  }
+
+  return subs;
 }
 
 // PBR shading helpers matching web/src/scene3d-web.ts
@@ -1510,8 +1608,9 @@ function renderScene3DStage(
       if (cw > 0.05) {
         const sx = (cx / cw * 0.5 + 0.5) * CARD_W;
         const sy = (0.5 - cy / cw * 0.5) * STAGE_H;
-        const matName = node.materials[0];
-        const mat = matName ? scene.materials[matName] : undefined;
+        const mats = t.materials && t.materials.length > 0 ? t.materials : node.materials;
+        const matName = mats[0];
+        const mat = matName ? (pose.materials?.[matName] ?? scene.materials[matName]) : undefined;
         const col = mat?.color ?? [1, 0.98, 0.88, 1];
         const pulse = 0.72 + 0.28 * Math.sin(0.35 * node.speed * Math.PI * 2 + node.phase);
         const worldScale = Math.hypot(world[0]!, world[1]!, world[2]!) || 1;
@@ -1520,16 +1619,17 @@ function renderScene3DStage(
         sparkles.push({ x: sx, y: sy, r: pxRadius, depth: cz / cw, color: c.color, opacity: c.opacity });
       }
     } else if (node.type !== "group") {
-      const subs = buildNodeSubMeshes(node, pose);
+      const subs = buildNodeSubMeshes(scene, node, pose);
       const normalMat = mat3NormalFromMat4(world);
       const mvp = mat4Mul(viewProj, world);
+      const mats = t.materials && t.materials.length > 0 ? t.materials : node.materials;
 
       for (const sub of subs) {
-        const matName = node.materials[Math.min(sub.materialSlot, node.materials.length - 1)];
-        const mat = matName ? scene.materials[matName] : undefined;
+        const matName = mats[Math.min(sub.materialSlot, mats.length - 1)];
+        const mat = matName ? (pose.materials?.[matName] ?? scene.materials[matName]) : undefined;
         const baseColor: RGBA = mat?.color ?? [0.92, 0.90, 0.86, 1];
         const doubleSided = Boolean(mat?.doubleSided || node.type === "peelingSheet" || node.type === "plane");
-        const isTransparent = (mat?.opacity ?? 1) < 0.99;
+        const isTransparent = (mat?.opacity ?? 1) < 0.99 || baseColor[3] < 0.99;
 
         const vCount = sub.positions.length / 3;
         const screenX = new Float32Array(vCount);
@@ -1566,7 +1666,7 @@ function renderScene3DStage(
           const x1 = screenX[i1]!, y1 = screenY[i1]!;
           const x2 = screenX[i2]!, y2 = screenY[i2]!;
           const area2 = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-          if (Math.abs(area2) < 0.05) continue;
+          if (Math.abs(area2) < 1e-4) continue;
           const frontFacing = area2 < 0;
           if (!frontFacing && !doubleSided) continue;
 

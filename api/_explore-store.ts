@@ -1,6 +1,6 @@
 import { BlobAccessError, get, put } from "@vercel/blob";
 import type { Appearance } from "../web/src/index.js";
-import { extractShareMetadata } from "../tools/bba/og-render.js";
+import { extractShareMetadata, withOgRenderVersion } from "../tools/bba/og-render.js";
 import {
   isBlobStoreConfigured,
   saveSharePayload,
@@ -198,7 +198,7 @@ export async function loadExploreFeed(opts?: { bypassCache?: boolean }): Promise
     .filter(isValidEntry)
     .map((entry) => ({
       ...entry,
-      previewUrl: entry.previewUrl || `${entry.ogUrl}&view=stage`,
+      previewUrl: withOgRenderVersion(entry.previewUrl || `${entry.ogUrl}&view=stage`),
     }));
 }
 

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import {
   CONFETTI_BURST_RAW,
@@ -20,10 +23,14 @@ import {
 } from "../../studio/app/share-link.js";
 import {
   extractShareMetadata,
+  OG_RENDER_VERSION,
   renderDefaultOgSvg,
   renderShareOgSvg,
+  withOgRenderVersion,
 } from "../../tools/bba/og-render.js";
 import type { JsonObject } from "../../studio/core/index.js";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
 test("buildShareUrl uses ?share= for normal tokens and #share= for oversized tokens", () => {
   const shortToken = "z.abc123";
@@ -114,4 +121,73 @@ test("renderShareOgSvg applies theme web font stack with sans-serif fallback on 
   assert.ok(svg.includes("SHIP TO 3 PLATFORMS"));
   assert.ok(!svg.includes('font-family="Inter"'), "component SVG text must not emit bare Inter without fallback");
   assert.ok(svg.includes("-apple-system") && svg.includes("sans-serif"));
+});
+
+test("renderShareOgSvg snapshots 3D waveSphere + conformTo + state SVG path morphing (orbi3d)", () => {
+  const orbi3dRaw = JSON.parse(readFileSync(join(ROOT, "animations/orbi3d.agim"), "utf8")) as JsonObject;
+  const themeRaw = JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8")) as JsonObject;
+  const theme = pruneThemeForDocument(orbi3dRaw, themeRaw);
+
+  const idleSvg = renderShareOgSvg(
+    {
+      v: 1,
+      doc: { name: "orbi3d", kind: "animation", raw: orbi3dRaw },
+      ...(theme ? { theme } : {}),
+      appearance: "light",
+      state: "idle",
+    },
+    { deflate: deflateSync, rasterScale: 0.5 },
+  );
+  const happySvg = renderShareOgSvg(
+    {
+      v: 1,
+      doc: { name: "orbi3d", kind: "animation", raw: orbi3dRaw },
+      ...(theme ? { theme } : {}),
+      appearance: "light",
+      state: "happy",
+    },
+    { deflate: deflateSync, rasterScale: 0.5 },
+  );
+
+  // Embedded raster image should span the full waveSphere liquid body (~300px wide), not just the tiny eyes (~60px)
+  const idleMatch = idleSvg.match(/<image [^>]*width="([\d.]+)" height="([\d.]+)" href="data:image\/png;base64,([^"]+)"/);
+  assert.ok(idleMatch, "expected rasterized 3D PNG layer for orbi3d");
+  const widthPx = Number(idleMatch[1]);
+  const heightPx = Number(idleMatch[2]);
+  assert.ok(widthPx > 220 && heightPx > 220, `expected waveSphere body bounds >220px, got ${widthPx}x${heightPx}`);
+
+  // Dynamic state override (happy crescent eyes) should change the rendered snapshot
+  const happyMatch = happySvg.match(/href="data:image\/png;base64,([^"]+)"/);
+  assert.ok(happyMatch, "expected rasterized 3D PNG layer for orbi3d happy state");
+  assert.notEqual(idleMatch[3], happyMatch[1], "expected happy state eye morph to produce a distinct 3D render");
+});
+
+test("renderShareOgSvg snapshots 2D procedural wave path components (orbi)", () => {
+  const orbiRaw = JSON.parse(readFileSync(join(ROOT, "components/orbi.agim"), "utf8")) as JsonObject;
+  const themeRaw = JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8")) as JsonObject;
+  const theme = pruneThemeForDocument(orbiRaw, themeRaw);
+
+  const stageSvg = renderShareOgSvg(
+    {
+      v: 1,
+      doc: { name: "orbi", kind: "component", raw: orbiRaw },
+      ...(theme ? { theme } : {}),
+      appearance: "dark",
+    },
+    { stageOnly: true },
+  );
+
+  // Procedural wave contour for bodyCloud synthesizes a multi-cubic Bézier <path> (not just the two eye <path>s)
+  const paths = [...stageSvg.matchAll(/<path d="([^"]+)"/g)].map((m) => m[1]!);
+  assert.ok(
+    paths.some((d) => (d.match(/C/g)?.length ?? 0) >= 24),
+    `expected synthesized procedural wave contour path in orbi SVG, found ${paths.length} paths`,
+  );
+});
+
+test("withOgRenderVersion appends cache-busting revision once", () => {
+  const base = "https://www.agimator.com/api/og?id=abc1234567&view=stage";
+  const versioned = withOgRenderVersion(base);
+  assert.equal(versioned, `${base}&v=${OG_RENDER_VERSION}`);
+  assert.equal(withOgRenderVersion(versioned), versioned);
 });
