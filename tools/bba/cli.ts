@@ -1,12 +1,24 @@
 #!/usr/bin/env node
 import { buildCharacterRigExpected } from "./scene3d-rig-fixture.js";
 import { buildFaceRigExpected } from "./scene3d-face-fixture.js";
+import { buildGltfSkinExpected, buildSampleCharacterGltf } from "./scene3d-gltf-fixture.js";
+import { gltfIdentifier, importGltfToAgim } from "./gltf.js";
+import {
+  createDocumentSteps,
+  exportWorkspaceDocument,
+  importGltfFile,
+  importSummary,
+  readGltfAssetFile,
+  retargetIntoDocument,
+  retargetSummary,
+} from "./gltf-workspace.js";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkDocument, loadDocument } from "../../web/src/index.js";
-import { readAgimatorConfig, resolveWorkspaceRoot } from "../../studio/core/files.js";
+import { documentPath, loadWorkspace, readAgimatorConfig, resolveWorkspaceRoot, saveDocuments } from "../../studio/core/files.js";
+import { createRegistry } from "../../studio/core/index.js";
 import { bundleText, readTheme, unknownTokens } from "./bundle-build.js";
 import { initWorkspace } from "./init.js";
 import { checkForUpdate, formatUpdateNotice, performSelfUpgrade, readInstalledVersion } from "./update-check.js";
@@ -188,6 +200,111 @@ function faceRigFixture(check: boolean): number {
   return syncFile(path, printJson(buildFaceRigExpected(doc, header)), check);
 }
 
+/** Rewrites fixtures/scene3d/gltfSkin.bba.json (the synthetic character, imported) and its expected skinned vertices. */
+function gltfSkinFixture(check: boolean): number {
+  const source = join(ROOT, "fixtures/scene3d/gltfSkin.bba.json");
+  const path = join(ROOT, "fixtures/scene3d/gltfSkin.expected.json");
+  const header = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as { doc?: string }) : {};
+  const { raw } = importGltfToAgim(buildSampleCharacterGltf(), {
+    name: "gltfSkin",
+    doc: "Fixture: the synthetic Mixamo-style character from tools/bba/scene3d-gltf-fixture.ts, as `agimator gltf import` writes it: an armature over a centimetre skeleton, a skinned body with sparse weights and a morph target, a rigid hat on the head joint, a rest pose that differs from bind, and walk/hop clips (spec/scene3d.md §5.5, §5.7).",
+  });
+  raw.$schema = "../../spec/bba.schema.json";
+  let stale = syncFile(source, formatDocumentText(JSON.stringify(raw)), check);
+  stale += syncFile(path, printJson(buildGltfSkinExpected(loadDocument(JSON.stringify(raw)), header)), check);
+  return stale;
+}
+
+/** `agimator gltf import|export|retarget` (spec/scene3d.md §5.7). */
+function gltf(args: string[]): number {
+  const [sub, ...rest] = args;
+  const flag = (name: string): string | undefined => {
+    const i = rest.indexOf(name);
+    return i >= 0 && rest[i + 1] !== undefined ? rest[i + 1] : undefined;
+  };
+  const positional = rest.filter((a, i) => !a.startsWith("--") && !(i > 0 && rest[i - 1]!.startsWith("--") && !["--in-place", "--no-bake", "--no-state", "--stdout"].includes(rest[i - 1]!)));
+  const num = (name: string): number | undefined => {
+    const v = flag(name);
+    if (v === undefined) return undefined;
+    const n = Number(v);
+    if (!Number.isFinite(n)) throw new Error(`${name} must be a number`);
+    return n;
+  };
+  const workspace = () => loadWorkspace(ROOT);
+  try {
+    if (sub === "import") {
+      const file = positional[0];
+      if (!file) throw new Error("Usage: agimator gltf import <model.glb|model.gltf> [--name <name>] [--fit-height <units>] [--fps <n>] [--play <clip>] [--out <path>|--stdout]");
+      const name = flag("--name") ?? gltfIdentifier(basename(file).replace(/\.(glb|gltf)$/i, ""), "model");
+      const fitHeight = num("--fit-height");
+      const fps = num("--fps");
+      const play = flag("--play");
+      const result = importGltfFile(process.cwd(), file, { name, ...(fitHeight ? { fitHeight } : {}), ...(fps ? { fps } : {}), ...(play ? { play } : {}) });
+      const text = formatDocumentText(JSON.stringify(result.raw));
+      if (rest.includes("--stdout")) {
+        process.stdout.write(text);
+        console.error(importSummary(name, result));
+        return 0;
+      }
+      const out = flag("--out") ? resolve(flag("--out")!) : documentPath(ROOT, { name, kind: "animation" });
+      if (existsSync(out) && !rest.includes("--force")) throw new Error(`${display(out)} already exists; pass --force to replace it or --name to pick another name`);
+      mkdirSync(dirname(out), { recursive: true });
+      writeFileSync(out, text);
+      console.log(`${importSummary(name, result)}\nwrote ${display(out)}`);
+      return 0;
+    }
+    if (sub === "export") {
+      const target = positional[0];
+      if (!target) throw new Error("Usage: agimator gltf export <doc name|file.agim> [--out <file.glb>] [--timelines a,b] [--state <name>] [--no-bake]");
+      const ws = workspace();
+      const raw = existsSync(target) ? (JSON.parse(readFileSync(resolve(target), "utf8")) as Record<string, unknown>) : ws.get(target)?.raw;
+      if (!raw) throw new Error(`No document or file "${target}"`);
+      const checked = checkDocument(raw);
+      if (!checked.doc) throw new Error(`"${target}" doesn't validate:\n${checked.issues.slice(0, 10).map((i) => `  ${i.path}: ${i.message}`).join("\n")}`);
+      const timelines = flag("--timelines")?.split(",").map((t) => t.trim()).filter(Boolean);
+      const state = flag("--state");
+      const out = resolve(flag("--out") ?? `${checked.doc.name}.glb`);
+      const result = exportWorkspaceDocument(checked.doc, ws.theme, { ...(timelines ? { timelines } : {}), ...(state ? { state } : {}), bake: !rest.includes("--no-bake") });
+      mkdirSync(dirname(out), { recursive: true });
+      writeFileSync(out, result.glb);
+      const s = result.stats;
+      console.log(`wrote ${display(out)} (${s.bytes.toLocaleString()} B: ${s.nodes} nodes, ${s.meshes} meshes, ${s.skins} skins, ${s.animations} animations)`);
+      for (const w of result.warnings) console.log(`  warning: ${w}`);
+      return 0;
+    }
+    if (sub === "retarget") {
+      const file = positional[0];
+      const docName = flag("--doc");
+      if (!file || !docName) throw new Error("Usage: agimator gltf retarget <source.glb> --doc <name> [--clip <name|index>] [--as <timeline>] [--map <map.json>] [--root-motion full|inPlace|none | --in-place] [--state <name>] [--no-state]");
+      const ws = workspace();
+      const document = ws.get(docName);
+      if (!document) throw new Error(`No document named "${docName}"`);
+      const clipFlag = flag("--clip");
+      const clip = clipFlag !== undefined && /^\d+$/.test(clipFlag) ? Number(clipFlag) : clipFlag;
+      const mapFile = flag("--map");
+      const map = mapFile ? (JSON.parse(readFileSync(resolve(mapFile), "utf8")) as Record<string, string>) : undefined;
+      const rootFlag = flag("--root-motion");
+      const rootMotion = rest.includes("--in-place") ? "inPlace" : rootFlag === "full" || rootFlag === "inPlace" || rootFlag === "none" ? rootFlag : undefined;
+      if (rootFlag && !rootMotion) throw new Error("--root-motion must be full, inPlace or none");
+      const as = flag("--as");
+      const state = flag("--state");
+      const addState = !rest.includes("--no-state");
+      const source = readGltfAssetFile(process.cwd(), file);
+      const { result, steps } = retargetIntoDocument(docName, document.raw as Record<string, unknown>, source, {
+        ...(clip !== undefined ? { clip } : {}), ...(as ? { name: as } : {}), ...(map ? { map } : {}), ...(rootMotion ? { rootMotion } : {}), ...(state ? { state } : {}), addState,
+      });
+      const outcome = createRegistry().runBatch(ws, null, steps);
+      const paths = saveDocuments(ws, ROOT, outcome.changed);
+      console.log(`${retargetSummary(docName, result, addState)}\nwrote ${paths.map(display).join(", ")}`);
+      return 0;
+    }
+    throw new Error("Usage: agimator gltf import|export|retarget …  (see agimator --help)");
+  } catch (error) {
+    console.error((error as Error).message);
+    return 1;
+  }
+}
+
 /** Writes `text` to `path` unless it is already there; reports it. Returns 1 when it was out of date. */
 function syncFile(path: string, text: string, check: boolean): number {
   if (existsSync(path) && text === readFileSync(path, "utf8")) return 0;
@@ -304,6 +421,7 @@ function fixtures(args: string[]): number {
   stale += colorFixtures(check);
   stale += characterRigFixture(check);
   stale += faceRigFixture(check);
+  stale += gltfSkinFixture(check);
   if (stale === 0) console.log("Expected values are up to date.");
   return check && stale > 0 ? 1 : 0;
 }
@@ -517,6 +635,13 @@ const USAGE = `agimator <command> [options]
                           Generate standalone typed bindings or framework wrappers for one .agim file
   import <file.svg|figma.json|figma-url> [--name <name>] [--node <id>] [--out <path>] [--theme <file>]
                           Convert SVG vector artwork or Figma frames into theme-token-backed .agim components
+  gltf import <model.glb|.gltf> [--name <name>] [--fit-height <units>] [--fps <n>] [--play <clip>] [--out <path>|--stdout] [--force]
+                          Convert a glTF 2.0 scene (joints, skins, morph targets, materials, clips) into a scene3d .agim
+  gltf export <doc|file.agim> [--out <file.glb>] [--timelines a,b] [--state <name>] [--no-bake]
+                          Write a scene3d document as a .glb: meshes, skins, morph targets, materials, baked rig animation
+  gltf retarget <source.glb> --doc <name> [--clip <name|index>] [--as <timeline>] [--map <map.json>]
+                [--root-motion full|inPlace|none | --in-place] [--state <name>] [--no-state]
+                          Retarget a humanoid clip (Mixamo-style bone names) onto a document's joints
   build [--check]         Write the workspace bundle (theme + components + animations)
   commands [--json] [area]
                           List the Studio/MCP commands and their arguments
@@ -701,7 +826,7 @@ async function runImport(args: string[]): Promise<number> {
 
 const COMMANDS: Record<string, (args: string[]) => number> = {
   init: initWorkspace,
-  validate, fmt: format, fixtures, codegen, "codegen-file": codegenFile, sync, catalog, build,
+  validate, fmt: format, fixtures, codegen, "codegen-file": codegenFile, sync, catalog, build, gltf,
   commands: listCommands,
   run: (args) => runCommand(ROOT, args),
 };

@@ -407,8 +407,8 @@ object Scene3DRig {
     }
 
     /**
-     * Explicit `mesh` weights: output vertex `i` takes the row of the source vertex at the same position (flat shading
-     * splits one source vertex into several output vertices), else of the nearest source vertex.
+     * Explicit `mesh` weights: output vertex `i` takes the row of the first source vertex at exactly the same position
+     * (flat shading splits one source vertex into several output vertices), else of the nearest source vertex.
      */
     private fun explicitWeights(node: Scene3DNode, positions: DoubleArray): Scene3DSkinWeights {
         val skin = node.skin!!
@@ -417,16 +417,24 @@ object Scene3DRig {
         val count = positions.size / 3
         val joints = IntArray(count * k)
         val weights = DoubleArray(count * k)
+        // Keyed on exact coordinates (+ 0.0 folds -0.0 into 0.0, as the web's string keys do); the first vertex wins.
+        val exact = HashMap<Triple<Double, Double, Double>, Int>()
+        for (s in node.vertices.indices.reversed()) {
+            val q = node.vertices[s]
+            exact[Triple(q.x + 0.0, q.y + 0.0, q.z + 0.0)] = s
+        }
         for (v in 0 until count) {
             val p = Vec3(positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2])
-            var best = 0
-            var bestD = Double.POSITIVE_INFINITY
-            for (s in node.vertices.indices) {
-                val d = len(sub(p, node.vertices[s]))
-                if (d < bestD) {
-                    bestD = d
-                    best = s
-                    if (d < 1e-9) break
+            var best = exact[Triple(p.x + 0.0, p.y + 0.0, p.z + 0.0)] ?: -1
+            if (best < 0) {
+                var bestD = Double.POSITIVE_INFINITY
+                best = 0
+                for (s in node.vertices.indices) {
+                    val d = len(sub(p, node.vertices[s]))
+                    if (d < bestD) {
+                        bestD = d
+                        best = s
+                    }
                 }
             }
             topInfluences((rows.getOrNull(best) ?: listOf(1.0)).toDoubleArray(), k, joints, weights, v * k)

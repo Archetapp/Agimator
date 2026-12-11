@@ -201,6 +201,8 @@ export {
   evaluateMorphedCustomMesh,
   evaluateMorphedLatheMesh,
   evaluateMorphedTubeMesh,
+  denseScene3DSkinWeightRow,
+  isScene3DSkinWeightRow,
   morphScene3DTubePath,
   evaluatePeelingSheetMesh,
   evaluateScene3DActionFrame,

@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { auditProjectComponents, formatAuditReport } from "./component-audit.js";
 import {
@@ -156,6 +156,8 @@ import { reactNativeWrapperSource } from "./codegen-react-native.js";
 import { flutterWrapperSource } from "./codegen-flutter.js";
 import { importSvgToAgim } from "./import-svg.js";
 import { importFigmaToAgim } from "./import-figma.js";
+import { gltfIdentifier } from "./gltf.js";
+import { createDocumentSteps, exportWorkspaceDocument, importGltfFile, importSummary, readGltfAssetFile, retargetIntoDocument, retargetSummary } from "./gltf-workspace.js";
 import { formatDocumentText } from "./format.js";
 import { formatLiveAppsList } from "./live-app.js";
 import type { AgentBackend } from "./mcp-backend.js";
@@ -200,7 +202,7 @@ const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Reference)
 2. Scene3D Geometry, Sculpted Shapes & Deformers (scene3d.nodes[].type)
 - group: transform container with children
 - joint: a bone (draws nothing) for character rigs — place it at the anatomical pivot (hip, knee, neck); \`length?\` gives a bone with no child joint its extent along +Y. Animate it with ordinary transform channels.
-- Any node: \`pivot: [x, y, z]\` is the local point it rotates/scales about (a head turning at the neck, not its middle); \`skin: { joints, weights?: "auto", influences?: 1–4, falloff? }\` bends a \`sphere\`/\`waveSphere\`/\`lathe\`/\`tube\`/\`mesh\`/\`torus\`/\`extrude\` with its joints (linear-blend skinning, auto bone-proximity weights; fur follows). Not on \`box\`/\`cylinder\`/\`plane\` — no rings to bend.
+- Any node: \`pivot: [x, y, z]\` is the local point it rotates/scales about (a head turning at the neck, not its middle); \`skin: { joints, weights?: "auto" | rows, influences?: 1–4, falloff? }\` (a \`mesh\` may list one row per vertex, dense or sparse \`[jointIndex, weight]\` pairs) bends a \`sphere\`/\`waveSphere\`/\`lathe\`/\`tube\`/\`mesh\`/\`torus\`/\`extrude\` with its joints (linear-blend skinning, auto bone-proximity weights; fur follows). Not on \`box\`/\`cylinder\`/\`plane\` — no rings to bend.
 - box: width, height, depth, chamferRadius? (renders smooth rounded bevel edges); materials [front, right, back, left, top, bottom] (or 1 material for all faces)
 - roundedBoard: width, height, depth, spineRadius, outerRadius, chamferRadius?; materials [front, back, side]
 - plane: width, height, cols?, rows? (subdivided grid for curved \`conformTo\` decals); materials [front] (NEVER chain rigid flat planes/boxes to approximate a curved page — use \`peelingSheet\`!)
@@ -217,6 +219,7 @@ const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Reference)
 - mesh: custom 3D polyhedron with vertices ([[x, y, z], ...]), faces ([[i0, i1, i2, ...], ...]), flatShading? (default true), \`morphTargets?\` (\`Record<string, Vec3[]>\`), \`morphWeights?\`; materials [surface]
 - peelingSheet: spine-pinned deformable curved surface (anchored at local x = 0, extending along +X to width): width, height, outerRadius?, cols? (>= 20), rows? (>= 12), maxAngle? ("140deg"), curlBoost? (0.58), stateful channels \`peel\`, \`arch\`, \`curl\`, \`cornerCurl\`; materials [front, back].
 - Surface Conforming (any geometry node): \`conformTo: "<targetNodeName>"\` + \`conformOffset?\` (default 0.005) smoothly projects local XY geometry (e.g. extruded eyebrows/mouths, eyes, or subdivided \`plane\` decals) onto the curved front surface of a \`waveSphere\`, \`sphere\`, or \`mesh\`, updating dynamically as the host deforms! A conformed \`tube\` path at \`z = 0\` sinks half its thickness into the surface; put its points at \`z = tubeRadius\` to sit on top.
+- **glTF models (spec/scene3d.md §5.7)**: don't hand-build a character that already exists as a \`.glb\`/\`.gltf\` (Mixamo, Blender, Ready Player Me): \`import_gltf\` turns it into a document with joints, a skinned \`mesh\` (sparse \`skin.weights\` rows \`[[jointIndex, weight], …]\`), morph targets, materials and one looping state per clip, then edit it like any scene3d. \`retarget_animation\` adds a Mixamo-style clip (walk, idle, dance) to any document's joints by bone name — including hand-built rigs whose joints are named \`thighL\`, \`shinL\`, \`upperArmL\` — and \`export_gltf\` writes a document out as a \`.glb\` with skins and baked rig animation. Imported skeletons are in the file's units under an \`armature\`; pass \`fitHeight\` to size the model for the scene.
 - \`attachTo: "<node>"\` (any geometry node): marks the node (or group/joint subtree) this part must keep touching. It doesn't change rendering; \`inspect_scene3d\` reports \`detached_feature\` when the part leaves that surface in any sampled pose. Set it on every face part that moves (mouth opening → lip line, lip line → muzzle).
 - **Talking mouths (spec/scene3d.md §5.6)**: a mouth is ONE shape that morphs from closed to open while staying on the face, never a second part that appears or grows beside the first (it reads as two mouths). Recipe: a \`tube\` lip line (\`closed: true\` for a lip ring) with \`morphTargets: { open: [...] }\` moving the same control points, plus a dark \`extrude\` opening whose \`d\` morphs from a sliver to the open outline (same \`position\` as the lip line and no \`center\`, which would re-center the opening on its own bounds every frame; \`conformOffset\` ≈ width² / (8 × muzzle radius) so its flat cap doesn't sink into the curve, the lip line hides the edge), both with \`conformTo: "<muzzle>"\`, \`attachTo\` set, and keyed together (\`morph.open\` and \`d\` on the same frames). Drive \`morph.open\` from bindings (visemes, \`audioLevel\`) for lip sync. Check it close up: \`render_frame\` a head-on view of just the face.
 
@@ -263,11 +266,11 @@ const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Reference)
 - Inertial blending: \`blendMode: "inertial"\` on component transitions preserves velocity smoothly across rapid mid-flight interruptions in O(1) time.
 
 7. Roadmap Status (Know What's Planned vs Shipped)
-- **Shipped (use freely now)**: Core 2D/2.5D components & timelines, \`scene3d\` PBR + dispersive glass, **Scene3D 1:1 character parity (#18)** (\`waveSphere\`, \`morphTargets\`, \`extrude.d\` morphing, \`conformTo\`, node raycast, \`press\`/\`hover\`/\`bindings\`, parameterized actions, orthogonal \`props\`/\`variants\`, \`componentSync\`), **RFC-01 (#19)** (\`springBounce\`, \`steps\`, O(1) inertial blending), **trim paths & liquid goo (#20)** (\`trimStart\`/\`trimEnd\`/\`trimOffset\` on rects, ellipses and paths; \`blendRadius\` on groups and rects), and **RFC-11 color science (#21)** (\`colorSpace: "oklab" | "oklch" | "linearSrgb"\` + \`hueMode\` on color tracks and component transitions; \`scene3d.toneMapping: "pbrNeutral" | "agx" | "aces2" | "none"\`, \`dither\`, \`edrHeadroomMax\`), and **character rigging (#37)** (\`joint\` nodes, \`pivot\`, linear-blend \`skin\`, two-bone \`ik\` with poles, \`pin\`, \`springFollow\`, animation \`layers\` with masks).
+- **Shipped (use freely now)**: Core 2D/2.5D components & timelines, \`scene3d\` PBR + dispersive glass, **Scene3D 1:1 character parity (#18)** (\`waveSphere\`, \`morphTargets\`, \`extrude.d\` morphing, \`conformTo\`, node raycast, \`press\`/\`hover\`/\`bindings\`, parameterized actions, orthogonal \`props\`/\`variants\`, \`componentSync\`), **RFC-01 (#19)** (\`springBounce\`, \`steps\`, O(1) inertial blending), **trim paths & liquid goo (#20)** (\`trimStart\`/\`trimEnd\`/\`trimOffset\` on rects, ellipses and paths; \`blendRadius\` on groups and rects), and **RFC-11 color science (#21)** (\`colorSpace: "oklab" | "oklch" | "linearSrgb"\` + \`hueMode\` on color tracks and component transitions; \`scene3d.toneMapping: "pbrNeutral" | "agx" | "aces2" | "none"\`, \`dither\`, \`edrHeadroomMax\`), **character rigging (#37)** (\`joint\` nodes, \`pivot\`, linear-blend \`skin\`, two-bone \`ik\` with poles, \`pin\`, \`springFollow\`, animation \`layers\` with masks), and **glTF 2.0** (\`import_gltf\`, \`export_gltf\`, \`retarget_animation\`).
 - **Planned / Not Yet Shipped** (be transparent & offer \`submit_feature_request\` with \`priority: p0..p3\` if needed):
   - P0: Apple Metal/RealityKit \`scene3d\` backend (true EDR output on Apple displays arrives with it).
   - P1: Continuous drag/scroll bindings + \`rubberBand()\`, \`scene3d\` NPR shaders (cel/MatCap/outline/halftone) + quaternion SLERP + Gerstner water, structured haptics (AHAP) & procedural Web Audio, kinetic typography (variable font axes / rolling counters), perceptual visual regression CI (FLIP / 120 Hz).
-  - P2/P3: Data-viz chart marks, game-feel action phases / hitstop, virtual camera grammar & FFT audio, glTF 2.0 skins/animations import-export + retargeting, 2D skeletal rigging, WebGPU compute tier.`;
+  - P2/P3: Data-viz chart marks, game-feel action phases / hitstop, virtual camera grammar & FFT audio, 2D skeletal rigging, WebGPU compute tier.`;
 
 const readTools: Tool[] = [
   {
@@ -1243,7 +1246,7 @@ const writeTools: Tool[] = [
       if (args.save === true) {
         const res = await backend.run("document.create", { name: result.name, kind: "component", doc: String(result.raw.doc ?? "") });
         if (!res.ok) return text(res.text, true);
-        const patchRes = await backend.run("document.patch", { doc: result.name, patch: { component: result.raw.component as Json } });
+        const patchRes = await backend.run("patch.apply", { doc: result.name, patch: [{ op: "add", path: "/component", value: result.raw.component as Json }] });
         if (!patchRes.ok) return text(patchRes.text, true);
       }
       const suggested = Object.keys(result.tokens.suggestedColors);
@@ -1279,7 +1282,7 @@ const writeTools: Tool[] = [
       if (args.save === true) {
         const res = await backend.run("document.create", { name: result.name, kind: "component", doc: String(result.raw.doc ?? "") });
         if (!res.ok) return text(res.text, true);
-        const patchRes = await backend.run("document.patch", { doc: result.name, patch: { component: result.raw.component as Json } });
+        const patchRes = await backend.run("patch.apply", { doc: result.name, patch: [{ op: "add", path: "/component", value: result.raw.component as Json }] });
         if (!patchRes.ok) return text(patchRes.text, true);
       }
       const suggested = Object.keys(result.tokens.suggestedColors);
@@ -1290,6 +1293,107 @@ const writeTools: Tool[] = [
           result.formatted,
         ].join("\n"),
       );
+    },
+  },
+  {
+    name: "import_gltf",
+    description: "Imports a glTF 2.0 model (.glb or .gltf, e.g. a Mixamo or Blender character) as a new scene3d animation document: skin joints become `joint` nodes, skinned primitives become `mesh` nodes with sparse skin weights, plus morph targets, PBR materials (KHR extensions included) and one looping state per animation clip (spec/scene3d.md §5.7). Textures, cameras, lights and compressed meshes aren't imported.",
+    inputSchema: schema({
+      path: { type: "string", description: "Path to the .glb/.gltf (relative to the workspace root, or absolute)" },
+      name: { type: "string", description: "camelCase document name (default: from the file name)" },
+      fitHeight: { type: "number", description: "Scale the model uniformly to this height in scene units (default: the file's units, meters)" },
+      fps: { type: "number", description: "Frames per second clips are baked at (default 60)" },
+      play: { type: "string", description: "Clip whose state is initial (default: the first clip; \"rest\" for none)" },
+      save: { type: "boolean", description: "Create the document in the workspace (default true); false returns a summary only" },
+    }, ["path"]),
+    async call(args, backend, root) {
+      const file = String(args.path ?? "");
+      const name = typeof args.name === "string" && args.name.trim() ? args.name.trim() : gltfIdentifier(file.split(/[\\/]/).pop()!.replace(/\.(glb|gltf)$/i, ""), "model");
+      let result;
+      try {
+        result = importGltfFile(root, file, {
+          name,
+          ...(typeof args.fitHeight === "number" && args.fitHeight > 0 ? { fitHeight: args.fitHeight } : {}),
+          ...(typeof args.fps === "number" && args.fps > 0 ? { fps: args.fps } : {}),
+          ...(typeof args.play === "string" ? { play: args.play } : {}),
+        });
+      } catch (error) {
+        return text(`glTF import failed: ${(error as Error).message}`, true);
+      }
+      const summary = importSummary(name, result);
+      if (args.save === false) return text(summary);
+      const workspace = await backend.workspace();
+      if (workspace.get(name)) return text(`A document named "${name}" already exists; pass another name.\n\n${summary}`, true);
+      const res = await backend.runBatch(createDocumentSteps(name, result.raw));
+      if (!res.ok) return text(res.text, true);
+      return text(`${summary}\n${res.text}\nNext: render_frame or inspect_scene3d "${name}"; retarget_animation adds more clips.`);
+    },
+  },
+  {
+    name: "export_gltf",
+    description: "Exports a scene3d document as a .glb: evaluated meshes per material, skins with inverse bind matrices and 4 weights per vertex, morph targets, PBR materials, the camera, and each played timeline as a glTF animation with IK, pins and springs baked into the joints (spec/scene3d.md §5.7). Lights, sparkles, fur and procedural textures aren't exported.",
+    inputSchema: schema({
+      doc: docProperty,
+      path: { type: "string", description: "Output .glb path inside the workspace (default: exports/<doc>.glb)" },
+      timelines: { type: "array", items: { type: "string" }, description: "Timelines to export (default: every timeline a state, action, layer or idle plays)" },
+      state: { type: "string", description: "State whose pose is the rest pose (default: initialState)" },
+      bake: { type: "boolean", description: "Solve IK/pins/springs into the joints (default true)" },
+    }, ["doc"]),
+    async call(args, backend, root) {
+      const { workspace, document, missing } = await documentOrError(backend, args.doc);
+      if (missing) return missing;
+      const checked = checkDocument(document!.raw);
+      if (!checked.doc?.scene3d) return text(`"${document!.name}" is not a valid scene3d document.`, true);
+      const out = resolve(root, typeof args.path === "string" && args.path ? args.path : `exports/${document!.name}.glb`);
+      if (relative(root, out).startsWith("..") || isAbsolute(relative(root, out))) return text("The output path must be inside the workspace.", true);
+      try {
+        const result = exportWorkspaceDocument(checked.doc, workspace.theme as Record<string, Json> | null, {
+          ...(Array.isArray(args.timelines) ? { timelines: args.timelines.map(String) } : {}),
+          ...(typeof args.state === "string" ? { state: args.state } : {}),
+          bake: args.bake !== false,
+        });
+        mkdirSync(dirname(out), { recursive: true });
+        writeFileSync(out, result.glb);
+        const st = result.stats;
+        return text([`Wrote ${relative(root, out)} (${st.bytes.toLocaleString()} B: ${st.nodes} nodes, ${st.meshes} meshes, ${st.skins} skins, ${st.animations} animations).`, ...result.warnings.map((w) => `- ${w}`)].join("\n"));
+      } catch (error) {
+        return text(`glTF export failed: ${(error as Error).message}`, true);
+      }
+    },
+  },
+  {
+    name: "retarget_animation",
+    description: "Retargets a humanoid animation clip from a glTF file (Mixamo-style bone names such as mixamorig:LeftUpLeg, or Blender/Unreal names) onto a scene3d document's joints, matched by bone name with left/right detection; rest bone directions are aligned so T-pose clips drive A-pose rigs. Adds the clip as a timeline and (by default) a looping state (spec/scene3d.md §5.7).",
+    inputSchema: schema({
+      doc: docProperty,
+      source: { type: "string", description: "Path to the source .glb/.gltf (relative to the workspace root, or absolute)" },
+      clip: { type: "string", description: "Clip name or index in the source (default: the first)" },
+      as: { type: "string", description: "Timeline (and state) name to write (default: from the clip name)" },
+      map: { type: "object", description: "Explicit source bone → target joint names, e.g. {\"mixamorig:LeftUpLeg\": \"thighL\"}; wins over automatic matching" },
+      rootMotion: { type: "string", enum: ["full", "inPlace", "none"], description: "Hip translation: full (default, scaled by leg length), inPlace (height only), none" },
+      state: { type: "string", description: "Target state the clip plays over (default: initialState)" },
+      addState: { type: "boolean", description: "Also add a looping state playing the clip (default true)" },
+    }, ["doc", "source"]),
+    async call(args, backend, root) {
+      const { document, missing } = await documentOrError(backend, args.doc);
+      if (missing) return missing;
+      try {
+        const source = readGltfAssetFile(root, String(args.source ?? ""));
+        const clipArg = typeof args.clip === "string" && /^\d+$/.test(args.clip) ? Number(args.clip) : typeof args.clip === "string" ? args.clip : typeof args.clip === "number" ? args.clip : undefined;
+        const { result, steps } = retargetIntoDocument(document!.name, document!.raw as Record<string, Json>, source, {
+          ...(clipArg !== undefined ? { clip: clipArg } : {}),
+          ...(typeof args.as === "string" && args.as ? { name: args.as } : {}),
+          ...(isObject(args.map) ? { map: Object.fromEntries(Object.entries(args.map).map(([k, v]) => [k, String(v)])) } : {}),
+          ...(args.rootMotion === "full" || args.rootMotion === "inPlace" || args.rootMotion === "none" ? { rootMotion: args.rootMotion } : {}),
+          ...(typeof args.state === "string" ? { state: args.state } : {}),
+          addState: args.addState !== false,
+        });
+        const res = await backend.runBatch(steps);
+        if (!res.ok) return text(res.text, true);
+        return text(`${retargetSummary(document!.name, result, args.addState !== false)}\n${res.text}`);
+      } catch (error) {
+        return text(`Retarget failed: ${(error as Error).message}`, true);
+      }
     },
   },
 ];

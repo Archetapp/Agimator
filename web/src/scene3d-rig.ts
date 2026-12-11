@@ -395,8 +395,8 @@ export function computeScene3DAutoWeights(scene: Scene3D, node: Scene3DNode, pos
 }
 
 /**
- * Explicit `mesh` weights: output vertex `i` takes the row of the source vertex at the same position (flat shading
- * splits one source vertex into several output vertices), else of the nearest source vertex.
+ * Explicit `mesh` weights: output vertex `i` takes the row of the first source vertex at exactly the same position
+ * (flat shading splits one source vertex into several output vertices), else of the nearest source vertex.
  */
 function explicitScene3DWeights(node: Scene3DNode, positions: ArrayLike<number>): Scene3DSkinWeights {
   const skin = node.skin!;
@@ -405,12 +405,21 @@ function explicitScene3DWeights(node: Scene3DNode, positions: ArrayLike<number>)
   const count = Math.floor(positions.length / 3);
   const joints = new Int32Array(count * k);
   const weights = new Float64Array(count * k);
+  const exact = new Map<string, number>();
+  for (let s = node.vertices.length - 1; s >= 0; s--) {
+    const q = node.vertices[s]!;
+    exact.set(`${q[0]},${q[1]},${q[2]}`, s);
+  }
   for (let v = 0; v < count; v++) {
     const p: Vec3 = [positions[v * 3]!, positions[v * 3 + 1]!, positions[v * 3 + 2]!];
-    let best = 0, bestD = Infinity;
-    for (let s = 0; s < node.vertices.length; s++) {
-      const d = len(sub(p, node.vertices[s]!));
-      if (d < bestD) { bestD = d; best = s; if (d < 1e-9) break; }
+    let best = exact.get(`${p[0]},${p[1]},${p[2]}`) ?? -1;
+    if (best < 0) {
+      let bestD = Infinity;
+      best = 0;
+      for (let s = 0; s < node.vertices.length; s++) {
+        const d = len(sub(p, node.vertices[s]!));
+        if (d < bestD) { bestD = d; best = s; }
+      }
     }
     topInfluences(rows[best] ?? [1], k, joints, weights, v * k);
   }

@@ -286,11 +286,35 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
   }
 }
 
+/// One `skin.weights` row as one weight per joint, or nil when it is invalid (spec/scene3d.md §5.5). A row is dense
+/// (`jointCount` non-negative numbers) or sparse (`[jointIndex, weight]` pairs, integer indices in `0..<jointCount`,
+/// distinct, weights ≥ 0, the form glTF imports write); sparse rows expand with unlisted joints at 0.
+func scene3DDenseSkinWeightRow(_ row: JSONValue, jointCount: Int) -> [Double]? {
+  guard let items = row.array else { return nil }
+  // `[]` stays empty, as on web; it weighs every joint 0, so the all-zero rule binds it to joint slot 0.
+  if items.isEmpty { return [] }
+  if items.allSatisfy({ $0.number != nil }) {
+    let nums = items.compactMap(\.number)
+    return nums.count == jointCount && nums.allSatisfy({ $0 >= 0 }) ? nums : nil
+  }
+  var out = [Double](repeating: 0, count: max(0, jointCount))
+  var seen = Set<Int>()
+  for pair in items {
+    guard let pv = pair.array, pv.count == 2, let j = pv[0].number, let w = pv[1].number else { return nil }
+    guard j == j.rounded(), j >= 0, j < Double(jointCount), w >= 0 else { return nil }
+    let ji = Int(j)
+    guard seen.insert(ji).inserted else { return nil }
+    out[ji] = w
+  }
+  return out
+}
+
 /// Linear-blend skin binding (spec/scene3d.md §5.5).
 public struct BBARawScene3DSkin: Sendable, Equatable {
   /// Joint (or any node) names whose motion deforms this surface.
   public let joints: [String]
-  /// Explicit per-source-vertex weights (`mesh` only); nil means `"auto"`.
+  /// Explicit per-source-vertex weights (`mesh` only), one dense row per vertex (sparse rows are expanded when the
+  /// document is read); nil means `"auto"`.
   public let weights: [[Double]]?
   /// Most joints that may move one vertex (1–4, default 4).
   public let influences: Double?
@@ -1281,17 +1305,16 @@ extension BBARawScene3D {
             if let w = skinObj["weights"], w.string != "auto" {
               let vCount = obj["vertices"]?.array?.count ?? -1
               let jCount = joints.count
-              let rows = w.array?.map { row -> [Double]? in
-                guard let cols = row.array else { return nil }
-                let nums = cols.compactMap(\.number)
-                return nums.count == cols.count && nums.allSatisfy({ $0 >= 0 }) ? nums : nil
-              }
+              let rows = w.array?.map { scene3DDenseSkinWeightRow($0, jointCount: jCount) }
               if nodeType != .mesh {
                 issues.append(BBAIssue(path: "\(sp).weights", message: "Only a mesh can list weights; use \"auto\" for generated surfaces"))
-              } else if let rows, rows.count == vCount, rows.allSatisfy({ $0 != nil && $0!.count == jCount }) {
+              } else if let rows, rows.count == vCount, rows.allSatisfy({ $0 != nil }) {
                 weights = rows.compactMap { $0 }
               } else {
-                issues.append(BBAIssue(path: "\(sp).weights", message: "Must have \(vCount) rows (one per vertex) of \(jCount) non-negative numbers (one per joint)"))
+                issues.append(BBAIssue(
+                  path: "\(sp).weights",
+                  message: "Must have \(vCount) rows (one per vertex), each \(jCount) non-negative numbers (one per joint) or [jointIndex, weight] pairs with distinct indices from 0 to \(jCount - 1)"
+                ))
               }
             }
             let inf = skinObj["influences"]

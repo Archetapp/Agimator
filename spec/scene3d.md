@@ -267,7 +267,7 @@ n'  = normalize(Σ_k w_k · cof(S_{j_k}) · n)      // cof = cofactor of the lin
 
 so the surface follows its joints whatever the node's own transform (glTF semantics). Fur shells (§4.1) grow from the skinned positions and normals. `conformTo` projects onto a target's unskinned shape; parent decals to the joint that carries their region instead.
 
-**Weights.** `weights` is `"auto"` (default) or, on a `mesh` only, one row per source vertex with one non-negative column per joint. Auto-weights are computed once from the bind-pose mesh (when the vertex count matches; otherwise from the mesh being skinned) in bind world space: for vertex `p = M_bind · v`, joint `j` weighs `1 / max(d_j, 1e-4)^falloff`, where `d_j` is the distance from `p` to the joint's bone segment (head → tail at bind). Then for both kinds of weight: keep the `influences` (1–4, default 4) largest, an earlier joint winning a tie; normalize them to sum to 1 (all zero → the first kept joint gets 1). Auto-weights then drop any share under `0.01` and normalize again. `falloff` (default `4`, `(0, 16]`) sharpens bends at joints as it rises. With flat shading, an output vertex takes the row of the source vertex at its position (nearest otherwise).
+**Weights.** `weights` is `"auto"` (default) or, on a `mesh` only, one row per source vertex. A row is either dense, one non-negative number per joint, or sparse, `[jointIndex, weight]` pairs with distinct whole indices in `[0, joints.length)` and non-negative weights (unlisted joints weigh 0; `[]` is allowed). A row is never a mix of the two. Sparse rows are what glTF imports write (§5.7), and they skin exactly like the dense rows they expand to. Auto-weights are computed once from the bind-pose mesh (when the vertex count matches; otherwise from the mesh being skinned) in bind world space: for vertex `p = M_bind · v`, joint `j` weighs `1 / max(d_j, 1e-4)^falloff`, where `d_j` is the distance from `p` to the joint's bone segment (head → tail at bind). Then for both kinds of weight: keep the `influences` (1–4, default 4) largest, an earlier joint winning a tie; normalize them to sum to 1 (all zero → the first kept joint gets 1). Auto-weights then drop any share under `0.01` and normalize again. `falloff` (default `4`, `(0, 16]`) sharpens bends at joints as it rises. An output vertex takes the row of the first source vertex at exactly its position (flat shading splits one source vertex into several), else of the nearest source vertex.
 
 ```json
 { "name": "hips", "type": "joint", "position": [0, 1, 0], "children": [
@@ -301,6 +301,41 @@ A face feature that changes shape, such as a mouth that opens, must be **one** s
 ```
 
 with a timeline that opens both together: `{ "target": "lipLine", "prop": "morph.open", "keys": [[0, 0], [6, 1]] }` and `{ "target": "mouthHole", "prop": "d", "keys": [[0, "M -0.1 0 Q 0 -0.02 0.1 0 Q 0 0.01 -0.1 0 Z"], [6, "M -0.08 0 Q 0 -0.2 0.08 0 Q 0 0.04 -0.08 0 Z"]] }`.
+
+### 5.7 glTF 2.0 interchange and retargeting
+
+glTF is an authoring-time format: `agimator gltf import` and the `import_gltf` MCP tool turn a `.glb` / `.gltf` into an ordinary scene3d document, so no runtime reads glTF. `gltf export` and `export_gltf` write a document back out, and `gltf retarget` and `retarget_animation` move a humanoid clip onto a document's joints. Draco, meshopt and quantized meshes, textures, cameras and lights aren't imported; the tools say so in their warnings.
+
+**Import.** Everything goes under a `model` group that sets feet on `y = 0`, centers X and Z and, with `fitHeight`, scales the model uniformly to that height. Names become camelCase identifiers (the part after the last `:` or `|`, so `mixamorig:LeftUpLeg` is `leftUpLeg`), made unique.
+
+- **Joints.** Every node a skin lists becomes a `joint`, and so does a meshless leaf under one (a bone end such as `HeadTop_End`), which gives its parent a tail. A skin's inverse bind matrices are `IBM_j = B_j⁻¹ · C`, where `C` takes mesh space into the scene at bind time and often includes an armature transform. The importer finds `C` as the value of `W_j · IBM_j` (rest world `W_j`) that most joints share, then sets every joint's bind world to `B_j = C · IBM_j⁻¹`. A joint's declared transform is its bind; where the glTF rest pose differs, every state overrides it with the rest values. Joints shared by several skins keep their first bind.
+- **Meshes.** Triangles, strips and fans import; points and lines don't. Vertices that share a position, morph targets and skin row weld together unless their normals differ by more than 40°, so seams split only at hard edges. The result is a `mesh` with `flatShading: false`. A skinned primitive becomes a root-level `mesh` under `model`, its vertices transformed by `C`, with `skin.joints` limited to the joints it uses, sparse `weights` built from `JOINTS_n` / `WEIGHTS_n`, and `influences: 4`. It takes its node's name when that node would otherwise be empty. An unskinned node with one primitive and no children becomes the `mesh` itself; otherwise each primitive is a child `<name>Mesh`, `<name>Mesh2`, and so on.
+- **Morph targets.** Each target becomes an absolute vertex list named from `mesh.extras.targetNames` (else `target<k>`), and `node.weights` / `mesh.weights` become `morphWeights`.
+- **Materials.** Linear factors are written as sRGB hex: base color, `metalness`, `roughness`, `emissive` (with `emissiveIntensity = strength^(1/2.4)`, since scene3d scales the encoded color), and `opacity` for `BLEND`. Clearcoat, sheen, transmission, ior, volume, iridescence, anisotropy, dispersion and `doubleSided` carry over.
+- **Clips.** Each animation is sampled at `fps` (default 60) into a timeline of the same name, with keys reduced by Ramer–Douglas–Peucker and `linear` easing. Translation becomes a `translate*` delta over the state pose, rotation a `rotate*` delta in unwrapped Euler angles, scale a `scale*` ratio, and morph weights absolute `morph.*` values. Channels on a skinned mesh's own node are dropped (glTF ignores that transform). Each clip gets a looping state; `rest` holds the rest pose; the first clip is the initial state. A `toState` timeline (12-frame `x-pose`) eases every state change.
+
+**Export.** Each node becomes one glTF node, with TRS from the chosen state (default the initial state) rig-solved, and the pivot folded into the translation. Evaluated meshes become primitives, one per material slot. A skinned node exports its bind-pose surface with `IBM_j = B_j⁻¹ · M_bind`, and its 4 largest weights from §5.5 as `JOINTS_0` / `WEIGHTS_0`. Skinned meshes sit at the scene root, since glTF ignores their parents. Morph targets export as position deltas at weight 1, which is exact for `mesh` and linear for `tube` and `lathe`. Each timeline a state, action, layer or idle plays exports as an animation sampled every frame. With `bake` (default), IK, pins and springs are solved into the joints; springs settle without carried state. The camera exports; lights, sparkles, fur, slots and procedural textures don't.
+
+**Retargeting.** Source bones and target joints are matched by humanoid key: an optional side (`left`/`right` and `l`/`r` as prefix or separated suffix, or a camelCase `L`/`R` suffix) plus a part from this table, or the normalized name when nothing matches.
+
+| Part | Names |
+|---|---|
+| hips | hips, hip, pelvis |
+| spine | spine, spine0, abdomen, torso |
+| chest | spine1, chest |
+| upperChest | spine2, upperchest |
+| neck | neck |
+| head | head |
+| shoulder | shoulder, clavicle, collar |
+| upperArm | arm, upperarm |
+| lowerArm | forearm, lowerarm, elbow |
+| hand | hand, wrist |
+| upperLeg | upleg, upperleg, thigh |
+| lowerLeg | leg, lowerleg, shin, calf, knee |
+| foot | foot, ankle |
+| toes | toebase, toe, toes |
+
+An explicit `map` (source bone → joint) wins. For each frame, in hierarchy order, a mapped joint's world rotation is `Q_s(f) · Q_s,rest⁻¹ · Q_a · Q_t,rest`. `Q_a` is the shortest rotation taking the joint's rest bone direction (head → tail) onto the source bone's (`restAlign`, default on), so a T-pose clip drives an A-pose rig with its bones pointing where the source's do. The local rotation is that world rotation under the parent's, written as `rotate*` deltas over the target state; unmapped joints keep their state pose. Root motion moves the hips by the source hips' world displacement, scaled by the ratio of hip heights above the lowest joint: `full` (default), `inPlace` (height only), or `none`. IK chains that include mapped joints override them, and the tools warn about each one.
 
 ### 5.2 Peeling and curved sheet deformation math
 
@@ -520,5 +555,6 @@ Optional soft ground contact shadow that responds to object lift:
 6. Rendered pixels against the web goldens, on runtimes that can render headlessly (§4.1).
 7. Rigging (`characterRig.expected.json`): bind-pose joint heads, auto-weights (joint order and weight), rig-solved node transforms, heads and world origins, skinned vertex positions and normals, override and additive layer blends, and a fixed-step `springFollow` sequence (§5.5, §6.3.1, §6.7).
 8. Face rigs (`faceRig.expected.json`): morphed tube control points and tube vertex positions and normals at sampled `morph.*` weights, before and after `conformTo` (§5.4, §5.6).
+9. glTF skins (`gltfSkin.bba.json`, the importer's output for a synthetic Mixamo-style character): skinned vertex positions through sparse weights and the world position of a rigid part on a joint, at sampled frames of imported clips, rig-solved (§5.5, §5.7).
 
 Every runtime must match all numeric values within **1e-4** and visibility booleans exactly.
