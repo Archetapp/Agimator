@@ -5918,6 +5918,21 @@ a.rail-btn:hover {
 }
 @keyframes material-thumb-pulse { 50% { opacity: 0.45; } }
 .material-uses { font-family: var(--s-mono); font-size: 10px; }
+/* A material field's name, with where its value comes from on a second line, so long base names don't crowd the controls. */
+.field label.material-field-label {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 42%;
+}
+.material-field-label .material-source {
+  margin-left: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .material-source {
   margin-left: 6px;
   font: 500 9.5px var(--s-mono);

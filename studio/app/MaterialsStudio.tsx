@@ -523,7 +523,7 @@ function MaterialEditor({
             max={max}
             step={step}
             value={Math.min(max, Math.max(min, value))}
-            style={{ flex: 1 }}
+            style={{ flex: 1, minWidth: 40 }}
             onPointerDown={beginDrag}
             onChange={(e) => setField(field.name, Number(e.target.value), "settle")}
           />
@@ -533,7 +533,7 @@ function MaterialEditor({
             step={step}
             {...(field.min !== undefined ? { min: field.min } : {})}
             {...(field.max !== undefined ? { max: field.max } : {})}
-            style={{ width: 62 }}
+            style={{ width: 62, flex: "none" }}
             onChange={(e) => {
               const n = Number(e.target.value);
               if (Number.isFinite(n)) setField(field.name, Math.min(field.max ?? Infinity, Math.max(field.min ?? -Infinity, n)), "settle");
@@ -548,7 +548,7 @@ function MaterialEditor({
       const text = typeof effective === "string" ? effective : String(field.default);
       control = (
         <span className="field-input-wrap" style={{ gap: 6, opacity: isOwn ? 1 : 0.6 }}>
-          <input type="color" value={hexOf(text, theme, appearance)} onChange={(e) => setField(field.name, e.target.value.toUpperCase(), "settle")} onBlur={flush} />
+          <input type="color" style={{ flex: "none", width: 56, padding: 2 }} value={hexOf(text, theme, appearance)} onChange={(e) => setField(field.name, e.target.value.toUpperCase(), "settle")} onBlur={flush} />
           <input
             key={`${editKey}.${field.name}.${text}`}
             defaultValue={text}
@@ -602,9 +602,13 @@ function MaterialEditor({
     }
     return (
       <div className="field" key={field.name} title={field.doc}>
-        <label className="static">
+        <label className="static material-field-label">
           {field.name}
-          {source ? <span className="material-source">{source}</span> : null}
+          {source ? (
+            <span className="material-source" title={source}>
+              {source}
+            </span>
+          ) : null}
         </label>
         {control}
       </div>
