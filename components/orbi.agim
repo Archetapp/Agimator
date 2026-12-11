@@ -1,0 +1,1169 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "agim": 0,
+  "name": "orbi",
+  "doc": "Orbi: a soft little dot buddy whose two dot eyes glide, orbit and twist around its body. Dot, blob or star bodies in plain two-tone schemes, with moods and playful timelines.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "body": {
+        "type": "enum",
+        "default": "cloud",
+        "values": ["dot", "blob", "star", "sparkle", "cloud", "flower"],
+        "doc": "Silhouette of Orbi's body: dot, organic blob, plush star, puffy sparkle, fluffy cloud, or soft flower"
+      },
+      "palette": {
+        "type": "enum",
+        "values": ["ink", "pebble", "sky", "sage", "butter", "lilac"],
+        "default": "ink",
+        "doc": "Plain two-color scheme for body and eyes"
+      },
+      "mood": {
+        "type": "enum",
+        "values": ["idle", "curious", "happy", "thinking", "sleepy", "surprised", "wink", "dizzy", "shy"],
+        "default": "idle",
+        "doc": "Expressive pose for Orbi's eyes and body"
+      }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "stage": {
+        "type": "group",
+        "alignX": "center",
+        "alignY": "center",
+        "height": 156,
+        "stack": "overlay",
+        "width": 156,
+        "children": {
+          "bodyRig": {
+            "type": "group",
+            "alignX": "center",
+            "alignY": "center",
+            "anchorX": 0.5,
+            "anchorY": 0.5,
+            "height": 120,
+            "stack": "overlay",
+            "width": 48,
+            "children": {
+              "bodyShape": {
+                "type": "group",
+                "alignX": "center",
+                "alignY": "center",
+                "anchorX": 0.5,
+                "anchorY": 0.5,
+                "height": 120,
+                "stack": "overlay",
+                "width": 120,
+                "children": {
+                  "bodyDot": {
+                    "type": "ellipse",
+                    "alignX": "center",
+                    "alignY": "center",
+                    "fill": "token:shared.text.navy",
+                    "height": 112,
+                    "present": 1,
+                    "width": 112
+                  },
+                  "bodyBlob": {
+                    "type": "path",
+                    "d": "M 55.86 7.72 C 62.37 7.68 69.6 9.3 75.44 12.06 C 81.29 14.82 86.22 19.7 90.92 24.29 C 95.61 28.87 99.88 33.71 103.63 39.56 C 107.38 45.4 112.51 52.37 113.42 59.35 C 114.34 66.32 113.06 75.75 109.14 81.42 C 105.21 87.08 96.16 90.78 89.87 93.36 C 83.58 95.94 77.07 94.86 71.41 96.89 C 65.74 98.92 62.1 102.97 55.86 105.54 C 49.61 108.1 40.96 112.94 33.93 112.28 C 26.89 111.62 18.2 106.98 13.64 101.56 C 9.08 96.14 7.66 86.79 6.58 79.76 C 5.49 72.72 6.52 65.89 7.15 59.35 C 7.78 52.8 8.19 46.45 10.35 40.5 C 12.51 34.54 15.79 28.32 20.13 23.62 C 24.47 18.92 30.42 14.97 36.37 12.32 C 42.33 9.67 49.34 7.76 55.86 7.72 Z",
+                    "viewBox": [0, 0, 120, 120],
+                    "fill": "token:shared.text.navy",
+                    "alignX": "center",
+                    "alignY": "center",
+                    "height": 120,
+                    "present": 0,
+                    "width": 120
+                  },
+                  "bodyStar": {
+                    "type": "path",
+                    "d": "M 60 5 C 69.13 5 73.14 22.99 83.81 30.73 C 94.47 38.48 112.82 36.74 115.64 45.42 C 118.46 54.1 102.59 63.48 98.52 76.02 C 94.44 88.55 101.77 105.46 94.39 110.83 C 87 116.19 73.18 104 60 104 C 46.82 104 33 116.19 25.61 110.83 C 18.23 105.46 25.56 88.55 21.48 76.02 C 17.41 63.48 1.54 54.1 4.36 45.42 C 7.18 36.74 25.53 38.48 36.19 30.73 C 46.86 22.99 50.87 5 60 5 Z",
+                    "viewBox": [0, 0, 120, 120],
+                    "fill": "token:shared.text.navy",
+                    "alignX": "center",
+                    "alignY": "center",
+                    "height": 120,
+                    "present": 0,
+                    "width": 120
+                  },
+                  "bodySparkle": {
+                    "type": "path",
+                    "d": "M 60 1.5 C 70.96 1.5 78.42 19.74 89.34 30.66 C 100.26 41.58 118.5 49.04 118.5 60 C 118.5 70.96 100.26 78.42 89.34 89.34 C 78.42 100.26 70.96 118.5 60 118.5 C 49.04 118.5 41.58 100.26 30.66 89.34 C 19.74 78.42 1.5 70.96 1.5 60 C 1.5 49.04 19.74 41.58 30.66 30.66 C 41.58 19.74 49.04 1.5 60 1.5 Z",
+                    "viewBox": [0, 0, 120, 120],
+                    "fill": "token:shared.text.navy",
+                    "alignX": "center",
+                    "alignY": "center",
+                    "height": 120,
+                    "present": 0,
+                    "width": 120
+                  },
+                  "bodyCloud": {
+                    "type": "path",
+                    "d": "M 60.00 3.22 C 64.25 3.15 68.63 4.39 71.77 8.43 C 74.91 12.47 76.31 18.48 79.27 19.98 C 82.24 21.47 87.74 18.90 92.77 18.90 C 97.80 18.91 101.41 21.60 103.92 24.98 C 106.42 28.35 107.98 32.60 106.61 37.56 C 105.23 42.51 101.25 47.29 101.84 50.45 C 102.44 53.61 107.85 56.18 111.02 60.00 C 114.20 63.82 114.45 68.21 113.52 72.22 C 112.60 76.22 110.46 80.07 105.93 82.12 C 101.40 84.17 95.40 84.13 93.49 86.71 C 91.58 89.28 93.09 95.31 92.19 100.36 C 91.28 105.42 88.04 108.57 84.33 110.52 C 80.61 112.47 76.20 113.34 71.68 111.17 C 67.16 108.99 63.32 104.31 60.00 104.38 C 56.68 104.45 52.81 109.28 48.23 111.57 C 43.65 113.86 39.15 113.09 35.35 111.19 C 31.54 109.30 28.21 106.17 27.23 101.10 C 26.25 96.02 27.71 89.94 25.78 87.29 C 23.85 84.64 17.87 84.59 13.39 82.44 C 8.92 80.30 6.87 76.37 6.07 72.31 C 5.27 68.25 5.66 63.82 8.98 60.00 C 12.30 56.18 17.85 53.64 18.56 50.54 C 19.28 47.44 15.39 42.75 14.07 37.88 C 12.75 33.01 14.33 28.86 16.81 25.56 C 19.30 22.26 22.86 19.62 27.81 19.64 C 32.76 19.65 38.17 22.20 41.05 20.65 C 43.93 19.10 45.24 12.99 48.32 8.83 C 51.40 4.68 55.75 3.29 60.00 3.22 Z",
+                    "viewBox": [0, 0, 120, 120],
+                    "fill": "token:shared.text.navy",
+                    "alignX": "center",
+                    "alignY": "center",
+                    "height": 120,
+                    "present": 0,
+                    "width": 120
+                  },
+                  "bodyFlower": {
+                    "type": "path",
+                    "d": "M 60 2.5 C 68.63 2.5 72.96 15.52 82.5 21.03 C 92.04 26.54 105.48 23.78 109.8 31.25 C 114.11 38.72 105 48.98 105 60 C 105 71.02 114.11 81.28 109.8 88.75 C 105.48 96.22 92.04 93.46 82.5 98.97 C 72.96 104.48 68.63 117.5 60 117.5 C 51.38 117.5 47.04 104.48 37.5 98.97 C 27.96 93.46 14.52 96.22 10.2 88.75 C 5.89 81.28 15 71.02 15 60 C 15 48.98 5.89 38.72 10.2 31.25 C 14.52 23.78 27.96 26.54 37.5 21.03 C 47.04 15.52 51.38 2.5 60 2.5 Z",
+                    "viewBox": [0, 0, 120, 120],
+                    "fill": "token:shared.text.navy",
+                    "alignX": "center",
+                    "alignY": "center",
+                    "height": 120,
+                    "present": 0,
+                    "width": 120
+                  }
+                }
+              },
+              "eyeOrbit": {
+                "type": "group",
+                "alignX": "center",
+                "alignY": "center",
+                "anchorX": 0.5,
+                "anchorY": 0.5,
+                "height": 120,
+                "stack": "overlay",
+                "width": 120,
+                "children": {
+                  "eyeGaze": {
+                    "type": "group",
+                    "alignX": "center",
+                    "alignY": "center",
+                    "anchorX": 0.5,
+                    "anchorY": 0.5,
+                    "height": 120,
+                    "stack": "overlay",
+                    "width": 120,
+                    "children": {
+                      "eyeFace": {
+                        "type": "group",
+                        "alignX": "center",
+                        "alignY": "center",
+                        "anchorX": 0.5,
+                        "anchorY": 0.5,
+                        "height": 120,
+                        "stack": "overlay",
+                        "width": 120,
+                        "children": {
+                          "leftEye": {
+                            "type": "rect",
+                            "alignX": "center",
+                            "alignY": "center",
+                            "anchorX": 0.5,
+                            "anchorY": 0.5,
+                            "clip": false,
+                            "cornerRadius": "token:radius.pill",
+                            "cornerStyle": "continuous",
+                            "fill": "token:shared.surfaces.page",
+                            "height": 24,
+                            "stack": "overlay",
+                            "translateX": -12,
+                            "width": 14,
+                            "children": {
+                              "leftUpperLid": {
+                                "type": "ellipse",
+                                "alignX": "center",
+                                "alignY": "center",
+                                "anchorX": 0.5,
+                                "anchorY": 0.5,
+                                "fill": "token:shared.text.navy",
+                                "height": 24,
+                                "translateY": -14,
+                                "width": 19,
+                                "scaleY": 0.2,
+                                "opacity": 0
+                              },
+                              "leftLowerLid": {
+                                "type": "ellipse",
+                                "alignX": "center",
+                                "alignY": "center",
+                                "anchorX": 0.5,
+                                "anchorY": 0.5,
+                                "fill": "token:shared.text.navy",
+                                "height": 24,
+                                "translateY": 14,
+                                "width": 19,
+                                "scaleY": 0.2,
+                                "opacity": 0
+                              }
+                            }
+                          },
+                          "rightEye": {
+                            "type": "rect",
+                            "alignX": "center",
+                            "alignY": "center",
+                            "anchorX": 0.5,
+                            "anchorY": 0.5,
+                            "clip": false,
+                            "cornerRadius": "token:radius.pill",
+                            "cornerStyle": "continuous",
+                            "fill": "token:shared.surfaces.page",
+                            "height": 24,
+                            "stack": "overlay",
+                            "translateX": 12,
+                            "width": 14,
+                            "children": {
+                              "rightUpperLid": {
+                                "type": "ellipse",
+                                "alignX": "center",
+                                "alignY": "center",
+                                "anchorX": 0.5,
+                                "anchorY": 0.5,
+                                "fill": "token:shared.text.navy",
+                                "height": 24,
+                                "translateY": -14,
+                                "width": 19,
+                                "scaleY": 0.2,
+                                "opacity": 0
+                              },
+                              "rightLowerLid": {
+                                "type": "ellipse",
+                                "alignX": "center",
+                                "alignY": "center",
+                                "anchorX": 0.5,
+                                "anchorY": 0.5,
+                                "fill": "token:shared.text.navy",
+                                "height": 24,
+                                "translateY": 14,
+                                "width": 19,
+                                "scaleY": 0.2,
+                                "opacity": 0
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "zoneHead": {
+            "type": "rect",
+            "alignX": "center",
+            "alignY": "start",
+            "height": 30,
+            "tap": "patHead",
+            "translateY": 18,
+            "width": 112
+          },
+          "zoneLeft": {
+            "type": "rect",
+            "alignX": "start",
+            "alignY": "center",
+            "height": 60,
+            "tap": "pokeLeft",
+            "translateX": 18,
+            "width": 60
+          },
+          "zoneRight": {
+            "type": "rect",
+            "alignX": "end",
+            "alignY": "center",
+            "height": 60,
+            "tap": "pokeRight",
+            "translateX": -18,
+            "width": 60
+          },
+          "zoneBelly": {
+            "type": "rect",
+            "alignX": "center",
+            "alignY": "end",
+            "height": 30,
+            "tap": "tickleBelly",
+            "translateY": -18,
+            "width": 112
+          }
+        }
+      }
+    },
+    "states": {
+      "idle": {
+        "eyeGaze.translateX": 16,
+        "eyeGaze.translateY": -13,
+        "eyeFace.rotate": -0.3,
+        "leftEye.translateX": -12,
+        "rightEye.translateX": 11,
+        "rightEye.scaleX": 0.78,
+        "rightEye.scaleY": 0.92
+      },
+      "curious": {
+        "bodyRig.rotate": 0.14,
+        "bodyRig.scaleX": 0.98,
+        "bodyRig.scaleY": 1.03,
+        "bodyRig.translateY": -2,
+        "eyeGaze.translateX": 11,
+        "eyeGaze.translateY": -10,
+        "eyeFace.rotate": -0.08,
+        "leftEye.translateX": -14,
+        "leftEye.translateY": -2,
+        "leftEye.scaleX": 1.34,
+        "leftEye.scaleY": 1.24,
+        "rightEye.translateX": 12.5,
+        "rightEye.translateY": 3,
+        "rightEye.scaleX": 0.78,
+        "rightEye.scaleY": 0.76
+      },
+      "happy": {
+        "bodyRig.scaleX": 1.06,
+        "bodyRig.scaleY": 0.95,
+        "bodyRig.translateY": -3,
+        "eyeGaze.translateY": -4,
+        "leftEye.translateX": -16,
+        "leftEye.scaleX": 1.58,
+        "leftEye.scaleY": 0.92,
+        "leftLowerLid.translateY": 8.5,
+        "rightEye.translateX": 16,
+        "rightEye.scaleX": 1.58,
+        "rightEye.scaleY": 0.92,
+        "rightLowerLid.translateY": 8.5,
+        "leftLowerLid.scaleY": 1,
+        "leftLowerLid.opacity": 1,
+        "rightLowerLid.scaleY": 1,
+        "rightLowerLid.opacity": 1
+      },
+      "thinking": {
+        "bodyRig.rotate": -0.07,
+        "bodyRig.translateY": -1,
+        "eyeGaze.translateX": -15,
+        "eyeGaze.translateY": -16,
+        "eyeFace.rotate": 0.24,
+        "leftEye.translateX": -10.5,
+        "leftEye.scaleX": 0.78,
+        "leftEye.scaleY": 0.78,
+        "rightEye.translateX": 11.5,
+        "rightEye.scaleX": 0.96,
+        "rightEye.scaleY": 0.84
+      },
+      "sleepy": {
+        "bodyRig.translateY": 5,
+        "bodyRig.scaleX": 1.06,
+        "bodyRig.scaleY": 0.92,
+        "eyeGaze.translateY": 8,
+        "leftEye.translateX": -15,
+        "leftEye.scaleX": 1.45,
+        "leftEye.scaleY": 0.82,
+        "leftUpperLid.translateY": -7.5,
+        "rightEye.translateX": 15,
+        "rightEye.scaleX": 1.45,
+        "rightEye.scaleY": 0.82,
+        "rightUpperLid.translateY": -7.5,
+        "leftUpperLid.scaleY": 1,
+        "leftUpperLid.opacity": 1,
+        "rightUpperLid.scaleY": 1,
+        "rightUpperLid.opacity": 1
+      },
+      "surprised": {
+        "bodyRig.translateY": -4,
+        "bodyRig.scaleX": 0.95,
+        "bodyRig.scaleY": 1.07,
+        "eyeGaze.translateY": -5,
+        "leftEye.translateX": -20.5,
+        "leftEye.scaleX": 1.85,
+        "leftEye.scaleY": 1.38,
+        "rightEye.translateX": 20.5,
+        "rightEye.scaleX": 1.85,
+        "rightEye.scaleY": 1.38
+      },
+      "wink": {
+        "bodyRig.rotate": 0.08,
+        "bodyRig.scaleX": 1.03,
+        "bodyRig.scaleY": 0.98,
+        "eyeGaze.translateX": 4,
+        "eyeGaze.translateY": -5,
+        "leftEye.translateX": -14.5,
+        "leftEye.scaleX": 1.15,
+        "leftEye.scaleY": 1.14,
+        "rightEye.translateX": 15.5,
+        "rightEye.translateY": 2,
+        "rightEye.scaleX": 1.54,
+        "rightEye.scaleY": 0.86,
+        "rightEye.rotate": 0.06,
+        "rightLowerLid.translateY": 8,
+        "rightLowerLid.scaleY": 1,
+        "rightLowerLid.opacity": 1
+      },
+      "dizzy": {
+        "bodyRig.rotate": -0.14,
+        "bodyRig.scaleX": 1.03,
+        "bodyRig.scaleY": 0.97,
+        "eyeOrbit.rotate": 0.42,
+        "eyeGaze.translateX": 4,
+        "eyeGaze.translateY": -3,
+        "leftEye.translateX": -15,
+        "leftEye.translateY": -5,
+        "leftEye.scaleX": 1.45,
+        "leftEye.scaleY": 0.9,
+        "rightEye.translateX": 14,
+        "rightEye.translateY": 6,
+        "rightEye.scaleX": 0.78,
+        "rightEye.scaleY": 0.48
+      },
+      "shy": {
+        "bodyRig.scale": 0.93,
+        "bodyRig.translateY": 4,
+        "eyeGaze.translateX": -10,
+        "eyeGaze.translateY": 11,
+        "eyeFace.rotate": 0.1,
+        "leftEye.translateX": -9.5,
+        "leftEye.scaleX": 0.82,
+        "leftEye.scaleY": 0.72,
+        "rightEye.translateX": 9.5,
+        "rightEye.scaleX": 0.86,
+        "rightEye.scaleY": 0.74
+      },
+      "pressed": {
+        "bodyRig.translateY": 5,
+        "bodyRig.scaleX": 1.11,
+        "bodyRig.scaleY": 0.87,
+        "eyeGaze.translateY": 2,
+        "leftEye.translateX": -15.5,
+        "leftEye.scaleX": 1.58,
+        "leftEye.scaleY": 0.78,
+        "leftLowerLid.translateY": 7.5,
+        "rightEye.translateX": 15.5,
+        "rightEye.scaleX": 1.58,
+        "rightEye.scaleY": 0.78,
+        "rightLowerLid.translateY": 7.5,
+        "leftLowerLid.scaleY": 1,
+        "leftLowerLid.opacity": 1,
+        "rightLowerLid.scaleY": 1,
+        "rightLowerLid.opacity": 1
+      },
+      "hovered": {
+        "bodyRig.translateY": -3,
+        "bodyRig.scaleX": 1.02,
+        "bodyRig.scaleY": 1.03,
+        "eyeGaze.translateX": 8,
+        "eyeGaze.translateY": -10,
+        "eyeFace.rotate": -0.12,
+        "leftEye.translateX": -12.5,
+        "leftEye.scaleX": 1.08,
+        "leftEye.scaleY": 1.1,
+        "rightEye.translateX": 12,
+        "rightEye.scaleX": 1,
+        "rightEye.scaleY": 1.06
+      },
+      "headPat": {
+        "bodyRig.translateY": 6,
+        "bodyRig.scaleX": 1.12,
+        "bodyRig.scaleY": 0.86,
+        "eyeGaze.translateY": -6,
+        "leftEye.translateX": -16,
+        "leftEye.scaleX": 1.6,
+        "leftEye.scaleY": 0.86,
+        "leftLowerLid.translateY": 7.8,
+        "rightEye.translateX": 16,
+        "rightEye.scaleX": 1.6,
+        "rightEye.scaleY": 0.86,
+        "rightLowerLid.translateY": 7.8,
+        "leftLowerLid.scaleY": 1,
+        "leftLowerLid.opacity": 1,
+        "rightLowerLid.scaleY": 1,
+        "rightLowerLid.opacity": 1
+      },
+      "pokedLeft": {
+        "bodyRig.translateX": 7,
+        "bodyRig.scaleX": 0.91,
+        "bodyRig.scaleY": 1.09,
+        "eyeGaze.translateX": 12,
+        "eyeGaze.translateY": -9,
+        "eyeFace.rotate": 2.05,
+        "leftEye.translateX": -12,
+        "leftEye.scaleX": 1.38,
+        "leftEye.scaleY": 0.82,
+        "leftLowerLid.translateY": 8.2,
+        "rightEye.translateX": 12.5,
+        "rightEye.scaleX": 1.3,
+        "rightEye.scaleY": 1.24,
+        "bodyShape.rotate": -1.15,
+        "eyeOrbit.rotate": -2.35,
+        "bodyRig.translateY": -4,
+        "bodyShape.scaleX": 1.07,
+        "bodyShape.scaleY": 0.94,
+        "leftLowerLid.scaleY": 1,
+        "leftLowerLid.opacity": 1
+      },
+      "pokedRight": {
+        "bodyRig.translateX": -7,
+        "bodyRig.scaleX": 0.91,
+        "bodyRig.scaleY": 1.09,
+        "eyeGaze.translateX": 12,
+        "eyeGaze.translateY": -9,
+        "eyeFace.rotate": -2.65,
+        "leftEye.translateX": -12.5,
+        "leftEye.scaleX": 1.3,
+        "leftEye.scaleY": 1.24,
+        "rightEye.translateX": 12,
+        "rightEye.scaleX": 1.38,
+        "rightEye.scaleY": 0.82,
+        "rightLowerLid.translateY": 8.2,
+        "bodyShape.rotate": 1.15,
+        "eyeOrbit.rotate": 2.35,
+        "bodyRig.translateY": -4,
+        "bodyShape.scaleX": 1.07,
+        "bodyShape.scaleY": 0.94,
+        "rightLowerLid.scaleY": 1,
+        "rightLowerLid.opacity": 1
+      },
+      "bellyTickle": {
+        "bodyRig.translateY": -7,
+        "bodyRig.rotate": -0.09,
+        "bodyRig.scaleX": 0.91,
+        "bodyRig.scaleY": 1.11,
+        "eyeGaze.translateY": -12,
+        "leftEye.translateX": -15.5,
+        "leftEye.scaleX": 1.62,
+        "leftEye.scaleY": 0.8,
+        "leftLowerLid.translateY": 7.2,
+        "rightEye.translateX": 15.5,
+        "rightEye.scaleX": 1.62,
+        "rightEye.scaleY": 0.8,
+        "rightLowerLid.translateY": 7.2,
+        "leftLowerLid.scaleY": 1,
+        "leftLowerLid.opacity": 1,
+        "rightLowerLid.scaleY": 1,
+        "rightLowerLid.opacity": 1
+      }
+    },
+    "machine": [
+      { "state": "headPat", "when": { "patHeadPressed": true } },
+      { "state": "pokedLeft", "when": { "pokeLeftPressed": true } },
+      { "state": "pokedRight", "when": { "pokeRightPressed": true } },
+      { "state": "bellyTickle", "when": { "tickleBellyPressed": true } },
+      { "state": "pressed", "when": { "pressed": true } },
+      { "state": "curious", "when": { "mood": "curious" } },
+      { "state": "happy", "when": { "mood": "happy" } },
+      { "state": "thinking", "when": { "mood": "thinking" } },
+      { "state": "sleepy", "when": { "mood": "sleepy" } },
+      { "state": "surprised", "when": { "mood": "surprised" } },
+      { "state": "wink", "when": { "mood": "wink" } },
+      { "state": "dizzy", "when": { "mood": "dizzy" } },
+      { "state": "shy", "when": { "mood": "shy" } },
+      { "state": "hovered", "when": { "hovered": true } },
+      { "state": "idle" }
+    ],
+    "variants": {
+      "body": {
+        "blob": { "bodyDot.present": 0, "bodyBlob.present": 1 },
+        "star": { "bodyDot.present": 0, "bodyStar.present": 1 },
+        "sparkle": { "bodyDot.present": 0, "bodySparkle.present": 1 },
+        "cloud": { "bodyDot.present": 0, "bodyCloud.present": 1 },
+        "flower": { "bodyDot.present": 0, "bodyFlower.present": 1 }
+      },
+      "palette": {
+        "pebble": {
+          "bodyDot.fill": "token:shared.accents.neutral.squid",
+          "bodyBlob.fill": "token:shared.accents.neutral.squid",
+          "bodyStar.fill": "token:shared.accents.neutral.squid",
+          "leftUpperLid.fill": "token:shared.accents.neutral.squid",
+          "leftLowerLid.fill": "token:shared.accents.neutral.squid",
+          "rightUpperLid.fill": "token:shared.accents.neutral.squid",
+          "rightLowerLid.fill": "token:shared.accents.neutral.squid",
+          "leftEye.fill": "token:shared.accents.neutral.eel",
+          "rightEye.fill": "token:shared.accents.neutral.eel",
+          "bodySparkle.fill": "token:shared.accents.neutral.squid",
+          "bodyCloud.fill": "token:shared.accents.neutral.squid",
+          "bodyFlower.fill": "token:shared.accents.neutral.squid"
+        },
+        "sky": {
+          "bodyDot.fill": "token:shared.accents.blue.light",
+          "bodyBlob.fill": "token:shared.accents.blue.light",
+          "bodyStar.fill": "token:shared.accents.blue.light",
+          "leftUpperLid.fill": "token:shared.accents.blue.light",
+          "leftLowerLid.fill": "token:shared.accents.blue.light",
+          "rightUpperLid.fill": "token:shared.accents.blue.light",
+          "rightLowerLid.fill": "token:shared.accents.blue.light",
+          "leftEye.fill": "token:shared.accents.blue.deep",
+          "rightEye.fill": "token:shared.accents.blue.deep",
+          "bodySparkle.fill": "token:shared.accents.blue.light",
+          "bodyCloud.fill": "token:shared.accents.blue.light",
+          "bodyFlower.fill": "token:shared.accents.blue.light"
+        },
+        "sage": {
+          "bodyDot.fill": "token:toast.chipSuccess",
+          "bodyBlob.fill": "token:toast.chipSuccess",
+          "bodyStar.fill": "token:toast.chipSuccess",
+          "leftUpperLid.fill": "token:toast.chipSuccess",
+          "leftLowerLid.fill": "token:toast.chipSuccess",
+          "rightUpperLid.fill": "token:toast.chipSuccess",
+          "rightLowerLid.fill": "token:toast.chipSuccess",
+          "leftEye.fill": "token:toast.chipSuccessForeground",
+          "rightEye.fill": "token:toast.chipSuccessForeground",
+          "bodySparkle.fill": "token:toast.chipSuccess",
+          "bodyCloud.fill": "token:toast.chipSuccess",
+          "bodyFlower.fill": "token:toast.chipSuccess"
+        },
+        "butter": {
+          "bodyDot.fill": "token:shared.accents.yellow.soft",
+          "bodyBlob.fill": "token:shared.accents.yellow.soft",
+          "bodyStar.fill": "token:shared.accents.yellow.soft",
+          "leftUpperLid.fill": "token:shared.accents.yellow.soft",
+          "leftLowerLid.fill": "token:shared.accents.yellow.soft",
+          "rightUpperLid.fill": "token:shared.accents.yellow.soft",
+          "rightLowerLid.fill": "token:shared.accents.yellow.soft",
+          "leftEye.fill": "token:shared.accents.orange.deep",
+          "rightEye.fill": "token:shared.accents.orange.deep",
+          "bodySparkle.fill": "token:shared.accents.yellow.soft",
+          "bodyCloud.fill": "token:shared.accents.yellow.soft",
+          "bodyFlower.fill": "token:shared.accents.yellow.soft"
+        },
+        "lilac": {
+          "bodyDot.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
+          "bodyBlob.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
+          "bodyStar.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
+          "leftUpperLid.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
+          "leftLowerLid.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
+          "rightUpperLid.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
+          "rightLowerLid.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
+          "leftEye.fill": "token:shared.accents.purple.deep",
+          "rightEye.fill": "token:shared.accents.purple.deep",
+          "bodySparkle.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
+          "bodyCloud.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
+          "bodyFlower.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)"
+        }
+      }
+    },
+    "accessibility": { "label": "Orbi", "role": "button" },
+    "timelines": {
+      "breathe": {
+        "doc": "Soft living idle: gentle breathing, subtle eye drift, and a natural blink.",
+        "duration": 180,
+        "tracks": [
+          { "part": "bodyRig", "field": "scaleX", "keys": [[0, 1, "easeInOut"], [90, 1.045, "easeInOut"], [180, 1]] },
+          { "part": "bodyRig", "field": "scaleY", "keys": [[0, 1, "easeInOut"], [90, 0.96, "easeInOut"], [180, 1]] },
+          { "part": "bodyRig", "field": "translateY", "keys": [[0, 0, "easeInOut"], [90, -2.5, "easeInOut"], [180, 0]] },
+          {
+            "part": "eyeFace",
+            "field": "translateX",
+            "keys": [[0, 0, "easeInOut"], [65, 1.8, "easeInOut"], [135, -1.8, "easeInOut"], [180, 0]]
+          },
+          {
+            "part": "leftEye",
+            "field": "scaleY",
+            "keys": [[0, 1, "linear"], [108, 1, "easeIn"], [114, 0.1, "easeOut"], [122, 1, "linear"], [180, 1]]
+          },
+          {
+            "part": "rightEye",
+            "field": "scaleY",
+            "keys": [[0, 1, "linear"], [108, 1, "easeIn"], [114, 0.1, "easeOut"], [122, 1, "linear"], [180, 1]]
+          },
+          {
+            "part": "bodyShape",
+            "field": "rotate",
+            "keys": [[0, 0, "easeInOut"], [45, 0.085, "easeInOut"], [135, -0.085, "easeInOut"], [180, 0]]
+          },
+          {
+            "part": "bodyShape",
+            "field": "scaleX",
+            "keys": [[0, 1, "easeInOut"], [45, 1.035, "easeInOut"], [135, 0.97, "easeInOut"], [180, 1]]
+          },
+          {
+            "part": "bodyShape",
+            "field": "scaleY",
+            "keys": [[0, 1, "easeInOut"], [45, 0.97, "easeInOut"], [135, 1.035, "easeInOut"], [180, 1]]
+          }
+        ],
+        "cues": [],
+        "loop": true
+      },
+      "orbit": {
+        "doc": "Signature orbit: eyes rotate and twist a full 360° around the body while staying locked to its silhouette.",
+        "duration": 150,
+        "tracks": [
+          {
+            "part": "eyeOrbit",
+            "field": "rotate",
+            "keys": [
+              [0, 0, "cubic(0.45, 0.05, 0.55, 0.95)"],
+              [75, 3.1416, "cubic(0.45, 0.05, 0.55, 0.95)"],
+              [150, 6.2832]
+            ]
+          },
+          {
+            "part": "eyeFace",
+            "field": "rotate",
+            "keys": [[0, -0.3, "easeInOut"], [38, 0, "easeInOut"], [112, -0.6, "easeInOut"], [150, -0.3]]
+          },
+          {
+            "part": "bodyShape",
+            "field": "rotate",
+            "keys": [[0, 0, "easeInOut"], [38, -0.18, "easeInOut"], [112, 0.18, "easeInOut"], [150, 0]]
+          },
+          {
+            "part": "bodyRig",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [38, 1.03, "easeInOut"],
+              [75, 0.975, "easeInOut"],
+              [112, 1.03, "easeInOut"],
+              [150, 1]
+            ]
+          },
+          {
+            "part": "bodyRig",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [38, 0.975, "easeInOut"],
+              [75, 1.03, "easeInOut"],
+              [112, 0.975, "easeInOut"],
+              [150, 1]
+            ]
+          },
+          {
+            "part": "leftEye",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [68, 1.06, "easeIn"],
+              [74, 0.12, "easeOut"],
+              [82, 1.04, "easeInOut"],
+              [150, 1]
+            ]
+          },
+          {
+            "part": "rightEye",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [68, 1.06, "easeIn"],
+              [74, 0.12, "easeOut"],
+              [82, 1.04, "easeInOut"],
+              [150, 1]
+            ]
+          },
+          {
+            "part": "bodyShape",
+            "field": "scaleX",
+            "keys": [[0, 1, "easeInOut"], [38, 1.04, "easeInOut"], [112, 0.96, "easeInOut"], [150, 1]]
+          },
+          {
+            "part": "bodyShape",
+            "field": "scaleY",
+            "keys": [[0, 1, "easeInOut"], [38, 0.96, "easeInOut"], [112, 1.04, "easeInOut"], [150, 1]]
+          }
+        ],
+        "cues": [],
+        "loop": true,
+        "state": "idle"
+      },
+      "twist": {
+        "doc": "Elastic whip-twist: coiled anticipation, 360° torsional spin with body lag, upright banking eyes, wavy jelly recoil, and a happy blink on settle.",
+        "duration": 96,
+        "tracks": [
+          {
+            "part": "eyeOrbit",
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [12, "-0.5 * dir", "cubic(0.32, 0.04, 0.22, 1.04)"],
+              [52, "6.58 * dir", "springResponse(0.42, 0.56)"],
+              [86, "6.2832 * dir", "linear"],
+              [96, "6.2832 * dir"]
+            ]
+          },
+          {
+            "part": "eyeFace",
+            "field": "rotate",
+            "keys": [
+              [0, -0.3, "easeOut"],
+              [12, "-0.3 + 0.32 * dir", "cubic(0.32, 0.04, 0.22, 1.04)"],
+              [52, "-0.3 - 6.85 * dir", "springResponse(0.42, 0.56)"],
+              [86, "-0.3 - 6.2832 * dir", "linear"],
+              [96, "-0.3 - 6.2832 * dir"]
+            ]
+          },
+          {
+            "part": "bodyShape",
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [14, "-0.42 * dir", "cubic(0.38, 0.02, 0.20, 1.05)"],
+              [60, "6.56 * dir", "springResponse(0.44, 0.54)"],
+              [90, "6.2832 * dir", "linear"],
+              [96, "6.2832 * dir"]
+            ]
+          },
+          {
+            "part": "bodyRig",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [12, 1.13, "cubic(0.25, 0.85, 0.35, 1)"],
+              [32, 0.88, "easeInOut"],
+              [54, 1.1, "springResponse(0.36, 0.52)"],
+              [92, 1]
+            ]
+          },
+          {
+            "part": "bodyRig",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [12, 0.88, "cubic(0.25, 0.85, 0.35, 1)"],
+              [32, 1.13, "easeInOut"],
+              [54, 0.91, "springResponse(0.36, 0.52)"],
+              [92, 1]
+            ]
+          },
+          {
+            "part": "bodyRig",
+            "field": "translateY",
+            "keys": [
+              [0, 0, "easeOut"],
+              [12, 5, "easeOut"],
+              [32, -11, "cubic(0.45, 0, 0.55, 1)"],
+              [54, 3, "springResponse(0.36, 0.54)"],
+              [92, 0]
+            ]
+          },
+          {
+            "part": "leftEye",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [12, 0.65, "easeOut"],
+              [32, 1.18, "easeInOut"],
+              [64, 1, "easeIn"],
+              [70, 0.1, "easeOut"],
+              [78, 1, "linear"],
+              [96, 1]
+            ]
+          },
+          {
+            "part": "rightEye",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [12, 0.65, "easeOut"],
+              [32, 1.18, "easeInOut"],
+              [64, 1, "easeIn"],
+              [70, 0.1, "easeOut"],
+              [78, 1, "linear"],
+              [96, 1]
+            ]
+          },
+          {
+            "part": "bodyRig",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "easeOut"],
+              [12, "-6 * dir", "easeInOut"],
+              [34, "6 * dir", "easeInOut"],
+              [56, "-2 * dir", "springResponse(0.38, 0.56)"],
+              [92, 0]
+            ]
+          },
+          {
+            "part": "bodyShape",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [18, 1.07, "easeInOut"],
+              [42, 0.93, "easeInOut"],
+              [64, 1.05, "springResponse(0.38, 0.5)"],
+              [94, 1]
+            ]
+          },
+          {
+            "part": "bodyShape",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [18, 0.94, "easeInOut"],
+              [42, 1.07, "easeInOut"],
+              [64, 0.95, "springResponse(0.38, 0.5)"],
+              [94, 1]
+            ]
+          }
+        ],
+        "cues": [{ "at": 72, "emit": "settled" }],
+        "state": "idle",
+        "params": {
+          "dir": {
+            "default": 1,
+            "doc": "Twist direction: 1 for clockwise (right touch), -1 for counter-clockwise (left touch)"
+          }
+        }
+      },
+      "lookAround": {
+        "doc": "Spherical scanning gaze: eyes glide along a constant radius around the body with natural foreshortening, tilts, and blinks.",
+        "duration": 210,
+        "tracks": [
+          {
+            "part": "eyeOrbit",
+            "field": "rotate",
+            "keys": [
+              [0, 0, "linear"],
+              [18, 0, "cubic(0.4, 0, 0.2, 1)"],
+              [58, -1.75, "linear"],
+              [92, -1.75, "cubic(0.4, 0, 0.2, 1)"],
+              [130, 1.15, "linear"],
+              [160, 1.15, "cubic(0.4, 0, 0.2, 1)"],
+              [195, 0, "linear"],
+              [210, 0]
+            ]
+          },
+          {
+            "part": "eyeFace",
+            "field": "rotate",
+            "keys": [
+              [0, -0.3, "linear"],
+              [18, -0.3, "cubic(0.4, 0, 0.2, 1)"],
+              [58, 2.05, "linear"],
+              [92, 2.05, "cubic(0.4, 0, 0.2, 1)"],
+              [130, -1.35, "linear"],
+              [160, -1.35, "cubic(0.4, 0, 0.2, 1)"],
+              [195, -0.3, "linear"],
+              [210, -0.3]
+            ]
+          },
+          {
+            "part": "leftEye",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "linear"],
+              [18, 1, "easeInOut"],
+              [58, 0.78, "linear"],
+              [92, 0.78, "easeInOut"],
+              [130, 0.96, "linear"],
+              [160, 0.96, "easeInOut"],
+              [195, 1, "linear"],
+              [210, 1]
+            ]
+          },
+          {
+            "part": "rightEye",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "linear"],
+              [18, 1, "easeInOut"],
+              [58, 1.26, "linear"],
+              [92, 1.26, "easeInOut"],
+              [130, 0.96, "linear"],
+              [160, 0.96, "easeInOut"],
+              [195, 1, "linear"],
+              [210, 1]
+            ]
+          },
+          {
+            "part": "leftEye",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "linear"],
+              [70, 1, "easeIn"],
+              [75, 0.1, "easeOut"],
+              [82, 1, "linear"],
+              [140, 1, "easeIn"],
+              [145, 0.12, "easeOut"],
+              [152, 1, "linear"],
+              [210, 1]
+            ]
+          },
+          {
+            "part": "rightEye",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "linear"],
+              [70, 1, "easeIn"],
+              [75, 0.1, "easeOut"],
+              [82, 1, "linear"],
+              [140, 1, "easeIn"],
+              [145, 0.12, "easeOut"],
+              [152, 1, "linear"],
+              [210, 1]
+            ]
+          },
+          {
+            "part": "bodyShape",
+            "field": "rotate",
+            "keys": [
+              [0, 0, "linear"],
+              [18, 0, "easeInOut"],
+              [58, -0.08, "linear"],
+              [92, -0.08, "easeInOut"],
+              [130, 0.06, "linear"],
+              [160, 0.06, "easeInOut"],
+              [195, 0, "linear"],
+              [210, 0]
+            ]
+          }
+        ],
+        "cues": [],
+        "loop": true,
+        "state": "idle"
+      },
+      "thinking": {
+        "doc": "Meditative thinking loop: eyes sway in a soft orbital arc while pulsing alternately like thinking dots.",
+        "duration": 120,
+        "tracks": [
+          {
+            "part": "eyeOrbit",
+            "field": "rotate",
+            "keys": [[0, 0, "easeInOut"], [30, 0.45, "easeInOut"], [90, -0.45, "easeInOut"], [120, 0]]
+          },
+          {
+            "part": "eyeFace",
+            "field": "rotate",
+            "keys": [[0, -0.3, "easeInOut"], [30, -0.62, "easeInOut"], [90, 0.02, "easeInOut"], [120, -0.3]]
+          },
+          {
+            "part": "leftEye",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [30, 1.16, "easeInOut"],
+              [60, 0.84, "easeInOut"],
+              [90, 1.05, "easeInOut"],
+              [120, 1]
+            ]
+          },
+          {
+            "part": "rightEye",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeInOut"],
+              [30, 0.84, "easeInOut"],
+              [60, 1.16, "easeInOut"],
+              [90, 0.95, "easeInOut"],
+              [120, 1]
+            ]
+          },
+          {
+            "part": "bodyShape",
+            "field": "rotate",
+            "keys": [[0, 0, "easeInOut"], [30, 0.1, "easeInOut"], [90, -0.1, "easeInOut"], [120, 0]]
+          },
+          { "part": "bodyRig", "field": "translateY", "keys": [[0, 0, "easeInOut"], [60, -3.5, "easeInOut"], [120, 0]] }
+        ],
+        "cues": [],
+        "loop": true,
+        "state": "idle"
+      },
+      "celebrate": {
+        "doc": "Joyful hop and spin: unified mochi anticipation squash, buoyant 360° leap, and soft bouncy landing.",
+        "duration": 90,
+        "tracks": [
+          {
+            "part": "bodyRig",
+            "field": "translateY",
+            "keys": [
+              [0, 0, "easeOut"],
+              [12, 7, "cubic(0.2, 0.9, 0.35, 1)"],
+              [34, -22, "cubic(0.55, 0, 0.85, 0.55)"],
+              [56, 5, "springResponse(0.32, 0.58)"],
+              [90, 0]
+            ]
+          },
+          {
+            "part": "bodyRig",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [12, 1.13, "easeOut"],
+              [26, 0.89, "easeInOut"],
+              [48, 0.95, "easeOut"],
+              [56, 1.15, "springResponse(0.34, 0.58)"],
+              [90, 1]
+            ]
+          },
+          {
+            "part": "bodyRig",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [12, 0.86, "easeOut"],
+              [26, 1.13, "easeInOut"],
+              [48, 1.06, "easeOut"],
+              [56, 0.85, "springResponse(0.34, 0.58)"],
+              [90, 1]
+            ]
+          },
+          {
+            "part": "bodyRig",
+            "field": "rotate",
+            "keys": [[0, 0, "easeOut"], [12, -0.14, "cubic(0.25, 0.8, 0.3, 1)"], [54, 6.2832, "linear"], [90, 6.2832]]
+          },
+          {
+            "part": "leftEye",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [12, 1.18, "easeOut"],
+              [34, 1.2, "easeInOut"],
+              [56, 1.24, "springResponse(0.34, 0.62)"],
+              [90, 1]
+            ]
+          },
+          {
+            "part": "leftEye",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [12, 0.3, "easeOut"],
+              [34, 1.22, "easeInOut"],
+              [56, 0.34, "springResponse(0.34, 0.62)"],
+              [90, 1]
+            ]
+          },
+          {
+            "part": "rightEye",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [12, 1.18, "easeOut"],
+              [34, 1.2, "easeInOut"],
+              [56, 1.24, "springResponse(0.34, 0.62)"],
+              [90, 1]
+            ]
+          },
+          {
+            "part": "rightEye",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [12, 0.3, "easeOut"],
+              [34, 1.22, "easeInOut"],
+              [56, 0.34, "springResponse(0.34, 0.62)"],
+              [90, 1]
+            ]
+          }
+        ],
+        "cues": [{ "at": 56, "emit": "landed" }]
+      }
+    },
+    "events": {
+      "patHead": { "doc": "Orbi's head (top zone) was patted; host can trigger a happy reaction or timeline" },
+      "pokeLeft": { "doc": "Orbi's left side was poked; host can trigger a directional twist or look timeline" },
+      "pokeRight": { "doc": "Orbi's right side was poked; host can trigger a directional twist or look timeline" },
+      "tickleBelly": {
+        "doc": "Orbi's belly (bottom zone) was tickled; host can trigger celebrate or a giggle timeline"
+      }
+    },
+    "transitions": [
+      { "duration": 9, "easing": "springResponse(0.18, 0.72)", "to": "pressed" },
+      { "duration": 10, "easing": "springResponse(0.18, 0.64)", "to": "headPat" },
+      { "duration": 22, "easing": "springResponse(0.28, 0.44)", "to": "pokedLeft" },
+      { "duration": 22, "easing": "springResponse(0.28, 0.44)", "to": "pokedRight" },
+      { "duration": 10, "easing": "springResponse(0.18, 0.64)", "to": "bellyTickle" },
+      { "duration": 24, "easing": "springResponse(0.32, 0.58)", "from": "pressed" },
+      { "duration": 24, "easing": "springResponse(0.32, 0.56)", "from": "headPat" },
+      { "duration": 36, "easing": "springResponse(0.42, 0.4)", "from": "pokedLeft" },
+      { "duration": 36, "easing": "springResponse(0.42, 0.4)", "from": "pokedRight" },
+      { "duration": 24, "easing": "springResponse(0.32, 0.56)", "from": "bellyTickle" },
+      { "duration": 16, "easing": "springResponse(0.24, 0.56)", "to": "surprised" },
+      { "duration": 28, "easing": "easeInOut", "to": "sleepy" },
+      { "duration": 24, "easing": "springResponse(0.36, 0.68)" }
+    ]
+  }
+}
