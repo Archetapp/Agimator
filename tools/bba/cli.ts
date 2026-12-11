@@ -7,7 +7,7 @@ import { checkDocument, loadDocument } from "../../web/src/index.js";
 import { readAgimatorConfig, resolveWorkspaceRoot } from "../../studio/core/files.js";
 import { bundleText, readTheme, unknownTokens } from "./bundle-build.js";
 import { initWorkspace } from "./init.js";
-import { checkForUpdate, formatUpdateNotice, readInstalledVersion } from "./update-check.js";
+import { checkForUpdate, formatUpdateNotice, performSelfUpgrade, readInstalledVersion } from "./update-check.js";
 import { kotlinComponentSource } from "./codegen-kotlin-component.js";
 import { kotlinScene3DSource } from "./codegen-kotlin-scene3d.js";
 import { typescriptComponentSource } from "./codegen-ts-component.js";
@@ -425,7 +425,8 @@ const USAGE = `agimator <command> [options]
   mcp --list              List all MCP tools and their schemas
   mcp --call <tool> '<json>' [--out file.png]
                           Call one MCP tool directly from the shell
-  update                  Check npm for a newer Agimator release
+  update [--install]      Check npm for a newer Agimator release (pass --install to upgrade)
+  upgrade [--check]       Upgrade Agimator to the latest release in place
   --version, -v           Print the installed Agimator version
 
 Global flags:
@@ -457,7 +458,9 @@ function build(args: string[]): number {
 function launchStudio(args: string[]): void {
   const portIdx = args.indexOf("--port");
   const port = portIdx >= 0 && args[portIdx + 1] ? args[portIdx + 1]! : (process.env.BBA_EDITOR_PORT ?? "4142");
-  const serverEntry = join(PACKAGE_ROOT, "build/tools/bba/studio-server.js");
+  const watchMode = args.includes("--watch");
+  const devEntry = join(PACKAGE_ROOT, "build/tools/bba/studio-dev.js");
+  const serverEntry = watchMode && existsSync(devEntry) ? devEntry : join(PACKAGE_ROOT, "build/tools/bba/studio-server.js");
   if (!existsSync(serverEntry)) {
     console.error(`Studio server not built at ${serverEntry}. Run "npm run build" first.`);
     process.exit(1);
@@ -605,16 +608,34 @@ if (command === "--version" || command === "-v" || command === "version") {
   console.log(`agimator v${readInstalledVersion(PACKAGE_ROOT)}`);
   process.exit(0);
 } else if (command === "update" || command === "upgrade") {
-  void checkForUpdate(PACKAGE_ROOT, { force: true, timeoutMs: 6000 }).then((info) => {
+  const checkOnly = command === "update" ? !rest.includes("--install") && !rest.includes("--yes") : rest.includes("--check");
+  const force = rest.includes("--force");
+  void checkForUpdate(PACKAGE_ROOT, { force: true, timeoutMs: 6000 }).then(async (info) => {
     if (!info) {
       console.error("Could not reach npm registry to check for updates.");
       process.exit(1);
     }
-    if (info.updateAvailable) {
-      console.log(formatUpdateNotice(info));
-    } else {
+    if (!info.updateAvailable && !force) {
       console.log(`Agimator is up to date (v${info.current}).`);
+      process.exit(0);
     }
+    if (checkOnly) {
+      console.log(formatUpdateNotice(info));
+      process.exit(0);
+    }
+    if (info.installMode === "npx") {
+      console.log(`Agimator is running from npx cache (v${info.current} → v${info.latest}).`);
+      console.log(`Run: ${info.upgradeCommand}`);
+      process.exit(0);
+    }
+    console.log(`Upgrading Agimator (${info.current} → ${info.latest}) via "${info.upgradeCommand}"...`);
+    const result = await performSelfUpgrade(PACKAGE_ROOT);
+    if (!result.ok) {
+      console.error(`Upgrade failed:\n${result.error ?? "unknown error"}`);
+      process.exit(1);
+    }
+    const nextVersion = readInstalledVersion(PACKAGE_ROOT);
+    console.log(`Agimator updated to v${nextVersion}.`);
     process.exit(0);
   });
 } else if (command === "mcp" && (rest[0] === "--call" || rest[0] === "--list")) {

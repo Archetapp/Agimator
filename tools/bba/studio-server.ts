@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,7 +23,15 @@ import { formatDocumentText } from "./format.js";
 import { AgentChat, sanitizeAttachments, type ChatAttachment } from "./agent-chat.js";
 import { captureLiveApp, discoverHostDevices, LiveClientRegistry, type LiveCaptureReport } from "./live-app.js";
 import { isProviderId, type AuthMethod } from "./provider-auth.js";
-import { checkForUpdate, formatUpdateNotice, type UpdateInfo } from "./update-check.js";
+import {
+  checkForUpdate,
+  detectInstallMode,
+  formatUpdateNotice,
+  performSelfUpgrade,
+  readInstalledVersion,
+  respawnSpecFor,
+  type UpdateInfo,
+} from "./update-check.js";
 import { createMcpHttpController } from "./mcp-http.js";
 import { submitFeedbackReport } from "./mcp-tools.js";
 
@@ -40,6 +48,11 @@ const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../.."
 const ROOT = resolveWorkspaceRoot(PACKAGE_ROOT);
 const CLI = join(PACKAGE_ROOT, "build/tools/bba/cli.js");
 const PORT = Number(process.env.BBA_EDITOR_PORT ?? 4142);
+const SERVER_BOOT_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const PACKAGE_VERSION = readInstalledVersion(PACKAGE_ROOT);
+const INSTALL_MODE = detectInstallMode(PACKAGE_ROOT);
+const DEV_RELOAD = process.env.AGIMATOR_DEV_RELOAD === "1";
+let upgrading = false;
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -147,6 +160,10 @@ function changed(names: string[], source: string): Record<string, WorkspaceDocum
 
 function snapshot(): unknown {
   return {
+    version: PACKAGE_VERSION,
+    bootId: SERVER_BOOT_ID,
+    installMode: INSTALL_MODE,
+    devReload: DEV_RELOAD,
     documents: workspace.names().map((name) => workspace.get(name)),
     theme: workspace.theme,
     commands: registry.list().map(({ run: _run, ...spec }) => spec),
@@ -345,7 +362,99 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     liveClients.add(request, response, { animations: workspace.names() });
     return;
   }
-  if (path === "/api/events" && method === "GET") return stream(request, response, editors, status());
+  if (path === "/api/events" && method === "GET") {
+    return stream(request, response, editors, {
+      ...status(),
+      version: PACKAGE_VERSION,
+      bootId: SERVER_BOOT_ID,
+      installMode: INSTALL_MODE,
+      devReload: DEV_RELOAD,
+    });
+  }
+  if (path === "/api/update/check" && method === "POST") {
+    const info = await checkForUpdate(PACKAGE_ROOT, { force: true, timeoutMs: 6000 });
+    if (info) {
+      latestUpdate = info;
+      if (info.updateAvailable) event(editors, "update", info);
+    }
+    return send(response, 200, { version: PACKAGE_VERSION, installMode: INSTALL_MODE, update: info });
+  }
+  if (path === "/api/update/apply" && method === "POST") {
+    let body: { force?: boolean } = {};
+    try {
+      const raw = await readBody(request);
+      if (raw.trim()) body = JSON.parse(raw) as typeof body;
+    } catch {
+      return send(response, 400, { error: "Not JSON" });
+    }
+    const unsaved = dirty();
+    if (unsaved.length > 0 && !body.force) {
+      return send(response, 409, {
+        ok: false,
+        error: "Save unsaved changes before updating the bridge",
+        dirty: unsaved,
+      });
+    }
+    if (upgrading) {
+      return send(response, 409, { ok: false, error: "An update is already in progress" });
+    }
+    upgrading = true;
+    const result = await performSelfUpgrade(PACKAGE_ROOT);
+    if (!result.ok) {
+      upgrading = false;
+      return send(response, 500, {
+        ok: false,
+        mode: result.mode,
+        command: result.command,
+        error: result.error ?? "Update failed",
+      });
+    }
+    if (DEV_RELOAD && result.mode === "repo") {
+      upgrading = false;
+      event(editors, "reload", { file: "main.js", cssOnly: false, ts: Date.now() });
+      return send(response, 200, {
+        ok: true,
+        restarting: false,
+        rebuilt: true,
+        mode: result.mode,
+        command: result.command,
+        from: PACKAGE_VERSION,
+        to: readInstalledVersion(PACKAGE_ROOT),
+      });
+    }
+    const spec = respawnSpecFor(result.mode, PACKAGE_ROOT, ROOT, PORT);
+    const nextVersion = latestUpdate?.latest ?? readInstalledVersion(PACKAGE_ROOT);
+    send(response, 200, {
+      ok: true,
+      restarting: true,
+      mode: result.mode,
+      command: result.command,
+      from: PACKAGE_VERSION,
+      to: nextVersion,
+    });
+    setTimeout(() => {
+      for (const client of editors) {
+        try {
+          client.end();
+        } catch {
+          // ignore closed SSE clients
+        }
+      }
+      server.close(() => {
+        const child = spawn(spec.command, spec.args, {
+          cwd: spec.cwd,
+          detached: true,
+          stdio: "inherit",
+          env: { ...process.env, AGIMATOR_ROOT: ROOT, BBA_EDITOR_PORT: String(PORT) },
+        });
+        child.unref();
+        process.exit(0);
+      });
+      // Safety exit in case keep-alive sockets linger
+      setTimeout(() => process.exit(0), 2000).unref();
+    }, 120);
+    return;
+  }
   if (path === "/api/live/status" && method === "GET") {
     const clients = liveClients.list();
     if (url.searchParams.get("discover") === "1") {
@@ -751,8 +860,36 @@ server.on("error", (error: NodeJS.ErrnoException) => {
   process.exit(1);
 });
 
+const assetWatchers: FSWatcher[] = [];
+if (DEV_RELOAD) {
+  const debounce = new Map<string, NodeJS.Timeout>();
+  const watchTarget = (dir: string, files: Set<string>) => {
+    if (!existsSync(dir)) return;
+    try {
+      const watcher = watch(dir, (_eventType, filename) => {
+        if (!filename || !files.has(String(filename))) return;
+        const name = String(filename);
+        const existing = debounce.get(name);
+        if (existing) clearTimeout(existing);
+        debounce.set(
+          name,
+          setTimeout(() => {
+            debounce.delete(name);
+            event(editors, "reload", { file: name, cssOnly: name.endsWith(".css"), ts: Date.now() });
+          }, 80),
+        );
+      });
+      assetWatchers.push(watcher);
+    } catch {
+      // ignore unsupported fs.watch platforms
+    }
+  };
+  watchTarget(join(PACKAGE_ROOT, "studio/app/build"), new Set(["main.js"]));
+  watchTarget(join(PACKAGE_ROOT, "studio/app"), new Set(["style.css", "dock.css", "index.html"]));
+}
+
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`Agimator Studio bridge ready on http://127.0.0.1:${PORT}/`);
+  console.log(`Agimator Studio bridge v${PACKAGE_VERSION} ready on http://127.0.0.1:${PORT}/${DEV_RELOAD ? " (live reload on)" : ""}`);
   console.log(`  Open hosted: https://agimator.com/studio?bridge=http://127.0.0.1:${PORT}`);
   console.log(`  Open local:  http://127.0.0.1:${PORT}/  (devices listen at /live, HTTP MCP at /mcp)`);
   void checkForUpdate(PACKAGE_ROOT).then((info) => {

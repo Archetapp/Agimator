@@ -7,7 +7,7 @@ import { Icon } from "./icons.js";
 import { STUDIO_SHORTCUT_GROUPS } from "./keyboard.js";
 import { activeDuration, seekFrame, stepFrame, togglePlay } from "./playback.js";
 import type { SharePayload } from "./share-link.js";
-import { connectBridge, copyTextToClipboard, createShareLink, disconnectBridge, exportDocument, openPalette, redo, resetSandbox, save, select, switchArea, toast, undo, update, updateDock, useStudio, type Area, type MenuItem } from "./store.js";
+import { applyBridgeUpdate, checkBridgeUpdate, connectBridge, copyTextToClipboard, createShareLink, disconnectBridge, exportDocument, openPalette, redo, resetSandbox, save, select, switchArea, toast, undo, update, updateDock, useStudio, type Area, type MenuItem } from "./store.js";
 
 const AREAS: Array<{ area: Area; label: string; shortcut: string }> = [
   { area: "components", label: "Components", shortcut: "1" },
@@ -90,7 +90,7 @@ function formatTime(frame: number, fps = 60): string {
 }
 
 function BridgeMenu(): ReactElement | null {
-  const { connection } = useStudio();
+  const { connection, bridgeVersion, bridgeUpdating, updateInfo } = useStudio();
   const [open, setOpen] = useState(false);
   const [urlInput, setUrlInput] = useState(connection.url || "http://127.0.0.1:4142");
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -147,7 +147,7 @@ function BridgeMenu(): ReactElement | null {
       {open ? (
         <div className="export-pop bridge-pop" role="dialog" aria-label="Connect local repo and MCP">
           <div className="export-section">
-            {isConnected ? "Local Repo Bridge · Connected" : "Browser Sandbox · Connect Local Repo"}
+            {isConnected ? `Local Repo Bridge · Connected${bridgeVersion ? ` (v${bridgeVersion})` : ""}` : "Browser Sandbox · Connect Local Repo"}
           </div>
           <p className="bridge-copy">
             {isConnected
@@ -155,18 +155,44 @@ function BridgeMenu(): ReactElement | null {
               : "You are editing in a browser sandbox (saved to localStorage). Run the bridge in your project to sync files & MCP agents:"}
           </p>
           <div className="bridge-cmd">
-            <code>npx agimator studio</code>
+            <code>npx -y agimator@latest studio</code>
             <button
               type="button"
               className="bridge-mini"
               onClick={() => {
-                void navigator.clipboard?.writeText("npx agimator studio");
-                toast("Copied npx agimator studio");
+                void navigator.clipboard?.writeText("npx -y agimator@latest studio");
+                toast("Copied npx -y agimator@latest studio");
               }}
             >
               Copy
             </button>
           </div>
+          {isConnected ? (
+            <div className="bridge-cmd" style={{ justifyContent: "space-between" }}>
+              <span>{updateInfo?.updateAvailable ? `Update ready: v${updateInfo.latest}` : `Bridge v${bridgeVersion ?? "local"}`}</span>
+              {updateInfo?.updateAvailable ? (
+                <button
+                  type="button"
+                  className="bridge-mini"
+                  disabled={bridgeUpdating}
+                  onClick={() => {
+                    setOpen(false);
+                    void applyBridgeUpdate();
+                  }}
+                >
+                  {bridgeUpdating ? "Updating…" : "Update & Restart"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="bridge-mini"
+                  onClick={() => void checkBridgeUpdate()}
+                >
+                  Check updates
+                </button>
+              )}
+            </div>
+          ) : null}
           <form
             className="bridge-form"
             onSubmit={(e) => {
@@ -625,7 +651,7 @@ function ExportMenu({ docName }: { docName: string | null }): ReactElement {
 
 /** The top studio bar: breadcrumb, save status, playback transport, ⌘K command bar, undo/redo, JSON source, Export, and Agent dock. */
 export function Toolbar(): ReactElement {
-  const { area, selection, documents, status, appearance, frame, playing, loop, dock, sourceOpen, componentBottomTab, updateInfo } = useStudio();
+  const { area, selection, documents, status, appearance, frame, playing, loop, dock, sourceOpen, componentBottomTab, updateInfo, bridgeUpdating } = useStudio();
   const document = selection.doc ? documents[selection.doc] : undefined;
   const areaLabel =
     area === "components"
@@ -767,15 +793,18 @@ export function Toolbar(): ReactElement {
           <button
             type="button"
             className="icon-button wide"
-            title={`Agimator ${updateInfo.latest} is available (installed: ${updateInfo.current}). Click to copy upgrade command.`}
+            disabled={bridgeUpdating}
+            title={
+              bridgeUpdating
+                ? "Updating and restarting local Agimator bridge…"
+                : `${updateInfo.bridgeMismatch ? "Hosted Studio is newer than your local bridge" : `Agimator ${updateInfo.latest} is available`} (running v${updateInfo.current}). Click to update & restart.`
+            }
             onClick={() => {
-              const cmd = updateInfo.upgradeCommand ?? "npx agimator@latest studio";
-              void navigator.clipboard?.writeText(cmd);
-              toast(`Copied "${cmd}" (v${updateInfo.current} → v${updateInfo.latest})`);
+              void applyBridgeUpdate();
             }}
           >
             <span className="bridge-dot" />
-            <span>v{updateInfo.latest}</span>
+            <span>{bridgeUpdating ? "Updating…" : `Update v${updateInfo.latest}`}</span>
           </button>
         ) : null}
 

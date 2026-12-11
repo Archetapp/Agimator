@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import packageJson from "../../package.json" with { type: "json" };
 import { checkDocument, checkTheme, type Appearance, type Theme } from "../../web/src/index.js";
 import { findPart, isObject, Workspace, type AgentWidget, type ArgSpec, type Json, type JsonObject, type StagedSummary, type WorkspaceDocument } from "../core/index.js";
 import { agentBriefForDocument, agentBriefForWorkspace } from "../../tools/bba/agent-export.js";
@@ -30,12 +31,17 @@ export interface BridgeConnection {
   error: string | null;
 }
 
+export const STUDIO_UI_VERSION: string = String((packageJson as { version?: string }).version ?? "0.0.0");
+
 export interface StudioUpdateInfo {
   current: string;
   latest: string;
   updateAvailable: boolean;
   releaseUrl?: string;
   upgradeCommand?: string;
+  installMode?: "repo" | "npx" | "global" | "local";
+  /** True when hosted Studio UI is newer than the connected local bridge. */
+  bridgeMismatch?: boolean;
 }
 
 /** A command as the server describes it (everything but `run`). */
@@ -219,6 +225,8 @@ export interface ComponentTriggerRun {
 export interface StudioState {
   loaded: boolean;
   connection: BridgeConnection;
+  bridgeVersion: string | null;
+  bridgeUpdating: boolean;
   updateInfo: StudioUpdateInfo | null;
   documents: Record<string, WorkspaceDocument>;
   theme: Theme | null;
@@ -483,7 +491,34 @@ function readInitialBridgeUrl(): string {
 
 let apiBase = "";
 let activeEvents: EventSource | null = null;
+let lastBootId: string | null = null;
 let sandbox: BrowserSandbox | null = null;
+
+function isNewerSemver(latest: string, current: string): boolean {
+  if (!latest || !current || latest.includes("-")) return false;
+  const parse = (v: string) => v.replace(/^v/, "").split("-")[0]!.split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const a = parse(latest);
+  const b = parse(current);
+  for (let i = 0; i < 3; i += 1) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  }
+  return false;
+}
+
+function hotSwapStylesheet(filename: string): void {
+  if (typeof document === "undefined") return;
+  const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
+  let matched = false;
+  for (const link of links) {
+    const rawHref = link.getAttribute("href") ?? "";
+    const base = rawHref.split("?")[0] ?? "";
+    if (base.endsWith(filename)) {
+      link.href = `${base}?v=${Date.now()}`;
+      matched = true;
+    }
+  }
+  if (!matched && typeof window !== "undefined") window.location.reload();
+}
 
 function getSandbox(): BrowserSandbox {
   sandbox ??= new BrowserSandbox();
@@ -501,6 +536,8 @@ const initialBridgeUrl = readInitialBridgeUrl();
 let state: StudioState = {
   loaded: false,
   connection: { mode: "local-server", url: initialBridgeUrl, connecting: true, error: null },
+  bridgeVersion: null,
+  bridgeUpdating: false,
   updateInfo: null,
   documents: {},
   theme: null,
@@ -1002,21 +1039,43 @@ async function post(path: string, body?: unknown): Promise<{ ok: boolean; json: 
 }
 
 type WorkspaceSnapshot = Status & {
+  version?: string;
+  bootId?: string;
+  installMode?: "repo" | "npx" | "global" | "local";
+  devReload?: boolean;
   documents: WorkspaceDocument[];
   theme: JsonObject | null;
   commands: CommandSpec[];
   update?: StudioUpdateInfo | null;
 };
 
+function resolveEffectiveUpdate(snapshot: WorkspaceSnapshot): StudioUpdateInfo | null {
+  if (snapshot.update?.updateAvailable) return snapshot.update;
+  if (snapshot.version && isNewerSemver(STUDIO_UI_VERSION, snapshot.version)) {
+    return {
+      current: snapshot.version,
+      latest: STUDIO_UI_VERSION,
+      updateAvailable: true,
+      upgradeCommand: "npx -y agimator@latest studio",
+      ...(snapshot.installMode ? { installMode: snapshot.installMode } : {}),
+      bridgeMismatch: true,
+    };
+  }
+  return null;
+}
+
 function applyLoadedSnapshot(snapshot: WorkspaceSnapshot, connection: BridgeConnection): void {
   const documents = Object.fromEntries(snapshot.documents.map((document) => [document.name, document]));
   const theme = snapshot.theme ? (checkTheme(snapshot.theme).theme ?? null) : null;
   const restored = resolveRestoredView(state, documents);
   const restoredDoc = restored.selection.doc ? documents[restored.selection.doc] : undefined;
+  if (snapshot.bootId) lastBootId = snapshot.bootId;
   update({
     loaded: true,
     connection,
-    updateInfo: snapshot.update?.updateAvailable ? snapshot.update : null,
+    bridgeVersion: snapshot.version ?? null,
+    bridgeUpdating: false,
+    updateInfo: resolveEffectiveUpdate(snapshot),
     documents,
     theme,
     themeRaw: snapshot.theme,
@@ -1038,6 +1097,46 @@ function attachEvents(): void {
   detachEvents();
   const events = new EventSource(apiUrl("/api/events"));
   activeEvents = events;
+  events.addEventListener("hello", (message) => {
+    try {
+      const payload = JSON.parse((message as MessageEvent<string>).data) as {
+        bootId?: string;
+        version?: string;
+        devReload?: boolean;
+      };
+      if (payload.version && payload.version !== state.bridgeVersion) {
+        update({ bridgeVersion: payload.version });
+      }
+      if (payload.bootId) {
+        const restarted = lastBootId !== null && lastBootId !== payload.bootId;
+        lastBootId = payload.bootId;
+        if (restarted) {
+          if (state.connection.mode === "local-server" && typeof window !== "undefined") {
+            window.location.reload();
+            return;
+          }
+          update({ bridgeUpdating: false });
+          void load();
+          toast(`Reconnected to Agimator bridge${payload.version ? ` v${payload.version}` : ""}`);
+        }
+      }
+    } catch {
+      // ignore malformed hello payload
+    }
+  });
+  events.addEventListener("reload", (message) => {
+    if (state.connection.mode !== "local-server") return;
+    try {
+      const payload = JSON.parse((message as MessageEvent<string>).data) as { file?: string; cssOnly?: boolean };
+      if (payload.cssOnly && payload.file) {
+        hotSwapStylesheet(payload.file);
+        return;
+      }
+    } catch {
+      // fall through to full reload
+    }
+    if (typeof window !== "undefined") window.location.reload();
+  });
   events.addEventListener("chat", (message) => chatEvent(JSON.parse((message as MessageEvent<string>).data) as { type: string } & Record<string, unknown>));
   events.addEventListener("providers", (message) => {
     const payload = JSON.parse((message as MessageEvent<string>).data) as ProviderPayload;
@@ -1101,9 +1200,99 @@ function enterSandboxMode(bridgeUrl: string, error: string | null = null): void 
   applyLoadedSnapshot(snap, { mode: "sandbox", url: bridgeUrl, connecting: false, error });
   updateDock({
     available: false,
-    reason: 'Running in Browser Sandbox. Run `npx agimator studio` and connect the local bridge to sync your repo & MCP agents.',
+    reason: 'Running in Browser Sandbox. Run `npx -y agimator@latest studio` and connect the local bridge to sync your repo & MCP agents.',
     providersLoading: false,
   });
+}
+
+/** Forces a fresh npm update check against the connected local bridge. */
+export async function checkBridgeUpdate(): Promise<StudioUpdateInfo | null> {
+  if (state.connection.mode === "sandbox") return null;
+  try {
+    const { ok, json } = await post("/api/update/check");
+    if (!ok) return null;
+    const info = (json.update ?? null) as StudioUpdateInfo | null;
+    const version = typeof json.version === "string" ? json.version : state.bridgeVersion;
+    const effective =
+      info?.updateAvailable
+        ? info
+        : version && isNewerSemver(STUDIO_UI_VERSION, version)
+          ? { current: version, latest: STUDIO_UI_VERSION, updateAvailable: true, upgradeCommand: "npx -y agimator@latest studio", bridgeMismatch: true }
+          : null;
+    update({ bridgeVersion: version, updateInfo: effective });
+    if (!effective) toast(`Agimator bridge is up to date${version ? ` (v${version})` : ""}`);
+    return effective;
+  } catch {
+    return null;
+  }
+}
+
+/** Upgrades and restarts the connected local Agimator bridge in place, then reconnects automatically. */
+export async function applyBridgeUpdate(options: { force?: boolean } = {}): Promise<boolean> {
+  if (state.connection.mode === "sandbox" || state.bridgeUpdating) return false;
+  const fallbackCmd = state.updateInfo?.upgradeCommand ?? "npx -y agimator@latest studio";
+  const previousBootId = lastBootId;
+  const targetVersion = state.updateInfo?.latest ?? null;
+  update({ bridgeUpdating: true });
+  try {
+    const response = await fetch(apiUrl("/api/update/apply"), {
+      method: "POST",
+      cache: "no-store",
+      body: JSON.stringify({ force: options.force === true }),
+    });
+    const json = (await response.json().catch(() => ({}))) as {
+      ok?: boolean;
+      restarting?: boolean;
+      rebuilt?: boolean;
+      error?: string;
+      dirty?: string[];
+      command?: string;
+      to?: string | null;
+    };
+    if (response.status === 409 && Array.isArray(json.dirty) && json.dirty.length > 0) {
+      update({ bridgeUpdating: false });
+      toast(`Save unsaved changes (⌘S) before updating (${json.dirty.join(", ")})`, "error");
+      return false;
+    }
+    if (!response.ok || !json.ok) {
+      update({ bridgeUpdating: false });
+      const cmd = json.command || fallbackCmd;
+      void copyTextToClipboard(cmd);
+      toast(`${json.error ?? "Could not auto-update bridge"} — copied "${cmd}"`, "error");
+      return false;
+    }
+    if (json.rebuilt && !json.restarting) {
+      update({ bridgeUpdating: false });
+      toast("Rebuilt Studio — reloading…");
+      return true;
+    }
+    toast(`Updating bridge${targetVersion ? ` to v${targetVersion}` : ""} & restarting…`);
+    // Poll until the newly spawned bridge answers with a fresh bootId (up to 30s)
+    const base = apiBase;
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 600));
+      const snap = await fetchWorkspaceSnapshot(base, 1500);
+      if (snap && (!previousBootId || snap.bootId !== previousBootId)) {
+        if (state.connection.mode === "local-server" && typeof window !== "undefined") {
+          window.location.reload();
+          return true;
+        }
+        applyLoadedSnapshot(snap, { ...state.connection, connecting: false, error: null });
+        attachEvents();
+        toast(`Agimator bridge updated${snap.version ? ` to v${snap.version}` : ""}`);
+        return true;
+      }
+    }
+    update({ bridgeUpdating: false });
+    toast("Bridge is still restarting — refresh in a moment if it doesn't reconnect.", "error");
+    return false;
+  } catch (error) {
+    update({ bridgeUpdating: false });
+    void copyTextToClipboard(fallbackCmd);
+    toast(`Update failed: ${(error as Error).message} — copied "${fallbackCmd}"`, "error");
+    return false;
+  }
 }
 
 /** Loads the workspace: checks `#share=` playground links first, then local server, loopback bridge, or Browser Sandbox. */

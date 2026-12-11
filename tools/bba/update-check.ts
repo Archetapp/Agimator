@@ -1,6 +1,13 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+
+/** How the currently running Agimator package was installed/launched. */
+export type InstallMode = "repo" | "npx" | "global" | "local";
 
 export interface UpdateInfo {
   current: string;
@@ -8,6 +15,21 @@ export interface UpdateInfo {
   updateAvailable: boolean;
   releaseUrl: string;
   upgradeCommand: string;
+  installMode: InstallMode;
+}
+
+export interface UpgradeResult {
+  ok: boolean;
+  mode: InstallMode;
+  command: string;
+  output: string;
+  error?: string;
+}
+
+export interface RespawnSpec {
+  command: string;
+  args: string[];
+  cwd: string;
 }
 
 const REGISTRY_URL = "https://registry.npmjs.org/agimator/latest";
@@ -46,6 +68,116 @@ function writeCache(latest: string): void {
   } catch {
     // ignore permission/readonly errors
   }
+}
+
+/** Clears the local npm update-check cache so the next check fetches fresh metadata. */
+export function clearUpdateCache(): void {
+  try {
+    rmSync(cachePath(), { force: true });
+  } catch {
+    // ignore permission errors
+  }
+}
+
+/** Detects whether Agimator is running from a git checkout, npx cache, project node_modules, or global install. */
+export function detectInstallMode(packageRoot: string): InstallMode {
+  const abs = resolve(packageRoot);
+  if (existsSync(join(abs, ".git")) && existsSync(join(abs, "studio/app/main.tsx"))) {
+    return "repo";
+  }
+  if (/[\\/]_npx[\\/]/.test(abs)) {
+    return "npx";
+  }
+  if (/[\\/]node_modules[\\/]agimator$/.test(abs) && existsSync(resolve(abs, "../../package.json"))) {
+    return "local";
+  }
+  return "global";
+}
+
+/** Human-readable CLI upgrade command appropriate for the install mode. */
+export function upgradeCommandFor(mode: InstallMode): string {
+  switch (mode) {
+    case "repo":
+      return "npm run build && npm run studio:build";
+    case "npx":
+      return "npx -y agimator@latest studio";
+    case "local":
+      return "npm install agimator@latest";
+    case "global":
+      return "npm install -g agimator@latest";
+  }
+}
+
+function npmCommand(): string {
+  return process.platform === "win32" ? "npm.cmd" : "npm";
+}
+
+function npxCommand(): string {
+  return process.platform === "win32" ? "npx.cmd" : "npx";
+}
+
+/**
+ * Runs the in-place upgrade/rebuild step appropriate for `packageRoot`'s install mode.
+ * For `"npx"`, no pre-install step is needed — the caller respawns `npx -y agimator@latest studio`.
+ */
+export async function performSelfUpgrade(
+  packageRoot: string,
+  options: { timeoutMs?: number } = {},
+): Promise<UpgradeResult> {
+  const abs = resolve(packageRoot);
+  const mode = detectInstallMode(abs);
+  const commandText = upgradeCommandFor(mode);
+  const timeout = options.timeoutMs ?? 120_000;
+
+  if (mode === "npx") {
+    clearUpdateCache();
+    return { ok: true, mode, command: commandText, output: "Ready to launch latest via npx." };
+  }
+
+  try {
+    if (mode === "repo") {
+      const r1 = await execFileAsync(npmCommand(), ["run", "build"], { cwd: abs, timeout, maxBuffer: 8 * 1024 * 1024 });
+      const r2 = await execFileAsync(npmCommand(), ["run", "studio:build"], { cwd: abs, timeout, maxBuffer: 8 * 1024 * 1024 });
+      clearUpdateCache();
+      return { ok: true, mode, command: commandText, output: `${r1.stdout}${r2.stdout}`.trim() };
+    }
+    if (mode === "local") {
+      const projectDir = resolve(abs, "../..");
+      const r = await execFileAsync(npmCommand(), ["install", "agimator@latest"], { cwd: projectDir, timeout, maxBuffer: 8 * 1024 * 1024 });
+      clearUpdateCache();
+      return { ok: true, mode, command: commandText, output: r.stdout.trim() };
+    }
+    const r = await execFileAsync(npmCommand(), ["install", "-g", "agimator@latest"], { cwd: abs, timeout, maxBuffer: 8 * 1024 * 1024 });
+    clearUpdateCache();
+    return { ok: true, mode, command: commandText, output: r.stdout.trim() };
+  } catch (error) {
+    const err = error as Error & { stderr?: string; stdout?: string };
+    const details = (err.stderr || err.stdout || err.message || String(error)).trim();
+    return { ok: false, mode, command: commandText, output: (err.stdout ?? "").trim(), error: details };
+  }
+}
+
+/** Computes the command/args to respawn Studio on the same port & workspace after an upgrade. */
+export function respawnSpecFor(
+  mode: InstallMode,
+  packageRoot: string,
+  workspaceRoot: string,
+  port: number,
+): RespawnSpec {
+  const abs = resolve(packageRoot);
+  if (mode === "npx") {
+    return {
+      command: npxCommand(),
+      args: ["-y", "agimator@latest", "studio", "--port", String(port), "--root", workspaceRoot],
+      cwd: workspaceRoot,
+    };
+  }
+  const serverEntry = join(abs, "build/tools/bba/studio-server.js");
+  return {
+    command: process.execPath,
+    args: [serverEntry],
+    cwd: workspaceRoot,
+  };
 }
 
 export function readInstalledVersion(packageRoot: string): string {
@@ -94,6 +226,8 @@ export async function checkForUpdate(
 ): Promise<UpdateInfo | null> {
   if (!options.force && updateCheckDisabled()) return null;
   const current = readInstalledVersion(packageRoot);
+  const installMode = detectInstallMode(packageRoot);
+  const upgradeCommand = upgradeCommandFor(installMode);
 
   if (!options.force) {
     const cached = readCache();
@@ -103,7 +237,8 @@ export async function checkForUpdate(
         latest: cached.latest,
         updateAvailable: isNewerVersion(cached.latest, current),
         releaseUrl: RELEASE_URL,
-        upgradeCommand: "npx agimator@latest studio",
+        upgradeCommand,
+        installMode,
       };
     }
   }
@@ -123,7 +258,8 @@ export async function checkForUpdate(
       latest,
       updateAvailable: isNewerVersion(latest, current),
       releaseUrl: RELEASE_URL,
-      upgradeCommand: "npx agimator@latest studio",
+      upgradeCommand,
+      installMode,
     };
   } catch {
     return null;
@@ -133,7 +269,7 @@ export async function checkForUpdate(
 export function formatUpdateNotice(info: UpdateInfo): string {
   return [
     `Update available: agimator ${info.current} → ${info.latest}`,
-    `  Upgrade: npm install agimator@latest  (or npx agimator@latest studio)`,
+    `  Upgrade: ${info.upgradeCommand}  (or agimator upgrade)`,
     `  Notes:   ${info.releaseUrl}`,
   ].join("\n");
 }
