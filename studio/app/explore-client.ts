@@ -1,7 +1,16 @@
-import type { Appearance } from "../../web/src/index.js";
+import {
+  checkTheme,
+  evaluateScene3DState,
+  loadDocument,
+  prepareScene3D,
+  Scene3DWebRenderer,
+  themeColorResolver,
+  type Appearance,
+} from "../../web/src/index.js";
 import type { JsonObject } from "../core/index.js";
 import {
   CONFETTI_BURST_RAW,
+  createBookTextures,
   DEMO_THEME_RAW,
   HARDCOVER_BOOK_RAW,
   HERO_MEDALLION_RAW,
@@ -161,9 +170,55 @@ function persistRecentPublished(items: ExploreFeedItem[]): void {
   }
 }
 
+function renderScene3DWebGLDataUrl(payload: SharePayload): string | null {
+  if (typeof document === "undefined") return null;
+  const rawDoc = (payload.doc as unknown as { raw?: Record<string, unknown> } | undefined)?.raw;
+  if (!rawDoc || !rawDoc.scene3d) return null;
+  try {
+    const doc = loadDocument(JSON.stringify(rawDoc));
+    if (!doc.scene3d) return null;
+    const appearance: Appearance = payload.appearance === "light" ? "light" : "dark";
+    const theme = payload.theme ? (checkTheme(JSON.stringify(payload.theme)).theme ?? doc.theme) : doc.theme;
+    const resolveColor = theme ? themeColorResolver(theme, appearance) : undefined;
+    const bookTextures = doc.name === "agimatorFieldGuide" ? createBookTextures() : null;
+    const scene = prepareScene3D(doc.scene3d, {}, {
+      resolveColor,
+      colorSlots: bookTextures ? { clothColor: bookTextures.clothColor } : undefined,
+      defaultParams: doc.params,
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 400;
+    // Acquire context with preserveDrawingBuffer so toDataURL captures the rendered frame reliably
+    const gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
+    if (!gl) return null;
+    const renderer = new Scene3DWebRenderer(canvas, scene);
+    if (bookTextures) {
+      renderer.setSlotColor("clothColor", bookTextures.clothColor);
+      renderer.setSlotTexture("frontCover", bookTextures.frontCover);
+      renderer.setSlotTexture("spine", bookTextures.spine);
+      renderer.setSlotTexture("rightPage", bookTextures.rightPage);
+      renderer.setSlotTexture("leftPage", bookTextures.leftPage);
+    }
+    const stateName = payload.state && scene.states[payload.state] ? payload.state : scene.initialState;
+    const pose = evaluateScene3DState(scene, stateName);
+    renderer.render(pose, { timeSec: 0.35 });
+    const dataUrl = canvas.toDataURL("image/png");
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return dataUrl && dataUrl.length > 100 ? dataUrl : null;
+  } catch {
+    return null;
+  }
+}
+
 export function renderStagePreviewDataUrl(payload: SharePayload, cacheKey?: string): string | null {
   if (cacheKey && previewSvgCache.has(cacheKey)) {
     return previewSvgCache.get(cacheKey)!;
+  }
+  const webglThumb = renderScene3DWebGLDataUrl(payload);
+  if (webglThumb) {
+    if (cacheKey) previewSvgCache.set(cacheKey, webglThumb);
+    return webglThumb;
   }
   try {
     const svg = renderShareOgSvg(payload, { stageOnly: true, rasterScale: 0.45 });
