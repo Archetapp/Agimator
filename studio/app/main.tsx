@@ -56,7 +56,7 @@ function App(): ReactElement {
       <ShortcutsModal />
       <ContextMenu />
       <datalist id="bba-tokens">
-        {theme ? [...Object.keys(theme.colors), ...Object.keys(theme.textStyles)].map((token) => <option key={token} value={`token:${token}`} />) : null}
+        {theme ? [...Object.keys(theme.colors ?? {}), ...Object.keys(theme.textStyles ?? {})].map((token) => <option key={token} value={`token:${token}`} />) : null}
       </datalist>
       {message ? (
         <div className={`toast ${message.kind}`} onClick={() => update({ toast: null })}>

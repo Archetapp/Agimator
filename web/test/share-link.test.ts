@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { JsonObject } from "../../studio/core/index.js";
+import { checkTheme, themeTextStyle } from "../src/index.js";
 import {
   buildShareUrl,
   decodeSharePayload,
@@ -83,4 +84,33 @@ test("shareable Studio links extract from ?share= query fallback and reject corr
     doc: { name: "broken", kind: "component", raw: { agim: 0, name: "broken", component: { parts: { Bad_Name: { type: "nope" } } } } },
   });
   await assert.rejects(() => decodeSharePayload(badDocToken), /failed validation/);
+});
+
+test("checkTheme normalizes legacy pruned share themes missing fonts and textStyles", () => {
+  const legacyPrunedTheme = {
+    name: "agimator",
+    bbaTheme: 0,
+    appearances: ["light", "dark"],
+    colors: {
+      "shared.text.navy": { light: "#17213a", dark: "#f7f7f7" },
+    },
+  };
+  const checked = checkTheme(legacyPrunedTheme);
+  assert.deepEqual(checked.issues, []);
+  assert.ok(checked.theme);
+  assert.deepEqual(checked.theme!.fonts, {});
+  assert.deepEqual(checked.theme!.textStyles, {});
+  assert.deepEqual(Object.keys(checked.theme!.textStyles), []);
+  assert.equal(themeTextStyle(checked.theme!, "shared.body.regular", "web"), undefined);
+
+  const orbiRaw = JSON.parse(readFileSync(join(ROOT, "components/orbi.agim"), "utf8")) as JsonObject;
+  const themeRaw = JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8")) as JsonObject;
+  const pruned = pruneThemeForDocument(orbiRaw, themeRaw);
+  assert.ok(pruned);
+  assert.deepEqual(pruned!.fonts, {});
+  assert.deepEqual(pruned!.textStyles, {});
+  const checkedPruned = checkTheme(pruned);
+  assert.deepEqual(checkedPruned.issues, []);
+  assert.deepEqual(checkedPruned.theme!.fonts, {});
+  assert.deepEqual(checkedPruned.theme!.textStyles, {});
 });

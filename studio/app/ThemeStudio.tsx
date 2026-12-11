@@ -386,7 +386,8 @@ export function ThemeCanvas(): ReactElement {
     if (themeSection === "colors") {
       if (theme.colors[name]) return toast(`Color "${name}" already exists`, "error");
       const ok = await updateTheme((draft) => {
-        (draft.colors as JsonObject)[name] = { light: newLight, dark: newDark };
+        const colors = isObject(draft.colors) ? draft.colors : (draft.colors = {});
+        colors[name] = { light: newLight, dark: newDark };
       }, `Add color ${name}`);
       if (ok) {
         setCreating(false);
@@ -397,7 +398,12 @@ export function ThemeCanvas(): ReactElement {
       if (theme.textStyles[name]) return toast(`Text style "${name}" already exists`, "error");
       const defaultFont = Object.keys(theme.fonts)[0] ?? "rounded";
       const ok = await updateTheme((draft) => {
-        (draft.textStyles as JsonObject)[name] = { font: defaultFont, size: 16, weight: 700, lineHeight: 20 };
+        const fonts = isObject(draft.fonts) ? draft.fonts : (draft.fonts = {});
+        if (!(defaultFont in fonts)) {
+          fonts[defaultFont] = { ios: "default", android: "sans-serif", web: "system-ui, sans-serif" };
+        }
+        const textStyles = isObject(draft.textStyles) ? draft.textStyles : (draft.textStyles = {});
+        textStyles[name] = { font: defaultFont, size: 16, weight: 700, lineHeight: 20 };
       }, `Add text style ${name}`);
       if (ok) {
         setCreating(false);

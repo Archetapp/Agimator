@@ -181,12 +181,22 @@ export function checkTheme(json: unknown): { theme?: Theme; issues: Issue[] } {
     }
   }
 
-  return issues.length > 0 ? { issues } : { theme: json as unknown as Theme, issues };
+  return issues.length > 0
+    ? { issues }
+    : {
+        theme: {
+          ...(json as unknown as Theme),
+          fonts: fonts as Theme["fonts"],
+          textStyles: textStyles as Theme["textStyles"],
+          colors: colors as Theme["colors"],
+        },
+        issues,
+      };
 }
 
 /** The color for `token` (without `token:`) in `appearance`, or undefined when the theme has none. */
 export function themeColor(theme: Theme, token: string, appearance: Appearance): RGBA | undefined {
-  const color = theme.colors[token];
+  const color = theme.colors?.[token];
   const hex = color?.[appearance] ?? color?.[theme.appearances[0]!];
   return hex ? parseHexColor(hex) : undefined;
 }
@@ -202,9 +212,9 @@ export function themeTextStyle(
   token: string,
   platform: FontPlatform,
 ): { family: string; size: number; weight: number; lineHeight: number; scalesWith?: string; tracking?: number } | undefined {
-  const style = theme.textStyles[token];
+  const style = theme.textStyles?.[token];
   if (!style) return undefined;
-  const family = theme.fonts[style.font]?.[platform] ?? "";
+  const family = theme.fonts?.[style.font]?.[platform] ?? "";
   return { family, size: style.size, weight: style.weight, lineHeight: style.lineHeight, ...(style.scalesWith ? { scalesWith: style.scalesWith } : {}), ...(style.tracking ? { tracking: style.tracking } : {}) };
 }
 
