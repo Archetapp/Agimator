@@ -2270,7 +2270,22 @@ function CloseUpModal({
    Widget 1: Preview Card
    ========================================================================== */
 
-function PreviewWidgetCard({ widget }: { widget: PreviewWidget }): ReactElement {
+function WidgetDismissButton({ onDismiss }: { onDismiss?: () => void }): ReactElement | null {
+  if (!onDismiss) return null;
+  return (
+    <button
+      type="button"
+      className="w-icon-btn w-dismiss-btn"
+      title="Dismiss widget"
+      aria-label="Dismiss widget"
+      onClick={onDismiss}
+    >
+      <Icon name="close" size={12} />
+    </button>
+  );
+}
+
+function PreviewWidgetCard({ widget, onDismiss }: { widget: PreviewWidget; onDismiss?: () => void }): ReactElement {
   const { documents, theme, appearance } = useStudio();
   const [closeUp, setCloseUp] = useState(false);
   const doc = documents[widget.doc];
@@ -2312,11 +2327,14 @@ function PreviewWidgetCard({ widget }: { widget: PreviewWidget }): ReactElement 
           </div>
           {widget.subtitle ? <span className="w-sub">{widget.subtitle}</span> : null}
         </div>
-        {doc && !is3d ? (
-          <button type="button" className="w-icon-btn" title="Expand preview" onClick={() => setCloseUp(true)}>
-            <Icon name="expand" size={12} />
-          </button>
-        ) : null}
+        <div className="w-head-actions">
+          {doc && !is3d ? (
+            <button type="button" className="w-icon-btn" title="Expand preview" onClick={() => setCloseUp(true)}>
+              <Icon name="expand" size={12} />
+            </button>
+          ) : null}
+          <WidgetDismissButton onDismiss={onDismiss} />
+        </div>
       </div>
 
       {doc ? (
@@ -2409,7 +2427,7 @@ function PreviewWidgetCard({ widget }: { widget: PreviewWidget }): ReactElement 
    Widget 2: Suggestions Card
    ========================================================================== */
 
-function SuggestionsWidgetCard({ widget }: { widget: SuggestionsWidget }): ReactElement {
+function SuggestionsWidgetCard({ widget, onDismiss }: { widget: SuggestionsWidget; onDismiss?: () => void }): ReactElement {
   const [appliedIds, setAppliedIds] = useState<Record<string, boolean>>({});
 
   const onPick = async (item: SuggestionItem, key: string) => {
@@ -2439,6 +2457,7 @@ function SuggestionsWidgetCard({ widget }: { widget: SuggestionsWidget }): React
           </div>
           {widget.subtitle ? <span className="w-sub">{widget.subtitle}</span> : null}
         </div>
+        <WidgetDismissButton onDismiss={onDismiss} />
       </div>
 
       <div className="w-suggestions-list">
@@ -2471,7 +2490,7 @@ function SuggestionsWidgetCard({ widget }: { widget: SuggestionsWidget }): React
    Widget 3: Interactive Feel / Parameter Tweak Card
    ========================================================================== */
 
-function TweakWidgetCard({ widget }: { widget: TweakWidget }): ReactElement {
+function TweakWidgetCard({ widget, onDismiss }: { widget: TweakWidget; onDismiss?: () => void }): ReactElement {
   const { documents, draft, theme, appearance } = useStudio();
   const baseDoc = documents[widget.doc];
   const doc = baseDoc && draft?.doc === widget.doc ? { ...baseDoc, raw: draft.raw } : baseDoc;
@@ -2606,6 +2625,7 @@ function TweakWidgetCard({ widget }: { widget: TweakWidget }): ReactElement {
           </div>
           {widget.subtitle ? <span className="w-sub">{widget.subtitle}</span> : null}
         </div>
+        <WidgetDismissButton onDismiss={onDismiss} />
       </div>
 
       {doc && widget.showPreview !== false ? (
@@ -2885,7 +2905,7 @@ function TweakWidgetCard({ widget }: { widget: TweakWidget }): ReactElement {
    Widget 4: Side-by-Side Comparison Card
    ========================================================================== */
 
-function CompareWidgetCard({ widget }: { widget: CompareWidget }): ReactElement {
+function CompareWidgetCard({ widget, onDismiss }: { widget: CompareWidget; onDismiss?: () => void }): ReactElement {
   const { documents, theme, appearance } = useStudio();
   const doc = documents[widget.doc];
   const [picked, setPicked] = useState<number | null>(null);
@@ -2920,16 +2940,19 @@ function CompareWidgetCard({ widget }: { widget: CompareWidget }): ReactElement 
           </div>
           {widget.subtitle ? <span className="w-sub">{widget.subtitle}</span> : null}
         </div>
-        {!pinsAppearances ? (
-          <button
-            type="button"
-            className="w-pill-btn"
-            title="Toggle Light / Dark across all tiles"
-            onClick={() => setLocalAppearance((p) => (p === "light" ? "dark" : "light"))}
-          >
-            <Icon name={localAppearance === "light" ? "sun" : "moon"} size={11} />
-          </button>
-        ) : null}
+        <div className="w-head-actions">
+          {!pinsAppearances ? (
+            <button
+              type="button"
+              className="w-pill-btn"
+              title="Toggle Light / Dark across all tiles"
+              onClick={() => setLocalAppearance((p) => (p === "light" ? "dark" : "light"))}
+            >
+              <Icon name={localAppearance === "light" ? "sun" : "moon"} size={11} />
+            </button>
+          ) : null}
+          <WidgetDismissButton onDismiss={onDismiss} />
+        </div>
       </div>
 
       {doc ? (
@@ -3107,7 +3130,7 @@ function blankCustomRoles(theme: Theme | null): EditableRole[] {
   ];
 }
 
-function PaletteWidgetCard({ widget }: { widget: PaletteWidget }): ReactElement {
+function PaletteWidgetCard({ widget, onDismiss }: { widget: PaletteWidget; onDismiss?: () => void }): ReactElement {
   const { theme, selection } = useStudio();
   const presets = widget.presets ?? [];
   const tokens = widget.tokens ?? [];
@@ -3296,6 +3319,7 @@ function PaletteWidgetCard({ widget }: { widget: PaletteWidget }): ReactElement 
           </div>
           {widget.subtitle ? <span className="w-sub">{widget.subtitle}</span> : null}
         </div>
+        <WidgetDismissButton onDismiss={onDismiss} />
       </div>
 
       {showTabs ? (
@@ -3651,7 +3675,7 @@ function PaletteWidgetCard({ widget }: { widget: PaletteWidget }): ReactElement 
    Widget 6: Structured Creation / Change Summary Card
    ========================================================================== */
 
-function SummaryWidgetCard({ widget }: { widget: SummaryWidget }): ReactElement {
+function SummaryWidgetCard({ widget, onDismiss }: { widget: SummaryWidget; onDismiss?: () => void }): ReactElement {
   return (
     <div className="w-card">
       <div className="w-head">
@@ -3661,6 +3685,7 @@ function SummaryWidgetCard({ widget }: { widget: SummaryWidget }): ReactElement 
           </div>
           {widget.subtitle ? <span className="w-sub">{widget.subtitle}</span> : null}
         </div>
+        <WidgetDismissButton onDismiss={onDismiss} />
       </div>
 
       <div className="w-summary-list">
@@ -3730,7 +3755,15 @@ function buildClientGitHubIssueUrl(opts: {
   return `https://github.com/${opts.repo}/issues/new?${params.toString()}`;
 }
 
-function FeedbackWidgetCard({ widget, widgetId }: { widget: FeedbackWidget; widgetId?: string }): ReactElement {
+function FeedbackWidgetCard({
+  widget,
+  widgetId,
+  onDismiss,
+}: {
+  widget: FeedbackWidget;
+  widgetId?: string;
+  onDismiss?: () => void;
+}): ReactElement {
   const { connection } = useStudio();
   const [live, setLive] = useState<FeedbackWidget>(widget);
   const [editing, setEditing] = useState<boolean>(widget.status === "draft" && !widget.title.trim());
@@ -3884,6 +3917,7 @@ function FeedbackWidgetCard({ widget, widgetId }: { widget: FeedbackWidget; widg
             <div className="w-feedback-title">File Support Report</div>
           )}
         </div>
+        <WidgetDismissButton onDismiss={onDismiss} />
       </div>
 
       {editing ? (
@@ -3927,6 +3961,10 @@ function FeedbackWidgetCard({ widget, widgetId }: { widget: FeedbackWidget; widg
             </button>
             {live.title.trim() ? (
               <button type="button" className="w-btn quiet" disabled={submitting} onClick={() => setEditing(false)}>
+                Cancel
+              </button>
+            ) : onDismiss ? (
+              <button type="button" className="w-btn quiet" disabled={submitting} onClick={onDismiss}>
                 Cancel
               </button>
             ) : null}
@@ -4028,22 +4066,30 @@ function FeedbackWidgetCard({ widget, widgetId }: { widget: FeedbackWidget; widg
    Main Dispatcher
    ========================================================================== */
 
-export function AgentWidgetCard({ widget, widgetId }: { widget: AgentWidget; widgetId?: string }): ReactElement {
+export function AgentWidgetCard({
+  widget,
+  widgetId,
+  onDismiss,
+}: {
+  widget: AgentWidget;
+  widgetId?: string;
+  onDismiss?: () => void;
+}): ReactElement {
   switch (widget.type) {
     case "preview":
-      return <PreviewWidgetCard widget={widget} />;
+      return <PreviewWidgetCard widget={widget} onDismiss={onDismiss} />;
     case "suggestions":
-      return <SuggestionsWidgetCard widget={widget} />;
+      return <SuggestionsWidgetCard widget={widget} onDismiss={onDismiss} />;
     case "tweak":
-      return <TweakWidgetCard widget={widget} />;
+      return <TweakWidgetCard widget={widget} onDismiss={onDismiss} />;
     case "compare":
-      return <CompareWidgetCard widget={widget} />;
+      return <CompareWidgetCard widget={widget} onDismiss={onDismiss} />;
     case "palette":
-      return <PaletteWidgetCard widget={widget} />;
+      return <PaletteWidgetCard widget={widget} onDismiss={onDismiss} />;
     case "summary":
-      return <SummaryWidgetCard widget={widget} />;
+      return <SummaryWidgetCard widget={widget} onDismiss={onDismiss} />;
     case "feedback":
-      return <FeedbackWidgetCard widget={widget} widgetId={widgetId} />;
+      return <FeedbackWidgetCard widget={widget} widgetId={widgetId} onDismiss={onDismiss} />;
   }
 }
 

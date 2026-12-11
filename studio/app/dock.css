@@ -804,6 +804,12 @@
   justify-content: space-between;
   gap: 8px;
 }
+.w-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
 .w-icon-btn {
   width: 24px;
   height: 24px;
@@ -814,6 +820,7 @@
   display: grid;
   place-items: center;
   flex: none;
+  cursor: pointer;
   transition: background 0.12s ease, color 0.12s ease;
 }
 .w-icon-btn:hover {

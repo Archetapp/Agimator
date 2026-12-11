@@ -765,6 +765,48 @@ test("AgentChat.updateWidget updates a draft feedback widget in place and persis
   }
 });
 
+test("AgentChat.removeWidget dismisses a widget, emits widget-removed, and persists removal", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agimator-remove-widget-"));
+  const storePath = join(dir, "threads.json");
+  const emitted: Array<{ type: string; id?: string }> = [];
+  try {
+    const chat = new AgentChat(
+      ROOT,
+      (ev) => emitted.push(ev as { type: string; id?: string }),
+      "http://127.0.0.1:0",
+      undefined,
+      { storePath },
+    );
+    const widgetId = chat.pushWidget({
+      type: "feedback",
+      status: "draft",
+      title: "",
+      area: "components",
+    });
+    assert.equal(chat.transcript.some((ev) => ev.type === "widget" && ev.id === widgetId), true);
+
+    const removed = chat.removeWidget(widgetId);
+    assert.equal(removed, true);
+    assert.equal(chat.removeWidget(widgetId), false);
+    assert.equal(chat.transcript.some((ev) => ev.type === "widget" && ev.id === widgetId), false);
+    assert.ok(emitted.some((ev) => ev.type === "widget-removed" && ev.id === widgetId));
+
+    const itemsAfterAdd = chatItems([], {
+      type: "widget",
+      id: widgetId,
+      widget: { type: "feedback", status: "draft", title: "", area: "components" },
+    });
+    assert.equal(itemsAfterAdd.length, 1);
+    const itemsAfterRemove = chatItems(itemsAfterAdd, { type: "widget-removed", id: widgetId });
+    assert.equal(itemsAfterRemove.length, 0);
+
+    const reloaded = new AgentChat(ROOT, () => {}, "http://127.0.0.1:0", undefined, { storePath });
+    assert.equal(reloaded.transcript.some((ev) => ev.type === "widget" && ev.id === widgetId), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("submit_feature_request auto-presents a feedback widget to Studio and /api/feedback supports dryRun", async () => {
   const port = 4198;
   const dir = mkdtempSync(join(tmpdir(), "agimator-studio-feedback-"));
@@ -813,7 +855,7 @@ test("submit_feature_request auto-presents a feedback widget to Studio and /api/
     assert.notEqual(toolRes.isError, true);
 
     const chatSnap = (await (await fetch(`http://127.0.0.1:${port}/api/agent/chat`)).json()) as {
-      transcript: Array<{ type: string; widget?: { type: string; status?: string; title?: string; area?: string } }>;
+      transcript: Array<{ type: string; id?: string; widget?: { type: string; status?: string; title?: string; area?: string } }>;
     };
     const feedbackEvents = chatSnap.transcript.filter((e) => e.type === "widget" && e.widget?.type === "feedback");
     assert.ok(feedbackEvents.length >= 1, "expected feedback widget in Studio chat transcript");
@@ -821,6 +863,21 @@ test("submit_feature_request auto-presents a feedback widget to Studio and /api/
     assert.equal(lastFeedback.widget?.title, "Support blur filter");
     assert.equal(lastFeedback.widget?.status, "draft");
     assert.equal(lastFeedback.widget?.area, "components");
+
+    // 1b. Dismiss the feedback widget via POST /api/agent/widget/remove
+    const removeRes = await fetch(`http://127.0.0.1:${port}/api/agent/widget/remove`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: lastFeedback.id }),
+    });
+    assert.equal(removeRes.status, 200);
+    const removeJson = (await removeRes.json()) as { ok: boolean; removed: boolean };
+    assert.equal(removeJson.ok, true);
+    assert.equal(removeJson.removed, true);
+    const afterRemoveSnap = (await (await fetch(`http://127.0.0.1:${port}/api/agent/chat`)).json()) as {
+      transcript: Array<{ type: string; id?: string }>;
+    };
+    assert.equal(afterRemoveSnap.transcript.some((e) => e.type === "widget" && e.id === lastFeedback.id), false);
 
     // 2. Call POST /api/feedback directly with dryRun
     const apiRes = await fetch(`http://127.0.0.1:${port}/api/feedback`, {

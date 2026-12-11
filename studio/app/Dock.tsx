@@ -19,6 +19,7 @@ import {
   apiUrl,
   createChatThread,
   deleteChatThread,
+  dismissWidget,
   exportDocument,
   openPalette,
   presentLocalWidget,
@@ -974,7 +975,7 @@ export function Dock(): ReactElement | null {
               if (item.kind === "widget") {
                 return (
                   <div key={item.id} className="dock-widget-slot">
-                    <AgentWidgetCard widget={item.widget} widgetId={item.id} />
+                    <AgentWidgetCard widget={item.widget} widgetId={item.id} onDismiss={() => void dismissWidget(item.id)} />
                   </div>
                 );
               }

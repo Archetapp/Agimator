@@ -542,6 +542,19 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const id = chat.pushWidget(widget);
     return send(response, 200, { ok: true, id, widget });
   }
+  if (path === "/api/agent/widget/remove" && method === "POST") {
+    let body: { id?: string };
+    try {
+      body = JSON.parse((await readBody(request)) || "{}") as typeof body;
+    } catch {
+      return send(response, 400, { error: "Not JSON" });
+    }
+    if (typeof body.id !== "string" || !body.id.trim()) {
+      return send(response, 400, { error: "Missing widget id" });
+    }
+    const removed = chat.removeWidget(body.id.trim());
+    return send(response, 200, { ok: true, removed });
+  }
   if (path === "/api/feedback" && method === "POST") {
     let body: {
       title?: string;

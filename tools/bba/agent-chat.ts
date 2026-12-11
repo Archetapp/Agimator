@@ -59,6 +59,7 @@ export type ChatEvent =
   | { type: "tool"; id: string; name: string; input: Json }
   | { type: "result"; id: string; ok: boolean; text: string; image?: string }
   | { type: "widget"; id: string; widget: AgentWidget }
+  | { type: "widget-removed"; id: string }
   | { type: "done"; stop: string }
   | { type: "error"; message: string };
 
@@ -708,6 +709,25 @@ export class AgentChat {
       this.notifyThreads();
     }
     return updated;
+  }
+
+  /** Removes a widget from the active thread's transcript and persists the change. */
+  removeWidget(id: string): boolean {
+    const remaining = this.transcript.filter((entry) => !(entry.type === "widget" && entry.id === id));
+    const removed = remaining.length !== this.transcript.length;
+    if (removed) {
+      this.transcript.length = 0;
+      this.transcript.push(...remaining);
+      const thread = this.threads.get(this._activeThreadId);
+      if (thread) {
+        thread.transcript = [...this.transcript];
+        thread.updatedAt = Date.now();
+      }
+      this.emit({ type: "widget-removed", id });
+      this.persistThreads();
+      this.notifyThreads();
+    }
+    return removed;
   }
 
   private async buildSystemPrompt(): Promise<string> {

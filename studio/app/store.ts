@@ -1499,6 +1499,18 @@ export async function presentLocalWidget(widget: AgentWidget): Promise<void> {
   }
 }
 
+/** Dismisses a widget from the Agent Dock and removes it from the persisted thread transcript. */
+export async function dismissWidget(id: string): Promise<void> {
+  if (!id) return;
+  chatEvent({ type: "widget-removed", id });
+  if (state.connection.mode === "sandbox" || id.startsWith("local_")) return;
+  try {
+    await post("/api/agent/widget/remove", { id });
+  } catch {
+    // Already dismissed locally; ignore transient network errors.
+  }
+}
+
 /** Sends a document to any connected iOS/Android live preview devices. */
 export async function sendToDevice(doc: string): Promise<void> {
   const { ok, json } = await post("/api/devices/send", { doc });
@@ -1866,6 +1878,8 @@ export function chatItems(items: ChatItem[], event: { type: string } & Record<st
     if (!next.some((item) => item.kind === "widget" && item.id === id)) {
       next.push({ kind: "widget", id, widget: event.widget as AgentWidget });
     }
+  } else if (event.type === "widget-removed" && typeof event.id === "string") {
+    return next.filter((item) => !(item.kind === "widget" && item.id === event.id));
   } else if (event.type === "error") next.push({ kind: "error", text: String(event.message) });
   return next;
 }
