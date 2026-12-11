@@ -60,9 +60,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Assemble release AAR
+      - name: Assemble release AARs
         working-directory: android
-        run: ./gradlew :library:assembleRelease
+        run: ./gradlew :library:assembleRelease :samples:assembleRelease
       - name: Publish to Maven Central
         if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
         working-directory: android
@@ -71,7 +71,7 @@ jobs:
             echo "MAVEN_CENTRAL_USERNAME secret is not set; skipping Maven Central publish."
             exit 0
           fi
-          ./gradlew :library:publishReleasePublicationToMavenCentralRepository -PagimatorVersion="${GITHUB_REF_NAME#v}"
+          ./gradlew :library:publishReleasePublicationToMavenCentralRepository :samples:publishReleasePublicationToMavenCentralRepository -PagimatorVersion="${GITHUB_REF_NAME#v}"
         env:
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}

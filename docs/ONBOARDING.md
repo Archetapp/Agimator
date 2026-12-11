@@ -177,7 +177,7 @@ button.mount(document.getElementById("cta-root")!);
 3. Pass your app's `resolveColor` and `resolveFont` closures so components inherit Dynamic Type and Dark Mode automatically.
 
 ### Android (Jetpack Compose)
-1. Include `android/library` in `settings.gradle.kts`.
+1. Include `android/library` (the runtime) in `settings.gradle.kts`. Add `android/samples` only if you use Agimator's own sample components.
 2. Call your generated composable (`PrimaryButton.Content(...)`) or `AnimatorScene(player)` for particle/motion timelines.
 3. Animations sample in the draw phase without triggering recomposition.
 

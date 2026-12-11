@@ -23,6 +23,9 @@ Add to `build.gradle.kts`:
 ```kotlin
 dependencies {
   implementation("com.agimator:agimator-compose:0.1.0")
+  // Optional: Agimator's own generated components and animations (android/samples).
+  // Apps that only use their own .agim files leave this out.
+  // implementation("com.agimator:agimator-compose-library:0.1.0")
 }
 ```
 

@@ -431,10 +431,20 @@ function fixtures(args: string[]): number {
 
 const SWIFT_OUT = join(ROOT, "swift/Sources/AgimatorLibrary/Generated");
 const TS_OUT = join(ROOT, "web/generated");
+/** The Kotlin runtime (`agimator-compose`). It holds no generated files. */
 const ANDROID_LIBRARY = join(ROOT, "android/library");
-const KOTLIN_OUT = join(ANDROID_LIBRARY, "src/main/java", ...KOTLIN_PACKAGE.split("."));
+/** The generated sample library (`agimator-compose-library`): a typed wrapper per file, the bundle and its images. */
+const ANDROID_SAMPLES = join(ROOT, "android/samples");
+const KOTLIN_OUT = join(ANDROID_SAMPLES, "src/main/java", ...KOTLIN_PACKAGE.split("."));
 const SWIFT_IMAGES = join(ROOT, "swift/Sources/AgimatorLibrary/Images");
-const KOTLIN_IMAGES = join(ANDROID_LIBRARY, "src/main/resources/bba/images");
+/**
+ * `codegen-file` output for one file of each kind, compiled in CI against each runtime alone (SwiftPM target
+ * `AgimatorStandaloneCheck`, Gradle module `:standalone-check`, `fixtures/standalone/ts/tsconfig.json`), so a
+ * wrapper that needs the sample library or a repo path fails the build.
+ */
+const STANDALONE_OUT = join(ROOT, "fixtures/standalone");
+const STANDALONE_FILES = ["animations/launchPulse.bba.json", "components/tabSelection.bba.json", "animations/book.agim"];
+const KOTLIN_IMAGES = join(ANDROID_SAMPLES, "src/main/resources/bba/images");
 
 /** Brings `folder` in line with `wanted` (file name → contents), or lists what differs. Returns the number of files that differed. */
 function syncFolder(folder: string, wanted: Map<string, string | Buffer>, check: boolean, keep: (file: string) => boolean = () => false): number {
@@ -519,9 +529,39 @@ function codegen(args: string[]): number {
   const pngs = new Map([...images].map(([name, bytes]) => [`${name}.png`, bytes]));
   const stale =
     syncFolder(SWIFT_OUT, swift, check) + syncFolder(TS_OUT, ts, check) + syncFolder(KOTLIN_OUT, kotlin, check) +
-    syncFolder(SWIFT_IMAGES, pngs, check) + syncFolder(KOTLIN_IMAGES, pngs, check);
+    syncFolder(SWIFT_IMAGES, pngs, check) + syncFolder(KOTLIN_IMAGES, pngs, check) +
+    syncFolder(STANDALONE_OUT, standaloneFixtures(), check, (file) => !/^(swift|kotlin|ts)\/[^/]+\.(swift|kt|ts)$/.test(file));
   if (stale === 0) console.log("Generated code is up to date.");
   return check && stale > 0 ? 1 : 0;
+}
+
+/** What `codegen-file` writes for each of [STANDALONE_FILES], by path under `fixtures/standalone/`. */
+function standaloneFixtures(): Map<string, string> {
+  const wanted = new Map<string, string>();
+  const kotlin = { standalone: {} };
+  const typescript = { standalone: {} };
+  const swift = { standalone: true };
+  for (const path of STANDALONE_FILES) {
+    const text = readFileSync(join(ROOT, path), "utf8");
+    const doc = loadDocument(text);
+    const file = basename(path);
+    const type = typeName(doc.name);
+    wanted.set(`swift/${type}SwiftUI.swift`, swiftUIWrapperSource(doc, file, text));
+    if (doc.scene3d) {
+      wanted.set(`swift/${type}.swift`, swiftScene3DSource(doc, file, { ...swift, sourceText: text }));
+      wanted.set(`kotlin/${type}.kt`, kotlinScene3DSource(doc, file, text, kotlin));
+      wanted.set(`ts/${doc.name}.ts`, typescriptScene3DSource(doc, file, typescript));
+    } else if (doc.component) {
+      wanted.set(`swift/${type}.swift`, swiftComponentSource(doc, file, text, swift));
+      wanted.set(`kotlin/${type}.kt`, kotlinComponentSource(doc, file, text, kotlin));
+      wanted.set(`ts/${doc.name}.ts`, typescriptComponentSource(doc, file, text, typescript));
+    } else {
+      wanted.set(`swift/${type}.swift`, swiftSource(doc, file, text, swift));
+      wanted.set(`kotlin/${type}.kt`, kotlinSource(doc, file, text, kotlin));
+      wanted.set(`ts/${doc.name}.ts`, typescriptSource(doc, file, text, typescript));
+    }
+  }
+  return wanted;
 }
 
 /** Drops `.js` from relative imports (side-effect ones too), for bundlers that resolve TypeScript sources directly. */
@@ -573,13 +613,19 @@ function sync(args: string[]): number {
   return check && stale > 0 ? 1 : 0;
 }
 
-/** The Android library's build file and sources, for Brainblast-Android's fallback copy. */
+/**
+ * The Android runtime's build file plus the sources of both the runtime (`android/library`) and the generated
+ * sample library (`android/samples`), merged into one module for Brainblast-Android's fallback copy, which
+ * uses both.
+ */
 function androidFiles(): Map<string, string | Buffer> {
   const wanted = new Map<string, string | Buffer>();
   wanted.set("build.gradle.kts", readFileSync(join(ANDROID_LIBRARY, "build.gradle.kts"), "utf8").replace(/\ntasks\.withType<Test>\(\)[\s\S]*?\n}\n/, ""));
-  const sources = join(ANDROID_LIBRARY, "src/main");
-  for (const file of readdirSync(sources, { recursive: true }).map(String).sort()) {
-    if (statSync(join(sources, file)).isFile()) wanted.set(`src/main/${file}`, file.endsWith(".png") ? readFileSync(join(sources, file)) : readFileSync(join(sources, file), "utf8"));
+  for (const module of [ANDROID_LIBRARY, ANDROID_SAMPLES]) {
+    const sources = join(module, "src/main");
+    for (const file of readdirSync(sources, { recursive: true }).map(String).sort()) {
+      if (statSync(join(sources, file)).isFile()) wanted.set(`src/main/${file}`, file.endsWith(".png") ? readFileSync(join(sources, file)) : readFileSync(join(sources, file), "utf8"));
+    }
   }
   wanted.set("README.md", ANDROID_README);
   return wanted;
@@ -587,7 +633,7 @@ function androidFiles(): Map<string, string | Buffer> {
 
 const ANDROID_README = `# Vendored BrainblastAnimator (Android)
 
-A copy of \`BrainblastAnimator/android/library\` (the Kotlin runtime and every generated animation), used only when the sibling \`BrainblastAnimator\` checkout is absent. Don't edit files here: change \`BrainblastAnimator\`, then run \`npm run bba -- codegen\` and \`npm run bba -- sync\` there.
+A copy of \`BrainblastAnimator/android/library\` (the Kotlin runtime) merged with \`BrainblastAnimator/android/samples\` (every generated animation and component), used only when the sibling \`BrainblastAnimator\` checkout is absent. Don't edit files here: change \`BrainblastAnimator\`, then run \`npm run bba -- codegen\` and \`npm run bba -- sync\` there.
 
 \`\`\`kotlin
 val player = PathCoinDropIn.rememberPlayer(PathCoinDropIn.TimelineName.Throw)
@@ -634,8 +680,11 @@ const USAGE = `agimator <command> [options]
   fmt [--check] [files]   Write files in canonical form, or list files that need formatting
   fixtures [--check]      Regenerate fixtures/*.expected.json from the reference evaluator
   codegen [--check]       Write typed Swift, TypeScript and Kotlin bindings
-  codegen-file <file> --lang swift|swiftui|ts|react|vue|kotlin|react-native|flutter [--out <path>]
-                          Generate standalone typed bindings or framework wrappers for one .agim file
+  codegen-file <file> --lang swift|swiftui|ts|react|vue|kotlin|react-native|flutter [--out <path>] [--package <kotlin.package>] [--runtime-import <module>]
+                          Generate standalone typed bindings or framework wrappers for one .agim file.
+                          The output embeds the file and needs only the published runtime (Swift
+                          \`Agimator\`, Kotlin \`agimator-compose\`, npm \`agimator\`). Kotlin goes in --package
+                          (default agimator.generated); TypeScript imports --runtime-import (default agimator).
   import <file.svg|figma.json|figma-url> [--name <name>] [--node <id>] [--out <path>] [--theme <file>]
                           Convert SVG vector artwork or Figma frames into theme-token-backed .agim components
   gltf import <model.glb|.gltf> [--name <name>] [--fit-height <units>] [--fps <n>] [--play <clip>] [--out <path>|--stdout] [--force]
@@ -707,7 +756,7 @@ function launchStudio(args: string[]): void {
 function codegenFile(args: string[]): number {
   const filePath = args.find((a) => !a.startsWith("--"));
   if (!filePath) {
-    console.error("Usage: agimator codegen-file <file.agim> --lang swift|swiftui|ts|react|vue|kotlin [--out <path>]");
+    console.error("Usage: agimator codegen-file <file.agim> --lang swift|swiftui|ts|react|vue|kotlin|react-native|flutter [--out <path>] [--package <kotlin.package>] [--runtime-import <module>]");
     return 1;
   }
   const langIdx = args.indexOf("--lang");
@@ -718,6 +767,12 @@ function codegenFile(args: string[]): number {
   const absPath = resolve(filePath);
   const text = readFileSync(absPath, "utf8");
   const doc = loadDocument(text);
+  // codegen-file output lives in someone else's project: it embeds its own file and imports only the published runtime.
+  const packageIdx = args.indexOf("--package");
+  const runtimeIdx = args.indexOf("--runtime-import");
+  const kotlin = { standalone: { packageName: packageIdx >= 0 && args[packageIdx + 1] ? args[packageIdx + 1]! : undefined } };
+  const typescript = { standalone: { runtimeImport: runtimeIdx >= 0 && args[runtimeIdx + 1] ? args[runtimeIdx + 1]! : undefined } };
+  const swift = { standalone: true };
   let output: string;
   if (lang === "react" || lang === "tsx") {
     output = reactWrapperSource(doc, basename(absPath), text);
@@ -730,17 +785,17 @@ function codegenFile(args: string[]): number {
   } else if (lang === "flutter" || lang === "dart") {
     output = flutterWrapperSource(doc, basename(absPath), text);
   } else if (doc.scene3d) {
-    if (lang === "ts" || lang === "typescript") output = typescriptScene3DSource(doc, basename(absPath));
-    else if (lang === "kotlin") output = kotlinScene3DSource(doc, basename(absPath));
-    else output = swiftScene3DSource(doc, basename(absPath), { standalone: true });
+    if (lang === "ts" || lang === "typescript") output = typescriptScene3DSource(doc, basename(absPath), typescript);
+    else if (lang === "kotlin") output = kotlinScene3DSource(doc, basename(absPath), text, kotlin);
+    else output = swiftScene3DSource(doc, basename(absPath), { ...swift, sourceText: text });
   } else if (doc.component) {
-    if (lang === "ts" || lang === "typescript") output = typescriptComponentSource(doc, basename(absPath), text);
-    else if (lang === "kotlin") output = kotlinComponentSource(doc, basename(absPath), text);
-    else output = swiftComponentSource(doc, basename(absPath), text);
+    if (lang === "ts" || lang === "typescript") output = typescriptComponentSource(doc, basename(absPath), text, typescript);
+    else if (lang === "kotlin") output = kotlinComponentSource(doc, basename(absPath), text, kotlin);
+    else output = swiftComponentSource(doc, basename(absPath), text, swift);
   } else {
-    if (lang === "ts" || lang === "typescript") output = typescriptSource(doc, basename(absPath), text);
-    else if (lang === "kotlin") output = kotlinSource(doc, basename(absPath), text);
-    else output = swiftSource(doc, basename(absPath), text);
+    if (lang === "ts" || lang === "typescript") output = typescriptSource(doc, basename(absPath), text, typescript);
+    else if (lang === "kotlin") output = kotlinSource(doc, basename(absPath), text, kotlin);
+    else output = swiftSource(doc, basename(absPath), text, swift);
   }
 
   if (outPath) {
