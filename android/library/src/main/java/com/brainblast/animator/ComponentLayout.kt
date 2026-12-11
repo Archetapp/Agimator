@@ -1,5 +1,6 @@
 package com.brainblast.animator
 
+import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.max
 
 /**
@@ -70,10 +71,31 @@ object ComponentLayoutEngine {
         return if (hugs && maxWidth <= 0.0) UNBOUNDED_WIDTH else maxWidth
     }
 
-    /** Lays [component] out in a proposed size: its own size and every part's parent-relative frame. */
-    fun layout(component: Component, props: Map<String, PropValue>, proposedWidth: Double, proposedHeight: Double, theme: AnimatorTheme? = null, measure: ComponentTextMeasurer): ComponentLayout {
+    /** Lays [component] out left to right: [layout] with [LayoutDirection.Ltr]. */
+    fun layout(
+        component: Component,
+        props: Map<String, PropValue>,
+        proposedWidth: Double,
+        proposedHeight: Double,
+        theme: AnimatorTheme? = null,
+        measure: ComponentTextMeasurer,
+    ): ComponentLayout = layout(component, props, proposedWidth, proposedHeight, theme, LayoutDirection.Ltr, measure)
+
+    /**
+     * Lays [component] out in a proposed size: its own size and every part's parent-relative frame.
+     * Under [LayoutDirection.Rtl] every frame is mirrored in its parent (spec §4.1); sizes don't change.
+     */
+    fun layout(
+        component: Component,
+        props: Map<String, PropValue>,
+        proposedWidth: Double,
+        proposedHeight: Double,
+        theme: AnimatorTheme?,
+        direction: LayoutDirection,
+        measure: ComponentTextMeasurer,
+    ): ComponentLayout {
         val root = tree(component, props, theme)
-        val engine = Engine(measure)
+        val engine = Engine(measure, direction == LayoutDirection.Rtl)
         val (width, height) = engine.size(root, proposedWidth, proposedHeight)
         engine.place(root, width, height)
         return ComponentLayout(width, height, engine.frames)
@@ -122,7 +144,8 @@ object ComponentLayoutEngine {
         )
     }
 
-    private class Engine(val measure: ComponentTextMeasurer) {
+    /** [rightToLeft] mirrors every frame in its parent (spec §4.1): rows run right to left, start is the right edge, padding's left is the trailing side. */
+    private class Engine(val measure: ComponentTextMeasurer, val rightToLeft: Boolean = false) {
         val frames = LinkedHashMap<String, PartFrame>()
 
         private fun align(mode: String, space: Double, size: Double) = when (mode) {
@@ -226,9 +249,10 @@ object ComponentLayoutEngine {
             val (top, right, bottom, left) = node.padding
             val innerW = max(0.0, width - left - right)
             val innerH = max(0.0, height - top - bottom)
-            fun put(child: Node, x: Double, y: Double, size: Pair<Double, Double>) {
+            fun put(child: Node, ltrX: Double, y: Double, size: Pair<Double, Double>) {
                 val faceHeight = max(0.0, size.second - child.extrude)
                 val o = child.outset
+                val x = if (rightToLeft) width - ltrX - size.first else ltrX
                 frames[child.name] = PartFrame(x - o, y - o, size.first + 2 * o, faceHeight + 2 * o)
                 place(child, size.first, faceHeight)
             }

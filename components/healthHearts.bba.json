@@ -12,7 +12,8 @@
         "type": "bool",
         "default": false,
         "doc": "The trailing player's bar: hearts fill from the trailing end and empty toward the center, as iOS heartFillStates mirrors them"
-      }
+      },
+      "accessibilityLabel": { "type": "text", "default": "Hearts", "doc": "What screen readers say for the hearts" }
     },
     "width": "hug",
     "height": "hug",
@@ -55,7 +56,7 @@
     },
     "states": { "idle": {} },
     "machine": [{ "state": "idle" }],
-    "accessibility": { "role": "image", "label": "Hearts" },
+    "accessibility": { "role": "image", "label": "=accessibilityLabel" },
     "timelines": {
       "lose": {
         "doc": "Heart index (1 to count) is lost: its fill drains over 0.14s, easing in and out, while the heart springs up to 1.35 (0.2, 0.68); 0.26s later it eases back to 1 over 0.12s (HealthBar).",

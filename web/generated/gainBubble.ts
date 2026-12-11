@@ -12,6 +12,7 @@ export type GainBubbleEvent = never;
 
 /** Values the host passes to `gainBubble`. Unset ones use the file's defaults. */
 export interface GainBubbleProps {
+  /** Shown as is: pass text already localized for the reader. */
   text?: string;
   ring?: GainBubbleRing;
 }

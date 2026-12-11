@@ -31,6 +31,7 @@ public enum StreakWeekDay {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var letter: String
     /// A day the current streak covers: the dot fills orange with a check and the letter turns orange
     public var done: Bool

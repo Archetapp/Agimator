@@ -37,16 +37,19 @@ public enum HealthHearts {
     public var count: Double
     /// The trailing player's bar: hearts fill from the trailing end and empty toward the center, as iOS heartFillStates mirrors them
     public var trailing: Bool
+    /// What screen readers say for the hearts. Shown as is: pass text already localized for the reader.
+    public var accessibilityLabel: String
 
-    public init(full: Double = 3.0, count: Double = 5.0, trailing: Bool = false) {
+    public init(full: Double = 3.0, count: Double = 5.0, trailing: Bool = false, accessibilityLabel: String = "Hearts") {
       self.full = full
       self.count = count
       self.trailing = trailing
+      self.accessibilityLabel = accessibilityLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["full": .number(full), "count": .number(count), "trailing": .bool(trailing)]
+      ["full": .number(full), "count": .number(count), "trailing": .bool(trailing), "accessibilityLabel": .text(accessibilityLabel)]
     }
   }
 

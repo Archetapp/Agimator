@@ -49,6 +49,7 @@ object StatsChip {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val value: String = "12m",
         /** Studied today, or today's streak extended */
         val active: Boolean = true,

@@ -5,7 +5,13 @@
   "doc": "Tutor's thinking pill: three hopping dots in a gray received bubble with a leading tail, shown until the first token of a reply arrives. Source: iOS DerdBotChat.ThinkingDotsView and MessageRowView (MessageRowView.swift:16-152, 294-298), MessageEntranceMotion.",
   "fps": 60,
   "component": {
-    "props": {},
+    "props": {
+      "accessibilityLabel": {
+        "type": "text",
+        "default": "Tutor is thinking",
+        "doc": "What screen readers say while Tutor thinks"
+      }
+    },
     "width": "hug",
     "height": "hug",
     "parts": {
@@ -71,6 +77,7 @@
             "translateX": -5,
             "translateY": 1,
             "viewBox": [-5, -16, 19, 17],
+            "mirrorInRTL": true,
             "d": "M0 -16 C0 -6 -2 -1 -5 0 C2 1 7 0 14 -3 L14 -16 Z",
             "fill": "token:shared.surfaces.grouped",
             "doc": "chatBubble's leading tail, the same drawing (iOS MessageBubbleView hook: reach 5, height 16, foot 14)"
@@ -80,7 +87,7 @@
     },
     "states": { "idle": {} },
     "machine": [{ "state": "idle" }],
-    "accessibility": { "role": "image", "label": "Tutor is thinking" },
+    "accessibility": { "role": "image", "label": "=accessibilityLabel" },
     "timelines": {
       "hop": {
         "doc": "The dots hop in turn, forever: 1.20s cycle, dot i starting 0.13s x i. Each hop (0.62s) rises 9pt fast, falls, lands and rebounds 2.5pt, squashing and stretching about its base (iOS's cubic keyframes as exact cubic segments), and the dot brightens from 0.5 to 1 in the air. Resting opacity 0.5 while it plays; stopped or under Reduce Motion the dots sit still at opacity 1, as iOS does (DerdBotChat.ThinkingDotsView).",

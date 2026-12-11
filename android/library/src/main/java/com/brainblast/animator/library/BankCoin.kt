@@ -46,6 +46,7 @@ object BankCoin {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val number: String = "3",
         /** The ring it banks into: its face once turned and its rim always */
         val ring: Ring = Ring.Easy,

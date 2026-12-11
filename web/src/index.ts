@@ -31,6 +31,7 @@ export {
   propScope,
   resolveProps,
   sampleComponentTransition,
+  type LayoutDirection,
   type LayoutFrame,
   type Look,
   type MachineEntry,
@@ -50,6 +51,7 @@ export {
   type TextMeasurer,
   type TrackRepeat,
 } from "./component.js";
+export { MIRRORABLE_TYPES, directionalUnit, mirrorComponentLooks, mirrorLook, mirrorPathData } from "./component-direction.js";
 export {
   interpolatePathData,
   isValidPathData,
@@ -91,7 +93,7 @@ export {
   type ResolvedBlend,
   type SpringParams,
 } from "./component-bindings.js";
-export { checkComponent } from "./component-check.js";
+export { checkComponent, localizationWarnings } from "./component-check.js";
 export { LIGHT, solidGeometry, VIEW_ELEVATION, type Affine, type SolidGeometry, type SolidSurface } from "./component-solid.js";
 export { parseColorRef, resolveColorRef, rgbToHsb, hsbToRgb, type ColorAdjust } from "./component-color.js";
 export {

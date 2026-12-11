@@ -113,7 +113,8 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     },
@@ -221,7 +222,8 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     },
@@ -329,7 +331,8 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     },
@@ -437,7 +440,8 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     },
@@ -545,7 +549,8 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     },
@@ -653,7 +658,8 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     },
@@ -761,7 +767,8 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     },
@@ -869,7 +876,8 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     },
@@ -977,7 +985,8 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     },
@@ -1085,7 +1094,8 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     },
@@ -1193,7 +1203,8 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     },
@@ -1301,7 +1312,8 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     },
@@ -1409,7 +1421,118 @@
           "trim": 1,
           "trimStart": 0,
           "trimEnd": 1,
-          "trimOffset": 0
+          "trimOffset": 0,
+          "mirrorInRTL": 1
+        }
+      }
+    },
+    {
+      "props": { "text": "Text", "role": "sent", "tail": "trailing", "hostContent": false },
+      "size": [320, 200],
+      "direction": "rtl",
+      "state": "idle",
+      "measured": [73, 40],
+      "frames": {
+        "body": [0, 0, 73, 40],
+        "bubble": [5, 0, 68, 40],
+        "label": [14, 10, 40, 20],
+        "content": [54, 10, 0, 0],
+        "tail": [5, 23, 19, 17]
+      },
+      "looks": {
+        "body": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "blendRadius": 0
+        },
+        "bubble": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0,
+          "cornerStyle": "continuousPath"
+        },
+        "label": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatBody",
+          "color": [1, 1, 1, 1],
+          "hugLines": 1
+        },
+        "content": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "blendRadius": 0
+        },
+        "tail": {
+          "translateX": -5,
+          "translateY": 1,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.164706, 0.419608, 1, 1],
+          "d": "M-9 -16 C-9 -6 -11 -1 -14 0 C-7 1 -2 0 5 -3 C5 -7.3333 5 -11.6667 5 -16 C0.3333 -16 -4.3333 -16 -9 -16 Z",
+          "viewBox": [-14, -16, 19, 17],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "mirrorInRTL": 1
         }
       }
     }

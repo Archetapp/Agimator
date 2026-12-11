@@ -15,6 +15,8 @@ export interface HealthHeartsProps {
   count?: number;
   /** The trailing player's bar: hearts fill from the trailing end and empty toward the center, as iOS heartFillStates mirrors them */
   trailing?: boolean;
+  /** What screen readers say for the hearts. Shown as is: pass text already localized for the reader. */
+  accessibilityLabel?: string;
 }
 
 let loaded: Document | undefined;

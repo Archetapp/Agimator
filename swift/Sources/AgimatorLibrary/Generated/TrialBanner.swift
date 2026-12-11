@@ -45,8 +45,11 @@ public enum TrialBanner {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var title: String
+    /// Shown as is: pass text already localized for the reader.
     public var subtitle: String
+    /// Shown as is: pass text already localized for the reader.
     public var cta: String
     /// freeLevels: blue play badge, text call to action, card tap; daysLeft: orange clock and the day meter; ended: red lock; announcement: blue badge with the host's symbol (these three with a small button); levelsUsed: red lock over a full-width button; countdown: the SAT flip clock under the title over a full-width button
     public var kind: Kind

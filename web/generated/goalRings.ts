@@ -14,8 +14,11 @@ export interface GoalRingsProps {
   hard?: number;
   /** How many rings draw their tracks: 1 for the level end's single TODAY'S GOAL ring (easy only), 3 for easy, medium and hard */
   rings?: number;
+  /** Shown as is: pass text already localized for the reader. */
   count?: string;
+  /** Shown as is: pass text already localized for the reader. */
   goal?: string;
+  /** Shown as is: pass text already localized for the reader. */
   unit?: string;
 }
 

@@ -15,6 +15,8 @@ export interface StreakFlameProps {
   lift?: number;
   /** The swipe-up arrow over the unlit flame; hidden unless the host shows it */
   arrow?: boolean;
+  /** What screen readers say for the flame. Shown as is: pass text already localized for the reader. */
+  accessibilityLabel?: string;
 }
 
 let loaded: Document | undefined;

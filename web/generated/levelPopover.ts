@@ -24,13 +24,19 @@ export type LevelPopoverEvent = "play" | "retry" | "legendary" | "dev" | "skip";
 
 /** Values the host passes to `levelPopover`. Unset ones use the file's defaults. */
 export interface LevelPopoverProps {
+  /** Shown as is: pass text already localized for the reader. */
   title?: string;
+  /** Shown as is: pass text already localized for the reader. */
   subtitle?: string;
+  /** Shown as is: pass text already localized for the reader. */
   action?: string;
+  /** Shown as is: pass text already localized for the reader. */
   retry?: string;
+  /** Shown as is: pass text already localized for the reader. */
   legendary?: string;
-  /** The debug button's title: COMPLETE or UNDO */
+  /** The debug button's title: COMPLETE or UNDO. Shown as is: pass text already localized for the reader. */
   devTitle?: string;
+  /** Shown as is: pass text already localized for the reader. */
   skip?: string;
   /** The arrow tip from the card's leading edge, already kept 29pt (corner plus half the arrow) inside each side by the host */
   arrowX?: number;

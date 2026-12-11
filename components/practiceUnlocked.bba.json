@@ -15,7 +15,22 @@
         "type": "text",
         "default": "Practice setup: pick a subject, topics, difficulty and how many questions",
         "doc": "What VoiceOver reads"
-      }
+      },
+      "allLabel": { "type": "text", "default": "All", "doc": "The segment for every subject" },
+      "mathLabel": { "type": "text", "default": "Math", "doc": "The Math subject's name" },
+      "readingLabel": { "type": "text", "default": "Reading", "doc": "The Reading subject's name" },
+      "writingLabel": { "type": "text", "default": "Writing", "doc": "The Writing subject's name" },
+      "topicsLabel": { "type": "text", "default": "TOPICS", "doc": "The topics heading" },
+      "algebraLabel": { "type": "text", "default": "Algebra", "doc": "The Algebra topic" },
+      "advancedMathLabel": { "type": "text", "default": "Advanced Math", "doc": "The Advanced Math topic" },
+      "geometryLabel": { "type": "text", "default": "Geometry & Trig", "doc": "The Geometry & Trig topic" },
+      "dataAnalysisLabel": { "type": "text", "default": "Data Analysis", "doc": "The Data Analysis topic" },
+      "difficultyLabel": { "type": "text", "default": "DIFFICULTY", "doc": "The difficulty heading" },
+      "easyLabel": { "type": "text", "default": "Easy", "doc": "The easy difficulty" },
+      "mediumLabel": { "type": "text", "default": "Medium", "doc": "The medium difficulty" },
+      "hardLabel": { "type": "text", "default": "Hard", "doc": "The hard difficulty" },
+      "questionsLabel": { "type": "text", "default": "QUESTIONS", "doc": "The question count heading" },
+      "footer": { "type": "text", "default": "Any mix, anytime, in Practice", "doc": "The line under the card" }
     },
     "parts": {
       "card": {
@@ -67,7 +82,7 @@
                 "children": {
                   "segAllOff": {
                     "type": "text",
-                    "text": "All",
+                    "text": "=allLabel",
                     "style": "token:type.practiceSegment",
                     "color": "token:shared.text.slate",
                     "maxLines": 1,
@@ -75,7 +90,7 @@
                   },
                   "segAllOn": {
                     "type": "text",
-                    "text": "All",
+                    "text": "=allLabel",
                     "style": "token:type.practiceSegment",
                     "color": "token:shared.text.primary",
                     "maxLines": 1,
@@ -94,7 +109,7 @@
                 "children": {
                   "segMathOff": {
                     "type": "text",
-                    "text": "Math",
+                    "text": "=mathLabel",
                     "style": "token:type.practiceSegment",
                     "color": "token:shared.text.slate",
                     "maxLines": 1,
@@ -102,7 +117,7 @@
                   },
                   "segMathOn": {
                     "type": "text",
-                    "text": "Math",
+                    "text": "=mathLabel",
                     "style": "token:type.practiceSegment",
                     "color": "token:shared.text.primary",
                     "maxLines": 1,
@@ -121,7 +136,7 @@
                 "children": {
                   "segReadingOff": {
                     "type": "text",
-                    "text": "Reading",
+                    "text": "=readingLabel",
                     "style": "token:type.practiceSegment",
                     "color": "token:shared.text.slate",
                     "maxLines": 1,
@@ -129,7 +144,7 @@
                   },
                   "segReadingOn": {
                     "type": "text",
-                    "text": "Reading",
+                    "text": "=readingLabel",
                     "style": "token:type.practiceSegment",
                     "color": "token:shared.text.primary",
                     "maxLines": 1,
@@ -148,7 +163,7 @@
                 "children": {
                   "segWritingOff": {
                     "type": "text",
-                    "text": "Writing",
+                    "text": "=writingLabel",
                     "style": "token:type.practiceSegment",
                     "color": "token:shared.text.slate",
                     "maxLines": 1,
@@ -156,7 +171,7 @@
                   },
                   "segWritingOn": {
                     "type": "text",
-                    "text": "Writing",
+                    "text": "=writingLabel",
                     "style": "token:type.practiceSegment",
                     "color": "token:shared.text.primary",
                     "maxLines": 1,
@@ -178,7 +193,7 @@
             "children": {
               "topicsLabelText": {
                 "type": "text",
-                "text": "TOPICS",
+                "text": "=topicsLabel",
                 "style": "token:type.practiceSection",
                 "color": "token:shared.text.slate",
                 "maxLines": 1,
@@ -253,7 +268,7 @@
               },
               "chipAlgebraLabel": {
                 "type": "text",
-                "text": "Algebra",
+                "text": "=algebraLabel",
                 "style": "token:type.practiceChip",
                 "color": "token:shared.text.primary",
                 "maxLines": 1,
@@ -329,7 +344,7 @@
               },
               "chipAdvancedLabel": {
                 "type": "text",
-                "text": "Advanced Math",
+                "text": "=advancedMathLabel",
                 "style": "token:type.practiceChip",
                 "color": "token:shared.text.primary",
                 "maxLines": 1,
@@ -405,7 +420,7 @@
               },
               "chipGeometryLabel": {
                 "type": "text",
-                "text": "Geometry & Trig",
+                "text": "=geometryLabel",
                 "style": "token:type.practiceChip",
                 "color": "token:shared.text.primary",
                 "maxLines": 1,
@@ -481,7 +496,7 @@
               },
               "chipDataLabel": {
                 "type": "text",
-                "text": "Data Analysis",
+                "text": "=dataAnalysisLabel",
                 "style": "token:type.practiceChip",
                 "color": "token:shared.text.primary",
                 "maxLines": 1,
@@ -502,7 +517,7 @@
             "children": {
               "difficultyLabelText": {
                 "type": "text",
-                "text": "DIFFICULTY",
+                "text": "=difficultyLabel",
                 "style": "token:type.practiceSection",
                 "color": "token:shared.text.slate",
                 "maxLines": 1,
@@ -577,7 +592,7 @@
               },
               "chipEasyLabel": {
                 "type": "text",
-                "text": "Easy",
+                "text": "=easyLabel",
                 "style": "token:type.practiceChip",
                 "color": "token:shared.text.primary",
                 "maxLines": 1,
@@ -653,7 +668,7 @@
               },
               "chipMediumLabel": {
                 "type": "text",
-                "text": "Medium",
+                "text": "=mediumLabel",
                 "style": "token:type.practiceChip",
                 "color": "token:shared.text.primary",
                 "maxLines": 1,
@@ -729,7 +744,7 @@
               },
               "chipHardLabel": {
                 "type": "text",
-                "text": "Hard",
+                "text": "=hardLabel",
                 "style": "token:type.practiceChip",
                 "color": "token:shared.text.primary",
                 "maxLines": 1,
@@ -750,7 +765,7 @@
             "children": {
               "questionsLabelText": {
                 "type": "text",
-                "text": "QUESTIONS",
+                "text": "=questionsLabel",
                 "style": "token:type.practiceSection",
                 "color": "token:shared.text.slate",
                 "maxLines": 1,
@@ -879,7 +894,7 @@
               },
               "footerText": {
                 "type": "text",
-                "text": "Any mix, anytime, in Practice",
+                "text": "=footer",
                 "style": "token:type.practiceChip",
                 "color": "token:shared.text.slate",
                 "maxLines": 1,

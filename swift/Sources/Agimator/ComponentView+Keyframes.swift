@@ -26,6 +26,8 @@
     func bakeKeyframes(
       _ samples: [[String: BBALook]], parts: Set<String>? = nil, moving: Set<String> = []
     ) -> [BBABakedKeyframes] {
+      // Keyframes hold the looks as drawn: mirrored under RTL (spec §4.1).
+      let samples = samples.map(drawn)
       var baked: [BBABakedKeyframes] = []
       for part in component.parts where parts?.contains(part.name) ?? true {
         let looks = samples.map { $0[part.name] ?? [:] }

@@ -130,7 +130,7 @@ function surfaceColor(theme: Theme, token: string, appearance: "light" | "dark")
 
 /** A component's timeline on the canvas: Light and Dark live artboards at the playhead. */
 export function ComponentTimelineCanvas({ document, name }: { document: WorkspaceDocument; name: string }): ReactElement {
-  const { theme, selection, frame, playing, previewProps: preview, componentZoom, draft } = useStudio();
+  const { theme, selection, frame, playing, previewProps: preview, componentZoom, draft, layoutDirection } = useStudio();
   const slots = useRef<Array<HTMLDivElement | null>>([]);
   const componentsRef = useRef<DomComponent[]>([]);
   const player = useRef<ComponentTimelinePlayer | null>(null);
@@ -158,6 +158,7 @@ export function ComponentTimelineCanvas({ document, name }: { document: Workspac
         theme,
         resolveColor: themeColorResolver(theme, appearance),
         resolveTextStyle: (token) => webTextStyle(theme, token),
+        layoutDirection,
         reduceMotion: Boolean(draft),
       });
       component.mount(slots.current[index]!);
@@ -170,6 +171,10 @@ export function ComponentTimelineCanvas({ document, name }: { document: Workspac
       if (componentsRef.current === components) componentsRef.current = [];
     };
   }, [source, theme]);
+
+  useEffect(() => {
+    for (const component of componentsRef.current) component.setLayoutDirection(layoutDirection);
+  }, [layoutDirection]);
 
   // Update props & forced state in place so Interactive Preview changes and state pills
   // animate smoothly via declared transitions without remounting or stopping playback.

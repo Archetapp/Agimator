@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkDocument, loadDocument } from "../../web/src/index.js";
+import { checkDocument, loadDocument, localizationWarnings } from "../../web/src/index.js";
 import { readAgimatorConfig, resolveWorkspaceRoot } from "../../studio/core/files.js";
 import { bundleText, readTheme, unknownTokens } from "./bundle-build.js";
 import { initWorkspace } from "./init.js";
@@ -104,7 +104,10 @@ function validate(args: string[]): number {
     const isAppFile = ["animations", "components"].includes(basename(dirname(file))) && !file.includes("/fixtures/");
     if (issues.length === 0 && isAppFile) issues.push(...unknownTokens(readFileSync(file, "utf8"), theme), ...unknownImages(readFileSync(file, "utf8"), imageNames));
     if (issues.length === 0) {
-      console.log(`✓ ${display(file)}`);
+      // Conformance fixtures may spell out text; an app's components and animations must not (spec components §2.1).
+      const warnings = isAppFile ? localizationWarnings((json as { component?: unknown }).component) : [];
+      console.log(`${warnings.length ? "⚠" : "✓"} ${display(file)}`);
+      for (const warning of warnings) console.log(`    ${warning.path}: ${warning.message}`);
       continue;
     }
     failures += 1;

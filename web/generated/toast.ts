@@ -15,7 +15,9 @@ export type ToastEvent = never;
 
 /** Values the host passes to `toast`. Unset ones use the file's defaults. */
 export interface ToastProps {
+  /** Shown as is: pass text already localized for the reader. */
   message?: string;
+  /** Shown as is: pass text already localized for the reader. */
   subtitle?: string;
   hasSubtitle?: boolean;
   kind?: ToastKind;

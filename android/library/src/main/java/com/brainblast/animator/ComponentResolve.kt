@@ -282,6 +282,7 @@ object ComponentResolver {
                     field == "cornerStyle" -> look[field] = LookValue.Txt(raw.str ?: "circular")
                     field == "hugLines" -> look[field] = LookValue.Num(if ((raw as? Json.Bool)?.value == true) 1.0 else 0.0)
                     field == "minScale" -> look[field] = LookValue.Num(number(raw, scope, path, theme))
+                    field == "mirrorInRTL" -> look[field] = LookValue.Num(if ((raw as? Json.Bool)?.value == true) 1.0 else 0.0)
                 }
             }
             val presentRaw = fields["present"]

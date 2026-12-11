@@ -1,4 +1,5 @@
 import type { Document } from "../../web/src/index.js";
+import { propDocs } from "./codegen-prop-docs.js";
 import { typeName } from "./codegen-swift.js";
 
 function union(values: string[]): string {
@@ -10,6 +11,7 @@ export function typescriptComponentSource(doc: Document, sourcePath: string, sou
   const component = doc.component!;
   const type = typeName(doc.name);
   const props = Object.entries(component.props ?? {});
+  const docs = propDocs(component);
   const tsType = (name: string, prop: (typeof props)[number][1]) =>
     prop.type === "text"
       ? "string"
@@ -35,7 +37,7 @@ export function typescriptComponentSource(doc: Document, sourcePath: string, sou
     "",
     `/** Values the host passes to \`${doc.name}\`. Unset ones use the file's defaults. */`,
     `export interface ${type}Props {`,
-    ...props.flatMap(([name, prop]) => [...(prop.doc ? [`  /** ${prop.doc.replace(/\*\//g, "* /")} */`] : []), `  ${name}?: ${tsType(name, prop)};`]),
+    ...props.flatMap(([name, prop]) => [...(docs.get(name) ? [`  /** ${docs.get(name)!.replace(/\*\//g, "* /")} */`] : []), `  ${name}?: ${tsType(name, prop)};`]),
     "}",
     "",
     "let loaded: Document | undefined;",

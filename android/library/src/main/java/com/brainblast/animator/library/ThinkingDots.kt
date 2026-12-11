@@ -40,9 +40,12 @@ object ThinkingDots {
     }
 
     /** Values the host passes. Unset ones use the file's defaults. */
-    class Props {
+    data class Props(
+        /** What screen readers say while Tutor thinks. Shown as is: pass text already localized for the reader. */
+        val accessibilityLabel: String = "Tutor is thinking",
+    ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf()
+        fun values(): Map<String, PropValue> = mapOf("accessibilityLabel" to PropValue.Text(accessibilityLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

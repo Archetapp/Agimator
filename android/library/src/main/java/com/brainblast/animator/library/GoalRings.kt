@@ -76,8 +76,11 @@ object GoalRings {
         val hard: Double = 0.15,
         /** How many rings draw their tracks: 1 for the level end's single TODAY'S GOAL ring (easy only), 3 for easy, medium and hard */
         val rings: Double = 3.0,
+        /** Shown as is: pass text already localized for the reader. */
         val count: String = "2",
+        /** Shown as is: pass text already localized for the reader. */
         val goal: String = "/3",
+        /** Shown as is: pass text already localized for the reader. */
         val unit: String = "LEVELS",
     ) {
         /** The props by name, as the runtime takes them. */

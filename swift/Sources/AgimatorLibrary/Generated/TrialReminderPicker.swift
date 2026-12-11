@@ -46,15 +46,24 @@ public enum TrialReminderPicker {
   public struct Props: Sendable, Equatable {
     /// Which reminder is picked; the continue button stays disabled until one is
     public var selected: Selected
+    /// Shown as is: pass text already localized for the reader.
     public var option1Title: String
+    /// Shown as is: pass text already localized for the reader.
     public var option1Date: String
+    /// Shown as is: pass text already localized for the reader.
     public var option2Title: String
+    /// Shown as is: pass text already localized for the reader.
     public var option2Date: String
+    /// Shown as is: pass text already localized for the reader.
     public var note: String
+    /// Shown as is: pass text already localized for the reader.
     public var cta: String
+    /// Shown as is: pass text already localized for the reader.
     public var question: String
+    /// The plan badge beside the back arrow. Shown as is: pass text already localized for the reader.
+    public var badgeLabel: String
 
-    public init(selected: Selected = Selected.none, option1Title: String = "2 days before", option1Date: String = "Dec 12", option2Title: String = "3 days before", option2Date: String = "Dec 11", note: String = "Easy to cancel, no penalties or fees", cta: String = "CONTINUE TO FREE WEEK", question: String = "When should we remind you before your trial ends?") {
+    public init(selected: Selected = Selected.none, option1Title: String = "2 days before", option1Date: String = "Dec 12", option2Title: String = "3 days before", option2Date: String = "Dec 11", note: String = "Easy to cancel, no penalties or fees", cta: String = "CONTINUE TO FREE WEEK", question: String = "When should we remind you before your trial ends?", badgeLabel: String = "SUPER") {
       self.selected = selected
       self.option1Title = option1Title
       self.option1Date = option1Date
@@ -63,11 +72,12 @@ public enum TrialReminderPicker {
       self.note = note
       self.cta = cta
       self.question = question
+      self.badgeLabel = badgeLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["selected": .text(selected.rawValue), "option1Title": .text(option1Title), "option1Date": .text(option1Date), "option2Title": .text(option2Title), "option2Date": .text(option2Date), "note": .text(note), "cta": .text(cta), "question": .text(question)]
+      ["selected": .text(selected.rawValue), "option1Title": .text(option1Title), "option1Date": .text(option1Date), "option2Title": .text(option2Title), "option2Date": .text(option2Date), "note": .text(note), "cta": .text(cta), "question": .text(question), "badgeLabel": .text(badgeLabel)]
     }
   }
 

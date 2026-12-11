@@ -54,7 +54,7 @@ object StudioRailTab {
     data class Props(
         /** Which Studio workspace icon to display */
         val icon: Icon = Icon.Components,
-        /** Compact label shown below the icon */
+        /** Compact label shown below the icon. Shown as is: pass text already localized for the reader. */
         val label: String = "Components",
         /** Whether this workspace tab is currently active */
         val selected: Boolean = false,

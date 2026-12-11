@@ -16,6 +16,8 @@ export interface AgimatorLogoProps {
   size?: number;
   /** Studio blue-to-violet gradient badge or dark monochrome ink badge */
   variant?: AgimatorLogoVariant;
+  /** What screen readers say for the logo. Shown as is: pass text already localized for the reader. */
+  accessibilityLabel?: string;
 }
 
 let loaded: Document | undefined;

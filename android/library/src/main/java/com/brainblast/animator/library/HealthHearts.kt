@@ -45,9 +45,11 @@ object HealthHearts {
         val count: Double = 5.0,
         /** The trailing player's bar: hearts fill from the trailing end and empty toward the center, as iOS heartFillStates mirrors them */
         val trailing: Boolean = false,
+        /** What screen readers say for the hearts. Shown as is: pass text already localized for the reader. */
+        val accessibilityLabel: String = "Hearts",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("full" to PropValue.Number(full), "count" to PropValue.Number(count), "trailing" to PropValue.Bool(trailing))
+        fun values(): Map<String, PropValue> = mapOf("full" to PropValue.Number(full), "count" to PropValue.Number(count), "trailing" to PropValue.Bool(trailing), "accessibilityLabel" to PropValue.Text(accessibilityLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

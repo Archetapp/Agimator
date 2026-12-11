@@ -40,6 +40,7 @@ public enum LevelEndTab {
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
     public var kind: Kind
+    /// Shown as is: pass text already localized for the reader.
     public var number: String
     public var selected: Bool
     /// A wrong answer fixed on retry: the small badge

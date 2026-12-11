@@ -17,6 +17,11 @@
         "values": ["brand", "selection", "blue", "green", "purple", "orange", "red"],
         "default": "brand",
         "doc": "The arrow's color: the current section's tint family (iOS HomeLevels.SectionTint, by hue, as upNextCard and sectionBanner take it), each 3:1 or more on surfaces.card in Light and Dark; selection when the section's tint can't be read; brand when there is no section (brand.primary)"
+      },
+      "accessibilityLabel": {
+        "type": "text",
+        "default": "Current level",
+        "doc": "What screen readers say for the chip"
       }
     },
     "width": "hug",
@@ -70,7 +75,7 @@
       }
     },
     "events": { "tap": {} },
-    "accessibility": { "role": "button", "label": "Current level" },
+    "accessibility": { "role": "button", "label": "=accessibilityLabel" },
     "timelines": {
       "show": {
         "doc": "The chip fades in over 0.2s, easing in and out (UIView.animate's default curve).",

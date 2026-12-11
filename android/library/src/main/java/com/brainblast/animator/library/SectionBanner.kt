@@ -73,15 +73,17 @@ object SectionBanner {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** CHAPTER N, PART M, uppercased by the host */
+        /** CHAPTER N, PART M, uppercased by the host. Shown as is: pass text already localized for the reader. */
         val eyebrow: String = "SECTION 2",
+        /** Shown as is: pass text already localized for the reader. */
         val title: String = "Linear equations",
-        /** The plan's dates as iOS StudyPlanDateLabelFormatter writes them, its line break kept (STUDY\nPLAN, NOV\n27–30): iOS joins the lines and shrinks the text to fit, which the runtime can't */
+        /** The plan's dates as iOS StudyPlanDateLabelFormatter writes them, its line break kept (STUDY\nPLAN, NOV\n27–30): iOS joins the lines and shrinks the text to fit, which the runtime can't. Shown as is: pass text already localized for the reader. */
         val date: String = "Nov 27",
-        /** The date the plan face is leaving, for dateChange */
+        /** The date the plan face is leaving, for dateChange. Shown as is: pass text already localized for the reader. */
         val previousDate: String = "Nov 20",
-        /** The section the banner is leaving, for the swaps */
+        /** The section the banner is leaving, for the swaps. Shown as is: pass text already localized for the reader. */
         val previousEyebrow: String = "SECTION 1",
+        /** Shown as is: pass text already localized for the reader. */
         val previousTitle: String = "Expressions",
         /** The section's tint family (iOS SubjectCategory.tintColor sorted by hue); selection when the section has none */
         val tint: Tint = Tint.Purple,

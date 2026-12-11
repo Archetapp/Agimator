@@ -21,7 +21,7 @@ export type LevelButtonEvent = "tap";
 
 /** Values the host passes to `levelButton`. Unset ones use the file's defaults. */
 export interface LevelButtonProps {
-  /** The level number on the face */
+  /** The level number on the face. Shown as is: pass text already localized for the reader. */
   number?: string;
   /** What the face shows instead of the number: lock for paywalled and other-day levels; glyph for the host's symbol in the glyph slot (a practice test's SF Symbol on iOS) */
   icon?: LevelButtonIcon;

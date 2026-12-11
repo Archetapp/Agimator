@@ -25,6 +25,8 @@ export interface LevelProgressBarProps {
   outcomes?: LevelProgressBarOutcomes[];
   /** No questions: draws nothing */
   empty?: boolean;
+  /** What screen readers say for the bar. Shown as is: pass text already localized for the reader. */
+  accessibilityLabel?: string;
 }
 
 let loaded: Document | undefined;

@@ -65,7 +65,7 @@ object DerdPeek {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** What Derd says */
+        /** What Derd says. Shown as is: pass text already localized for the reader. */
         val message: String = "Hey! I'm Derd",
         /** Derd's art (iOS DerdOverlay.CharacterImage) */
         val pose: Pose = Pose.WaveFlipped1,

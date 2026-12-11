@@ -1,5 +1,5 @@
 {
-  "doc": "Visual regression cases (fixtures/visual): each renders one component alone on a clear background at `scale` pixels per point, colors from `colors`. web/ holds the web runtime's goldens; Swift and Flutter compare their own renders against them for cross-runtime parity. Regenerate with `UPDATE_VISUAL=1 npm test`.",
+  "doc": "Visual regression cases (fixtures/visual): each renders one component alone on a clear background at `scale` pixels per point, colors from `colors`. web/ holds the web runtime's goldens; Swift and Flutter compare their own renders against them for cross-runtime parity. A case with `\"direction\": \"rtl\"` lays the component out right to left (spec components \u00a74.1). Regenerate with `UPDATE_VISUAL=1 npm test`.",
   "scale": 2,
   "colors": {
     "visual.ink": [
@@ -65,6 +65,25 @@
       "state": "rest",
       "timeline": "sweep",
       "frame": 40
+    },
+    {
+      "name": "rtl-lab-ltr",
+      "doc": "fixtures/visual/docs/rtlLab.bba.json",
+      "state": "rest"
+    },
+    {
+      "name": "rtl-lab-rtl",
+      "doc": "fixtures/visual/docs/rtlLab.bba.json",
+      "state": "rest",
+      "direction": "rtl"
+    },
+    {
+      "name": "rtl-lab-slide-rtl",
+      "doc": "fixtures/visual/docs/rtlLab.bba.json",
+      "state": "rest",
+      "timeline": "slide",
+      "frame": 12,
+      "direction": "rtl"
     }
   ]
 }

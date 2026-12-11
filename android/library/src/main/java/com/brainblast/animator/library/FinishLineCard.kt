@@ -39,15 +39,19 @@ object FinishLineCard {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** The dream school */
+        /** The dream school. Shown as is: pass text already localized for the reader. */
         val school: String = "Stanford University",
-        /** The target score */
+        /** The target score. Shown as is: pass text already localized for the reader. */
         val target: String = "1500",
         val hasSchool: Boolean = true,
         val hasTarget: Boolean = true,
+        /** The caption over the target score. Shown as is: pass text already localized for the reader. */
+        val targetLabel: String = "TARGET",
+        /** What screen readers say for the card. Shown as is: pass text already localized for the reader. */
+        val accessibilityLabel: String = "Finish line",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("school" to PropValue.Text(school), "target" to PropValue.Text(target), "hasSchool" to PropValue.Bool(hasSchool), "hasTarget" to PropValue.Bool(hasTarget))
+        fun values(): Map<String, PropValue> = mapOf("school" to PropValue.Text(school), "target" to PropValue.Text(target), "hasSchool" to PropValue.Bool(hasSchool), "hasTarget" to PropValue.Bool(hasTarget), "targetLabel" to PropValue.Text(targetLabel), "accessibilityLabel" to PropValue.Text(accessibilityLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

@@ -68,8 +68,11 @@ public enum GoalRings {
     public var hard: Double
     /// How many rings draw their tracks: 1 for the level end's single TODAY'S GOAL ring (easy only), 3 for easy, medium and hard
     public var rings: Double
+    /// Shown as is: pass text already localized for the reader.
     public var count: String
+    /// Shown as is: pass text already localized for the reader.
     public var goal: String
+    /// Shown as is: pass text already localized for the reader.
     public var unit: String
 
     public init(easy: Double = 0.7, medium: Double = 0.4, hard: Double = 0.15, rings: Double = 3.0, count: String = "2", goal: String = "/3", unit: String = "LEVELS") {

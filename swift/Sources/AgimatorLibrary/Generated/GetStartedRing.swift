@@ -39,7 +39,7 @@ public enum GetStartedRing {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
-    /// The count in the middle, e.g. 4/6
+    /// The count in the middle, e.g. 4/6. Shown as is: pass text already localized for the reader.
     public var label: String
     /// Steps done
     public var done: Double

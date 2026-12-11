@@ -46,16 +46,19 @@ public enum StreakFlame {
     public var lift: Double
     /// The swipe-up arrow over the unlit flame; hidden unless the host shows it
     public var arrow: Bool
+    /// What screen readers say for the flame. Shown as is: pass text already localized for the reader.
+    public var accessibilityLabel: String
 
-    public init(charge: Double = 0.0, lift: Double = 0.0, arrow: Bool = false) {
+    public init(charge: Double = 0.0, lift: Double = 0.0, arrow: Bool = false, accessibilityLabel: String = "Streak flame") {
       self.charge = charge
       self.lift = lift
       self.arrow = arrow
+      self.accessibilityLabel = accessibilityLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["charge": .number(charge), "lift": .number(lift), "arrow": .bool(arrow)]
+      ["charge": .number(charge), "lift": .number(lift), "arrow": .bool(arrow), "accessibilityLabel": .text(accessibilityLabel)]
     }
   }
 

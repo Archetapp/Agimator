@@ -76,13 +76,19 @@ public enum LevelPopover {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var title: String
+    /// Shown as is: pass text already localized for the reader.
     public var subtitle: String
+    /// Shown as is: pass text already localized for the reader.
     public var action: String
+    /// Shown as is: pass text already localized for the reader.
     public var retry: String
+    /// Shown as is: pass text already localized for the reader.
     public var legendary: String
-    /// The debug button's title: COMPLETE or UNDO
+    /// The debug button's title: COMPLETE or UNDO. Shown as is: pass text already localized for the reader.
     public var devTitle: String
+    /// Shown as is: pass text already localized for the reader.
     public var skip: String
     /// The arrow tip from the card's leading edge, already kept 29pt (corner plus half the arrow) inside each side by the host
     public var arrowX: Double

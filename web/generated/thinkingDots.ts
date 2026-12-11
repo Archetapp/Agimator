@@ -9,6 +9,8 @@ export type ThinkingDotsEvent = never;
 
 /** Values the host passes to `thinkingDots`. Unset ones use the file's defaults. */
 export interface ThinkingDotsProps {
+  /** What screen readers say while Tutor thinks. Shown as is: pass text already localized for the reader. */
+  accessibilityLabel?: string;
 }
 
 let loaded: Document | undefined;

@@ -60,13 +60,17 @@ object NotificationBanner {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val title: String = "Your friend joined",
+        /** Shown as is: pass text already localized for the reader. */
         val message: String = "Say hi and play a level together.",
         /** invite shows the avatar and the Decline and Accept buttons */
         val style: Style = Style.Simple,
         /** The simple banner's glyph; slot leaves iconSlot empty for the host's own glyph */
         val icon: Icon = Icon.Bell,
+        /** Shown as is: pass text already localized for the reader. */
         val acceptTitle: String = "Accept",
+        /** Shown as is: pass text already localized for the reader. */
         val declineTitle: String = "Decline",
     ) {
         /** The props by name, as the runtime takes them. */

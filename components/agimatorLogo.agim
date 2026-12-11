@@ -16,7 +16,8 @@
         "values": ["gradient", "ink"],
         "default": "gradient",
         "doc": "Studio blue-to-violet gradient badge or dark monochrome ink badge"
-      }
+      },
+      "accessibilityLabel": { "type": "text", "default": "Agimator", "doc": "What screen readers say for the logo" }
     },
     "width": "hug",
     "height": "hug",
@@ -30,11 +31,7 @@
         "clip": true,
         "fill": "token:brand.agimator.mid",
         "gradient": {
-          "colors": [
-            "token:brand.agimator.start",
-            "token:brand.agimator.mid",
-            "token:brand.agimator.end"
-          ],
+          "colors": ["token:brand.agimator.start", "token:brand.agimator.mid", "token:brand.agimator.end"],
           "locations": [0, 0.52, 1],
           "start": [0.06, 0.03],
           "end": [0.94, 0.97]
@@ -50,10 +47,7 @@
             "height": "fill",
             "gradient": {
               "radial": true,
-              "colors": [
-                "token:brand.agimator.foreground alpha(0.24)",
-                "token:brand.agimator.foreground alpha(0)"
-              ],
+              "colors": ["token:brand.agimator.foreground alpha(0.24)", "token:brand.agimator.foreground alpha(0)"],
               "start": [0.24, 0.1],
               "end": [0.96, 0.82]
             },
@@ -145,10 +139,7 @@
         "ink": {
           "tile.fill": "token:brand.agimator.inkEnd",
           "tile.gradient": {
-            "colors": [
-              "token:brand.agimator.inkStart",
-              "token:brand.agimator.inkEnd"
-            ],
+            "colors": ["token:brand.agimator.inkStart", "token:brand.agimator.inkEnd"],
             "start": [0.06, 0.03],
             "end": [0.94, 0.97]
           },
@@ -159,9 +150,7 @@
     },
     "states": {
       "idle": {},
-      "hovered": {
-        "tile.scale": 1.03
-      },
+      "hovered": { "tile.scale": 1.03 },
       "pressed": {
         "tile.scale": 0.9,
         "echo1.translateX": "size * 0.2125",
@@ -180,98 +169,41 @@
       { "from": "pressed", "duration": "0.52 * fps", "easing": "springResponse(0.32, 0.56)" },
       { "duration": "0.28 * fps", "easing": "springResponse(0.28, 0.78)" }
     ],
-    "events": {
-      "tap": {}
-    },
-    "accessibility": {
-      "role": "button",
-      "label": "Agimator"
-    },
+    "events": { "tap": {} },
+    "accessibility": { "role": "button", "label": "=accessibilityLabel" },
     "timelines": {
       "intro": {
         "doc": "Echo Cascade: leading A springs in from the left while the two onion-skin echoes peel out behind it, finished by a diagonal sheen.",
         "duration": 72,
         "tracks": [
-          {
-            "part": "tile",
-            "field": "scale",
-            "keys": [
-              [0, 0.84, "springResponse(0.34, 0.68)"],
-              [42, 1]
-            ]
-          },
+          { "part": "tile", "field": "scale", "keys": [[0, 0.84, "springResponse(0.34, 0.68)"], [42, 1]] },
           {
             "part": "heroA",
             "field": "translateX",
-            "keys": [
-              [0, "size * -0.375", "linear"],
-              [2, "size * -0.375", "springResponse(0.38, 0.58)"],
-              [46, 0]
-            ]
+            "keys": [[0, "size * -0.375", "linear"], [2, "size * -0.375", "springResponse(0.38, 0.58)"], [46, 0]]
           },
-          {
-            "part": "heroA",
-            "field": "opacity",
-            "keys": [
-              [0, 0, "linear"],
-              [2, 0, "easeOut"],
-              [11, 1]
-            ]
-          },
+          { "part": "heroA", "field": "opacity", "keys": [[0, 0, "linear"], [2, 0, "easeOut"], [11, 1]] },
           {
             "part": "echo2",
             "field": "translateX",
-            "keys": [
-              [0, "size * -0.26875", "linear"],
-              [7, "size * -0.26875", "springResponse(0.42, 0.56)"],
-              [54, 0]
-            ]
+            "keys": [[0, "size * -0.26875", "linear"], [7, "size * -0.26875", "springResponse(0.42, 0.56)"], [54, 0]]
           },
-          {
-            "part": "echo2",
-            "field": "opacity",
-            "keys": [
-              [0, 0, "linear"],
-              [6, 0, "easeOut"],
-              [16, 0.64]
-            ]
-          },
+          { "part": "echo2", "field": "opacity", "keys": [[0, 0, "linear"], [6, 0, "easeOut"], [16, 0.64]] },
           {
             "part": "echo1",
             "field": "translateX",
-            "keys": [
-              [0, "size * -0.1625", "linear"],
-              [12, "size * -0.1625", "springResponse(0.45, 0.55)"],
-              [60, 0]
-            ]
+            "keys": [[0, "size * -0.1625", "linear"], [12, "size * -0.1625", "springResponse(0.45, 0.55)"], [60, 0]]
           },
-          {
-            "part": "echo1",
-            "field": "opacity",
-            "keys": [
-              [0, 0, "linear"],
-              [11, 0, "easeOut"],
-              [22, 0.34]
-            ]
-          },
+          { "part": "echo1", "field": "opacity", "keys": [[0, 0, "linear"], [11, 0, "easeOut"], [22, 0.34]] },
           {
             "part": "sweep",
             "field": "translateX",
-            "keys": [
-              [0, 0, "linear"],
-              [19, 0, "easeInOut"],
-              [54, "size * 1.9"]
-            ]
+            "keys": [[0, 0, "linear"], [19, 0, "easeInOut"], [54, "size * 1.9"]]
           },
           {
             "part": "sweep",
             "field": "opacity",
-            "keys": [
-              [0, 0, "linear"],
-              [19, 0, "easeOut"],
-              [36, 0.85, "easeIn"],
-              [54, 0]
-            ]
+            "keys": [[0, 0, "linear"], [19, 0, "easeOut"], [36, 0.85, "easeIn"], [54, 0]]
           }
         ]
       },
@@ -282,75 +214,30 @@
           {
             "part": "tile",
             "field": "scale",
-            "keys": [
-              [0, 1, "easeInOut"],
-              [10, 0.95, "springResponse(0.32, 0.54)"],
-              [48, 1]
-            ]
+            "keys": [[0, 1, "easeInOut"], [10, 0.95, "springResponse(0.32, 0.54)"], [48, 1]]
           },
           {
             "part": "heroA",
             "field": "translateX",
-            "keys": [
-              [0, 0, "easeInOut"],
-              [10, "size * -0.045", "springResponse(0.32, 0.52)"],
-              [48, 0]
-            ]
+            "keys": [[0, 0, "easeInOut"], [10, "size * -0.045", "springResponse(0.32, 0.52)"], [48, 0]]
           },
           {
             "part": "echo2",
             "field": "translateX",
-            "keys": [
-              [0, 0, "easeInOut"],
-              [10, "size * 0.068", "springResponse(0.34, 0.52)"],
-              [50, 0]
-            ]
+            "keys": [[0, 0, "easeInOut"], [10, "size * 0.068", "springResponse(0.34, 0.52)"], [50, 0]]
           },
-          {
-            "part": "echo2",
-            "field": "opacity",
-            "keys": [
-              [0, 0.64, "easeOut"],
-              [10, 0.88, "easeOut"],
-              [36, 0.64]
-            ]
-          },
+          { "part": "echo2", "field": "opacity", "keys": [[0, 0.64, "easeOut"], [10, 0.88, "easeOut"], [36, 0.64]] },
           {
             "part": "echo1",
             "field": "translateX",
-            "keys": [
-              [0, 0, "easeInOut"],
-              [10, "size * 0.165", "springResponse(0.36, 0.5)"],
-              [52, 0]
-            ]
+            "keys": [[0, 0, "easeInOut"], [10, "size * 0.165", "springResponse(0.36, 0.5)"], [52, 0]]
           },
-          {
-            "part": "echo1",
-            "field": "opacity",
-            "keys": [
-              [0, 0.34, "easeOut"],
-              [10, 0.72, "easeOut"],
-              [38, 0.34]
-            ]
-          },
-          {
-            "part": "sweep",
-            "field": "translateX",
-            "keys": [
-              [0, 0, "linear"],
-              [8, 0, "easeOut"],
-              [40, "size * 1.9"]
-            ]
-          },
+          { "part": "echo1", "field": "opacity", "keys": [[0, 0.34, "easeOut"], [10, 0.72, "easeOut"], [38, 0.34]] },
+          { "part": "sweep", "field": "translateX", "keys": [[0, 0, "linear"], [8, 0, "easeOut"], [40, "size * 1.9"]] },
           {
             "part": "sweep",
             "field": "opacity",
-            "keys": [
-              [0, 0, "linear"],
-              [8, 0, "easeOut"],
-              [22, 0.9, "easeIn"],
-              [40, 0]
-            ]
+            "keys": [[0, 0, "linear"], [8, 0, "easeOut"], [22, 0.9, "easeIn"], [40, 0]]
           }
         ]
       },
@@ -362,32 +249,17 @@
           {
             "part": "echo1",
             "field": "opacity",
-            "keys": [
-              [0, 0.24, "easeInOut"],
-              [12, 0.95, "easeInOut"],
-              [30, 0.2, "easeInOut"],
-              [75, 0.24]
-            ]
+            "keys": [[0, 0.24, "easeInOut"], [12, 0.95, "easeInOut"], [30, 0.2, "easeInOut"], [75, 0.24]]
           },
           {
             "part": "echo1",
             "field": "translateX",
-            "keys": [
-              [0, 0, "easeInOut"],
-              [12, "size * 0.028", "easeInOut"],
-              [30, 0, "linear"],
-              [75, 0]
-            ]
+            "keys": [[0, 0, "easeInOut"], [12, "size * 0.028", "easeInOut"], [30, 0, "linear"], [75, 0]]
           },
           {
             "part": "echo1",
             "field": "translateY",
-            "keys": [
-              [0, 0, "easeInOut"],
-              [12, "size * -0.012", "easeInOut"],
-              [30, 0, "linear"],
-              [75, 0]
-            ]
+            "keys": [[0, 0, "easeInOut"], [12, "size * -0.012", "easeInOut"], [30, 0, "linear"], [75, 0]]
           },
           {
             "part": "echo2",
@@ -465,12 +337,7 @@
           {
             "part": "playhead",
             "field": "translateX",
-            "keys": [
-              [0, 0, "linear"],
-              [6, 0, "easeInOut"],
-              [78, "size * 1.16", "linear"],
-              [108, "size * 1.16"]
-            ]
+            "keys": [[0, 0, "linear"], [6, 0, "easeInOut"], [78, "size * 1.16", "linear"], [108, "size * 1.16"]]
           },
           {
             "part": "playhead",
@@ -560,57 +427,21 @@
           {
             "part": "extraEcho",
             "field": "translateX",
-            "keys": [
-              [0, "size * -0.10625", "easeInOut"],
-              [58, 0, "linear"],
-              [81, 0]
-            ]
+            "keys": [[0, "size * -0.10625", "easeInOut"], [58, 0, "linear"], [81, 0]]
           },
-          {
-            "part": "extraEcho",
-            "field": "opacity",
-            "keys": [
-              [0, 0, "easeInOut"],
-              [58, 0.34, "linear"],
-              [81, 0.34]
-            ]
-          },
+          { "part": "extraEcho", "field": "opacity", "keys": [[0, 0, "easeInOut"], [58, 0.34, "linear"], [81, 0.34]] },
           {
             "part": "echo1",
             "field": "translateX",
-            "keys": [
-              [0, 0, "easeInOut"],
-              [58, "size * 0.10625", "linear"],
-              [81, "size * 0.10625"]
-            ]
+            "keys": [[0, 0, "easeInOut"], [58, "size * 0.10625", "linear"], [81, "size * 0.10625"]]
           },
-          {
-            "part": "echo1",
-            "field": "opacity",
-            "keys": [
-              [0, 0.34, "easeInOut"],
-              [58, 0.64, "linear"],
-              [81, 0.64]
-            ]
-          },
+          { "part": "echo1", "field": "opacity", "keys": [[0, 0.34, "easeInOut"], [58, 0.64, "linear"], [81, 0.64]] },
           {
             "part": "echo2",
             "field": "translateX",
-            "keys": [
-              [0, 0, "easeInOut"],
-              [58, "size * 0.10625", "linear"],
-              [81, "size * 0.10625"]
-            ]
+            "keys": [[0, 0, "easeInOut"], [58, "size * 0.10625", "linear"], [81, "size * 0.10625"]]
           },
-          {
-            "part": "echo2",
-            "field": "opacity",
-            "keys": [
-              [0, 0.64, "easeInOut"],
-              [58, 1, "linear"],
-              [81, 1]
-            ]
-          },
+          { "part": "echo2", "field": "opacity", "keys": [[0, 0.64, "easeInOut"], [58, 1, "linear"], [81, 1]] },
           {
             "part": "heroA",
             "field": "translateX",
@@ -625,13 +456,7 @@
           {
             "part": "tile",
             "field": "scale",
-            "keys": [
-              [0, 1, "linear"],
-              [48, 1, "easeOut"],
-              [62, 1.025, "easeInOut"],
-              [78, 1, "linear"],
-              [81, 1]
-            ]
+            "keys": [[0, 1, "linear"], [48, 1, "easeOut"], [62, 1.025, "easeInOut"], [78, 1, "linear"], [81, 1]]
           }
         ]
       }

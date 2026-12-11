@@ -17,13 +17,14 @@
         "type": "number",
         "default": 30,
         "doc": "The lock's size s, in points (iOS AnimatedLockIcon size; 24 in answer options)"
-      }
+      },
+      "accessibilityLabel": { "type": "text", "default": "Locked", "doc": "What screen readers say for the lock" }
     },
     "width": "size",
     "height": "size * 1.2",
     "states": { "idle": {} },
     "machine": [{ "state": "idle" }],
-    "accessibility": { "role": "image", "label": "Locked" },
+    "accessibility": { "role": "image", "label": "=accessibilityLabel" },
     "parts": {
       "lock": {
         "type": "group",

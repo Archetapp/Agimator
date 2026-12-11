@@ -39,7 +39,7 @@ public enum StudioSupportTab {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
-    /// Compact label shown below the icon
+    /// Compact label shown below the icon. Shown as is: pass text already localized for the reader.
     public var label: String
     /// Whether Support is currently highlighted
     public var selected: Bool

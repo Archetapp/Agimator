@@ -19,6 +19,8 @@ export interface CurrentLevelChipProps {
   direction?: CurrentLevelChipDirection;
   /** The arrow's color: the current section's tint family (iOS HomeLevels.SectionTint, by hue, as upNextCard and sectionBanner take it), each 3:1 or more on surfaces.card in Light and Dark; selection when the section's tint can't be read; brand when there is no section (brand.primary) */
   tint?: CurrentLevelChipTint;
+  /** What screen readers say for the chip. Shown as is: pass text already localized for the reader. */
+  accessibilityLabel?: string;
 }
 
 let loaded: Document | undefined;

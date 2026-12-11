@@ -49,9 +49,11 @@ public enum AnswerField {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var text: String
     /// Something is typed: hides the placeholder
     public var hasText: Bool
+    /// Shown as is: pass text already localized for the reader.
     public var placeholder: String
     /// typing: focused with text in it
     public var status: Status
@@ -65,13 +67,16 @@ public enum AnswerField {
     public var heat: Double
     /// The heatmap in the correct color (the answer was right)
     public var heatCorrect: Bool
+    /// Shown as is: pass text already localized for the reader.
     public var heatLabel: String
     /// Shows the heatmap and its label (even at 0%)
     public var showsHeat: Bool
     /// The look before grading, which the submit timelines start from: the selected (typing) look, or false for the plain card (a right answer revealed on an option nobody picked)
     public var preSelected: Bool
+    /// Shown under the field when the answer is invalid. Shown as is: pass text already localized for the reader.
+    public var invalidLabel: String
 
-    public init(text: String = "", hasText: Bool = false, placeholder: String = "Answer", status: Status = Status.idle, invalid: Bool = false, active: Bool = false, locked: Bool = false, heat: Double = 0.0, heatCorrect: Bool = false, heatLabel: String = "42%", showsHeat: Bool = false, preSelected: Bool = true) {
+    public init(text: String = "", hasText: Bool = false, placeholder: String = "Answer", status: Status = Status.idle, invalid: Bool = false, active: Bool = false, locked: Bool = false, heat: Double = 0.0, heatCorrect: Bool = false, heatLabel: String = "42%", showsHeat: Bool = false, preSelected: Bool = true, invalidLabel: String = "Invalid") {
       self.text = text
       self.hasText = hasText
       self.placeholder = placeholder
@@ -84,11 +89,12 @@ public enum AnswerField {
       self.heatLabel = heatLabel
       self.showsHeat = showsHeat
       self.preSelected = preSelected
+      self.invalidLabel = invalidLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["text": .text(text), "hasText": .bool(hasText), "placeholder": .text(placeholder), "status": .text(status.rawValue), "invalid": .bool(invalid), "active": .bool(active), "locked": .bool(locked), "heat": .number(heat), "heatCorrect": .bool(heatCorrect), "heatLabel": .text(heatLabel), "showsHeat": .bool(showsHeat), "preSelected": .bool(preSelected)]
+      ["text": .text(text), "hasText": .bool(hasText), "placeholder": .text(placeholder), "status": .text(status.rawValue), "invalid": .bool(invalid), "active": .bool(active), "locked": .bool(locked), "heat": .number(heat), "heatCorrect": .bool(heatCorrect), "heatLabel": .text(heatLabel), "showsHeat": .bool(showsHeat), "preSelected": .bool(preSelected), "invalidLabel": .text(invalidLabel)]
     }
   }
 

@@ -19,6 +19,8 @@ export interface VisualCase {
   timeline?: string;
   frame?: number;
   params?: Record<string, number>;
+  /** Lays the component out right to left (spec components §4.1); left to right when unset. */
+  direction?: "ltr" | "rtl";
 }
 
 export interface VisualSuite {
@@ -59,13 +61,14 @@ export async function renderVisualCase(root: string, suite: VisualSuite, item: V
           resolveColor: (token: string) => palette[token] ?? [1, 0, 1, 1],
           resolveTextStyle: () => ({ fontFamily: "system-ui, sans-serif", fontSize: 15, fontWeight: 600, lineHeight: 18 }),
           reduceMotion: true,
+          layoutDirection: input.direction ?? "ltr",
         });
         component.mount(document.getElementById("host")!);
         if (input.state) component.showState(input.state);
         if (input.timeline) component.showTimelineFrame(input.timeline, input.frame ?? 0, input.params ?? {});
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       },
-      { source, colors: suite.colors, props: item.props, state: item.state, timeline: item.timeline, frame: item.frame, params: item.params },
+      { source, colors: suite.colors, props: item.props, state: item.state, timeline: item.timeline, frame: item.frame, params: item.params, direction: item.direction },
     );
     const host = await page.$("#host");
     if (!host) throw new Error("Nothing rendered");

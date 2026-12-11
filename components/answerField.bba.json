@@ -38,6 +38,11 @@
         "type": "bool",
         "default": true,
         "doc": "The look before grading, which the submit timelines start from: the selected (typing) look, or false for the plain card (a right answer revealed on an option nobody picked)"
+      },
+      "invalidLabel": {
+        "type": "text",
+        "default": "Invalid",
+        "doc": "Shown under the field when the answer is invalid"
       }
     },
     "width": "fill",
@@ -229,7 +234,7 @@
               },
               "invalidText": {
                 "type": "text",
-                "text": "Invalid",
+                "text": "=invalidLabel",
                 "style": "token:type.optionBold",
                 "color": "token:shared.status.answer.incorrect",
                 "alignX": "start",

@@ -1,0 +1,90 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "layoutDirection",
+  "doc": "Right-to-left layout (spec §4.1): the same component laid out in both directions. Rows run from the right, start and end alignment and padding's leading and trailing sides swap, translateX and anchorX read from the right, and only parts with mirrorInRTL reflect their own art.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "title": { "type": "text", "default": "Hello" },
+      "progress": { "type": "number", "default": 0.25 }
+    },
+    "width": 300,
+    "height": "hug",
+    "parts": {
+      "card": {
+        "type": "rect",
+        "height": "hug",
+        "padding": [8, 4, 8, 16],
+        "stack": "column",
+        "gap": 6,
+        "fill": "token:shared.surfaces.card",
+        "cornerRadius": [12, 0, 4, 0],
+        "children": {
+          "header": {
+            "type": "group",
+            "height": "hug",
+            "stack": "row",
+            "gap": 10,
+            "children": {
+              "icon": { "type": "ellipse", "width": 24, "height": 24, "fill": "token:shared.text.primary" },
+              "label": { "type": "text", "text": "=title", "style": "token:type.caption", "color": "token:shared.text.primary", "textAlign": "start" },
+              "flex": { "type": "group", "width": "fill", "height": 1 },
+              "chevron": {
+                "type": "path",
+                "viewBox": [0, 0, 10, 16],
+                "d": "M2 2 L8 8 L2 14",
+                "stroke": "token:shared.text.primary",
+                "strokeWidth": 2,
+                "mirrorInRTL": true,
+                "rotate": 0.1
+              },
+              "arrowArt": { "type": "path", "viewBox": [0, 0, 10, 16], "d": "M2 2 L8 8 L2 14", "fill": "token:shared.text.primary" }
+            }
+          },
+          "track": {
+            "type": "rect",
+            "height": 8,
+            "fill": "token:shared.surfaces.card",
+            "children": {
+              "bar": {
+                "type": "rect",
+                "width": "progress * 280",
+                "alignX": "start",
+                "anchorX": 0,
+                "fill": "token:shared.text.primary",
+                "cornerRadius": [4, 0, 0, 4],
+                "mirrorInRTL": true,
+                "gradient": { "colors": ["token:shared.text.primary", "token:shared.surfaces.card"], "start": [0, 0.5], "end": [1, 0.5] }
+              }
+            }
+          },
+          "footer": {
+            "type": "group",
+            "height": 20,
+            "children": {
+              "badge": { "type": "rect", "width": 40, "height": 20, "alignX": "end", "outset": 2, "translateX": 6, "fill": "token:shared.text.primary" },
+              "ring": {
+                "type": "ellipse",
+                "width": 20,
+                "height": 20,
+                "alignX": "start",
+                "stroke": "token:shared.text.primary",
+                "strokeWidth": 3,
+                "trimStart": 0.1,
+                "trim": 0.35,
+                "trimOffset": 0.05,
+                "tiltY": 0.2,
+                "mirrorInRTL": true
+              },
+              "spinner": { "type": "rect", "width": 12, "height": 12, "rotate": 0.5, "anchorX": 0.25, "fill": "token:shared.text.primary" }
+            }
+          }
+        }
+      }
+    },
+    "states": { "idle": {}, "pressed": { "badge.translateX": 12, "chevron.rotate": -0.2 } },
+    "machine": [{ "when": { "pressed": true }, "state": "pressed" }, { "state": "idle" }],
+    "transitions": [{ "to": "pressed", "duration": 10, "easing": "linear" }]
+  }
+}

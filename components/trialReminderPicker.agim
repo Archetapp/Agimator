@@ -18,7 +18,8 @@
       "option2Date": { "type": "text", "default": "Dec 11" },
       "note": { "type": "text", "default": "Easy to cancel, no penalties or fees" },
       "cta": { "type": "text", "default": "CONTINUE TO FREE WEEK" },
-      "question": { "type": "text", "default": "When should we remind you before your trial ends?" }
+      "question": { "type": "text", "default": "When should we remind you before your trial ends?" },
+      "badgeLabel": { "type": "text", "default": "SUPER", "doc": "The plan badge beside the back arrow" }
     },
     "width": 368,
     "height": 800,
@@ -108,6 +109,7 @@
             "translateX": 16,
             "translateY": 68,
             "viewBox": [0, 0, 24, 24],
+            "mirrorInRTL": true,
             "d": "M20 11.1 H7.6 L12.6 6.1 L11.4 4.9 L4.3 12 L11.4 19.1 L12.6 17.9 L7.6 12.9 H20 Z",
             "fill": "token:shared.text.overlay alpha(0.8)"
           },
@@ -132,7 +134,7 @@
               },
               "superText": {
                 "type": "text",
-                "text": "SUPER",
+                "text": "=badgeLabel",
                 "style": "token:type.badge",
                 "color": "token:shared.text.overlay"
               }

@@ -51,13 +51,17 @@ public enum NotificationBanner {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var title: String
+    /// Shown as is: pass text already localized for the reader.
     public var message: String
     /// invite shows the avatar and the Decline and Accept buttons
     public var style: Style
     /// The simple banner's glyph; slot leaves iconSlot empty for the host's own glyph
     public var icon: Icon
+    /// Shown as is: pass text already localized for the reader.
     public var acceptTitle: String
+    /// Shown as is: pass text already localized for the reader.
     public var declineTitle: String
 
     public init(title: String = "Your friend joined", message: String = "Say hi and play a level together.", style: Style = Style.simple, icon: Icon = Icon.bell, acceptTitle: String = "Accept", declineTitle: String = "Decline") {

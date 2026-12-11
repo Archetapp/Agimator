@@ -9,6 +9,7 @@ export type HeartsChipEvent = "tap";
 
 /** Values the host passes to `heartsChip`. Unset ones use the file's defaults. */
 export interface HeartsChipProps {
+  /** Shown as is: pass text already localized for the reader. */
   value?: string;
   /** How full the heart is, 0 to 1: full at 2 or more hearts, else the refill */
   fill?: number;

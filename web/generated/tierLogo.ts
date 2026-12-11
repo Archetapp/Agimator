@@ -16,6 +16,8 @@ export interface TierLogoProps {
   muted?: boolean;
   /** SAT pillar tier displayed by the logo. */
   tier?: TierLogoTier;
+  /** What screen readers say for the logo. Shown as is: pass text already localized for the reader. */
+  accessibilityLabel?: string;
 }
 
 let loaded: Document | undefined;

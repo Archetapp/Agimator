@@ -26,7 +26,12 @@
         "type": "text",
         "default": "664 levels unlocked: Math 335, Reading 202, Writing 127",
         "doc": "What VoiceOver reads"
-      }
+      },
+      "caption": { "type": "text", "default": "levels, all yours", "doc": "Under the big number" },
+      "mathLabel": { "type": "text", "default": "Math", "doc": "The Math subject's name" },
+      "readingLabel": { "type": "text", "default": "Reading", "doc": "The Reading subject's name" },
+      "writingLabel": { "type": "text", "default": "Writing", "doc": "The Writing subject's name" },
+      "questionsLabel": { "type": "text", "default": "questions", "doc": "After the question count" }
     },
     "parts": {
       "card": {
@@ -918,7 +923,7 @@
           },
           "caption": {
             "type": "text",
-            "text": "levels, all yours",
+            "text": "=caption",
             "style": "token:type.unlockCaption",
             "color": "token:shared.text.slate",
             "alignY": "start",
@@ -948,7 +953,7 @@
               },
               "mathLabel": {
                 "type": "text",
-                "text": "Math",
+                "text": "=mathLabel",
                 "style": "token:type.title",
                 "color": "token:shared.text.primary",
                 "alignX": "start",
@@ -1023,7 +1028,7 @@
               },
               "readingLabel": {
                 "type": "text",
-                "text": "Reading",
+                "text": "=readingLabel",
                 "style": "token:type.title",
                 "color": "token:shared.text.primary",
                 "alignX": "start",
@@ -1098,7 +1103,7 @@
               },
               "writingLabel": {
                 "type": "text",
-                "text": "Writing",
+                "text": "=writingLabel",
                 "style": "token:type.title",
                 "color": "token:shared.text.primary",
                 "alignX": "start",
@@ -1173,7 +1178,7 @@
               },
               "questionsLabel": {
                 "type": "text",
-                "text": "questions",
+                "text": "=questionsLabel",
                 "style": "token:type.unlockStatLabel",
                 "color": "token:shared.text.slate",
                 "alignY": "start"

@@ -117,7 +117,7 @@ function Surface({
   onMountInstance,
   onUnmountInstance,
 }: SurfaceProps): ReactElement {
-  const { draft, previewWidth, hoveredPart, showGuides, frame, playing } = useStudio();
+  const { draft, previewWidth, hoveredPart, showGuides, frame, playing, layoutDirection } = useStudio();
   const slot = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<DomComponent | null>(null);
@@ -138,6 +138,7 @@ function Surface({
       resolveColor: themeColorResolver(theme, appearance),
       resolveTextStyle: (token) => webTextStyle(theme, token),
       reduceMotion: dragging,
+      layoutDirection,
     });
     component.mount(slot.current);
     component.showState(state);
@@ -156,6 +157,10 @@ function Surface({
       instance.current = null;
     };
   }, [source, appearance, theme]);
+
+  useEffect(() => {
+    instance.current?.setLayoutDirection(layoutDirection);
+  }, [layoutDirection]);
 
   useEffect(() => {
     instance.current?.setProps(props);
@@ -357,7 +362,7 @@ function GroupCell({
   onMountInstance: (instance: DomComponent, tileKey: string | null) => void;
   onUnmountInstance: (instance: DomComponent) => void;
 }): ReactElement {
-  const { draft, componentPreview } = useStudio();
+  const { draft, componentPreview, layoutDirection } = useStudio();
   const slot = useRef<HTMLDivElement>(null);
   const instance = useRef<DomComponent | null>(null);
   const raw = draft?.doc === document.name ? draft.raw : document.raw;
@@ -375,6 +380,7 @@ function GroupCell({
       resolveColor: themeColorResolver(theme, appearance),
       resolveTextStyle: (token) => webTextStyle(theme, token),
       reduceMotion: false,
+      layoutDirection,
     });
     component.mount(slot.current);
     component.showState(state);
@@ -393,6 +399,10 @@ function GroupCell({
       instance.current = null;
     };
   }, [source, appearance, theme, tileKey]);
+
+  useEffect(() => {
+    instance.current?.setLayoutDirection(layoutDirection);
+  }, [layoutDirection]);
 
   useEffect(() => {
     instance.current?.setProps(props);

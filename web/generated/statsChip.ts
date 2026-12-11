@@ -12,6 +12,7 @@ export type StatsChipEvent = "tap";
 
 /** Values the host passes to `statsChip`. Unset ones use the file's defaults. */
 export interface StatsChipProps {
+  /** Shown as is: pass text already localized for the reader. */
   value?: string;
   /** Studied today, or today's streak extended */
   active?: boolean;

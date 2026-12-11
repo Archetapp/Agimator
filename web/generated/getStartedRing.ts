@@ -12,7 +12,7 @@ export type GetStartedRingEvent = never;
 
 /** Values the host passes to `getStartedRing`. Unset ones use the file's defaults. */
 export interface GetStartedRingProps {
-  /** The count in the middle, e.g. 4/6 */
+  /** The count in the middle, e.g. 4/6. Shown as is: pass text already localized for the reader. */
   label?: string;
   /** Steps done */
   done?: number;

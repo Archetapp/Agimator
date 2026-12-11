@@ -65,6 +65,7 @@ public enum AnswerOption {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var text: String
     public var status: Status
     /// Locked or graded and not this one: the whole option at 0.5
@@ -75,6 +76,7 @@ public enum AnswerOption {
     public var heat: Double
     /// The heatmap in the correct color (this is the right answer)
     public var heatCorrect: Bool
+    /// Shown as is: pass text already localized for the reader.
     public var heatLabel: String
     /// The host's own press (it tracks taps itself, as a drawing board's scroll needs): sinks the face onto its ledge like the pressed input
     public var held: Bool

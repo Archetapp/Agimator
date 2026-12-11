@@ -38,27 +38,31 @@ public enum QuestionTimer {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var time: String
     /// The time is hidden: the stopwatch shows instead
     public var hidden: Bool
     /// Shows the Tap to hide bubble
     public var hint: Bool
-    /// TOP 10% ⚡⚡, TOP 25% ⚡ or SLOW 🐢; empty for none
+    /// TOP 10% ⚡⚡, TOP 25% ⚡ or SLOW 🐢; empty for none. Shown as is: pass text already localized for the reader.
     public var callout: String
     /// The callout is SLOW: secondary text color
     public var slow: Bool
+    /// The hint bubble's text, shown while hint is on. Shown as is: pass text already localized for the reader.
+    public var hintLabel: String
 
-    public init(time: String = "0:42", hidden: Bool = false, hint: Bool = false, callout: String = "", slow: Bool = false) {
+    public init(time: String = "0:42", hidden: Bool = false, hint: Bool = false, callout: String = "", slow: Bool = false, hintLabel: String = "Tap to hide") {
       self.time = time
       self.hidden = hidden
       self.hint = hint
       self.callout = callout
       self.slow = slow
+      self.hintLabel = hintLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["time": .text(time), "hidden": .bool(hidden), "hint": .bool(hint), "callout": .text(callout), "slow": .bool(slow)]
+      ["time": .text(time), "hidden": .bool(hidden), "hint": .bool(hint), "callout": .text(callout), "slow": .bool(slow), "hintLabel": .text(hintLabel)]
     }
   }
 

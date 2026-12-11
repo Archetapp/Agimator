@@ -40,6 +40,7 @@ object HeartsChip {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val value: String = "5",
         /** How full the heart is, 0 to 1: full at 2 or more hearts, else the refill */
         val fill: Double = 1.0,

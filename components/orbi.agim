@@ -23,7 +23,8 @@
         "values": ["idle", "curious", "happy", "thinking", "sleepy", "surprised", "wink", "dizzy", "shy"],
         "default": "idle",
         "doc": "Expressive pose for Orbi's eyes and body"
-      }
+      },
+      "accessibilityLabel": { "type": "text", "default": "Orbi", "doc": "What screen readers say for Orbi" }
     },
     "width": "hug",
     "height": "hug",
@@ -626,7 +627,7 @@
         }
       }
     },
-    "accessibility": { "label": "Orbi", "role": "button" },
+    "accessibility": { "label": "=accessibilityLabel", "role": "button" },
     "timelines": {
       "breathe": {
         "doc": "Soft living idle: gentle breathing, subtle eye drift, and a natural blink.",

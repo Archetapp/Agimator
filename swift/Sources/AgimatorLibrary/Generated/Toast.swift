@@ -49,7 +49,9 @@ public enum Toast {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var message: String
+    /// Shown as is: pass text already localized for the reader.
     public var subtitle: String
     public var hasSubtitle: Bool
     public var kind: Kind

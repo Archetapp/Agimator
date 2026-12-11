@@ -108,16 +108,19 @@ public enum Orbi {
     public var palette: Palette
     /// Expressive pose for Orbi's eyes and body
     public var mood: Mood
+    /// What screen readers say for Orbi. Shown as is: pass text already localized for the reader.
+    public var accessibilityLabel: String
 
-    public init(body: Body = Body.cloud, palette: Palette = Palette.ink, mood: Mood = Mood.idle) {
+    public init(body: Body = Body.cloud, palette: Palette = Palette.ink, mood: Mood = Mood.idle, accessibilityLabel: String = "Orbi") {
       self.body = body
       self.palette = palette
       self.mood = mood
+      self.accessibilityLabel = accessibilityLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["body": .text(body.rawValue), "palette": .text(palette.rawValue), "mood": .text(mood.rawValue)]
+      ["body": .text(body.rawValue), "palette": .text(palette.rawValue), "mood": .text(mood.rawValue), "accessibilityLabel": .text(accessibilityLabel)]
     }
   }
 

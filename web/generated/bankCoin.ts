@@ -15,6 +15,7 @@ export type BankCoinEvent = never;
 
 /** Values the host passes to `bankCoin`. Unset ones use the file's defaults. */
 export interface BankCoinProps {
+  /** Shown as is: pass text already localized for the reader. */
   number?: string;
   /** The ring it banks into: its face once turned and its rim always */
   ring?: BankCoinRing;

@@ -9,8 +9,38 @@ export type PracticeUnlockedEvent = never;
 
 /** Values the host passes to `practiceUnlocked`. Unset ones use the file's defaults. */
 export interface PracticeUnlockedProps {
-  /** What VoiceOver reads */
+  /** What VoiceOver reads. Shown as is: pass text already localized for the reader. */
   accessibilityLabel?: string;
+  /** The segment for every subject. Shown as is: pass text already localized for the reader. */
+  allLabel?: string;
+  /** The Math subject's name. Shown as is: pass text already localized for the reader. */
+  mathLabel?: string;
+  /** The Reading subject's name. Shown as is: pass text already localized for the reader. */
+  readingLabel?: string;
+  /** The Writing subject's name. Shown as is: pass text already localized for the reader. */
+  writingLabel?: string;
+  /** The topics heading. Shown as is: pass text already localized for the reader. */
+  topicsLabel?: string;
+  /** The Algebra topic. Shown as is: pass text already localized for the reader. */
+  algebraLabel?: string;
+  /** The Advanced Math topic. Shown as is: pass text already localized for the reader. */
+  advancedMathLabel?: string;
+  /** The Geometry & Trig topic. Shown as is: pass text already localized for the reader. */
+  geometryLabel?: string;
+  /** The Data Analysis topic. Shown as is: pass text already localized for the reader. */
+  dataAnalysisLabel?: string;
+  /** The difficulty heading. Shown as is: pass text already localized for the reader. */
+  difficultyLabel?: string;
+  /** The easy difficulty. Shown as is: pass text already localized for the reader. */
+  easyLabel?: string;
+  /** The medium difficulty. Shown as is: pass text already localized for the reader. */
+  mediumLabel?: string;
+  /** The hard difficulty. Shown as is: pass text already localized for the reader. */
+  hardLabel?: string;
+  /** The question count heading. Shown as is: pass text already localized for the reader. */
+  questionsLabel?: string;
+  /** The line under the card. Shown as is: pass text already localized for the reader. */
+  footer?: string;
 }
 
 let loaded: Document | undefined;

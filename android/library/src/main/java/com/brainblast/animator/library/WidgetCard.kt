@@ -56,7 +56,7 @@ object WidgetCard {
         val topBarWidth: Double = 200.0,
         /** The second shimmer bar's width */
         val bottomBarWidth: Double = 140.0,
-        /** The tag pill's text, uppercase, as iOS writes it (relation.uppercased()) */
+        /** The tag pill's text, uppercase, as iOS writes it (relation.uppercased()). Shown as is: pass text already localized for the reader. */
         val tag: String = "CONTRAST",
         /** The tag pill's tone dot (iOS makeTagPill callers): green successMark, red accents.red.deep, yellow accents.orange.deep (no yellow reaches 3:1 on grouped in Light), blue text.link; none hides the pill */
         val tagTone: TagTone = TagTone.None,

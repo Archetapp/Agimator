@@ -27,6 +27,18 @@ A component is a `.bba.json` document with a `component` block. Component files 
 | `enum` | one of `values` (camelCase strings) | the first of `values` |
 | `list` | array of values from `values` (camelCase strings) | `[]` |
 
+### 2.1 Localizable text
+
+A component holds no copy of its own. Every string a person reads comes from a `text` prop: a text part reads it with `"text": "=name"`, and the accessibility label with `"label": "=name"`. The host passes a string it has already localized through the generated API (`DepthButton.Props(title: String(localized: "Continue"))`, `stringResource(R.string.continue)`, `t("continue")`). A prop's `default` is the English the file is designed and previewed with, so Studio shows the component as before. The file needs no per-locale copies, and layout takes longer strings as they come, because each platform's text engine measures them (`hug`, `maxLines`, `minScale`, Dynamic Type).
+
+`bba validate` warns about a literal display string: a part's or variant's `text`, or a literal `accessibility.label`, with a letter of any script in it. Digits, punctuation and symbols drawn as art (a countdown's `"0"`–`"9"`, a `"+5"`) are not flagged. A text part nobody reads, such as an invisible sizer, sets `"localizable": false` to opt out.
+
+**Numbers.** Hosts pass numbers that people read as already formatted text, using the platform's locale formatter (`NumberFormatter`, `NumberFormat`, `Intl.NumberFormat`). That formatter knows the reader's grouping, decimal separator, digit system (Arabic-Indic, Devanagari, …) and plural rules, and the format doesn't repeat it. A `number` prop is for drawing (a width, a trim, a count of repeated parts) and is never shown as text by the runtime. Rolling numeric counters (RFC-07, #26) will take the formatted string and animate the glyphs it has, so they work in any digit system.
+
+### 2.2 Layout direction
+
+A component is laid out left to right or right to left (§4.1). The host passes `layoutDirection`, `ltr` or `rtl`, and each runtime defaults to the platform's own: iOS uses the view's `effectiveUserInterfaceLayoutDirection` (from `UITraitCollection.layoutDirection` and `semanticContentAttribute`), Compose uses `LocalLayoutDirection`, Flutter uses the ambient `Directionality`, and the web uses the CSS `direction` of the element the component is mounted in (`dir="rtl"`). React Native's evaluator takes `layoutDirection` as an option (`I18nManager.isRTL`).
+
 ## 3. Parts
 
 `parts` is the root's children: an ordered map of camelCase names to parts. A part's `children` is the same kind of map. Part names are unique in the whole component, so overrides can name them directly. Later siblings draw above earlier ones.
@@ -91,10 +103,12 @@ Rects and ellipses are **solids**: they take fills, strokes, shadows, extrusion 
 | `viewBox` | path | `[x, y, width, height]` of the path's coordinates (optional when `wave` is set; defaults to `[0, 0, 2R, 2R]` where `R = baseRadius + \|amplitude\| + \|secondaryAmplitude\|`) | no | required unless `wave` is set |
 | `wave` | path | procedural harmonic radial contour `{ lobes?, baseRadius, amplitude?, phase?, secondaryLobes?, secondaryAmplitude?, secondaryPhase?, centerX?, centerY?, samples? }` (§3.8); sub-fields `wave.phase`, `wave.amplitude`, `wave.secondaryPhase`, `wave.secondaryAmplitude`, `wave.baseRadius`, `wave.lobes`, `wave.secondaryLobes` are animatable | sub-fields: yes | none |
 | `text` | text | string; `"=name"` reads a text prop | no | `""` |
-| `textAlign` | text | `start`, `center` or `end`: how wrapped lines line up inside the text's box | no | `start` |
+| `textAlign` | text | `start`, `center` or `end`: how wrapped lines line up inside the text's box. `start` is the leading edge of the layout direction (§4.1): the left in `ltr`, the right in `rtl` | no | `start` |
 | `maxLines` | text | The most lines the text wraps to; past them its last line ends in an ellipsis and its height stops at that many lines. 0 for no limit | no | 0 |
 | `hugLines` | text | `true`: a text that wraps is as wide as its widest laid-out line, as UIKit `sizeThatFits` and SwiftUI `fixedSize` measure it, so a bubble that hugs it shrinks to its longest line. `false`: it takes the whole width it is offered | no | `false` |
 | `minScale` | text | Below 1, the text stays on one line: when it is wider than the width it is offered, its font shrinks to fit, down to this share of its size, and past that its line ends in an ellipsis. It takes at most the width it is offered and one line's height (UIKit `adjustsFontSizeToFitWidth` with `minimumScaleFactor`). 1 for no shrinking | no | 1 |
+| `localizable` | text | `false` marks a text part that is never read (an invisible sizer, a letter used as art), so `bba validate` doesn't warn that its literal `text` can't be translated (§2.1) | no | `true` |
+| `mirrorInRTL` | group, rect, ellipse, path | `true` reflects the part's own art in `rtl` layout (§4.1): its path data, gradient, corner radii, trim window and the sense of its `rotate` and `tiltY`. Use it for directional art: chevrons, arrows, a progress ring that fills the other way. Not on a path with `wave` | no | `false` |
 | `src` | image | an image name from `images/`; `"=name"` reads a text prop | no | required |
 | `fit` | image | `contain` (the whole image, letterboxed) or `cover` (fills the box, cropped) | no | `contain` |
 | `style` | text | text style token, e.g. `token:type.button` | no | required |
@@ -258,12 +272,32 @@ The result is then lowered to `maxWidth` when wider (`"fill"` is the width offer
 
 **A container's content box** is its frame minus its padding. Children are arranged in it by `stack`:
 - `overlay`: every child is offered the whole content box and placed in it by `alignX` and `alignY`. Hug extent: the largest child on each axis, counting only children that are not `"fill"` on that axis.
-- `row`: children are placed left to right, `gap` apart. Fixed and hug widths are taken first, in order: each child that doesn't fill is offered the width the earlier ones and their gaps leave (never below 0), so a caption takes its width and the value after it wraps in the rest, as UIKit lays such a row. Whatever width is left (never below 0) is shared equally by `"fill"` children. Each child is offered the full content height and placed on it by `alignY`. The run starts at the content box's left edge. Hug extent: the sum of non-fill widths plus gaps, and the tallest non-fill height.
+- `row`: children are placed left to right, `gap` apart. Fixed and hug widths are taken first, in order: each child that doesn't fill is offered the width the earlier ones and their gaps leave (never below 0), so a caption takes its width and the value after it wraps in the rest, as UIKit lays such a row. Whatever width is left (never below 0) is shared equally by `"fill"` children. Each child is offered the full content height and placed on it by `alignY`. The run starts at the content box's left edge (its right edge in `rtl`, §4.1). Hug extent: the sum of non-fill widths plus gaps, and the tallest non-fill height.
 - `column`: the same, top to bottom, with `alignX` across.
 
 **Text measuring.** The runtime calls the platform's text engine: `measure(text, style, maxWidth, hugLines) → (width, height)`, where `maxWidth` is the width the text part is offered. Text wraps to `maxWidth`; wrapped text is `maxWidth` wide, or as wide as its widest line when the part has `hugLines`. Conformance files replace the text engine with a stub (§8), so layout is tested exactly while real fonts may differ by a point between platforms.
 
 Each part's frame is reported relative to its parent's frame (the root's relative to the component's origin).
+
+### 4.1 Right to left
+
+In `rtl` layout (§2.2) the horizontal axis runs from the right edge. The layout above runs unchanged, and then every part's frame is mirrored in its parent: `x` becomes `parentWidth − x − width` (an outset frame mirrors as a whole). Sizes don't change. So:
+
+- a `row` runs from right to left, and the children that fill share what is left in the same way;
+- `alignX` `start` is the right edge and `end` the left;
+- `padding` `[top, right, bottom, left]` reads as `[top, trailing, bottom, leading]`: the authored `left` is the leading side, so it is on the right;
+- `textAlign` `start` is the right edge and `end` the left.
+
+A text part's paragraph direction comes from its own text, not the layout: the first strong character decides (Unicode bidi rule P2–P3), so Hebrew or Arabic reads right to left in an `ltr` layout and an English product name reads left to right in an `rtl` one. Text with no strong character (digits, `9:41`, `+5`) takes the layout direction. Alignment doesn't follow the paragraph: it stays on the layout's leading or trailing edge.
+
+A part's look is read along the same axis. Positions mirror, but art is drawn as authored:
+
+- `translateX` from any source (the part, a variant, a state, a transition, a timeline track, a binding) moves toward the left, so a timeline that slides a part in from its leading side slides it in from the right. `anchorX` counts from the right edge, so a bar that grows from its start (`anchorX` 0) grows from the right.
+- `rotate`, `tiltY`, path data, gradients, corner radii, trims and shadows are drawn as authored. A spinner turns the same way and a coin's light still comes from above.
+- A part with `mirrorInRTL: true` reflects its own art too: path data across the vertical center of its `viewBox`, a gradient's `start` and `end` x to `1 − x`, `cornerRadius` `[topLeft, topRight, bottomRight, bottomLeft]` to `[topRight, topLeft, bottomLeft, bottomRight]`, `rotate` and `tiltY` negated, and on a rect or ellipse the trim window `[start, end]` to `[1 − end, 1 − start]` with `trimOffset` negated (it runs counter-clockwise from 12 o'clock). A path's trim is a share of its length from its first point, so it is unchanged. Children are laid out mirrored anyway, so on a container `mirrorInRTL` only turns its rotation and tilt the other way.
+- `pointerX` (§7.3), `tapX` and `partTapX` (§7.2) count from the right edge, so a binding or trigger written for `ltr` follows the pointer the same way on screen.
+
+Runtimes mirror the look they draw, after state, transition, timeline and binding looks are combined, so state, timeline and transition values stay as authored and every source of motion mirrors alike. Text is never reflected. Images are drawn as authored. `web/src/component-direction.ts` is the reference, ported to Swift `BBAMirror`, Kotlin `ComponentMirror` and Flutter `component_direction.dart`.
 
 ## 5. Variants and states
 
@@ -362,7 +396,7 @@ A runtime tracks presses on the component root when the machine reads `pressed`,
 - `on`: `"tap"` (the built-in root component tap) or an event name declared in `events` (such as a part's `"tap": "<event>"` zone). When a tap finishes on an enabled component or part, the component emits the event to any host listeners and then runs the **first** trigger whose `on` matches and whose optional `when` matches.
 - `when` (optional): a map of prop values (same as `machine`), plus `"state"` matching the component's current state. Every listed entry must match.
 - `play`: a timeline name declared in `timelines`.
-- `space` (optional): `"component"` (default) or `"part"`. Controls which bounding box normalizes `tapX` and `tapY` to `[0, 1]`. With `"component"`, `tapX` and `tapY` are relative to the component's bounds; with `"part"`, they are relative to the tapped part's bounds (falling back to the component's bounds for a root `"tap"`). Keyboard and accessibility activations default all tap coordinates to `0.5` (center).
+- `space` (optional): `"component"` (default) or `"part"`. Controls which bounding box normalizes `tapX` and `tapY` to `[0, 1]`. With `"component"`, `tapX` and `tapY` are relative to the component's bounds; with `"part"`, they are relative to the tapped part's bounds (falling back to the component's bounds for a root `"tap"`). Keyboard and accessibility activations default all tap coordinates to `0.5` (center). `tapX` and `partTapX` count from the leading edge: from the right in `rtl` layout (§4.1).
 - `params` (optional): maps timeline param names (declared in `timelines[play].params`) to static numbers or expressions evaluated when the trigger fires, with number and bool props, `fps`, `width`, `height`, `tapX`, `tapY`, `partTapX`, and `partTapY` in scope (`partTapX`/`partTapY` are always normalized `[0, 1]` to the tapped part's bounds, or component bounds for root `"tap"`).
 - **Auto-bound tap params:** if the target timeline declares any of `tapX`, `tapY`, `partTapX`, or `partTapY` in its `params` and the trigger does not explicitly set that param in `trigger.params`, the runtime automatically passes the resolved tap coordinate. Explicit entries in `trigger.params` always take precedence.
 - `blendIn` / `blendOut` (optional): crossfade durations in milliseconds or a theme motion token (`"token:motion.<name>"`), overriding the target timeline's own `blendIn` / `blendOut`.
@@ -380,7 +414,7 @@ A runtime tracks presses on the component root when the machine reads `pressed`,
 ]
 ```
 
-- **Pointer tracking**: While a mouse/trackpad/pen pointer hovers over the component on Web, macOS/iPadOS, Desktop Compose, and Flutter, runtimes track normalized `pointerX` and `pointerY` in `[0, 1]` relative to the component's root bounds (defaulting to `0.5` at rest).
+- **Pointer tracking**: While a mouse/trackpad/pen pointer hovers over the component on Web, macOS/iPadOS, Desktop Compose, and Flutter, runtimes track normalized `pointerX` and `pointerY` in `[0, 1]` relative to the component's root bounds (defaulting to `0.5` at rest). `pointerX` counts from the leading edge: from the right in `rtl` layout (§4.1).
 - **`part` / `field`**: Any animatable scalar field of an existing part (same set as timeline tracks, including `wave.*`).
 - **`expr`**: A number or expression evaluated with number and bool props, `fps`, `width`, `height`, `pointerX`, `pointerY`, `hovered` (`0`/`1`), `pressed` (`0`/`1`), and `focused` (`0`/`1`) in scope.
 - **`when`** (optional): A map of prop values, input booleans (`hovered`, `pressed`, `focused`, `<event>Pressed`), and/or `"state"` matching the current state. When `when` stops matching, the binding smoothly springs back to its resting value (`0` for additive fields, `1` for multiplicative fields, or the base look value for replacement fields).
@@ -408,8 +442,8 @@ A runtime tracks presses on the component root when the machine reads `pressed`,
 ```
 
 - **measure** is the stub text engine: a string of `n` characters is `n · perChar` wide on one line; when that exceeds `maxWidth` it wraps into `ceil(n · perChar / maxWidth)` lines of `lineHeight` and is `maxWidth` wide, or `floor(maxWidth / perChar) · perChar` wide (its widest whole line) for a text with `hugLines`. Every string is at least one line tall.
-- **cases**: lay out with `props` and `inputs` in a proposed `size`; match `state`, every listed frame `[x, y, width, height]` (parent-relative) and every listed look value, within 1e-4.
+- **cases**: lay out with `props` and `inputs` in a proposed `size`, in `direction` (`ltr` unless set, §4.1); match `state`, every listed frame `[x, y, width, height]` (parent-relative) and every listed look value, within 1e-4. In an `rtl` case the looks are the ones drawn under it, mirrored as §4.1 describes. `fixtures/components/layoutDirection` lays one component out in both directions.
 - **transitions**: settle in `from`, change inputs or props to `to`, and sample each listed frame after the change.
 - **timelines**: prepare `timeline` with `props` and `params`; match `duration`, each sample's track `values` (by part, then field) at its `frame`, and the full list of `cues` in order, within 1e-4.
 
-`bba fixtures` regenerates expected values from the reference (`web/src/component.ts`), keeping `tokens`, `measure` and each case's inputs (`props`, `inputs`, `size`; for transitions `props`, `from`, `to` and the sample frames; for timelines `props`, `timeline`, `params` and the sample frames).
+`bba fixtures` regenerates expected values from the reference (`web/src/component.ts`), keeping `tokens`, `measure` and each case's inputs (`props`, `inputs`, `size`, `direction`; for transitions `props`, `from`, `to` and the sample frames; for timelines `props`, `timeline`, `params` and the sample frames).

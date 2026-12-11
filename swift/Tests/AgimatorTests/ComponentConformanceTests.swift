@@ -143,8 +143,10 @@ final class ComponentConformanceTests: XCTestCase {
       let state = component.state(props: props, inputs: inputs)
       XCTAssertEqual(state, entry["state"] as? String, "\(where_): state")
       let size = try XCTUnwrap(entry["size"] as? [Double])
+      let direction = BBALayoutDirection(rawValue: entry["direction"] as? String ?? "ltr") ?? .leftToRight
       let layout = try component.layout(
-        props: props, proposed: (size[0], size[1]), theme: fixtureTheme, measure: measure)
+        props: props, proposed: (size[0], size[1]), theme: fixtureTheme, direction: direction,
+        measure: measure)
       let measured = try XCTUnwrap(entry["measured"] as? [Double])
       XCTAssertEqual(layout.size.width, measured[0], accuracy: Self.tolerance, "\(where_): width")
       XCTAssertEqual(layout.size.height, measured[1], accuracy: Self.tolerance, "\(where_): height")
@@ -156,7 +158,9 @@ final class ComponentConformanceTests: XCTestCase {
       }
       let looks = try component.looks(
         props: props, state: state, resolveColor: resolveColor, theme: fixtureTheme)
-      closeLooks(looks, entry["looks"] as? [String: Any] ?? [:], where_)
+      closeLooks(
+        direction == .rightToLeft ? BBAMirror.looks(looks, component: component) : looks,
+        entry["looks"] as? [String: Any] ?? [:], where_)
     }
 
     for (index, entry) in (expected["transitions"] as? [[String: Any]] ?? []).enumerated() {

@@ -9,13 +9,13 @@ export type PathUnlockedEvent = never;
 
 /** Values the host passes to `pathUnlocked`. Unset ones use the file's defaults. */
 export interface PathUnlockedProps {
-  /** The level count on the current coin */
+  /** The level count on the current coin. Shown as is: pass text already localized for the reader. */
   total?: string;
-  /** Math levels */
+  /** Math levels. Shown as is: pass text already localized for the reader. */
   mathCount?: string;
-  /** Reading levels */
+  /** Reading levels. Shown as is: pass text already localized for the reader. */
   readingCount?: string;
-  /** Writing levels */
+  /** Writing levels. Shown as is: pass text already localized for the reader. */
   writingCount?: string;
   /** Math bar length, a share of the longest subject */
   mathShare?: number;
@@ -23,7 +23,7 @@ export interface PathUnlockedProps {
   readingShare?: number;
   /** Writing bar length (127 / 335) */
   writingShare?: number;
-  /** Questions across the path */
+  /** Questions across the path. Shown as is: pass text already localized for the reader. */
   questions?: string;
   /** The count's hundreds digit (the odometer rests on it) */
   hundreds?: number;
@@ -31,8 +31,18 @@ export interface PathUnlockedProps {
   tens?: number;
   /** The count's ones digit */
   ones?: number;
-  /** What VoiceOver reads */
+  /** What VoiceOver reads. Shown as is: pass text already localized for the reader. */
   accessibilityLabel?: string;
+  /** Under the big number. Shown as is: pass text already localized for the reader. */
+  caption?: string;
+  /** The Math subject's name. Shown as is: pass text already localized for the reader. */
+  mathLabel?: string;
+  /** The Reading subject's name. Shown as is: pass text already localized for the reader. */
+  readingLabel?: string;
+  /** The Writing subject's name. Shown as is: pass text already localized for the reader. */
+  writingLabel?: string;
+  /** After the question count. Shown as is: pass text already localized for the reader. */
+  questionsLabel?: string;
 }
 
 let loaded: Document | undefined;

@@ -47,7 +47,7 @@ public enum StudioRailTab {
   public struct Props: Sendable, Equatable {
     /// Which Studio workspace icon to display
     public var icon: Icon
-    /// Compact label shown below the icon
+    /// Compact label shown below the icon. Shown as is: pass text already localized for the reader.
     public var label: String
     /// Whether this workspace tab is currently active
     public var selected: Bool

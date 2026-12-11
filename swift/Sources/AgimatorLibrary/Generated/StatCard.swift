@@ -39,7 +39,9 @@ public enum StatCard {
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
     public var kind: Kind
+    /// Shown as is: pass text already localized for the reader.
     public var word: String
+    /// Shown as is: pass text already localized for the reader.
     public var value: String
 
     public init(kind: Kind = Kind.accuracy, word: String = "PERFECT", value: String = "100%") {

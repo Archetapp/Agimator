@@ -39,6 +39,7 @@ object StreakWeekDay {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val letter: String = "W",
         /** A day the current streak covers: the dot fills orange with a check and the letter turns orange */
         val done: Boolean = true,

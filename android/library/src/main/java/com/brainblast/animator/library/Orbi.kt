@@ -121,9 +121,11 @@ object Orbi {
         val palette: Palette = Palette.Ink,
         /** Expressive pose for Orbi's eyes and body */
         val mood: Mood = Mood.Idle,
+        /** What screen readers say for Orbi. Shown as is: pass text already localized for the reader. */
+        val accessibilityLabel: String = "Orbi",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("body" to PropValue.Text(body.id), "palette" to PropValue.Text(palette.id), "mood" to PropValue.Text(mood.id))
+        fun values(): Map<String, PropValue> = mapOf("body" to PropValue.Text(body.id), "palette" to PropValue.Text(palette.id), "mood" to PropValue.Text(mood.id), "accessibilityLabel" to PropValue.Text(accessibilityLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

@@ -9,8 +9,14 @@ export type GoalBankEvent = never;
 
 /** Values the host passes to `goalBank`. Unset ones use the file's defaults. */
 export interface GoalBankProps {
-  /** The next-step line (iOS LevelProgress+NextStep) */
+  /** The next-step line (iOS LevelProgress+NextStep). Shown as is: pass text already localized for the reader. */
   banner?: string;
+  /** The heading over the bank. Shown as is: pass text already localized for the reader. */
+  title?: string;
+  /** What the goal counts, after the number. Shown as is: pass text already localized for the reader. */
+  unit?: string;
+  /** What screen readers say for the bank. Shown as is: pass text already localized for the reader. */
+  accessibilityLabel?: string;
 }
 
 let loaded: Document | undefined;

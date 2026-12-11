@@ -46,16 +46,19 @@ public enum LockIcon {
     public var tint: Tint
     /// The lock's size s, in points (iOS AnimatedLockIcon size; 24 in answer options)
     public var size: Double
+    /// What screen readers say for the lock. Shown as is: pass text already localized for the reader.
+    public var accessibilityLabel: String
 
-    public init(`open`: Bool = false, tint: Tint = Tint.neutral, size: Double = 30.0) {
+    public init(`open`: Bool = false, tint: Tint = Tint.neutral, size: Double = 30.0, accessibilityLabel: String = "Locked") {
       self.`open` = `open`
       self.tint = tint
       self.size = size
+      self.accessibilityLabel = accessibilityLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["open": .bool(`open`), "tint": .text(tint.rawValue), "size": .number(size)]
+      ["open": .bool(`open`), "tint": .text(tint.rawValue), "size": .number(size), "accessibilityLabel": .text(accessibilityLabel)]
     }
   }
 

@@ -31,16 +31,25 @@ public enum GoalBank {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
-    /// The next-step line (iOS LevelProgress+NextStep)
+    /// The next-step line (iOS LevelProgress+NextStep). Shown as is: pass text already localized for the reader.
     public var banner: String
+    /// The heading over the bank. Shown as is: pass text already localized for the reader.
+    public var title: String
+    /// What the goal counts, after the number. Shown as is: pass text already localized for the reader.
+    public var unit: String
+    /// What screen readers say for the bank. Shown as is: pass text already localized for the reader.
+    public var accessibilityLabel: String
 
-    public init(banner: String = "13 more to hit your daily goal!") {
+    public init(banner: String = "13 more to hit your daily goal!", title: String = "TODAY'S GOAL", unit: String = "QUESTIONS", accessibilityLabel: String = "Today's goal") {
       self.banner = banner
+      self.title = title
+      self.unit = unit
+      self.accessibilityLabel = accessibilityLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["banner": .text(banner)]
+      ["banner": .text(banner), "title": .text(title), "unit": .text(unit), "accessibilityLabel": .text(accessibilityLabel)]
     }
   }
 

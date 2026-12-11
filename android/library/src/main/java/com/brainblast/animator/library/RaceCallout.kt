@@ -39,9 +39,11 @@ object RaceCallout {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val correct: String = "+3 CORRECT",
         /** Shows the FAST line */
         val fast: Boolean = true,
+        /** Shown as is: pass text already localized for the reader. */
         val fastText: String = "FAST 🔥",
     ) {
         /** The props by name, as the runtime takes them. */

@@ -33,22 +33,32 @@ public enum TrialReminder {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
-    /// The reminder day on the lock screen
+    /// The reminder day on the lock screen. Shown as is: pass text already localized for the reader.
     public var lockDate: String
-    /// The push title (renewal-reminder)
+    /// The push title (renewal-reminder). Shown as is: pass text already localized for the reader.
     public var pushTitle: String
-    /// The push body (renewal-reminder)
+    /// The push body (renewal-reminder). Shown as is: pass text already localized for the reader.
     public var pushMessage: String
-    /// When full access starts
+    /// When full access starts. Shown as is: pass text already localized for the reader.
     public var todayLabel: String
-    /// The reminder day they picked
+    /// The reminder day they picked. Shown as is: pass text already localized for the reader.
     public var remindDay: String
-    /// When the trial ends
+    /// When the trial ends. Shown as is: pass text already localized for the reader.
     public var endDay: String
-    /// What VoiceOver reads
+    /// What VoiceOver reads. Shown as is: pass text already localized for the reader.
     public var accessibilityLabel: String
+    /// The lock screen's Notification Center heading. Shown as is: pass text already localized for the reader.
+    public var notificationCenterLabel: String
+    /// When the notification arrived. Shown as is: pass text already localized for the reader.
+    public var nowLabel: String
+    /// The first step: full access from today. Shown as is: pass text already localized for the reader.
+    public var fullAccessLabel: String
+    /// The second step: the reminder. Shown as is: pass text already localized for the reader.
+    public var remindLabel: String
+    /// The last step: the trial ends. Shown as is: pass text already localized for the reader.
+    public var endsLabel: String
 
-    public init(lockDate: String = "Tuesday, December 8", pushTitle: String = "Your free trial ends Dec 10", pushMessage: String = "$119.99 after that. Tap to see how to cancel.", todayLabel: String = "Today", remindDay: String = "Dec 8", endDay: String = "Dec 10", accessibilityLabel: String = "We'll remind you on December 8. Your free trial ends December 10.") {
+    public init(lockDate: String = "Tuesday, December 8", pushTitle: String = "Your free trial ends Dec 10", pushMessage: String = "$119.99 after that. Tap to see how to cancel.", todayLabel: String = "Today", remindDay: String = "Dec 8", endDay: String = "Dec 10", accessibilityLabel: String = "We'll remind you on December 8. Your free trial ends December 10.", notificationCenterLabel: String = "Notification Center", nowLabel: String = "now", fullAccessLabel: String = "Full access", remindLabel: String = "We remind you", endsLabel: String = "Trial ends") {
       self.lockDate = lockDate
       self.pushTitle = pushTitle
       self.pushMessage = pushMessage
@@ -56,11 +66,16 @@ public enum TrialReminder {
       self.remindDay = remindDay
       self.endDay = endDay
       self.accessibilityLabel = accessibilityLabel
+      self.notificationCenterLabel = notificationCenterLabel
+      self.nowLabel = nowLabel
+      self.fullAccessLabel = fullAccessLabel
+      self.remindLabel = remindLabel
+      self.endsLabel = endsLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["lockDate": .text(lockDate), "pushTitle": .text(pushTitle), "pushMessage": .text(pushMessage), "todayLabel": .text(todayLabel), "remindDay": .text(remindDay), "endDay": .text(endDay), "accessibilityLabel": .text(accessibilityLabel)]
+      ["lockDate": .text(lockDate), "pushTitle": .text(pushTitle), "pushMessage": .text(pushMessage), "todayLabel": .text(todayLabel), "remindDay": .text(remindDay), "endDay": .text(endDay), "accessibilityLabel": .text(accessibilityLabel), "notificationCenterLabel": .text(notificationCenterLabel), "nowLabel": .text(nowLabel), "fullAccessLabel": .text(fullAccessLabel), "remindLabel": .text(remindLabel), "endsLabel": .text(endsLabel)]
     }
   }
 

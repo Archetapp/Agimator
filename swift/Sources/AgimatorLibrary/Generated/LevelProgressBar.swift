@@ -58,18 +58,21 @@ public enum LevelProgressBar {
     public var outcomes: [Outcomes]
     /// No questions: draws nothing
     public var empty: Bool
+    /// What screen readers say for the bar. Shown as is: pass text already localized for the reader.
+    public var accessibilityLabel: String
 
-    public init(total: Double = 5.0, mode: Mode = Mode.segmented, fraction: Double = 0.4, outcomes: [Outcomes] = [], empty: Bool = false) {
+    public init(total: Double = 5.0, mode: Mode = Mode.segmented, fraction: Double = 0.4, outcomes: [Outcomes] = [], empty: Bool = false, accessibilityLabel: String = "Level progress") {
       self.total = total
       self.mode = mode
       self.fraction = fraction
       self.outcomes = outcomes
       self.empty = empty
+      self.accessibilityLabel = accessibilityLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["total": .number(total), "mode": .text(mode.rawValue), "fraction": .number(fraction), "outcomes": .list(outcomes.map(\.rawValue)), "empty": .bool(empty)]
+      ["total": .number(total), "mode": .text(mode.rawValue), "fraction": .number(fraction), "outcomes": .list(outcomes.map(\.rawValue)), "empty": .bool(empty), "accessibilityLabel": .text(accessibilityLabel)]
     }
   }
 

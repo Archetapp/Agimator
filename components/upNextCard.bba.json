@@ -611,6 +611,7 @@
                     "width": 15,
                     "height": 15,
                     "viewBox": [0, 0, 24, 24],
+                    "mirrorInRTL": true,
                     "d": "M20 12 L4.5 12 M11 5 L4 12 L11 19",
                     "stroke": "token:shared.selection.tint",
                     "strokeWidth": 2.6
