@@ -14,6 +14,7 @@ import {
   parseHexColor,
   prepareScene3D,
   prepareTimeline,
+  resolveScene3DActionParams,
   sampleTimeline,
   themeColor,
   themeColorResolver,
@@ -79,80 +80,81 @@ function rgbaHex(rgba: readonly [number, number, number, number]): string {
 
 const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Reference)
 
-1. Document Kinds
-- component: Interactive 2D/2.5D UI parts (group, rect, ellipse, path, text, image), state machine, variants, extrude/tiltX/tiltY solids, and component timelines.
-- animation: Keyframe/spring timelines targeting host views or 2D nodes.
+1. Document Kinds & 2D Component Features
+- component: Interactive 2D/2.5D UI parts (group, rect, ellipse, path, text, image), state machine, orthogonal props/variants, extrude/tiltX/tiltY solids, and component timelines.
+  - Path parts support SVG path data (\`d\` + \`viewBox\`) with automatic cubic Bézier morphing across states, transitions, and timelines, plus procedural harmonic \`wave\` contours (\`wave.lobes/amplitude/phase/secondaryLobes/secondaryAmplitude/secondaryPhase\`).
+  - Interactive features: per-state looping \`states.<name>.timeline\` (\`blendIn\`/\`blendOut\`), declarative \`triggers\` (\`on\`, \`play\`, \`params\`, \`blendIn\`/\`blendOut\`, \`then: "resumeStateTimeline" | "stop"\`), continuous \`bindings\` over \`pointerX\`/\`pointerY\`/\`hovered\`/\`pressed\`/props with closed-form \`spring\`, and O(1) inertial transition blending (\`blendMode: "inertial"\`).
+- animation: Keyframe/spring timelines targeting host views or 2D nodes (with optional timeline-local \`params\`).
 - scene3d: Declarative 3D scene graph inside an .agim document (\`scene3d\` key), rendered identically in WebGL, Apple SceneKit (\`import Agimator\`), and Android Compose Canvas.
 
-2. Scene3D Geometry & Sculpted Shapes (scene3d.nodes[].type)
+2. Scene3D Geometry, Sculpted Shapes & Deformers (scene3d.nodes[].type)
 - group: transform container with children
 - box: width, height, depth, chamferRadius? (renders smooth rounded bevel edges); materials [front, right, back, left, top, bottom] (or 1 material for all faces)
 - roundedBoard: width, height, depth, spineRadius, outerRadius, chamferRadius?; materials [front, back, side]
-- plane: width, height; materials [front] (rigid flat quad — NEVER chain multiple planes/boxes to approximate a curved page!)
-- cylinder: radius, height, chamferRadius? (beveled top/bottom rims), segments? (default 72 for silky-smooth silhouettes), flatShading?; materials [side, top, bottom] or [all]
+- plane: width, height, cols?, rows? (subdivided grid for curved \`conformTo\` decals); materials [front] (NEVER chain rigid flat planes/boxes to approximate a curved page — use \`peelingSheet\`!)
+- cylinder: radius, height, chamferRadius? (beveled top/bottom rims), segments? (default 72), flatShading?; materials [side, top, bottom] or [all]
 - sphere: radius, segments? (default 48), flatShading?; materials [surface]
+- waveSphere: Z-axis-aligned organic/plush wavy spheroid — \`radiusXY\`, \`radiusZ\`, \`segments?\` (default 48), \`latSegments?\` (default 32), \`wave: { lobes, amplitude, phase, secondaryLobes?, secondaryAmplitude?, secondaryPhase? }\`; all \`wave.*\` channels are animatable in states, transitions, timelines, and bindings! Ideal for 3D mascot/blob bodies with 1:1 silhouette parity to 2D \`wave\` parts.
 - torus: radius (major ring radius in XZ around Y), tubeRadius, segments? (default 64), tubeSegments? (default 28), flatShading?; materials [surface] — great for raised bezels, coin rims, halos, rings
-- lathe: profile (2D [[radius, y], ...] points revolved around Y), segments? (default 64), flatShading? (default false); materials [surface].
-  - High segments (64–72) + smooth shading: sculpted coins with raised beveled lips & recessed dishes (zero z-fighting!), trophies, goblets, domes, chess pieces.
-  - Low segments (6–12) + flatShading: true: sparkling brilliant-cut gems, diamonds, rubies, crystals (e.g. culet -> girdle -> crown -> table profile!).
-- extrude: points (2D [[x, y], ...] closed polygon) OR SVG path string d ("M, L, H, V, C, S, Q, T, Z" for silky curved hearts, shields, crowns, lightning bolts, logos, gems), depth, chamferRadius? (beveled front/back edges), flatShading?; materials [front, back, side]
-- tube: path (3D [[x, y, z], ...] Catmull-Rom spline control points), tubeRadius? (default 0.06), segments? (48), tubeSegments? (20), closed? (boolean), flatShading?; materials [surface] — great for ribbons, handles, neon arcs, halos, swooshes
-- sparkle: camera-facing additive 4-point twinkling star glint (size, phase, speed); materials [colorMat] — attach to gem corners, coin rims, or magic cores
-- mesh: arbitrary custom 3D polyhedron with vertices ([[x, y, z], ...]), faces ([[i0, i1, i2, ...], ...], triangles or n-gons), flatShading? (default true); materials [surface] — build any custom multi-faceted gem, crystal, crown, or sculpture!
-- peelingSheet: spine-pinned deformable curved surface (anchored along local x = 0, extending along +X to width).
-  - Geometry fields: width, height, outerRadius?, cols? (default 22; keep >= 20 for smooth curls), rows? (default 14), maxAngle? (default "140deg"), curlBoost? (default 0.58).
-  - Materials: [front, back].
-  - Stateful deformation channels (supported on base node, in states.*.nodes.*, interpolated during transitions, and drivable by constraints):
-    - peel (0..1): sweep progress from right stack (0) across to left stack (1) with smooth curl arc.
-    - arch (scene units): spine-to-edge dome bow along local +Z (e.g. 0.10–0.16 gives natural open-book gutter curve; stays pinned at spine x=0 and settles at outer edge x=width).
-    - curl (radians or deg, e.g. "28deg"): rolls the outer +X edge smoothly toward +Z (positive) or -Z (negative) while preserving arc length.
-    - cornerCurl (radians or deg, e.g. "45deg"): lifts/dog-ears the bottom-right corner smoothly.
-  - Works in static Pose states, Transitions, AND one-shot Actions. Multiple peelingSheets can curl simultaneously (e.g. curved leftPage + rightPage spreads, or 5 sequential flipping pages with blendTrack: "x-leaf1".."x-leaf5" animating peel from 0 in front to 1 in opened — closing transitions automatically reverse curl direction so tips trail naturally!).
-  - Left-page orientation tip: a sheet resting on the left via peel=1 (with maxAngle ≈ "140deg") bows toward the viewer with positive arch (e.g. 0.11) and curls its outer tip toward the viewer with negative curl (e.g. -0.16).
+- lathe: profile (2D [[radius, y], ...] revolved around Y), segments? (default 64), flatShading? (default false), \`morphTargets?\` (\`Record<string, Vec2[]>\`), \`morphWeights?\`; materials [surface].
+  - High segments (64–72) + smooth shading: sculpted coins with raised beveled lips & recessed dishes, trophies, goblets, domes.
+  - Low segments (6–12) + flatShading: true: sparkling brilliant-cut gems, diamonds, rubies, crystals.
+- extrude: points (2D [[x, y], ...]) OR compound SVG path \`d\` (M, L, H, V, C, S, Q, T, A, Z with evenodd holes), depth, chamferRadius?, bevelSegments?, curveSegments?, center?, flipY?, flatShading?; materials [front, back, side]. \`d\` is animatable across states, transitions, and timelines via cubic Bézier morphing!
+- tube: path (3D [[x, y, z], ...] Catmull-Rom spline), tubeRadius? (default 0.06), segments? (48), tubeSegments? (20), closed?, flatShading?; materials [surface]
+- sparkle: camera-facing additive 4-point twinkling star glint (size, phase, speed); materials [colorMat]
+- mesh: custom 3D polyhedron with vertices ([[x, y, z], ...]), faces ([[i0, i1, i2, ...], ...]), flatShading? (default true), \`morphTargets?\` (\`Record<string, Vec3[]>\`), \`morphWeights?\`; materials [surface]
+- peelingSheet: spine-pinned deformable curved surface (anchored at local x = 0, extending along +X to width): width, height, outerRadius?, cols? (>= 20), rows? (>= 12), maxAngle? ("140deg"), curlBoost? (0.58), stateful channels \`peel\`, \`arch\`, \`curl\`, \`cornerCurl\`; materials [front, back].
+- Surface Conforming (any geometry node): \`conformTo: "<targetNodeName>"\` + \`conformOffset?\` (default 0.005) smoothly projects local XY geometry (e.g. extruded eyebrows/mouths, eyes, or subdivided \`plane\` decals) onto the curved front surface of a \`waveSphere\`, \`sphere\`, or \`mesh\`, updating dynamically as the host deforms!
 
-3. Material Colors, PBR & Environments
-- Environments (scene3d.environment via scene3d.setEnvironment): "studio" (default), "warmJewelry" (golden champagne reflections for coins/gems), "dramaticDark" (moody rim-lit showcase), "softPastel".
-- Colors: "#rrggbb", "#rrggbbaa", "token:<themeToken>", "slot:<slotName>"
+3. Material Colors, Modifiers, PBR, Component Sync & Environments
+- Environments (scene3d.environment via scene3d.setEnvironment): "studio" (default), "warmJewelry", "dramaticDark", "softPastel".
+- Colors: "#rrggbb", "#rrggbbaa", "token:<themeToken>", "slot:<slotName>" — all support HSB/alpha modifiers: \`brightness(±x)\`, \`saturation(±x)\`, \`alpha(0..1)\` (e.g. \`"token:shared.brand.primary brightness(0.08) alpha(0.9)"\`).
 - Textures (all tintable procedurals multiply with material.color!):
-  - "slot:<slotName>" — host-supplied runtime image (e.g. book cover, card art)
-  - "component:<componentDocName>" — renders a BrainblastAnimator 2D component directly into a PBR texture
-  - "procedural:pageEdges" — cream stacked paper edge stripes
-  - "procedural:linenCloth" — woven bookcloth grain (tints with color)
-  - "procedural:paperGrain" — subtle paper fibers (tints with color)
-  - "procedural:brushedMetal" — linear brushed metallic grain (tints with color)
-  - "procedural:radialMetal" — concentric spin-brushed metal rings + sunburst sheen (ideal for coin faces & discs; tints with color)
-  - "procedural:knurledEdge" — fine reeded/milled grooves (ideal for coin edges; tints with color)
-  - "procedural:holoFoil" — micro-prism foil grain (pair with iridescence: 0.7 for holographic cards/badges!)
-  - "procedural:starfield" — dark obsidian galaxy constellation (ideal as scene3d.backdrop for dispersive glass!)
-- PBR properties: roughness (0..1), metalness (0..1), emissive + emissiveIntensity (inner glow for gems/cores/screens), opacity (< 1 enables depth-sorted translucent crystal/glass pass!), clearcoat (0..1 glossy lacquer coat), iridescence (0..1 view-angle rainbow foil sheen), transmission (0..1 optical glass refraction!), ior (1.0..2.5, e.g. 2.0 flint glass), thickness (volume thickness), dispersion (>= 0 chromatic prism rainbow caustics, e.g. 12..24), attenuationColor + attenuationDistance (Beer-Lambert absorption), wrap, doubleSided
-- Top-level scene3d.backdrop ("slot:<name>", "component:<name>", or "procedural:starfield") provides a transmission-only refraction backdrop while keeping the canvas alpha-transparent.
-- Extrude supports compound SVG d paths with evenodd holes, A/a arcs, holes, bevelSegments, curveSegments, center, and flipY.
+  - "slot:<slotName>" — host-supplied runtime image
+  - "component:<componentDocName>" — renders an Agimator 2D component live into a PBR texture! Add \`componentSync: { syncState?, syncProps?, syncPointer?, syncTimeline?, resolution? }\` to keep the 2D texture synchronized with 3D state, props, hover/pointer, and timelines (pair with a \`conformTo\` subdivided \`plane\` for curved 3D facial decals!).
+  - "procedural:pageEdges" | "procedural:linenCloth" | "procedural:paperGrain" | "procedural:brushedMetal" | "procedural:radialMetal" | "procedural:knurledEdge" | "procedural:holoFoil" | "procedural:starfield"
+- PBR properties: roughness (0..1), metalness (0..1), emissive + emissiveIntensity, opacity (< 1 enables translucent pass), clearcoat (0..1), iridescence (0..1), transmission (0..1 optical glass refraction), ior (1.0..2.5), thickness, dispersion (>= 0 chromatic prism rainbow caustics), attenuationColor + attenuationDistance, wrap, doubleSided.
+- Top-level scene3d.backdrop ("slot:<name>", "component:<name>", or "procedural:starfield") provides a transmission-only refraction backdrop while keeping canvas alpha transparent.
 
-4. Scene3D States, Transitions, Actions, Idle & Constraints
-- states[name].nodes[nodeName]: { translateX?, translateY?, translateZ?, rotateX?, rotateY?, rotateZ?, scaleX?, scaleY?, scaleZ?, peel?, arch?, curl?, cornerCurl?, visible? }
-- transitions: [{ from, to, timeline, target? }] (use "*" wildcard; node.blendTrack defaults to "x-pose")
-- actions[name]: { timeline, sheetNode?, target?, progressProp?, forward?, rockNode?, rockXProp?, rockYProp?, requireState? } — sheetNode is optional! Any track in timeline targeting a 3D node name (e.g. target: "coin", props rotateY, translateY, scaleX/Y/Z) automatically animates as a one-shot action on tap/trigger.
-- idle (scene3d.setIdle): { timeline, speed?, whenState? } — loops node-targeted tracks (gentle float, slow showcase sway, pulse) automatically on top of resting poses!
-- constraints (evaluated deterministically after pose interpolation; work on all numeric channels including peel/arch/curl/cornerCurl):
-  - clamp: { type: "clamp", node, prop, min?, max? }
-  - followMin: { type: "followMin", node, prop, sourceNode, sourceProp, offset?, max? }
-  - visibility: { type: "visibility", node, sourceNode, sourceProp, absGreaterThan?, absLessThan? }
-  - drive: { type: "drive", node, prop, sourceNode, sourceProp, inputAbsMax, from, to }
-  - driveCamera: { type: "driveCamera", sourceNode, sourceProp, inputAbsMax, fromPosition, toPosition }
+4. Scene3D Props, Variants, States, Transitions, Actions, Bindings, Idle & Constraints
+- Orthogonal props & variants (\`scene3d.setProp\`, \`scene3d.setVariant\`):
+  - \`props\`: \`Record<name, { type: "enum" | "bool" | "boolean" | "number" | "string", values?, default }>\`
+  - \`variants[propName][propValue]\`: \`{ nodes?: Record<nodeName, nodePoseOverride>, materials?: Record<matName, materialOverride> }\`
+- \`states[name]\`: \`{ nodes?, materials?, timeline?, speed?, blendIn?, blendOut?, camera? }\`
+  - Node pose override channels: \`translateX/Y/Z\`, \`rotateX/Y/Z\`, \`scaleX/Y/Z\`, \`peel\`, \`arch\`, \`curl\`, \`cornerCurl\`, \`wave.lobes\`, \`wave.amplitude\`, \`wave.phase\`, \`wave.secondaryLobes\`, \`wave.secondaryAmplitude\`, \`wave.secondaryPhase\`, \`morph.<target>\`, \`morphWeights\`, \`d\`, \`materials\`, \`visible\`.
+- \`transitions\`: \`[{ from, to, timeline, target? }]\` (use "*" wildcard; node.blendTrack defaults to "x-pose")
+- \`actions[name]\`: \`{ timeline, params?, blendIn?, blendOut?, then?: "resumeStateTimeline" | "<state>", sheetNode?, target?, progressProp?, forward?, rockNode?, rockXProp?, rockYProp?, requireState? }\` — timelines may declare local \`params\` (\`timeline.add\` / \`timeline.setParams\`) for directional actions (e.g. \`dir: -1 | 1\`).
+- \`bindings\` (\`scene3d.setBindings\`): \`[{ target, prop, expr, when?, motion?, spring?, additive? }]\` — continuous hover/pointer tracking (\`pointerX\`, \`pointerY\`, \`hovered\`, \`pressed\`, props) with closed-form spring smoothing.
+- \`idle\` (\`scene3d.setIdle\`): \`{ timeline, speed?, whenState? }\` — loops node-targeted tracks on top of resting poses.
+- \`constraints\`: \`clamp\`, \`followMin\`, \`visibility\`, \`drive\`, \`driveCamera\`.
 
-5. Scene3D Interaction, Flight & Shadow
-- interaction: { orbit?: { target, yawSensitivity?, pitchSensitivity?, minPitch?, maxPitch?, maxOrbitPitch? }, tap?: [{ whenState?, minX?, maxX?, transitionTo?, action?, emit? }] }
-- flight: { timeline, target?, progressProp?, baseStageSize?, stageWidthScale?, stageHeightScale?, openDelayMs? }
-- shadow: { enabled, opacity, radius, offsetY, liftScale }
-- Presets via scene3d.create: "box", "coin", "card", "book", "blank"
+5. Scene3D Interaction, Raycasting, Flight & Shadow
+- \`interaction\`:
+  - \`orbit\`: \`{ target, yawSensitivity?, pitchSensitivity?, minPitch?, maxPitch?, maxOrbitPitch? }\`
+  - \`tap\`: \`[{ whenState?, node?, minX?, maxX?, minY?, maxY?, pressedState?, transitionTo?, action?, params?, emit? }]\` — \`node\` uses closest-hit exclusive 3D mesh raycasting! Nodes also support shorthands \`tap: "<action|state|event>"\` and \`pressedState: "<state>"\`.
+  - \`press\`: \`[{ whenState?, node?, minX?, maxX?, minY?, maxY?, state }]\` — pointer-down anticipation state.
+  - \`hover\`: \`{ state? }\` — optional hover state alongside continuous \`bindings\`.
+- \`flight\`: \`{ timeline, target?, progressProp?, baseStageSize?, stageWidthScale?, stageHeightScale?, openDelayMs? }\`
+- \`shadow\`: \`{ enabled, opacity, radius, offsetY, liftScale }\`
+- Presets via \`scene3d.create\`: "box", "coin", "card", "book", "blank"
 
-6. Easings
-- linear, hold, ease, easeIn, easeOut, easeInOut, quadIn, quadOut, cubic(x1,y1,x2,y2), spring(damping[,velocity]), springResponse(response,dampingFraction)`;
+6. Easings & Inertial Blending (Shipped across Web, Swift, Kotlin, Flutter)
+- Standard: \`linear\`, \`hold\`, \`ease\`, \`easeIn\`, \`easeOut\`, \`easeInOut\`, \`quadIn\`, \`quadOut\`, \`cubic(x1,y1,x2,y2)\`
+- Springs: \`spring(damping[,velocity])\`, \`springResponse(response,dampingFraction)\`, \`springBounce(duration,bounce[,velocity])\` (SwiftUI-aligned perceptual duration in seconds & bounce in [-1, 1])
+- Stepped cadence: \`steps(count[,jumpTerm])\` (\`jump-end\` | \`jump-start\` | \`jump-none\` | \`jump-both\` | \`start\` | \`end\` — ideal for animated-on-2s/4s motion)
+- Inertial blending: \`blendMode: "inertial"\` on component transitions preserves velocity smoothly across rapid mid-flight interruptions in O(1) time.
+
+7. Roadmap Status (Know What's Planned vs Shipped)
+- **Shipped (use freely now)**: Core 2D/2.5D components & timelines, \`scene3d\` PBR + dispersive glass, **Scene3D 1:1 character parity (#18)** (\`waveSphere\`, \`morphTargets\`, \`extrude.d\` morphing, \`conformTo\`, node raycast, \`press\`/\`hover\`/\`bindings\`, parameterized actions, orthogonal \`props\`/\`variants\`, \`componentSync\`), and **RFC-01 (#19)** (\`springBounce\`, \`steps\`, O(1) inertial blending).
+- **Planned / Not Yet Shipped** (be transparent & offer \`submit_feature_request\` with \`priority: p0..p3\` if needed):
+  - P0: Vector trim paths (\`trimStart\`/\`trimEnd\`) & 2D SDF goo (\`blendRadius\`), OKLab/OKLCH perceptual color interpolation & Khronos PBR Neutral / EDR, Apple Metal/RealityKit \`scene3d\` backend.
+  - P1: Continuous drag/scroll bindings + \`rubberBand()\`, \`scene3d\` NPR shaders (cel/MatCap/outline/halftone) + quaternion SLERP + Gerstner water + \`springFollow\`, structured haptics (AHAP) & procedural Web Audio, kinetic typography (variable font axes / rolling counters), perceptual visual regression CI (FLIP / 120 Hz).
+  - P2/P3: Data-viz chart marks, game-feel action phases / hitstop, virtual camera grammar & FFT audio, 2D/3D skeletal rigging + glTF 2.0, WebGPU compute tier.`;
 
 const readTools: Tool[] = [
   {
     name: "list_documents",
-    description: "Lists every component, 2D animation, and scene3d document in the BrainblastAnimator workspace with its one-line description. Start here.",
+    description: "Lists every component, 2D animation, and scene3d document in the Agimator workspace with its one-line description. Start here.",
     inputSchema: schema({ kind: { type: "string", enum: ["component", "animation", "scene3d"], description: "Only this kind" } }),
     async call(args, backend) {
       const workspace = await backend.workspace();
@@ -201,7 +203,7 @@ const readTools: Tool[] = [
   },
   {
     name: "get_spec",
-    description: "Reads BrainblastAnimator's capabilities cheat sheet or official spec/schema docs so you never guess syntax, primitives, procedural textures, constraints, or easings.",
+    description: "Reads Agimator's capabilities cheat sheet (including shipped vs planned roadmap status) or official spec/schema docs so you never guess syntax, primitives, procedural textures, constraints, or easings.",
     inputSchema: schema({
       topic: {
         type: "string",
@@ -320,6 +322,8 @@ const readTools: Tool[] = [
       action: { type: "string", description: "Optional action name to evaluate at `frame`" },
       frame: { type: "number", description: "Frame number when evaluating a transition or action (default: 0)" },
       params: { type: "object", description: "Optional numeric param overrides" },
+      props: { type: "object", description: "Optional orthogonal scene3d prop overrides (e.g. {\"body\": \"cloud\", \"palette\": \"coral\"})" },
+      actionParams: { type: "object", description: "Optional runtime params passed to a parameterized action (e.g. {\"dir\": -1})" },
       colorSlots: { type: "object", description: "Optional slot hex color overrides, e.g. {\"cloth\": \"#2563eb\"}" },
       orbitYaw: { type: "number", description: "Optional drag-orbit yaw in radians" },
       orbitPitch: { type: "number", description: "Optional drag-orbit pitch in radians" },
@@ -334,13 +338,19 @@ const readTools: Tool[] = [
       const appearance = args.appearance === "dark" ? "dark" : "light";
       const resolveColor = theme ? themeColorResolver(theme, appearance) : undefined;
       const params = (args.params ?? {}) as Record<string, number>;
+      const props = isObject(args.props) ? (args.props as Record<string, string | number | boolean>) : undefined;
       const colorSlots: Record<string, RGBA> = {};
       if (isObject(args.colorSlots)) {
         for (const [k, v] of Object.entries(args.colorSlots)) {
           if (typeof v === "string" && v.startsWith("#")) colorSlots[k] = parseHexColor(v);
         }
       }
-      const scene = prepareScene3D(checked.doc.scene3d, params, { resolveColor, colorSlots, defaultParams: checked.doc.params });
+      const scene = prepareScene3D(checked.doc.scene3d, params, {
+        resolveColor,
+        colorSlots,
+        defaultParams: checked.doc.params,
+        ...(props ? { props } : {}),
+      });
       const stateName = typeof args.state === "string" ? args.state : scene.initialState;
       const orbitArg = args.orbitYaw !== undefined || args.orbitPitch !== undefined
         ? { yaw: Number(args.orbitYaw ?? 0), pitch: Number(args.orbitPitch ?? 0) }
@@ -359,7 +369,9 @@ const readTools: Tool[] = [
       } else if (typeof args.action === "string") {
         const action = scene.actions[args.action];
         if (!action) return text(`No action "${args.action}". Available: ${Object.keys(scene.actions).join(", ") || "none"}`, true);
-        const prepared = prepareTimeline(checked.doc, action.timeline, { params: declaredParams, resolveColor });
+        const callParams = isObject(args.actionParams) ? (args.actionParams as Record<string, number>) : undefined;
+        const mergedActionParams = { ...declaredParams, ...resolveScene3DActionParams(scene, action, undefined, callParams) };
+        const prepared = prepareTimeline(checked.doc, action.timeline, { params: mergedActionParams, resolveColor });
         pose = evaluateScene3DActionFrame(scene, pose, action, sampleTimeline(prepared, Number(args.frame ?? 0)));
       }
       const analysis = analyzeScene3DPose(scene, pose);
@@ -1291,24 +1303,25 @@ Agent-first workflow:
 0. Audit (for new or existing repos): call \`audit_components\` to scan a project (React/Web, Swift/iOS, Kotlin/Android, Lottie/Rive/3D assets), rank conversion candidates into Tier 1/Tier 2/Keep Native, explain tailored benefits, and build a phased migration plan.
 1. Discover: call \`list_documents\`, \`get_spec\` (topic="capabilities" or "scene3d"/"components"), and \`list_theme\` so you never guess tokens, primitives, procedural textures, or constraints.
 2. Inspect: call \`describe\` on the target document (and \`inspect_scene3d\` for exact 3D transforms/camera/slots in any state, From→To transition frame, or action frame).
-3. Author: call \`list_commands\` (areas: document, component, timeline, scene3d), then edit via \`run_command\` or atomic \`run_batch\` (or \`apply_patch\` when no command fits). Every change is strictly validated; invalid edits change nothing.
+3. Author: call \`list_commands\` (areas: document, component, timeline, scene3d), then edit via \`run_command\` or atomic \`run_batch\` (validates touched documents once at batch end — safe to replace/convert nodes and add dependent variants/states/tracks in one atomic step — or \`apply_patch\` when no command fits). Invalid edits change nothing.
 4. Verify & Showcase: call \`render_frame\` (supports components, filmstrips, and WebGL \`scene3d\` single state, \`state: "*"\` all-states grid, \`fromState\`/\`toState\`+\`frames\` transition filmstrip, \`orbitYaw/Pitch\`, and action filmstrips), \`workspace_health\`, \`codegen_preview\`, and \`present_widget\` to stream live interactive previews, feel tuners (sliders & easing curves), side-by-side comparisons, theme palettes, and clickable change suggestions directly into the Agimator Studio Agent Dock!
 
 Authoring guidelines:
 - Design System First (CRITICAL): Always ground UI components in the workspace theme (\`theme/*.theme.json\`) across ALL 6 token scales — call \`list_theme\` (kind: colors, textStyles, radii, spacing, shadows, motion) so you never guess or hardcode arbitrary values:
-  - **Colors**: \`token:shared.button.primaryBackground\`, \`token:shared.surfaces.card\`, \`token:shared.text.primary\`, etc. (with optional \`alpha(...)\` / \`brightness(...)\` modifiers).
+  - **Colors**: \`token:shared.button.primaryBackground\`, \`token:shared.surfaces.card\`, \`token:shared.text.primary\`, etc. (with optional \`brightness(...)\` / \`saturation(...)\` / \`alpha(...)\` modifiers — supported in both 2D components and 3D materials).
   - **Typography**: \`style: "token:type.button"\`, \`token:type.cardTitle\`, etc.
   - **Corner Radii**: \`cornerRadius: "token:radius.button"\` (or \`radius.card\`, \`radius.cardLarge\`, \`radius.banner\`, \`radius.sheet\`, \`radius.pill\`, etc.).
   - **Spacing**: \`padding: "token:space.card"\` or \`[0, "token:space.button", 0, "token:space.button"]\`, and \`gap: "token:space.xs"\` / \`token:space.sm\`.
   - **Shadows**: \`shadow: "token:shadow.depthButton"\` (or \`shadow.chip\`, \`shadow.card\`, \`shadow.popover\`, \`shadow.banner\`, \`shadow.toast\`, \`shadow.floating\`), with per-state overrides like \`face.shadowOpacity: 0\` when pressed.
-  - **Motion**: \`transitions: [{ to: "pressed", motion: "token:motion.press" }, { from: "pressed", motion: "token:motion.release" }]\` (or \`motion.chipPress\`/\`motion.chipRelease\`, \`motion.cardPress\`/\`motion.cardRelease\`, \`motion.optionPress\`, etc.).
+  - **Motion & Physics**: \`transitions: [{ to: "pressed", motion: "token:motion.press" }, { from: "pressed", motion: "token:motion.release", blendMode: "inertial" }]\`. In addition to \`spring(...)\` and \`springResponse(...)\`, you can author perceptual SwiftUI-aligned \`springBounce(duration, bounce[, velocity])\` springs, Spider-Verse stepped \`steps(count[, jumpTerm])\` cadence, and O(1) \`blendMode: "inertial"\` velocity-preserving transitions!
   - Need a brand-new reusable color, radius, spacing, shadow, or motion token (e.g. from a user's custom palette)? Add it cleanly with \`set_theme_token\` instead of hardcoding raw numbers or hex values!
 - Collaborative Design Decisions: When a user asks to build a new UI component, badge, card, or restyle an existing element and hasn't specified the color palette, surface tone, shape language, or feel, proactively present an interactive \`palette\` widget with 3–4 prefilled \`presets\` (using real theme tokens + optional \`radius\`/\`shadow\`/\`motion\`), optional \`scales\`, and \`allowCustom: true\` so the user can pick a prefilled palette in 1 click, customize any role or scale, or build their own custom palette before/while iterating!
-- For 3D scenes, start from \`scene3d.create\` presets (box, coin, card, book, blank) and compose with \`scene3d.addNode\`, \`scene3d.setNode\`, \`scene3d.setMaterial\` (supports \`slot:\`, \`component:\`, \`procedural:pageEdges|linenCloth|paperGrain|brushedMetal\`), \`scene3d.setState\`, \`scene3d.setTransition\`, \`scene3d.addConstraint\`, \`scene3d.setAction\`, and \`scene3d.setShadow\`.
-- 3D Spatial & Curvature Rules (CRITICAL):
+- For 3D scenes, start from \`scene3d.create\` presets (box, coin, card, book, blank) and compose with \`scene3d.addNode\`, \`scene3d.setNode\` (supports in-place \`type\` conversion and \`null\` field clearing), \`scene3d.setMaterial\` (\`slot:\`, \`component:\` + \`componentSync\`, \`procedural:pageEdges|linenCloth|paperGrain|brushedMetal|radialMetal|knurledEdge|holoFoil|starfield\`, optical glass \`transmission\`/\`ior\`/\`dispersion\`), \`scene3d.setProp\`, \`scene3d.setVariant\`, \`scene3d.setBindings\`, \`scene3d.setState\` (with per-state \`timeline\`/\`materials\`/\`blendIn\`/\`blendOut\`), \`scene3d.setTransition\`, \`scene3d.addConstraint\`, \`scene3d.setAction\` (with \`params\`/\`blendIn\`/\`blendOut\`/\`then\`), \`timeline.setParams\`, \`scene3d.setInteraction\` (orbit, raycast \`node\` tap/press, hover), and \`scene3d.setShadow\`.
+- 3D Spatial, Organic Character & Curvature Rules (CRITICAL):
   1. For ANY curved, arched, curled, flexed, or turning sheet/page/ribbon, ALWAYS use \`peelingSheet\` with its continuous deformation channels (\`peel\`, \`arch\`, \`curl\`, \`cornerCurl\`, \`cols >= 20\`, \`rows >= 12\`). NEVER approximate a curve by chaining 3–5 rigid flat \`box\` or \`plane\` strips — that creates ugly faceted creases and dark backlit panels!
-  2. Remember the coordinate frame: +X right, +Y up, +Z toward viewer. A \`peelingSheet\` is anchored along its spine at local \`x = 0\` and extends to \`+width\`. Positive \`arch\` bows toward +Z; positive \`curl\` rolls the outer edge toward +Z; positive \`cornerCurl\` lifts the bottom-right corner. On a left-hand open-book page swept via \`peel: 1\` (with \`maxAngle ≈ 140deg\`), positive \`arch\` bows toward the viewer and negative \`curl\` curls the outer tip toward the viewer.
-  3. Always verify 3D changes BEFORE replying: run \`inspect_scene3d\` and fix every \`diagnostics\` warning (backlit dark surfaces, faceted strip chains, low tessellation, frustum clipping), then call \`render_frame\` with \`views: ["default", "threeQuarter", "top"]\` (with \`appearance: "light"\` for fast multi-angle inspection) to inspect curvature, seam alignment, and lighting from above and 3/4 angles.
-  4. If a requested 3D shape/deformer or component capability isn't supported by the engine's primitives, be honest, offer the closest native primitive instead of hacking a broken approximation, and offer to file it with \`submit_feature_request\` (confirming with the user before submitting). Calling \`submit_feature_request\` automatically displays a \`feedback\` report confirmation widget in the Studio Agent Dock so the user clearly sees their filed report.
+  2. For organic wavy/plush 3D mascot bodies and interactive characters, ALWAYS use \`waveSphere\` (with animated \`wave.*\` channels) + \`conformTo\` / \`conformOffset\` for facial features or subdivided \`plane\` decals (with \`component:\` + \`componentSync\`), \`morphTargets\` or animatable \`extrude.d\` for expressions, raycast \`node\` tap/press rules, continuous \`bindings\` for hover/pointer look-at, and orthogonal \`props\`/\`variants\` — never hand-bake hundreds of static \`mesh\` vertices when \`waveSphere\` fits!
+  3. Remember the coordinate frame: +X right, +Y up, +Z toward viewer. A \`peelingSheet\` is anchored along its spine at local \`x = 0\` and extends to \`+width\`. Positive \`arch\` bows toward +Z; positive \`curl\` rolls the outer edge toward +Z; positive \`cornerCurl\` lifts the bottom-right corner. On a left-hand open-book page swept via \`peel: 1\` (with \`maxAngle ≈ 140deg\`), positive \`arch\` bows toward the viewer and negative \`curl\` curls the outer tip toward the viewer.
+  4. Always verify 3D changes BEFORE replying: run \`inspect_scene3d\` (with \`props\` / \`actionParams\` when relevant) and fix every \`diagnostics\` warning (backlit dark surfaces, faceted strip chains, low tessellation, frustum clipping), then call \`render_frame\` with \`views: ["default", "threeQuarter", "top"]\` (with \`appearance: "light"\` for fast multi-angle inspection) to inspect curvature, seam alignment, and lighting from above and 3/4 angles.
+  5. Check \`get_spec\` (topic="capabilities") before claiming a capability is missing! If a requested 3D/component feature genuinely isn't shipped yet (e.g. trim paths, 2D SDF goo, NPR cel/outline shaders, drag/scroll bindings, skeletal rigs, procedural audio/haptics), be honest, offer the closest shipped primitive instead of a broken hack, and offer to file it with \`submit_feature_request\` (including \`priority: "p0"|"p1"|"p2"|"p3"\` and confirming with the user before submitting). Calling \`submit_feature_request\` automatically displays a \`feedback\` report confirmation widget in the Studio Agent Dock.
 - While Agimator Studio (\`npm run studio\`) is open, edits are staged for review (Apply/Discard); call \`present_widget\` so the user immediately sees and interacts with what you created or changed, plus a \`suggestions\` or \`tweak\` widget to iterate effortlessly.
 - Live App Vision (CRITICAL): You CAN see the user's live running app! Whenever the user asks about their live app, simulator, device, or why a component/animation looks or behaves a certain way live (e.g. "why does it show loading?", "check the live app", "look at what's on screen"), IMMEDIATELY call \`inspect_live_app\` (and \`list_live_apps\` if you need to switch between multiple connected apps/simulators). Do NOT say you can't see the live app — look first, inspect the screenshot plus any reported live \`BBAComponentView\` props/state/timeline details, and diagnose from what's actually on screen!`;

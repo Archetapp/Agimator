@@ -84,14 +84,6 @@ export function sortRoadmapItems(items: readonly RoadmapItem[]): RoadmapItem[] {
 export const FALLBACK_ROADMAP: RoadmapItem[] = sortRoadmapItems([
   // --- P0: Critical / Build Next ---
   {
-    id: "rfc-01-springs-inertial",
-    title: "Perceptual springs (springBounce), stepped cadence (steps) & O(1) inertial blending",
-    detail: "SwiftUI-aligned duration/bounce springs, Spider-Verse stepped timing (on 2s/4s), and glitch-free inertial state transitions.",
-    status: "planned",
-    priority: "p0",
-    area: "Runtimes",
-  },
-  {
     id: "rfc-03-trim-paths-goo",
     title: "Vector trim paths (trimStart/trimEnd) & 2D SDF liquid goo (blendRadius)",
     detail: "Arc-length path drawing reveals across CAShapeLayer/SVG/Compose plus smooth-min liquid UI morphs.",
@@ -211,6 +203,24 @@ export const FALLBACK_ROADMAP: RoadmapItem[] = sortRoadmapItems([
   },
 
   // --- Shipped ---
+  {
+    id: "rfc-01-springs-inertial",
+    title: "Perceptual springs (springBounce), stepped cadence (steps) & O(1) inertial blending",
+    detail: "SwiftUI-aligned duration/bounce springs, Spider-Verse stepped timing (on 2s/4s), and glitch-free velocity-preserving inertial transitions across Web, Swift, Kotlin & Flutter.",
+    status: "shipped",
+    priority: "p0",
+    area: "Runtimes",
+    issueNumber: 19,
+  },
+  {
+    id: "scene3d-character-parity",
+    title: "Scene3D 1:1 interactive character parity (waveSphere, morphs, raycast, hover bindings & variants)",
+    detail: "Procedural waveSphere bodies, morphTargets & extrude.d morphing, conformTo decals, closest-hit 3D node raycast, spring pointer bindings, parameterized actions, orthogonal props/variants & live componentSync.",
+    status: "shipped",
+    priority: "p0",
+    area: "3D",
+    issueNumber: 18,
+  },
   {
     id: "core-runtimes",
     title: "2D & 2.5D native runtimes + conformance suite",
