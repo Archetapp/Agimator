@@ -3,7 +3,7 @@ import { WebScene3DController, type Document, type RGBA, type WebScene3DOptions 
 /** States in `animations/orbi3d.agim`. */
 export type Orbi3dState = "idle" | "curious" | "happy" | "surprised" | "shy" | "thinking" | "sleepy" | "wink" | "dizzy" | "headPat" | "pokedLeft" | "pokedRight" | "bellyTickle" | "eyeHurtLeft" | "eyeHurtRight";
 /** Actions in `animations/orbi3d.agim`. */
-export type Orbi3dAction = never;
+export type Orbi3dAction = "celebrate" | "pat" | "giggle" | "hurt";
 /** Color slots in `animations/orbi3d.agim`. */
 export type Orbi3dColorSlot = never;
 /** Texture slots in `animations/orbi3d.agim`. */

@@ -31,7 +31,7 @@
         "width": "w",
         "height": "w * aspect",
         "fill": [
-          "token:shared.status.feedback.success",
+          "token:shared.status.feedback.success brightness(0.14)",
           "token:shared.brand.primary",
           "token:shared.brand.signature",
           "token:shared.status.feedback.warning",

@@ -32,6 +32,26 @@ public enum Orbi3d {
     public var id: String { rawValue }
   }
 
+  /// Named one-shot 3D actions.
+  public enum Action: String, Sendable, CaseIterable, Identifiable {
+    case celebrate = "celebrate"
+    case pat = "pat"
+    case giggle = "giggle"
+    case hurt = "hurt"
+    public var id: String { rawValue }
+  }
+
+  /// Interaction events emitted by tap rules.
+  public enum Event: String, Sendable, CaseIterable, Identifiable {
+    case patHead = "patHead"
+    case pokeLeft = "pokeLeft"
+    case pokeLeftEye = "pokeLeftEye"
+    case pokeRight = "pokeRight"
+    case pokeRightEye = "pokeRightEye"
+    case tickleBelly = "tickleBelly"
+    public var id: String { rawValue }
+  }
+
   public struct Params: Sendable, Equatable {
     public init() {}
     public var dictionary: [String: Double] { [:] }
@@ -60,6 +80,7 @@ public enum Orbi3d {
 public extension BBAScene3DController {
   func snap(to state: Orbi3d.State) { snap(to: state.rawValue) }
   func transition(to state: Orbi3d.State) { transition(to: state.rawValue) }
+  func runAction(_ action: Orbi3d.Action, onComplete: (() -> Void)? = nil) { runAction(action.rawValue, onComplete: onComplete) }
   func updateParams(_ params: Orbi3d.Params) { updateParams(params.dictionary) }
 }
 #endif

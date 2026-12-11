@@ -33,7 +33,16 @@ object Orbi3d {
         EyeHurtRight("eyeHurtRight");
     }
 
+    /** Named 3D actions. */
+    enum class ActionName(override val id: String) : AnimatorName {
+        Celebrate("celebrate"),
+        Pat("pat"),
+        Giggle("giggle"),
+        Hurt("hurt");
+    }
+
     class Params { fun toMap(): Map<String, Double> = emptyMap() }
 
     fun state(name: StateName): String = name.id
+    fun action(name: ActionName): String = name.id
 }
