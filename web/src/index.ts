@@ -209,6 +209,7 @@ export {
   evaluateScene3DBindings,
   evaluateScene3DIdleFrame,
   evaluateScene3DNodeMeshes,
+  scene3dNodeWorldMatrices,
   evaluateScene3DState,
   evaluateScene3DTransition,
   evaluateScene3DTransitionFrame,
@@ -300,6 +301,29 @@ export {
   type Scene3DRenderOptions,
   type WebScene3DOptions,
 } from "./scene3d-web.js";
+export {
+  buildScene3DFurGroom,
+  buildScene3DFurStrands,
+  scene3dFurColliderDistance,
+  scene3dFurColliders,
+  scene3dFurHash,
+  SCENE3D_FUR_MAX_STRANDS,
+  SCENE3D_FUR_STRAND_SEGMENTS,
+  scene3dFurRestBend,
+  scene3dFurShellCount,
+  scene3dFurSpring,
+  scene3dWindGust,
+  Scene3DFurDynamics,
+  SCENE3D_FUR_MAX_SHELLS,
+  SCENE3D_FUR_MIN_SHELLS,
+  SCENE3D_FUR_MOTION,
+  type Scene3DFurCollider,
+  type Scene3DFurColliderNode,
+  type Scene3DFurStrands,
+  type Scene3DFurMotionMaterial,
+  type Scene3DFurMotionUniforms,
+  type Scene3DWind,
+} from "./scene3d-fur.js";
 export { FlightStageController, type FlightRect, type FlightStageOptions } from "./flight.js";
 export {
   ACHROMATIC,

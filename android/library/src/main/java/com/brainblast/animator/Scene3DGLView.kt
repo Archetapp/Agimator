@@ -6,11 +6,13 @@ import android.opengl.GLES20
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.util.Log
+import android.view.Choreographer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
 import java.nio.ShortBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLDisplay
@@ -46,6 +48,16 @@ internal class Scene3DGLSurfaceView(
         softwareScaled = true
         post { holder.setFixedSize(scaledW, scaledH) }
     }
+    /** True while a Choreographer callback is queued to draw the next fur frame (see [keepFurMoving]). */
+    private val furFrameQueued = AtomicBoolean(false)
+    @Volatile private var attached = false
+    private val furFrameCallback = Choreographer.FrameCallback {
+        furFrameQueued.set(false)
+        if (attached) {
+            pacer.onPose()
+            requestRender()
+        }
+    }
     private val pacer = Scene3DFramePacer(context) { level ->
         // GL thread. Level 1+: smaller glass backdrop; level 2: 75% render resolution.
         glRenderer.setReducedBackdrop(level >= 1)
@@ -75,9 +87,21 @@ internal class Scene3DGLSurfaceView(
             pacer.endFrame()
             // A spring still moving toward rest: ask the controller for more frames (it sleeps once they settle).
             if (glRenderer.rigUnsettled) post(requestRigFrames)
+            keepFurMoving()
         }
     }
     private val requestRigFrames = Runnable { controller.requestRigFrames() }
+
+    /**
+     * GL thread, after each frame. Fur swings on after the pose that moved it stops, and wind never stops (spec/scene3d.md
+     * §4.1, Fur motion): while the renderer reports moving fur, the next VSYNC requests another frame of the current
+     * pose (pose updates coalesce with it), until the fur settles. Reduce Motion leaves the fur hanging, so no loop.
+     */
+    private fun keepFurMoving() {
+        if (!attached || glRenderer.reduceMotion || !glRenderer.furAnimating) return
+        if (!furFrameQueued.compareAndSet(false, true)) return
+        post { if (attached) Choreographer.getInstance().postFrameCallback(furFrameCallback) else furFrameQueued.set(false) }
+    }
 
     init {
         glRenderer.setSpringsEnabled(!controller.reduceMotion)
@@ -111,6 +135,8 @@ internal class Scene3DGLSurfaceView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        attached = true
+        glRenderer.reduceMotion = AnimatorPlayer.systemReduceMotion(context)
         pacer.attach(display?.refreshRate ?: 60f)
         controller.addPoseListener(poseListener)
         controller.rigUnsettledProbe = { glRenderer.rigUnsettled }
@@ -119,6 +145,9 @@ internal class Scene3DGLSurfaceView(
     }
 
     override fun onDetachedFromWindow() {
+        attached = false
+        Choreographer.getInstance().removeFrameCallback(furFrameCallback)
+        furFrameQueued.set(false)
         controller.removePoseListener(poseListener)
         if (controller.rigUnsettledProbe != null) controller.rigUnsettledProbe = null
         pacer.detach()
@@ -139,7 +168,32 @@ internal class Scene3DGLSurfaceView(
         val count: Int,
         val indexType: Int,
         val materialSlot: Int,
+        /** CPU copies of the vertex data, kept for baking a fur groom and growing outline strands on first need. */
+        val src: FurSource? = null,
+    ) {
+        /** The fur groom (§4.1, Fur groom) for this mesh, baked on its first fur draw; null when it gets none. */
+        var groom: GLFurGroom? = null
+        /** Outline strands (§4.1, Fur strands) for this mesh, grown on its first fur draw ([strandsKey] they were grown for). */
+        var strands: GLFurStrands? = null
+        var strandsKey: String? = null
+    }
+
+    private class FurSource(
+        val positions: FloatArray,
+        val normals: FloatArray,
+        val uvs: FloatArray,
+        val tangents: FloatArray,
+        val indices: IntArray,
     )
+
+    /** A mesh's baked fur groom: the per-vertex aGroom data and buffer, and the seam width and comb it was baked for. */
+    private class GLFurGroom(val seam: Double, val comb: Double, val data: FloatArray, val buf: Int)
+
+    /** A mesh's outline strands: their ribbon geometry plus its aStrand and aGroom buffers. */
+    private class GLFurStrands(val mesh: GLSubMesh, val strandBuf: Int, val groomBuf: Int)
+
+    /** Node world matrices and colliders in the scene's starting pose, for baking fur grooms (§4.1, Fur groom). */
+    private class FurRest(val worlds: Map<String, DoubleArray>, val colliders: List<Scene3DFurCollider>)
 
     private class PendingDraw(
         var node: Scene3DNode? = null,
@@ -155,8 +209,17 @@ internal class Scene3DGLSurfaceView(
     internal class GLSceneRenderer(
         private val sceneProvider: () -> Scene3D,
         private val poseProvider: () -> Scene3DEvaluatedPose,
+        /** Clock (seconds) the fur motion steps by (spec/scene3d.md §4.1, Fur motion); tools may pass a fixed one. */
+        private val furClock: () -> Double = { System.nanoTime() * 1e-9 },
         private val onRequestBufferSize: (Int, Int) -> Unit,
     ) : Renderer {
+
+        /** Fur only hangs under gravity: no wind and no swing from motion (the system's Reduce Motion setting). */
+        @Volatile var reduceMotion = false
+
+        /** Whether fur is still moving (a swing settling or a wind blowing): hosts keep drawing frames while true. */
+        @Volatile var furAnimating = false
+            private set
 
         private var viewWidth = 1
         private var viewHeight = 1
@@ -177,9 +240,25 @@ internal class Scene3DGLSurfaceView(
         private var uOpacity = -1; private var uClearcoat = -1; private var uIridescence = -1
         private var uSheen = -1; private var uSheenColor = -1; private var uSheenRoughness = -1
         private var uAnisotropy = -1; private var uAnisotropyRotation = -1
-        private var uFur = -1
+        private var uFur = -1; private var uFurLook = -1; private var uFurStrand = -1
+        private var uFurBend = -1; private var uFurSwirl = -1; private var uFurWind = -1
+        private var aStrand = -1; private var aGroom = -1
         /** Height within the fur pile of the shell being drawn (0 = the surface itself). */
         private var furShell = 0f
+        /** 1 / the shell count of the furry mesh being drawn (uFurLook.y: the fragment stage's height dither). */
+        private var furShellStep = 0f
+        /** While drawing outline strands: uFurStrand (amount, radians per pixel, node world scale, 0); null otherwise. */
+        private var furStrand: FloatArray? = null
+        private val furStrandScratch = FloatArray(4)
+        private val furStrandOff = floatArrayOf(0f, 0f, 1f, 0f)
+        /** Node world matrices and colliders in the scene's starting pose, for baking fur grooms; built on first need. */
+        private var furRest: FurRest? = null
+        /** Motion uniforms of the furry node being drawn (shells and outline strands). */
+        private var furMotion: Scene3DFurMotionUniforms? = null
+        /** Per-node fur springs (Scene3DFur.kt). */
+        private val furDynamics = Scene3DFurDynamics()
+        private val furSeen = HashSet<String>()
+        private val zero4 = FloatArray(4)
         private val furQueue = ArrayList<PendingDraw>(8)
         private var uTransmission = -1; private var uIor = -1; private var uThickness = -1
         private var uDispersion = -1; private var uAttenColor = -1; private var uAttenDist = -1
@@ -267,6 +346,8 @@ internal class Scene3DGLSurfaceView(
             aNorm = GLES20.glGetAttribLocation(litProg, "aNorm")
             aUv = GLES20.glGetAttribLocation(litProg, "aUv")
             aTangent = GLES20.glGetAttribLocation(litProg, "aTangent")
+            aStrand = GLES20.glGetAttribLocation(litProg, "aStrand")
+            aGroom = GLES20.glGetAttribLocation(litProg, "aGroom")
             uModel = u("uModel"); uNormalMat = u("uNormalMat"); uViewProj = u("uViewProj")
             uDeformMode = u("uDeformMode"); uWave0 = u("uWave0"); uWave1 = u("uWave1")
             uConform = u("uConform"); uConform2 = u("uConform2")
@@ -276,7 +357,8 @@ internal class Scene3DGLSurfaceView(
             uOpacity = u("uOpacity"); uClearcoat = u("uClearcoat"); uIridescence = u("uIridescence")
             uSheen = u("uSheen"); uSheenColor = u("uSheenColor"); uSheenRoughness = u("uSheenRoughness")
             uAnisotropy = u("uAnisotropy"); uAnisotropyRotation = u("uAnisotropyRotation")
-            uFur = u("uFur")
+            uFur = u("uFur"); uFurLook = u("uFurLook"); uFurStrand = u("uFurStrand")
+            uFurBend = u("uFurBend"); uFurSwirl = u("uFurSwirl"); uFurWind = u("uFurWind")
             uTransmission = u("uTransmission"); uIor = u("uIor"); uThickness = u("uThickness")
             uDispersion = u("uDispersion"); uAttenColor = u("uAttenuationColor"); uAttenDist = u("uAttenuationDistance")
             uTransTex = u("uTransmissionTex"); uHasTransTex = u("uHasTransmissionTex"); uResolution = u("uResolution")
@@ -383,12 +465,29 @@ internal class Scene3DGLSurfaceView(
 
         private fun deleteSubMeshes(list: List<GLSubMesh>?) {
             if (list == null) return
-            for (s in list) {
-                GLES20.glDeleteBuffers(5, intArrayOf(s.posBuf, s.normBuf, s.uvBuf, s.tanBuf, s.idxBuf), 0)
+            for (s in list) freeSubMesh(s)
+        }
+
+        /** Deletes a mesh's buffers, its fur groom and outline strands included. */
+        private fun freeSubMesh(s: GLSubMesh) {
+            GLES20.glDeleteBuffers(5, intArrayOf(s.posBuf, s.normBuf, s.uvBuf, s.tanBuf, s.idxBuf), 0)
+            s.groom?.let { GLES20.glDeleteBuffers(1, intArrayOf(it.buf), 0) }
+            s.groom = null
+            freeFurStrands(s)
+        }
+
+        private fun freeFurStrands(s: GLSubMesh) {
+            s.strands?.let { f ->
+                freeSubMesh(f.mesh)
+                GLES20.glDeleteBuffers(2, intArrayOf(f.strandBuf, f.groomBuf), 0)
             }
+            s.strands = null
+            s.strandsKey = null
         }
 
         private fun rebuildSceneResources(currentScene: Scene3D, pose: Scene3DEvaluatedPose) {
+            furDynamics.reset()
+            furRest = null
             for (list in meshes.values) deleteSubMeshes(list)
             meshes.clear()
             lastDynamicKeys.clear()
@@ -653,7 +752,8 @@ internal class Scene3DGLSurfaceView(
             uploadFloatBuf(bufs[0], posF, usage)
             uploadFloatBuf(bufs[1], normF, usage)
             uploadFloatBuf(bufs[2], uvF, GLES20.GL_STATIC_DRAW)
-            uploadFloatBuf(bufs[4], computeVertexTangents(posF, normF, uvF, mesh.indices), usage)
+            val tangents = computeVertexTangents(posF, normF, uvF, mesh.indices)
+            uploadFloatBuf(bufs[4], tangents, usage)
 
             val maxIdx = mesh.indices.maxOrNull() ?: 0
             val useInt = maxIdx > 65535 && hasUint32Indices
@@ -683,7 +783,102 @@ internal class Scene3DGLSurfaceView(
                 count = mesh.indices.size,
                 indexType = if (useInt) GLES30.GL_UNSIGNED_INT else GLES20.GL_UNSIGNED_SHORT,
                 materialSlot = mesh.materialSlot,
+                src = FurSource(posF, normF, uvF, tangents, mesh.indices),
             )
+        }
+
+        /** Whether a node is deformed on the GPU (a wave sphere, or a mesh conformed onto one): no groom or strands. */
+        private fun isGpuDeformed(currentScene: Scene3D, node: Scene3DNode): Boolean =
+            (node.type == Scene3DNodeType.WaveSphere && node.conformTo == null) || isGpuConformedToWaveSphere(currentScene, node)
+
+        /**
+         * The fur groom of a mesh (§4.1, Fur groom; web `furGroomFor`), baked and uploaded on first need, and again when
+         * the material's seam width or comb changes. GPU-deformed meshes (wave spheres and meshes conformed onto them) get none:
+         * their vertices are lattice coordinates, not positions, until the vertex stage runs.
+         */
+        private fun furGroomFor(currentScene: Scene3D, node: Scene3DNode, sub: GLSubMesh, mat: Scene3DMaterial): GLFurGroom? {
+            val src = sub.src ?: return null
+            if (isGpuDeformed(currentScene, node)) return null
+            val rest = furRest ?: run {
+                val restPose = Scene3DEvaluator.evaluateState(currentScene, currentScene.initialState)
+                val worlds = scene3dNodeWorldMatrices(currentScene, restPose)
+                FurRest(worlds, scene3dFurColliders(currentScene.nodes, worlds)).also { furRest = it }
+            }
+            val world = rest.worlds[node.name] ?: return null
+            val restScale = (sqrt(world[0] * world[0] + world[1] * world[1] + world[2] * world[2]) +
+                sqrt(world[4] * world[4] + world[5] * world[5] + world[6] * world[6]) +
+                sqrt(world[8] * world[8] + world[9] * world[9] + world[10] * world[10])) / 3.0
+            val seam = mat.furSeam * mat.fur * restScale
+            val comb = mat.furComb
+            sub.groom?.let { if (it.seam == seam && it.comb == comb) return it }
+            val data = buildScene3DFurGroom(
+                DoubleArray(src.positions.size) { src.positions[it].toDouble() },
+                DoubleArray(src.normals.size) { src.normals[it].toDouble() },
+                world, rest.colliders, node.name, seam, comb,
+            )
+            val buf = sub.groom?.buf ?: IntArray(1).also { GLES20.glGenBuffers(1, it, 0) }[0]
+            uploadFloatBuf(buf, data)
+            return GLFurGroom(seam, comb, data, buf).also { sub.groom = it }
+        }
+
+        /**
+         * The outline strands of a mesh (§4.1, Fur strands; web `furStrandsFor`), grown and uploaded on first need, and
+         * again when the density or groom changes. Like the groom, GPU-deformed meshes get none.
+         */
+        private fun furStrandsFor(sub: GLSubMesh, mat: Scene3DMaterial, groom: GLFurGroom?): GLFurStrands? {
+            val src = sub.src ?: return null
+            if (groom == null) return null
+            val key = "${mat.furDensity}|${groom.seam}|${groom.comb}"
+            if (sub.strandsKey == key) return sub.strands
+            freeFurStrands(sub)
+            sub.strandsKey = key
+            val f = buildScene3DFurStrands(
+                DoubleArray(src.positions.size) { src.positions[it].toDouble() },
+                DoubleArray(src.normals.size) { src.normals[it].toDouble() },
+                DoubleArray(src.uvs.size) { src.uvs[it].toDouble() },
+                DoubleArray(src.tangents.size) { src.tangents[it].toDouble() },
+                src.indices, mat.furDensity, groom.data,
+            )
+            if (f.count == 0) return null
+            val vertCount = f.positions.size / 3
+            val useInt = vertCount > 65535
+            if (useInt && !hasUint32Indices) return null
+            val bufs = IntArray(7)
+            GLES20.glGenBuffers(7, bufs, 0)
+            uploadFloatBuf(bufs[0], f.positions)
+            uploadFloatBuf(bufs[1], f.normals)
+            uploadFloatBuf(bufs[2], f.uvs)
+            uploadFloatBuf(bufs[4], f.tangents)
+            uploadFloatBuf(bufs[5], f.strand)
+            uploadFloatBuf(bufs[6], f.groom)
+            uploadIndexBuf(bufs[3], f.indices, useInt)
+            sub.strands = GLFurStrands(
+                mesh = GLSubMesh(
+                    posBuf = bufs[0], normBuf = bufs[1], uvBuf = bufs[2], tanBuf = bufs[4], idxBuf = bufs[3],
+                    vertCount = vertCount, count = f.indices.size,
+                    indexType = if (useInt) GLES30.GL_UNSIGNED_INT else GLES20.GL_UNSIGNED_SHORT,
+                    materialSlot = sub.materialSlot,
+                ),
+                strandBuf = bufs[5],
+                groomBuf = bufs[6],
+            )
+            return sub.strands
+        }
+
+        private fun uploadIndexBuf(bufId: Int, indices: IntArray, useInt: Boolean) {
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, bufId)
+            if (useInt) {
+                val ib: IntBuffer = ByteBuffer.allocateDirect(indices.size * 4).order(ByteOrder.nativeOrder()).asIntBuffer()
+                ib.put(indices)
+                ib.position(0)
+                GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, indices.size * 4, ib, GLES20.GL_STATIC_DRAW)
+            } else {
+                val sb: ShortBuffer = ByteBuffer.allocateDirect(indices.size * 2).order(ByteOrder.nativeOrder()).asShortBuffer()
+                for (v in indices) sb.put(v.toShort())
+                sb.position(0)
+                GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, indices.size * 2, sb, GLES20.GL_STATIC_DRAW)
+            }
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
         }
 
         private fun uploadFloatBuf(bufId: Int, data: FloatArray, usage: Int = GLES20.GL_STATIC_DRAW) {
@@ -853,9 +1048,12 @@ internal class Scene3DGLSurfaceView(
             useLitProgram(outputMode = 0f, resW = width, resH = height, hasTransTex = hasTransmissive)
             for (i in opaqueQueue.indices) drawLitSubMesh(currentScene, opaqueQueue[i], pose)
 
-            // Fur shells (spec/scene3d.md §4.1, Fur) over the furry opaque surfaces, back to front, each mesh's shells
-            // from the skin out; as on web they blend and test depth without writing it.
+            // Fur (spec/scene3d.md §4.1, Fur) over the furry opaque surfaces, back to front: each mesh's shells from the
+            // skin out, then its outline strands. As on web they blend and test depth without writing it, so strands
+            // never hide strands. Each node's strands bend with its fur motion (Scene3DFur.kt), stepped once per frame,
+            // and follow its groom, baked once from the scene's starting pose.
             furQueue.clear()
+            furSeen.clear()
             for (i in opaqueQueue.indices) {
                 val item = opaqueQueue[i]
                 val node = item.node ?: continue
@@ -867,16 +1065,51 @@ internal class Scene3DGLSurfaceView(
                 GLES20.glEnable(GLES20.GL_BLEND)
                 GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
                 GLES20.glDepthMask(false)
+                val furTime = furClock()
+                val radiansPerPixel = (2.0 * tan(pose.cameraFov * PI / 360.0) / max(1, height)).toFloat()
                 for (i in furQueue.indices) {
-                    for (shell in 1..SCENE3D_FUR_SHELLS) {
-                        furShell = shell.toFloat() / SCENE3D_FUR_SHELLS
-                        drawLitSubMesh(currentScene, furQueue[i], pose)
+                    val item = furQueue[i]
+                    val node = item.node!!
+                    val sub = item.sub!!
+                    val mat = resolveNodeMaterial(currentScene, node, sub.materialSlot, pose)!!
+                    furSeen += node.name
+                    furMotion = furDynamics.motion(node.name, item.world, mat.furMotionMaterial(), currentScene.wind, furTime, reduceMotion)
+                    val w = item.world
+                    val worldScale = (sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]) +
+                        sqrt(w[4] * w[4] + w[5] * w[5] + w[6] * w[6]) +
+                        sqrt(w[8] * w[8] + w[9] * w[9] + w[10] * w[10])) / 3f
+                    val shells = scene3dFurShellCount(
+                        mat.fur * worldScale, sqrt(item.distSq.toDouble()), pose.cameraFov, height.toDouble(),
+                    )
+                    val groom = furGroomFor(currentScene, node, sub, mat)
+                    furShellStep = 1f / shells
+                    for (shell in 1..shells) {
+                        furShell = shell.toFloat() / shells
+                        drawLitSubMesh(currentScene, item, pose, cull = CULL_BACK, groomBuf = groom?.buf ?: 0)
+                    }
+                    furShell = 0f
+                    furShellStep = 0f
+                    val strands = if (mat.furStrands > 0.0) furStrandsFor(sub, mat, groom) else null
+                    if (strands != null) {
+                        furStrandScratch[0] = mat.furStrands.toFloat()
+                        furStrandScratch[1] = radiansPerPixel
+                        furStrandScratch[2] = worldScale
+                        furStrandScratch[3] = 0f
+                        furStrand = furStrandScratch
+                        drawLitSubMesh(
+                            currentScene, item, pose, cull = CULL_NONE, mesh = strands.mesh,
+                            strandBuf = strands.strandBuf, groomBuf = strands.groomBuf,
+                        )
+                        furStrand = null
                     }
                 }
-                furShell = 0f
+                furMotion = null
+                GLES20.glDisable(GLES20.GL_CULL_FACE)
                 GLES20.glDepthMask(true)
                 GLES20.glDisable(GLES20.GL_BLEND)
             }
+            furDynamics.endFrame(furSeen)
+            furAnimating = furDynamics.active
 
             if (translucentQueue.isNotEmpty()) {
                 translucentQueue.sortWith(depthDescComparator)
@@ -1003,13 +1236,25 @@ internal class Scene3DGLSurfaceView(
             }
         }
 
-        /** Same uniforms and defaults as the web renderer's `drawSubMesh`. */
-        private fun drawLitSubMesh(currentScene: Scene3D, item: PendingDraw, pose: Scene3DEvaluatedPose) {
+        /**
+         * Same uniforms and defaults as the web renderer's `drawSubMesh`. [mesh] draws other geometry (outline strands)
+         * in [item]'s place; [strandBuf] and [groomBuf] feed aStrand and aGroom on fur draws; [cull] overrides the
+         * material's culling (the fur pass).
+         */
+        private fun drawLitSubMesh(
+            currentScene: Scene3D,
+            item: PendingDraw,
+            pose: Scene3DEvaluatedPose,
+            cull: Int = CULL_MATERIAL,
+            mesh: GLSubMesh? = null,
+            strandBuf: Int = 0,
+            groomBuf: Int = 0,
+        ) {
             val node = item.node ?: return
-            val sub = item.sub ?: return
+            val sub = mesh ?: item.sub ?: return
             val mat = resolveNodeMaterial(currentScene, node, sub.materialSlot, pose)
             // Canonical culling (matches web translucent/glass and SceneKit): back faces only on doubleSided materials.
-            if (mat?.doubleSided == true) {
+            if (cull == CULL_NONE || (cull == CULL_MATERIAL && mat?.doubleSided == true)) {
                 GLES20.glDisable(GLES20.GL_CULL_FACE)
             } else {
                 GLES20.glEnable(GLES20.GL_CULL_FACE)
@@ -1033,7 +1278,13 @@ internal class Scene3DGLSurfaceView(
             GLES20.glUniform1f(uSheenRoughness, u.sheenRoughness)
             GLES20.glUniform1f(uAnisotropy, u.anisotropy)
             GLES20.glUniform1f(uAnisotropyRotation, u.anisotropyRotation)
-            GLES20.glUniform4f(uFur, if (u.furLength > 0f) furShell else 0f, u.furLength, u.furDensity, 0f)
+            GLES20.glUniform4f(uFur, if (u.furLength > 0f) furShell else 0f, u.furLength, u.furDensity, if (furStrand != null) 1f else 0f)
+            GLES20.glUniform4f(uFurLook, u.furClump, furShellStep, u.furCurl, u.furComb)
+            GLES20.glUniform4fv(uFurStrand, 1, furStrand ?: furStrandOff, 0)
+            val motion = furMotion
+            GLES20.glUniform4fv(uFurBend, 1, motion?.bend ?: zero4, 0)
+            GLES20.glUniform4fv(uFurSwirl, 1, motion?.swirl ?: zero4, 0)
+            GLES20.glUniform4fv(uFurWind, 1, motion?.wind ?: zero4, 0)
             GLES20.glUniform1f(uTransmission, u.transmission)
             GLES20.glUniform1f(uIor, u.ior)
             GLES20.glUniform1f(uThickness, u.thickness)
@@ -1060,18 +1311,39 @@ internal class Scene3DGLSurfaceView(
                 GLES20.glVertexAttribPointer(aTangent, 3, GLES20.GL_FLOAT, false, 0, 0)
             }
 
+            // Fur draws feed aStrand (outline strands) and aGroom; every other draw leaves them the constant
+            // (0, 0, 0, 1): no strand, no comb and a full-length pile.
+            val bindStrand = strandBuf != 0 && aStrand >= 0
+            val bindGroom = groomBuf != 0 && aGroom >= 0
+            if (bindStrand) {
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, strandBuf)
+                GLES20.glEnableVertexAttribArray(aStrand)
+                GLES20.glVertexAttribPointer(aStrand, 4, GLES20.GL_FLOAT, false, 0, 0)
+            }
+            if (bindGroom) {
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, groomBuf)
+                GLES20.glEnableVertexAttribArray(aGroom)
+                GLES20.glVertexAttribPointer(aGroom, 4, GLES20.GL_FLOAT, false, 0, 0)
+            }
+
             GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, sub.idxBuf)
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, sub.count, sub.indexType, 0)
             if (aTangent >= 0) GLES20.glDisableVertexAttribArray(aTangent)
+            if (bindStrand) {
+                GLES20.glDisableVertexAttribArray(aStrand)
+                GLES20.glVertexAttrib4f(aStrand, 0f, 0f, 0f, 1f)
+            }
+            if (bindGroom) {
+                GLES20.glDisableVertexAttribArray(aGroom)
+                GLES20.glVertexAttrib4f(aGroom, 0f, 0f, 0f, 1f)
+            }
         }
 
         fun dispose() {
-            for (list in meshes.values) {
-                for (s in list) {
-                    GLES20.glDeleteBuffers(5, intArrayOf(s.posBuf, s.normBuf, s.uvBuf, s.tanBuf, s.idxBuf), 0)
-                }
-            }
+            for (list in meshes.values) deleteSubMeshes(list)
             meshes.clear()
+            furDynamics.reset()
+            furAnimating = false
             if (transmissionTex != 0) GLES20.glDeleteTextures(1, intArrayOf(transmissionTex), 0)
             if (transmissionDepth != 0) GLES20.glDeleteRenderbuffers(1, intArrayOf(transmissionDepth), 0)
             if (transmissionFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(transmissionFbo), 0)
@@ -1117,6 +1389,11 @@ internal class Scene3DGLSurfaceView(
     companion object {
         /** Render resolution at ADPF quality level 2 (sustained thermal pressure). */
         private const val ADPF_RENDER_SCALE = 0.75f
+
+        /** drawLitSubMesh culling: the material's (back faces unless doubleSided), back faces, or none. */
+        private const val CULL_MATERIAL = 0
+        private const val CULL_BACK = 1
+        private const val CULL_NONE = 2
 
         private fun writeMat4Mul(out: FloatArray, a: FloatArray, b: FloatArray) {
             for (c in 0 until 4) {
@@ -1344,6 +1621,12 @@ internal class Scene3DMaterialUniforms {
     /** Fur pile length (0 unless the material is opaque and furry) and strand density; the shell t is per draw. */
     var furLength = 0f
     var furDensity = 160f
+    /** In [0, 1]: how strongly strands gather into tufts (uFurLook.x). */
+    var furClump = 0.4f
+    /** In [0, 1]: strand curl (uFurLook.z), downhill comb (uFurLook.w) and outline strand amount (uFurStrand.x). */
+    var furCurl = 0.25f
+    var furComb = 0f
+    var furStrands = 0.5f
     var transmission = 0f
     var ior = 1.5f
     var thickness = 0.5f
@@ -1373,6 +1656,10 @@ internal class Scene3DMaterialUniforms {
         anisotropyRotation = (mat?.anisotropyRotation ?: 0.0).toFloat()
         furLength = if (scene3dMaterialHasFur(mat)) mat!!.fur.toFloat() else 0f
         furDensity = (mat?.furDensity ?: 160.0).toFloat()
+        furClump = (mat?.furClump ?: 0.4).toFloat()
+        furCurl = (mat?.furCurl ?: 0.25).toFloat()
+        furComb = (mat?.furComb ?: 0.0).toFloat()
+        furStrands = (mat?.furStrands ?: 0.5).toFloat()
         transmission = (mat?.transmission ?: 0.0).toFloat()
         ior = (mat?.ior ?: 1.5).toFloat()
         thickness = (mat?.thickness ?: 0.5).toFloat()
@@ -1382,9 +1669,6 @@ internal class Scene3DMaterialUniforms {
         return this
     }
 }
-
-/** Fur shells drawn over a furry surface (spec/scene3d.md §4.1, Fur); every runtime draws the same number. */
-internal const val SCENE3D_FUR_SHELLS = 16
 
 /** Whether a material grows fur: a pile length above zero on an opaque surface (translucent and glass never do). */
 internal fun scene3dMaterialHasFur(mat: Scene3DMaterial?): Boolean =

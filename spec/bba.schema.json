@@ -1558,6 +1558,33 @@
           "maximum": 16,
           "description": "Most EDR headroom (× SDR white) highlights may use on displays that have it. Default 1."
         },
+        "wind": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Wind that bends fur and sends gust ripples across it (spec/scene3d.md §3.4).",
+          "properties": {
+            "direction": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "World direction the wind blows toward. Default [1, 0, 0]."
+            },
+            "strength": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Mean bend, in pile lengths, of the softest fur. Default 0 (no wind)."
+            },
+            "gust": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How much the wind gusts and ripples. Default 0.5."
+            }
+          }
+        },
         "backdrop": {
           "type": "string"
         },
@@ -1663,6 +1690,33 @@
                 "$ref": "#/$defs/scalar"
               },
               "furDensity": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furClump": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furStiffness": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furDamping": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furFlow": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furFlowRotation": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furComb": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furSeam": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furCurl": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furStrands": {
                 "$ref": "#/$defs/scalar"
               },
               "anisotropy": {

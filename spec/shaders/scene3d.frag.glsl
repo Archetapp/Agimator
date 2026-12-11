@@ -13,6 +13,9 @@ in vec2 vUv;
 in vec3 vTangent;
 in vec3 vFurPos;
 in vec3 vFurNormal;
+in float vFurT;
+in vec3 vFurDir;
+in float vFurFade;
 uniform vec4 uColor;
 uniform sampler2D uTex;
 uniform float uHasTex;
@@ -30,8 +33,11 @@ uniform vec3 uSheenColor;
 uniform float uSheenRoughness;
 uniform float uAnisotropy;
 uniform float uAnisotropyRotation;
-// Fur: (shell t, pile length, density, 0); t = 0 is the surface itself, under the pile when the length is > 0.
+// Fur: (shell t, pile length, density, outline strand pass 1 / else 0); t = 0 is the surface itself, under the pile
+// when the length is > 0. Outline strands take their height from the vertex stage (vFurT). uFurLook = (clump,
+// 1 / shell count, curl, comb).
 uniform vec4 uFur;
+uniform vec4 uFurLook;
 uniform float uTransmission;
 uniform float uIor;
 uniform float uThickness;
@@ -78,7 +84,8 @@ void main() {
   vec4 base = uHasTex > 0.5
     ? (uTexTint > 0.5 ? vec4(texel.rgb * uColor.rgb, texel.a * uColor.a) : texel)
     : uColor;
-  vec3 N = normalize(gl_FrontFacing ? vNorm : -vNorm);
+  // Outline strands are two-sided ribbons: their normal is the skin's whichever side faces the camera.
+  vec3 N = normalize(gl_FrontFacing || uFur.w > 0.5 ? vNorm : -vNorm);
   if (uDebugMode > 1.5) {
     // Alpha stays 1 so the passes' premultiplied blends keep exactly the nearest surface's values.
     if (uDebugMode < 2.5) {
@@ -157,14 +164,39 @@ void main() {
   BbaShaded shaded = bbaShade(mat, surf, lights, bd, uTransmissionTex);
   vec3 color = shaded.color;
   float alpha = shaded.alpha;
+  // Strand cubes per pixel, for bbaFurStrand's fade to the pile's average (taken outside any branch). The larger
+  // screen axis: where the skin turns away, one axis foreshortens and strands there would only sparkle, so the pile
+  // averages toward the outline and the outline strands draw the wisps instead.
+  float footprint = max(length(dFdx(vFurPos)), length(dFdy(vFurPos))) * uFur.z;
   if (uFur.y > 0.0) {
-    color *= bbaFurOcclusion(uFur.x);
-    if (uFur.x > 0.0) {
-      vec2 strand = bbaFurStrand(vFurPos, normalize(vFurNormal), uFur.x, uFur.z);
-      if (strand.x < 0.004) discard;
-      color *= strand.y;
-      alpha *= strand.x;
+    float furT = clamp(vFurT, 0.0, 1.0);
+    bool strand = uFur.w > 0.5;
+    float nDotV = dot(N, surf.V);
+    float coverage = 1.0;
+    float brightness = 1.0;
+    if (strand) {
+      coverage = vFurFade * bbaFurOutlineFade(nDotV);
+    } else if (furT > 0.0) {
+      // Each pixel looks up the pile at its shell's height nudged by up to half a shell (interleaved gradient
+      // noise), so strand tips end between shells and the shells' layering never shows as steps or rings.
+      float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      float lookT = clamp(furT + (noise - 0.5) * uFurLook.y, 0.0, 1.0);
+      BbaFurSample pile = bbaFurStrand(vFurPos, normalize(vFurNormal), lookT, uFur.z, uFurLook.x, uFurLook.z, 1.0 - abs(nDotV), footprint);
+      coverage = pile.coverage * vFurFade;
+      brightness = pile.brightness;
     }
+    if (strand || furT > 0.0) {
+      if (coverage < 0.004) discard;
+      color *= brightness;
+      float dirLen2 = dot(vFurDir, vFurDir);
+      if (dirLen2 > 1.0e-12) {
+        color += bbaFurHighlight(mat, vFurDir * inversesqrt(dirLen2), N, surf.V, lights, brightness);
+      }
+      alpha *= coverage;
+    }
+    // Outline strands stand clear of the pile, so they are lit like its upper half.
+    float lightT = strand ? 0.5 + 0.5 * furT : furT;
+    color *= bbaFurOcclusion(lightT) * bbaFurSelfShadow(N, lights, lightT);
   }
   fragColor = bbaWrite(bbaToneMap(color, uToneMap), alpha);
 }

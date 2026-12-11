@@ -25,8 +25,23 @@ uniform vec4 uWave0;
 uniform vec4 uWave1;
 uniform vec4 uConform;
 uniform vec4 uConform2;
-// Fur shells: (t, pile length, density, 0). A shell pushes the surface out along its normal by t × length.
+// Fur: (shell t, pile length, density, outline strand pass 1 / else 0). A shell lifts the surface t × length along
+// its bent strands; the strand pass draws outline strands (§4.1, Fur strands), whose vertices carry their own height
+// in aStrand.y.
 uniform vec4 uFur;
+// Fur motion (scene3d-fur.glsl BbaFurMotion), local space: (bend, flowRotation), (swirl, flow), (gust, phase).
+uniform vec4 uFurBend;
+uniform vec4 uFurSwirl;
+uniform vec4 uFurWind;
+// Fur look, shared with the fragment stage: (clump, 1 / shell count, curl, comb).
+uniform vec4 uFurLook;
+// Outline strands: (amount, the screen's height in radians per pixel, the node's world scale, 0).
+uniform vec4 uFurStrand;
+uniform vec3 uCamPos;
+// Outline strand vertices only: (side −1 or 1, height along the strand 0..1, seed, length scale).
+in vec4 aStrand;
+// Fur groom (§4.1, Fur groom), on fur passes: (local comb direction, length scale); (0, 0, 0, 1) elsewhere.
+in vec4 aGroom;
 out vec3 vNorm;
 out vec3 vWorld;
 out vec2 vUv;
@@ -34,6 +49,103 @@ out vec3 vTangent;
 // The unextruded local position: fur strands are columns, so every shell looks up the strand at the base point.
 out vec3 vFurPos;
 out vec3 vFurNormal;
+// Height within the pile (0 = the skin; per vertex on outline strands), the strand's world direction there, and the
+// fur's opacity from the groom's length (and, on outline strands, their width and taper).
+out float vFurT;
+out vec3 vFurDir;
+out float vFurFade;
+// ---- spec/shaders/scene3d-fur.glsl ----
+// Canonical Scene3D fur motion library (spec/scene3d.md §4.1, Fur motion): where a fur shell or outline strand vertex
+// sits once its strand bends under gravity, wind, combing and the object's own motion. npm run shaders inlines it into the
+// GLSL ES 3.00 vertex shader for web and Android (scene3d.vert.glsl) and translates it to Metal for the iOS SceneKit
+// geometry modifier (scene3d.scn-geometry.metal). Same portable subset as scene3d-shading.glsl.
+//
+// Everything is in the node's local space. A bend vector d is measured in pile lengths across the surface: d = 0
+// stands the strand straight out along its normal, |d| = 1 leans its tip one pile length sideways.
+
+// The largest bend any strand takes: bends saturate smoothly toward it (bbaFurBendAt).
+const float BBA_FUR_MAX_BEND = 1.5;
+// A bend pushing a strand into its skin flattens it at most this far (the strand still leaves at a rise of 1 − 0.6).
+const float BBA_FUR_MAX_SQUASH = 0.6;
+// Spatial frequency (radians per local unit) of the gust ripples that travel across a coat.
+const float BBA_FUR_RIPPLE = 7.0;
+
+// The per-node motion state the CPU simulation hands the vertex stage (scene3dFurMotion and its iOS/Android ports).
+struct BbaFurMotion {
+  // Gravity, mean wind and linear inertia, as one bend shared by every strand of the node.
+  vec3 bend;
+  // Rotational inertia: a strand rooted at p bends by cross(swirl, p).
+  vec3 swirl;
+  // Gust ripple: the extra bend a ripple crest adds, and its phase (radians), advanced with time.
+  vec3 gust;
+  float phase;
+  // Comb along the UV: strength and rotation (radians) around the normal from the surface's UV u direction.
+  float flow;
+  float flowRotation;
+  // Comb downhill: strength of the groom's per-vertex comb direction (scene3dFurGroom).
+  float comb;
+};
+
+// The comb direction at a root with unit normal n and UV tangent t (zero without usable UVs): t rotated by rotation
+// around n. Like bbaAnisotropyDirection, it falls back to the up axis crossed with the normal.
+vec3 bbaFurFlowDirection(vec3 n, vec3 t, float rotation) {
+  vec3 tp = t - n * dot(n, t);
+  if (dot(tp, tp) < 0.0001) {
+    vec3 up = abs(n.y) < 0.999 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    tp = cross(up, n);
+  }
+  tp = normalize(tp);
+  vec3 bp = cross(n, tp);
+  return tp * cos(rotation) + bp * sin(rotation);
+}
+
+// The bend of the strand rooted at local position p (unit normal n, UV tangent t, groom comb direction comb).
+vec3 bbaFurBendAt(BbaFurMotion m, vec3 p, vec3 n, vec3 t, vec3 comb) {
+  vec3 d = m.bend + cross(m.swirl, p);
+  float g2 = dot(m.gust, m.gust);
+  if (g2 > 1.0e-10) {
+    vec3 gdir = m.gust / sqrt(g2);
+    d += m.gust * (0.5 + 0.5 * sin(dot(p, gdir) * BBA_FUR_RIPPLE - m.phase));
+  }
+  if (m.flow > 0.0) {
+    d += bbaFurFlowDirection(n, t, m.flowRotation) * m.flow;
+  }
+  if (m.comb > 0.0) {
+    d += (comb - n * dot(n, comb)) * m.comb;
+  }
+  return d / (1.0 + length(d) / BBA_FUR_MAX_BEND);
+}
+
+// The rise and lean of a strand with bend d at height t in [0, 1] of the pile: the unnormalized direction from its
+// root. Leaning grows with height, so roots stand and tips swing; a push into the skin only flattens it so far.
+vec3 bbaFurLean(vec3 n, vec3 d, float t) {
+  float dn = dot(d, n);
+  vec3 across = d - n * dn;
+  return n * (1.0 + t * max(dn, -BBA_FUR_MAX_SQUASH)) + across * t;
+}
+
+// Local position of height t along the strand rooted at p with normal n and bend d, for a pile len long: the
+// strand's chord from its root keeps the shell's height t · len, so bending never stretches the coat.
+vec3 bbaFurStrandPoint(vec3 p, vec3 n, vec3 d, float t, float len) {
+  return p + normalize(bbaFurLean(n, d, t)) * (t * len);
+}
+
+// Unit local direction the strand runs at height t: the derivative of n · t + bend · t², which lights strand
+// highlights (bbaFurHighlight).
+vec3 bbaFurStrandDirection(vec3 n, vec3 d, float t) {
+  return normalize(bbaFurLean(n, d, 2.0 * t));
+}
+
+// Sideways offset, in pile lengths, of height s along an outline strand with seed in [0, 1): a curled strand winds
+// around its bent path about half a turn plus curl turns along its length, the winding widening toward its tip.
+// Curl 0 keeps it straight.
+vec3 bbaFurCurl(vec3 n, vec3 t, float seed, float s, float curl) {
+  vec3 u = bbaFurFlowDirection(n, t, seed * 6.2832);
+  vec3 v = cross(n, u);
+  float a = 6.2832 * (seed + s * (0.5 + curl));
+  return (u * cos(a) + v * sin(a)) * (curl * 0.25 * s);
+}
+// ---- end spec/shaders/scene3d-fur.glsl ----
 void main() {
   vec3 lp = aPos;
   vec3 ln = aNorm;
@@ -95,10 +207,44 @@ void main() {
   }
   vFurPos = lp;
   vFurNormal = normalize(ln);
-  if (uFur.x > 0.0) {
-    lp += vFurNormal * (uFur.x * uFur.y);
+  bool strand = uFur.w > 0.5;
+  float furT = strand ? aStrand.y : uFur.x;
+  float groomLength = clamp(aGroom.w, 0.0, 1.0);
+  vFurT = furT;
+  vFurDir = vec3(0.0);
+  vFurFade = smoothstep(0.0, 0.25, groomLength);
+  if (uFur.y > 0.0 && (furT > 0.0 || strand)) {
+    BbaFurMotion motion;
+    motion.bend = uFurBend.xyz;
+    motion.swirl = uFurSwirl.xyz;
+    motion.gust = uFurWind.xyz;
+    motion.phase = uFurWind.w;
+    motion.flow = uFurSwirl.w;
+    motion.flowRotation = uFurBend.w;
+    motion.comb = uFurLook.w;
+    vec3 bend = bbaFurBendAt(motion, lp, vFurNormal, lt, aGroom.xyz);
+    float len = uFur.y * groomLength * (strand ? aStrand.w : 1.0);
+    vFurDir = mat3(uModel) * bbaFurStrandDirection(vFurNormal, bend, furT);
+    lp = bbaFurStrandPoint(lp, vFurNormal, bend, furT, len);
+    if (strand) {
+      lp += bbaFurCurl(vFurNormal, lt, aStrand.z, furT, uFurLook.z) * len;
+    }
   }
   vec4 world = uModel * vec4(lp, 1.0);
+  if (strand && uFur.y > 0.0) {
+    // A ribbon turned to face the camera, as wide as a fine strand (0.12 of a strand cube, tapering toward the tip)
+    // but never under a pixel: a strand thinner than that fades out instead of breaking up.
+    vec3 toCam = uCamPos - world.xyz;
+    float dist = max(length(toCam), 1.0e-6);
+    vec3 side = cross(vFurDir, toCam / dist);
+    float sideLen = length(side);
+    side = sideLen > 1.0e-6 ? side / sideLen : vec3(0.0);
+    float width = 0.12 * (1.0 - 0.7 * furT) * uFurStrand.z / max(uFur.z, 1.0);
+    float halfPixel = 0.5 * dist * uFurStrand.y;
+    float halfWidth = max(width, halfPixel);
+    world.xyz += side * (aStrand.x * halfWidth);
+    vFurFade *= uFurStrand.x * (width / halfWidth) * (1.0 - furT * furT);
+  }
   vWorld = world.xyz;
   vNorm = normalize(uNormalMat * ln);
   vUv = aUv;
@@ -122,6 +268,9 @@ in vec2 vUv;
 in vec3 vTangent;
 in vec3 vFurPos;
 in vec3 vFurNormal;
+in float vFurT;
+in vec3 vFurDir;
+in float vFurFade;
 uniform vec4 uColor;
 uniform sampler2D uTex;
 uniform float uHasTex;
@@ -139,8 +288,11 @@ uniform vec3 uSheenColor;
 uniform float uSheenRoughness;
 uniform float uAnisotropy;
 uniform float uAnisotropyRotation;
-// Fur: (shell t, pile length, density, 0); t = 0 is the surface itself, under the pile when the length is > 0.
+// Fur: (shell t, pile length, density, outline strand pass 1 / else 0); t = 0 is the surface itself, under the pile
+// when the length is > 0. Outline strands take their height from the vertex stage (vFurT). uFurLook = (clump,
+// 1 / shell count, curl, comb).
 uniform vec4 uFur;
+uniform vec4 uFurLook;
 uniform float uTransmission;
 uniform float uIor;
 uniform float uThickness;
@@ -209,7 +361,11 @@ const float BBA_SPECULAR_GAIN = 1.5;
 const float BBA_SPECULAR_AA_VARIANCE = 0.15;
 const float BBA_SPECULAR_AA_MAX = 0.2;
 // Light reaching the skin under a fur pile (bbaFurOcclusion at the roots).
-const float BBA_FUR_ROOT = 0.3;
+const float BBA_FUR_ROOT = 0.45;
+// Strength of the strand highlights on fur shells and outline strands (bbaFurHighlight).
+const float BBA_FUR_SHINE = 0.3;
+// Light reaching the roots on the side of a coat turned from the key light (bbaFurSelfShadow).
+const float BBA_FUR_SHADOW = 0.6;
 // Opaque dielectric reflectance at normal incidence (4%, the common value for plastics, paint and skin).
 const float BBA_DIELECTRIC_F0 = 0.04;
 // Scales the refracted backdrop seen through glass. The backdrop holds displayed (exposed, view-transformed) linear
@@ -659,31 +815,154 @@ float bbaFurOcclusion(float t) {
   return mix(BBA_FUR_ROOT, 1.0, t * (2.0 - t));
 }
 
-// The strand through the point whose unextruded local position is basePos (unit local normal baseN), at pile
-// height t: x = coverage in [0, 1], y = the strand's brightness jitter. Space is cut into cubes 1/density on a side,
-// each holding one strand: a column along the normal through a random point of the cube's middle, with a random
-// height and a radius that tapers toward its tip. Distance is measured across the normal, so the surface finds the
-// strand wherever it crosses the cube, and the strand stays inside its cube, so no neighbor needs a lookup.
-vec2 bbaFurStrand(vec3 basePos, vec3 baseN, float t, float density) {
-  vec3 p = basePos * density;
-  vec3 cell = floor(p);
-  vec3 h = bbaHash33(cell);
-  vec3 h2 = bbaHash33(cell + vec3(19.19, 7.31, 3.77));
-  vec3 center = vec3(0.24) + h * 0.52;
-  float height = 0.55 + 0.45 * h2.x;
-  float radius = 0.28 * (1.0 - 0.8 * clamp(t / height, 0.0, 1.0));
-  // Each strand bends toward a random direction across the normal, more toward its tip, so the pile lies soft
-  // instead of standing straight out.
-  vec3 lean = bbaHash33(cell + vec3(5.17, 11.3, 23.9)) - vec3(0.5);
+// One fur fragment's view of the pile (bbaFurStrand): coverage (its alpha) and brightness.
+struct BbaFurSample {
+  float coverage;
+  float brightness;
+};
+
+// One strand column of the cube cell of strand space p (seed picks which of the cube's strands): x = its coverage
+// of the fragment, y = its brightness jitter. The strand stands along the normal through a random point of the
+// cube's middle. Its height (times heightScale) runs from 0.3 to 1, most strands short and a few long, and it
+// tapers to a soft tip. It leans toward a random direction across the normal (less as clump grows) and toward its
+// tuft (gather, more as clump grows), more toward its tip, and winds around that path as curl grows. Distance is
+// measured across the normal, so the surface finds the strand wherever it crosses the cube.
+vec2 bbaFurColumn(vec3 p, vec3 cell, vec3 seed, vec3 baseN, float t, float heightScale, vec3 gather, float k, float curl) {
+  vec3 h = bbaHash33(cell + seed);
+  vec3 h2 = bbaHash33(cell + seed + vec3(19.19, 7.31, 3.77));
+  vec3 center = vec3(0.2) + h * 0.6;
+  float height = (0.3 + 0.7 * h2.x * h2.x) * heightScale;
+  float rise = clamp(t / max(height, 0.01), 0.0, 1.0);
+  float radius = 0.3 * (1.0 - 0.85 * rise);
+  vec3 lean = bbaHash33(cell + seed + vec3(5.17, 11.3, 23.9)) - vec3(0.5);
   lean = lean - baseN * dot(lean, baseN);
-  vec3 off = fract(p) - center - lean * (0.5 * t * t);
-  float d = length(off - baseN * dot(off, baseN));
-  float body = 1.0 - smoothstep(radius * 0.55, radius, d);
-  float tip = 1.0 - smoothstep(height - 0.08, height, t);
+  float a = 6.2832 * (h2.z + t * (0.5 + curl));
+  vec3 wind = (lean * cos(a) + cross(baseN, lean) * sin(a)) * (curl * 0.9 * t);
+  vec3 off = fract(p) - center - (lean * (0.8 * (1.0 - k)) + gather * (0.4 * k)) * (t * t) - wind;
+  vec3 across = off - baseN * dot(off, baseN);
+  float d = length(across);
+  float body = 1.0 - smoothstep(radius * 0.5, radius, d);
+  float tip = 1.0 - smoothstep(height * 0.65, height, t);
   vec2 r;
   r.x = body * tip;
   r.y = 0.82 + 0.36 * h2.y;
   return r;
+}
+
+// The share of strands of a column (bbaFurColumn) whose height scale is h that reach height t.
+float bbaFurReach(float t, float h) {
+  return 1.0 - sqrt(clamp((t / max(h, 0.01) - 0.3) / 0.7, 0.0, 1.0));
+}
+
+// The pile at the point whose unextruded local position is basePos (unit local normal baseN), at height t. Space is
+// cut into cubes 1/density on a side, each holding two guard strands (bbaFurColumn), over a short undercoat of one
+// strand per cube twice as fine, which fills the pile near the skin as real fur does, so the skin never shows
+// through as a grid of gaps. The strands stay near their cubes, so no neighbor needs a lookup.
+//   - clump in [0, 1] gathers guard strands into tufts: cubes 4 strands wide each pick a tuft center; strands lean
+//     toward it and grow shorter with distance from it, and each tuft gets its own brightness.
+//   - curl in [0, 1] winds every guard strand around its path.
+//   - grazing in [0, 1] is how far the skin turns from the camera (1 − |n · v|): there the undercoat grows taller
+//     and fuller, so the coat thickens toward the outline instead of showing the skin's edge through it.
+//   - footprint is strand cubes per pixel (the entry point's screen-space derivative of basePos × density). Strands
+//     resolve where cubes are 5 px or more. Where they would be thinner than about 1.5 px they would only flicker
+//     as grain, so coverage fades to the pile's average there, keeping the tufts, the tapering toward the tips and
+//     the soft outline.
+BbaFurSample bbaFurStrand(vec3 basePos, vec3 baseN, float t, float density, float clump, float curl, float grazing, float footprint) {
+  // Strand space is turned off the local axes (a fixed rotation), so the cubes never line up with the faces people
+  // look at head-on (a sphere's poles, a box's sides) and the strands show no grid there.
+  vec3 q = basePos * density;
+  vec3 p = vec3(dot(q, vec3(0.8536, 0.1464, -0.5)), dot(q, vec3(0.1464, 0.8536, 0.5)), dot(q, vec3(0.5, -0.5, 0.7071)));
+  baseN = vec3(dot(baseN, vec3(0.8536, 0.1464, -0.5)), dot(baseN, vec3(0.1464, 0.8536, 0.5)), dot(baseN, vec3(0.5, -0.5, 0.7071)));
+  vec3 cell = floor(p);
+  float k = clamp(clump, 0.0, 1.0);
+  float c = clamp(curl, 0.0, 1.0);
+  float g = clamp(grazing, 0.0, 1.0);
+
+  // The tuft: its center in a cube 4 strands wide, and how far across the normal this cube roots from it.
+  vec3 cp = p * 0.25;
+  vec3 tuftCell = floor(cp);
+  vec3 th = bbaHash33(tuftCell + vec3(41.7, 3.3, 17.9));
+  vec3 toTuft = (vec3(0.25) + th * 0.5) - ((cell + vec3(0.5)) * 0.25 - tuftCell);
+  toTuft = toTuft - baseN * dot(toTuft, baseN);
+  float tuftDist = length(toTuft);
+  vec3 gather = tuftDist > 1.0e-4 ? toTuft / tuftDist : vec3(0.0);
+  float tuftHeight = 1.0 - k * 0.7 * smoothstep(0.08, 0.6, tuftDist);
+  float underHeight = 0.45 + 0.3 * g * g;
+
+  vec2 a = bbaFurColumn(p, cell, vec3(0.0), baseN, t, tuftHeight, gather, k, c);
+  vec2 b = bbaFurColumn(p, cell, vec3(71.3, 29.9, 53.1), baseN, t, tuftHeight, gather, k, c);
+  vec3 pu = p * 2.0;
+  vec2 u = bbaFurColumn(pu, floor(pu), vec3(13.7, 89.1, 37.3), baseN, t, underHeight, vec3(0.0), 0.0, c * 0.5);
+  float under = clamp(u.x * (1.0 + g), 0.0, 1.0);
+  float guard = 1.0 - (1.0 - a.x) * (1.0 - b.x);
+  float cover = 1.0 - (1.0 - guard) * (1.0 - under);
+  float lit = a.x * a.y + b.x * b.y + under * u.y * 0.85;
+  float weight = a.x + b.x + under;
+  float jitter = weight > 1.0e-4 ? lit / weight : 1.0;
+
+  // The pile's average at this height and tuft: each strand's share of its cube times the chance it reaches t.
+  float rg = 0.3 * (1.0 - 0.85 * clamp(t / max(0.6 * tuftHeight, 0.01), 0.0, 1.0));
+  float ru = 0.3 * (1.0 - 0.85 * clamp(t / max(0.6 * underHeight, 0.01), 0.0, 1.0));
+  float shareGuard = clamp(BBA_PI * rg * rg * 0.6 * bbaFurReach(t, tuftHeight), 0.0, 1.0);
+  float shareUnder = clamp(BBA_PI * ru * ru * 0.6 * bbaFurReach(t, underHeight) * (1.0 + g), 0.0, 1.0);
+  float avgGuard = 1.0 - (1.0 - shareGuard) * (1.0 - shareGuard);
+  float avg = 1.0 - (1.0 - avgGuard) * (1.0 - shareUnder);
+  float lod = smoothstep(0.2, 0.45, footprint);
+  float tuftShade = 1.0 + k * 0.3 * (th.y - 0.5);
+
+  BbaFurSample r;
+  r.coverage = mix(cover, avg, lod);
+  r.brightness = mix(jitter, 1.0, lod) * tuftShade;
+  return r;
+}
+
+// Sine of the angle between strand direction T and half vector H: Kajiya-Kay's highlight peaks where it is 1.
+float bbaStrandSin(vec3 T, vec3 H) {
+  float c = dot(T, H);
+  return sqrt(max(1.0 - c * c, 0.0));
+}
+
+// Strand highlights from one light (dir = the direction the light travels, col = its color), Scheuermann's two
+// Kajiya-Kay lobes: a white primary shifted toward the tips and a base-tinted secondary shifted toward the roots.
+vec3 bbaFurLightHighlight(vec3 T, vec3 N, vec3 V, vec3 dir, vec3 col, vec3 tint, float e1, float e2) {
+  vec3 L = -dir;
+  float facing = clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
+  if (facing <= 0.0 || dot(col, col) <= 0.0) return vec3(0.0);
+  vec3 H = normalize(L + V);
+  vec3 T1 = normalize(T + N * 0.12);
+  vec3 T2 = normalize(T - N * 0.18);
+  float s1 = pow(bbaStrandSin(T1, H), e1);
+  float s2 = pow(bbaStrandSin(T2, H), e2);
+  return col * facing * facing * (vec3(s1) + tint * (s2 * 0.6));
+}
+
+// Strand highlights on a fur shell or outline strand (spec/scene3d.md §4.1, Fur): T is the strand's unit world direction, N the
+// skin's normal, sparkle the strand's brightness jitter. Rough fur spreads them wide and dim; sleek fur keeps them
+// tight and bright, and they slide along the coat as it moves. Scaled by BBA_EXPOSURE like bbaShade's result.
+vec3 bbaFurHighlight(BbaMaterial mat, vec3 T, vec3 N, vec3 V, BbaLights lights, float sparkle) {
+  float r = clamp(mat.roughness, 0.05, 1.0);
+  float e1 = mix(96.0, 8.0, r);
+  float e2 = e1 * 0.5;
+  vec3 tint = max(mat.base.rgb, vec3(0.0));
+  vec3 sum = bbaFurLightHighlight(T, N, V, lights.dir0, lights.col0, tint, e1, e2);
+  sum += bbaFurLightHighlight(T, N, V, lights.dir1, lights.col1, tint, e1, e2);
+  sum += bbaFurLightHighlight(T, N, V, lights.dir2, lights.col2, tint, e1, e2);
+  sum += bbaFurLightHighlight(T, N, V, lights.dir3, lights.col3, tint, e1, e2);
+  return sum * (BBA_FUR_SHINE * mix(1.0, 0.25, r) * sparkle * BBA_EXPOSURE);
+}
+
+// How much an outline strand shows (spec/scene3d.md §4.1, Fur strands): strands fringe the coat where the skin
+// turns away from the camera (n · v near 0) and vanish where it faces the camera, where the shells already read.
+float bbaFurOutlineFade(float nDotV) {
+  return 1.0 - smoothstep(0.12, 0.5, abs(nDotV));
+}
+
+// Light reaching height t of the pile from the key light (the first directional light): on the side of the coat
+// turned from it, strands shade one another, most at the roots. Gives the coat volume beyond the skin's own shading.
+float bbaFurSelfShadow(vec3 N, BbaLights lights, float t) {
+  if (dot(lights.col0, lights.col0) <= 0.0) return 1.0;
+  float lit = clamp(dot(N, -lights.dir0) * 0.6 + 0.4, 0.0, 1.0);
+  return mix(mix(BBA_FUR_SHADOW, 1.0, lit), 1.0, t * t);
 }
 
 BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBackdrop bd, sampler2D backdrop) {
@@ -874,7 +1153,8 @@ void main() {
   vec4 base = uHasTex > 0.5
     ? (uTexTint > 0.5 ? vec4(texel.rgb * uColor.rgb, texel.a * uColor.a) : texel)
     : uColor;
-  vec3 N = normalize(gl_FrontFacing ? vNorm : -vNorm);
+  // Outline strands are two-sided ribbons: their normal is the skin's whichever side faces the camera.
+  vec3 N = normalize(gl_FrontFacing || uFur.w > 0.5 ? vNorm : -vNorm);
   if (uDebugMode > 1.5) {
     // Alpha stays 1 so the passes' premultiplied blends keep exactly the nearest surface's values.
     if (uDebugMode < 2.5) {
@@ -953,14 +1233,39 @@ void main() {
   BbaShaded shaded = bbaShade(mat, surf, lights, bd, uTransmissionTex);
   vec3 color = shaded.color;
   float alpha = shaded.alpha;
+  // Strand cubes per pixel, for bbaFurStrand's fade to the pile's average (taken outside any branch). The larger
+  // screen axis: where the skin turns away, one axis foreshortens and strands there would only sparkle, so the pile
+  // averages toward the outline and the outline strands draw the wisps instead.
+  float footprint = max(length(dFdx(vFurPos)), length(dFdy(vFurPos))) * uFur.z;
   if (uFur.y > 0.0) {
-    color *= bbaFurOcclusion(uFur.x);
-    if (uFur.x > 0.0) {
-      vec2 strand = bbaFurStrand(vFurPos, normalize(vFurNormal), uFur.x, uFur.z);
-      if (strand.x < 0.004) discard;
-      color *= strand.y;
-      alpha *= strand.x;
+    float furT = clamp(vFurT, 0.0, 1.0);
+    bool strand = uFur.w > 0.5;
+    float nDotV = dot(N, surf.V);
+    float coverage = 1.0;
+    float brightness = 1.0;
+    if (strand) {
+      coverage = vFurFade * bbaFurOutlineFade(nDotV);
+    } else if (furT > 0.0) {
+      // Each pixel looks up the pile at its shell's height nudged by up to half a shell (interleaved gradient
+      // noise), so strand tips end between shells and the shells' layering never shows as steps or rings.
+      float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      float lookT = clamp(furT + (noise - 0.5) * uFurLook.y, 0.0, 1.0);
+      BbaFurSample pile = bbaFurStrand(vFurPos, normalize(vFurNormal), lookT, uFur.z, uFurLook.x, uFurLook.z, 1.0 - abs(nDotV), footprint);
+      coverage = pile.coverage * vFurFade;
+      brightness = pile.brightness;
     }
+    if (strand || furT > 0.0) {
+      if (coverage < 0.004) discard;
+      color *= brightness;
+      float dirLen2 = dot(vFurDir, vFurDir);
+      if (dirLen2 > 1.0e-12) {
+        color += bbaFurHighlight(mat, vFurDir * inversesqrt(dirLen2), N, surf.V, lights, brightness);
+      }
+      alpha *= coverage;
+    }
+    // Outline strands stand clear of the pile, so they are lit like its upper half.
+    float lightT = strand ? 0.5 + 0.5 * furT : furT;
+    color *= bbaFurOcclusion(lightT) * bbaFurSelfShadow(N, lights, lightT);
   }
   fragColor = bbaWrite(bbaToneMap(color, uToneMap), alpha);
 }
