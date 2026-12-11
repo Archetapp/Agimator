@@ -265,7 +265,41 @@ function AnimationOutline({ document }: { document: WorkspaceDocument }): ReactE
           <div
             key={name}
             className={`row${(selection.timeline ?? timelines[0]) === name && !selection.node ? " on" : ""}`}
-            onClick={() => select({ timeline: name, node: null, track: null, key: null, cue: null })}
+            onClick={() => {
+              if (scene3d) {
+                const actions = isObject(scene3d.actions) ? (scene3d.actions as Record<string, JsonObject>) : {};
+                const matchedAction = Object.entries(actions).find(([, a]) => isObject(a) && a.timeline === name)?.[0];
+                if (matchedAction) {
+                  update({ frame: 0, playing: false, scene3dStage: { ...scene3dStage, mode: "action", action: matchedAction } });
+                  select({ timeline: name, node: null, track: null, key: null, cue: null });
+                  return;
+                }
+                const transitions = Array.isArray(scene3d.transitions) ? (scene3d.transitions as JsonObject[]) : [];
+                const matchedTransition = transitions.find((tr) => isObject(tr) && tr.timeline === name);
+                if (matchedTransition) {
+                  const from =
+                    typeof matchedTransition.from === "string" && matchedTransition.from !== "*" && states3d.includes(matchedTransition.from)
+                      ? matchedTransition.from
+                      : (scene3dStage.fromState ?? states3d[0] ?? null);
+                  const to =
+                    typeof matchedTransition.to === "string" && matchedTransition.to !== "*" && states3d.includes(matchedTransition.to)
+                      ? matchedTransition.to
+                      : (scene3dStage.toState ?? states3d.find((s) => s !== from) ?? states3d[0] ?? null);
+                  update({ frame: 0, playing: false, scene3dStage: { ...scene3dStage, mode: "transition", fromState: from, toState: to } });
+                  select({ timeline: name, node: null, track: null, key: null, cue: null });
+                  return;
+                }
+                const statesObj = isObject(scene3d.states) ? (scene3d.states as Record<string, JsonObject>) : {};
+                const currentStateUsesTimeline = Boolean(selection.state && isObject(statesObj[selection.state]) && statesObj[selection.state]!.timeline === name);
+                const ownerState = currentStateUsesTimeline
+                  ? selection.state
+                  : Object.entries(statesObj).find(([, st]) => isObject(st) && st.timeline === name)?.[0];
+                update({ frame: 0, playing: false, scene3dStage: { ...scene3dStage, mode: "pose" } });
+                select({ timeline: name, ...(ownerState ? { state: ownerState } : {}), node: null, track: null, key: null, cue: null });
+                return;
+              }
+              select({ timeline: name, node: null, track: null, key: null, cue: null });
+            }}
             onContextMenu={(event) =>
               openMenu(event, [
                 { label: "Set duration…", run: () => openPalette("timeline.setDuration", { doc: document.name, timeline: name }) },

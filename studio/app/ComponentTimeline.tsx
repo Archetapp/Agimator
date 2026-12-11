@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
 import {
   DomComponent,
   checkDocument,
@@ -321,21 +321,25 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
   const lane = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [dragging, setDragging] = useState<{ kind: "key" | "cue"; track: number; index: number; frame: number } | null>(null);
-  useEffect(() => {
-    if (!lane.current) return;
-    const observer = new ResizeObserver(() => setWidth(lane.current?.clientWidth ?? 600));
-    observer.observe(lane.current);
-    return () => observer.disconnect();
-  }, []);
-
   const raw = componentTimelines(document)[name];
+  const hasRaw = Boolean(raw);
+  useEffect(() => {
+    const el = lane.current;
+    if (!el) return;
+    setWidth(el.clientWidth || 600);
+    const observer = new ResizeObserver(() => setWidth(el.clientWidth || 600));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasRaw]);
+
   const prepared = prepare(document, name);
   const duration = Math.max(prepared?.duration ?? (typeof raw?.duration === "number" ? raw.duration : 60), 1);
   const fps = Number(document.raw.fps ?? 60);
   const x = (at: number) => 14 + (at / duration) * (width - 28);
   const toFrame = (clientX: number) => {
     const box = lane.current!.getBoundingClientRect();
-    return Math.max(0, Math.min(duration, Math.round(((clientX - box.left - 14) / Math.max(1, width - 28)) * duration)));
+    const laneWidth = box.width || width;
+    return Math.max(0, Math.min(duration, Math.round(((clientX - box.left - 14) / Math.max(1, laneWidth - 28)) * duration)));
   };
   const base = { doc: document.name, timeline: name };
   if (!raw) return <div className="note" style={{ padding: 14 }}>No timeline named {name}.</div>;
@@ -394,6 +398,11 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
     }
     seekFrame(at);
   };
+  const scrubLanePointerDown = (event: ReactPointerEvent) => {
+    if (event.button !== 0) return;
+    if ((event.target as HTMLElement).closest(".key, .cue")) return;
+    dragFrames(event, toFrame, scrubAt, scrubAt, { immediate: true, preventDefault: false });
+  };
   return (
     <div className="tracks">
       <div className="track-row ruler">
@@ -403,7 +412,13 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
             {+duration.toFixed(1)}f · {(duration / fps).toFixed(2)}s
           </span>
         </div>
-        <div className="lane" ref={lane} onPointerDown={(event) => dragFrames(event, toFrame, scrubAt, scrubAt)}>
+        <div
+          className="lane"
+          ref={lane}
+          onPointerDown={(event) => {
+            if (event.button === 0) dragFrames(event, toFrame, scrubAt, scrubAt, { immediate: true });
+          }}
+        >
           {Array.from({ length: Math.floor(duration / step) + 1 }, (_, index) => index * step).map((at) => (
             <span key={at} className="tick" style={{ left: x(at) }}>
               {at}
@@ -437,6 +452,7 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
             </div>
             <div
               className="lane"
+              onPointerDown={scrubLanePointerDown}
               onDoubleClick={(event) => {
                 const at = toFrame(event.clientX);
                 const value: Json = isPathTrack
@@ -502,7 +518,7 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
           <Icon name="sparkles" size={11} />
           <span className="muted">cues</span>
         </div>
-        <div className="lane" onDoubleClick={(event) => openPalette("component.addCue", { ...base, at: toFrame(event.clientX) })}>
+        <div className="lane" onPointerDown={scrubLanePointerDown} onDoubleClick={(event) => openPalette("component.addCue", { ...base, at: toFrame(event.clientX) })}>
           {cues.map((cue, index) => {
             const at = dragging?.kind === "cue" && dragging.index === index ? dragging.frame : (prepared?.cues.find((item) => item.order === index)?.frame ?? (typeof cue.at === "number" ? cue.at : 0));
             return (

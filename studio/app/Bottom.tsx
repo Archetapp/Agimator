@@ -6,7 +6,7 @@ import { CurveGraphEditor } from "./EasingPicker.js";
 import { formatValue, parseValue } from "./fields.js";
 import { Icon } from "./icons.js";
 import { seekFrame, stopPlayback, togglePlay } from "./playback.js";
-import { openMenu, openPalette, run, select, update, useStudio, type MenuItem } from "./store.js";
+import { current, openMenu, openPalette, run, select, update, useStudio, type MenuItem } from "./store.js";
 
 const EASINGS = ["linear", "easeIn", "easeOut", "easeInOut", "quadOut", "spring(0.55)", "spring(0.8)", "hold"];
 const SPEEDS = [0.25, 0.5, 1, 2];
@@ -23,11 +23,13 @@ export function dragFrames(
   toFrame: (x: number) => number,
   onMove: (frame: number) => void,
   onDone: (frame: number, moved: boolean) => void,
+  options?: { immediate?: boolean; preventDefault?: boolean },
 ): void {
-  event.preventDefault();
+  if (options?.preventDefault !== false) event.preventDefault();
   event.stopPropagation();
   const startX = event.clientX;
   let latest = toFrame(event.clientX);
+  if (options?.immediate) onMove(latest);
   const move = (moveEvent: PointerEvent) => {
     latest = toFrame(moveEvent.clientX);
     onMove(latest);
@@ -35,10 +37,12 @@ export function dragFrames(
   const up = (upEvent: PointerEvent) => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
     onDone(latest, Math.abs(upEvent.clientX - startX) > 2);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
 }
 
 function startResizeBottom(event: ReactPointerEvent, startHeight: number): void {
@@ -57,20 +61,24 @@ function startResizeBottom(event: ReactPointerEvent, startHeight: number): void 
 }
 
 function AnimationTimeline({ document }: { document: WorkspaceDocument }): ReactElement {
-  const { selection, frame, scene3dStage } = useStudio();
+  const { selection, frame } = useStudio();
   const lane = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [dragging, setDragging] = useState<{ kind: "key" | "cue"; track: number; index: number; frame: number } | null>(null);
-  useEffect(() => {
-    if (!lane.current) return;
-    const observer = new ResizeObserver(() => setWidth(lane.current?.clientWidth ?? 600));
-    observer.observe(lane.current);
-    return () => observer.disconnect();
-  }, []);
 
   const timelines = (document.raw.timelines ?? {}) as Record<string, JsonObject>;
   const name = selection.timeline ?? Object.keys(timelines)[0] ?? "main";
   const raw = timelines[name];
+  const hasRaw = Boolean(raw);
+  useEffect(() => {
+    const el = lane.current;
+    if (!el) return;
+    setWidth(el.clientWidth || 600);
+    const observer = new ResizeObserver(() => setWidth(el.clientWidth || 600));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasRaw]);
+
   const { doc } = checkDocument(document.raw);
   const prepared: Timeline | undefined = doc ? tryPrepareTimeline(doc, name).timeline : undefined;
   const duration = Math.max(prepared?.duration ?? (typeof raw?.duration === "number" ? raw.duration : 60), 1);
@@ -78,25 +86,41 @@ function AnimationTimeline({ document }: { document: WorkspaceDocument }): React
   const x = (at: number) => 14 + (at / duration) * (width - 28);
   const toFrame = (clientX: number) => {
     const box = lane.current!.getBoundingClientRect();
-    return Math.max(0, Math.min(duration, Math.round(((clientX - box.left - 14) / Math.max(1, width - 28)) * duration)));
+    const laneWidth = box.width || width;
+    return Math.max(0, Math.min(duration, Math.round(((clientX - box.left - 14) / Math.max(1, laneWidth - 28)) * duration)));
   };
 
   const scrubTo = (at: number) => {
-    if (isObject(document.raw.scene3d) && scene3dStage.mode === "pose") {
-      const sc = document.raw.scene3d;
-      const actions = isObject(sc.actions) ? (sc.actions as Record<string, JsonObject>) : {};
-      const matchedAction = Object.entries(actions).find(([, a]) => a.timeline === name)?.[0];
-      if (matchedAction) {
-        update({ frame: at, scene3dStage: { ...scene3dStage, mode: "action", action: matchedAction } });
-        return;
+    if (isObject(document.raw.scene3d)) {
+      const stage = current().scene3dStage;
+      if (stage.mode === "pose") {
+        const sc = document.raw.scene3d;
+        const actions = isObject(sc.actions) ? (sc.actions as Record<string, JsonObject>) : {};
+        const matchedAction = Object.entries(actions).find(([, a]) => isObject(a) && a.timeline === name)?.[0];
+        if (matchedAction) {
+          stopPlayback();
+          update({ playing: false, frame: at, scene3dStage: { ...stage, mode: "action", action: matchedAction } });
+          return;
+        }
+        const transitions = Array.isArray(sc.transitions) ? (sc.transitions as JsonObject[]) : [];
+        const isTransitionTimeline = transitions.some((tr) => isObject(tr) && tr.timeline === name);
+        if (isTransitionTimeline) {
+          const states = isObject(sc.states) ? Object.keys(sc.states) : [];
+          const from = stage.fromState ?? states[0] ?? null;
+          const to = stage.toState ?? states[1] ?? states[0] ?? null;
+          stopPlayback();
+          update({ playing: false, frame: at, scene3dStage: { ...stage, mode: "transition", fromState: from, toState: to } });
+          return;
+        }
       }
-      const states = isObject(sc.states) ? Object.keys(sc.states) : [];
-      const from = scene3dStage.fromState ?? states[0] ?? null;
-      const to = scene3dStage.toState ?? states[1] ?? states[0] ?? null;
-      update({ frame: at, scene3dStage: { ...scene3dStage, mode: "transition", fromState: from, toState: to } });
-      return;
     }
-    update({ frame: at });
+    seekFrame(at);
+  };
+
+  const scrubLanePointerDown = (event: ReactPointerEvent) => {
+    if (event.button !== 0) return;
+    if ((event.target as HTMLElement).closest(".key, .cue, .emitter-bar")) return;
+    dragFrames(event, toFrame, scrubTo, scrubTo, { immediate: true, preventDefault: false });
   };
 
   const base = { doc: document.name, timeline: name };
@@ -121,7 +145,13 @@ function AnimationTimeline({ document }: { document: WorkspaceDocument }): React
             {+duration.toFixed(1)}f · {(duration / fps).toFixed(2)}s
           </span>
         </div>
-        <div className="lane" ref={lane} onPointerDown={(event) => dragFrames(event, toFrame, scrubTo, scrubTo)}>
+        <div
+          className="lane"
+          ref={lane}
+          onPointerDown={(event) => {
+            if (event.button === 0) dragFrames(event, toFrame, scrubTo, scrubTo, { immediate: true });
+          }}
+        >
           {Array.from({ length: Math.floor(duration / step) + 1 }, (_, index) => index * step).map((at) => (
             <span key={at} className="tick" style={{ left: x(at) }}>
               {at}
@@ -147,7 +177,7 @@ function AnimationTimeline({ document }: { document: WorkspaceDocument }): React
                 {count} {shape}s
               </span>
             </div>
-            <div className="lane">
+            <div className="lane" onPointerDown={scrubLanePointerDown}>
               <div
                 className={`emitter-bar${on ? " on" : ""}`}
                 style={{ left: x(0), width: Math.max(24, x(duration) - x(0)) }}
@@ -182,6 +212,7 @@ function AnimationTimeline({ document }: { document: WorkspaceDocument }): React
             </div>
             <div
               className="lane"
+              onPointerDown={scrubLanePointerDown}
               onDoubleClick={(event) => {
                 const at = toFrame(event.clientX);
                 const value = preparedTrack && prepared ? round(sampleTrack(preparedTrack, at, prepared.fps)) : (track.keys as Json[][])[0]![1]!;
@@ -246,7 +277,7 @@ function AnimationTimeline({ document }: { document: WorkspaceDocument }): React
           <Icon name="sparkles" size={11} />
           <span className="muted">cues</span>
         </div>
-        <div className="lane" onDoubleClick={(event) => openPalette("cue.add", { ...base, at: toFrame(event.clientX) })}>
+        <div className="lane" onPointerDown={scrubLanePointerDown} onDoubleClick={(event) => openPalette("cue.add", { ...base, at: toFrame(event.clientX) })}>
           {cues.map((cue, index) => {
             const at = dragging?.kind === "cue" && dragging.index === index ? dragging.frame : (prepared?.cues.find((item) => item.order === index)?.frame ?? (typeof cue.at === "number" ? cue.at : 0));
             return (
@@ -590,7 +621,7 @@ export function Bottom(): ReactElement | null {
           <span className="hint">
             {isComponent
               ? "Pick a state to edit overrides. Right-click a state to rename or duplicate."
-              : "Scrub ruler · Drag keys · Double-click a track to insert key"}
+              : "Scrub timeline · Drag keys · Double-click a track to insert key"}
           </span>
         )}
 
