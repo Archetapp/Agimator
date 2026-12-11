@@ -1229,22 +1229,23 @@ void main() {
   bd.clipFlipY = 1.0;
   bd.available = uHasTransmissionTex;
 
-  BbaShaded shaded = bbaShade(mat, surf, lights, bd, uTransmissionTex);
-  vec3 color = shaded.color;
-  float alpha = shaded.alpha;
   // Strand cubes per pixel, for bbaFurStrand's fade to the pile's average (taken outside any branch). The larger
   // screen axis: where the skin turns away, one axis foreshortens and strands there would only sparkle, so the pile
   // averages toward the outline and the outline strands draw the wisps instead.
   float footprint = max(length(dFdx(vFurPos)), length(dFdy(vFurPos))) * uFur.z;
-  if (uFur.y > 0.0) {
-    float furT = clamp(vFurT, 0.0, 1.0);
-    bool strand = uFur.w > 0.5;
+  // A fur fragment's coverage comes before its shading, so the many empty ones (between strands, above their tips)
+  // are discarded without being lit. Every derivative is taken above.
+  bool furry = uFur.y > 0.0;
+  float furT = clamp(vFurT, 0.0, 1.0);
+  bool strand = uFur.w > 0.5;
+  bool furLayer = furry && (strand || furT > 0.0);
+  float coverage = 1.0;
+  float brightness = 1.0;
+  if (furLayer) {
     float nDotV = dot(N, surf.V);
-    float coverage = 1.0;
-    float brightness = 1.0;
     if (strand) {
       coverage = vFurFade * bbaFurOutlineFade(nDotV);
-    } else if (furT > 0.0) {
+    } else {
       // Each pixel looks up the pile at its shell's height nudged by up to half a shell (interleaved gradient
       // noise), so strand tips end between shells and the shells' layering never shows as steps or rings.
       float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -1253,8 +1254,14 @@ void main() {
       coverage = pile.coverage * vFurFade;
       brightness = pile.brightness;
     }
-    if (strand || furT > 0.0) {
-      if (coverage < 0.004) discard;
+    if (coverage < 0.004) discard;
+  }
+
+  BbaShaded shaded = bbaShade(mat, surf, lights, bd, uTransmissionTex);
+  vec3 color = shaded.color;
+  float alpha = shaded.alpha;
+  if (furry) {
+    if (furLayer) {
       color *= brightness;
       float dirLen2 = dot(vFurDir, vFurDir);
       if (dirLen2 > 1.0e-12) {

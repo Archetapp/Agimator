@@ -939,21 +939,24 @@ bbaBd.invResolution = scn_frame.inverseResolution;
 bbaBd.clipFlipY = -1.0;
 bbaBd.available = bbaHasBackdrop;
 
-BbaShaded bbaOut = bbaShade(bbaMat, bbaSurf, bbaLights, bbaBd, bbaBackdrop);
 // Strand cubes per pixel, for bbaFurStrand's fade to the pile's average (taken outside any branch). The larger
 // screen axis: where the skin turns away, one axis foreshortens and strands there would only sparkle, so the pile
 // averages toward the outline and the outline strands draw the wisps instead.
 float bbaFootprint = max(length(dfdx(in.bbaFurBase.xyz)), length(dfdy(in.bbaFurBase.xyz))) * bbaFur.z;
 // This fragment's pixel position (the GL gl_FragCoord.xy, counted from the top).
 float2 bbaFrag = bbaBd.screenUv / max(scn_frame.inverseResolution, float2(1e-6));
-if (bbaFur.y > 0.0) {
-  float bbaFurT = bbaFurPass ? clamp(in.bbaFurBase.w, 0.0, 1.0) : 0.0;
+// A fur fragment's coverage comes before its shading, so the many empty ones (between strands, above their tips) are
+// discarded without being lit. Every derivative is taken above.
+bool bbaFurry = bbaFur.y > 0.0;
+float bbaFurT = bbaFurPass ? clamp(in.bbaFurBase.w, 0.0, 1.0) : 0.0;
+bool bbaFurLayer = bbaFurry && (bbaStrandPass || bbaFurT > 0.0);
+float bbaCoverage = 1.0;
+float bbaBrightness = 1.0;
+if (bbaFurLayer) {
   float bbaNDotV = dot(bbaN, bbaSurf.V);
-  float bbaCoverage = 1.0;
-  float bbaBrightness = 1.0;
   if (bbaStrandPass) {
     bbaCoverage = in.bbaFurFade.x * bbaFurOutlineFade(bbaNDotV);
-  } else if (bbaFurT > 0.0) {
+  } else {
     // Each pixel looks up the pile at its shell's height nudged by up to half a shell (interleaved gradient noise),
     // so strand tips end between shells and the shells' layering never shows as steps or rings.
     // GL counts gl_FragCoord from the bottom row, so the noise is read there too.
@@ -964,8 +967,12 @@ if (bbaFur.y > 0.0) {
     bbaCoverage = bbaPile.coverage * in.bbaFurFade.x;
     bbaBrightness = bbaPile.brightness;
   }
-  if (bbaStrandPass || bbaFurT > 0.0) {
-    if (bbaCoverage < 0.004) discard_fragment();
+  if (bbaCoverage < 0.004) discard_fragment();
+}
+
+BbaShaded bbaOut = bbaShade(bbaMat, bbaSurf, bbaLights, bbaBd, bbaBackdrop);
+if (bbaFurry) {
+  if (bbaFurLayer) {
     bbaOut.color *= bbaBrightness;
     float bbaDirLen2 = dot(in.bbaFurDir, in.bbaFurDir);
     if (bbaDirLen2 > 1.0e-12) {
