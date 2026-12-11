@@ -159,7 +159,7 @@ export const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Ref
   - Path parts support SVG path data (\`d\` + \`viewBox\`) with automatic cubic Bézier morphing across states, transitions, and timelines, plus procedural harmonic \`wave\` contours (\`wave.lobes/amplitude/phase/secondaryLobes/secondaryAmplitude/secondaryPhase\`).
   - Interactive features: per-state looping \`states.<name>.timeline\` (\`blendIn\`/\`blendOut\`), declarative \`triggers\` (\`on\`, \`play\`, \`params\`, \`blendIn\`/\`blendOut\`, \`then: "resumeStateTimeline" | "stop"\`), continuous \`bindings\` over \`pointerX\`/\`pointerY\`/\`hovered\`/\`pressed\`/props with closed-form \`spring\`, and O(1) inertial transition blending (\`blendMode: "inertial"\`).
 - animation: Keyframe/spring timelines targeting host views or 2D nodes (with optional timeline-local \`params\`).
-- scene3d: Declarative 3D scene graph inside an .agim document (\`scene3d\` key), rendered identically in WebGL, Apple SceneKit (\`import Agimator\`), and Android Compose Canvas.
+- scene3d: Declarative 3D scene graph inside an .agim document (\`scene3d\` key), rendered in WebGL (the reference), Apple SceneKit (\`import Agimator\`), and Android (OpenGL ES or Compose Canvas). Which platform renders which feature: \`get_spec\` topic \`capabilities\`, section \`"platform support"\`.
 
 2. Scene3D Geometry, Sculpted Shapes & Deformers (scene3d.nodes[].type)
 - group: transform container with children
@@ -221,24 +221,24 @@ export const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Ref
 - \`shadow\`: \`{ enabled, opacity, radius, offsetY, liftScale }\`
 - Presets via \`scene3d.create\`: "box", "coin", "card", "book", "blank"
 
-6. Easings & Inertial Blending (Shipped across Web, Swift, Kotlin, Flutter)
+6. Easings & Inertial Blending (easings on every runtime; inertial blending plays on the web only so far)
 - Standard: \`linear\`, \`hold\`, \`ease\`, \`easeIn\`, \`easeOut\`, \`easeInOut\`, \`quadIn\`, \`quadOut\`, \`cubic(x1,y1,x2,y2)\`
 - Springs: \`spring(damping[,velocity])\`, \`springResponse(response,dampingFraction)\`, \`springBounce(duration,bounce[,velocity])\` (SwiftUI-aligned perceptual duration in seconds & bounce in [-1, 1])
 - Stepped cadence: \`steps(count[,jumpTerm])\` (\`jump-end\` | \`jump-start\` | \`jump-none\` | \`jump-both\` | \`start\` | \`end\` — ideal for animated-on-2s/4s motion)
 - Inertial blending: \`blendMode: "inertial"\` on component transitions preserves velocity smoothly across rapid mid-flight interruptions in O(1) time.
 
-7. Roadmap Status (Know What's Planned vs Shipped)
-- **Shipped (use freely now)**: Core 2D/2.5D components & timelines, \`scene3d\` PBR + dispersive glass, **Scene3D 1:1 character parity (#18)** (\`waveSphere\`, \`morphTargets\`, \`extrude.d\` morphing, \`conformTo\`, node raycast, \`press\`/\`hover\`/\`bindings\`, parameterized actions, orthogonal \`props\`/\`variants\`, \`componentSync\`), **RFC-01 (#19)** (\`springBounce\`, \`steps\`, O(1) inertial blending), **trim paths & liquid goo (#20)** (\`trimStart\`/\`trimEnd\`/\`trimOffset\` on rects, ellipses and paths; \`blendRadius\` on groups and rects), and **RFC-11 color science (#21)** (\`colorSpace: "oklab" | "oklch" | "linearSrgb"\` + \`hueMode\` on color tracks and component transitions; \`scene3d.toneMapping: "pbrNeutral" | "agx" | "aces2" | "none"\`, \`dither\`, \`edrHeadroomMax\`). **Fur motion (#34)**: fur responds to node motion automatically (inertia, gravity sag, spin swirl); add \`scene3d.wind: { direction: [x, y, z], strength, gust }\` for a breeze with travelling gust ripples. Reduced motion freezes it at rest. **Character rigging (#37)** (\`joint\` nodes, \`pivot\`, linear-blend \`skin\`, two-bone \`ik\` with poles, \`pin\`, \`springFollow\`, animation \`layers\` with masks). **glTF 2.0**: \`import_gltf\`, \`export_gltf\`, \`retarget_animation\`.
-- **Planned / Not Yet Shipped** (be transparent & offer \`submit_feature_request\` with \`priority: p0..p3\` if needed):
-  - P0: Apple Metal/RealityKit \`scene3d\` backend (true EDR output on Apple displays arrives with it).
-  - P1: Continuous drag/scroll bindings + \`rubberBand()\`, \`scene3d\` NPR shaders (cel/MatCap/outline/halftone) + quaternion SLERP + Gerstner water, structured haptics (AHAP) & procedural Web Audio, kinetic typography (variable font axes / rolling counters), perceptual visual regression CI (FLIP / 120 Hz).
-  - P2/P3: Data-viz chart marks, game-feel action phases / hitstop, virtual camera grammar & FFT audio, 2D skeletal rigging, WebGPU compute tier.
+7. Roadmap Status & Platform Support
+- What has shipped, what is planned, and which platforms render each feature live in docs/CAPABILITIES.md (also agimator.com/docs): \`get_spec\` with \`topic: "capabilities"\` and \`section: "platform support"\` or \`section: "roadmap"\`. Shipped highlights: rigs (\`joint\`, \`skin\`, \`ik\`, \`pin\`, \`springFollow\`, \`layers\`), fur motion with \`scene3d.wind\`, glTF import/export/retargeting, trim paths and goo, OKLab/OKLCH and tone mapping. If a feature is planned rather than shipped, say so, offer the closest shipped primitive, and offer \`submit_feature_request\` with \`priority: p0..p3\`.
 
 8. Copy-Ready Examples (checked against the validator; copy field names exactly, never invent fields)
 ${AGENT_EXAMPLES.map(formatAgentExample).join("\n\n")}
 
 9. Reading the Spec
-- \`get_spec\` with \`topic: "scene3d" | "components" | "format" | "bundle" | "schema"\` and no \`section\` returns the document's outline when it is long; then ask for a \`section\` by number (\`"6.3.1"\`) or words (\`"rig constraints"\`, \`"layers"\`, \`"fur"\`). For \`schema\`, a section is a definition name (\`"scene3dNode"\`). Read the section before writing a feature you haven't used, and read the one a validation error names before retrying.`;
+- \`get_spec\` with \`topic: "scene3d" | "components" | "format" | "bundle" | "schema"\` and no \`section\` returns the document's outline when it is long; then ask for a \`section\` by number (\`"6.3.1"\`) or words (\`"rig constraints"\`, \`"layers"\`, \`"fur"\`). For \`schema\`, a section is a definition name (\`"scene3dNode"\`). Read the section before writing a feature you haven't used, and read the one a validation error names before retrying.
+- \`get_spec\` with \`topic: "capabilities"\` and a \`section\` reads docs/CAPABILITIES.md, the page people read too: \`"platform support"\`, \`"agent capabilities"\`, \`"roadmap"\`, \`"tooling"\`, or \`"all"\`.`;
+
+/** The capabilities page (people and agents; agimator.com/docs): `get_spec` topic `capabilities` with a `section`. */
+export const CAPABILITIES_PAGE = "docs/CAPABILITIES.md";
 
 /** Spec topics `get_spec` serves, and their files. */
 export const SPEC_TOPIC_FILES = {
@@ -249,6 +249,11 @@ export const SPEC_TOPIC_FILES = {
   schema: "spec/bba.schema.json",
 } as const;
 export type SpecTopic = keyof typeof SPEC_TOPIC_FILES;
+
+/** What `get_spec` reads: every spec topic's file, plus the capabilities page under `capabilities`. */
+export const SPEC_SOURCE_FILES = { capabilities: CAPABILITIES_PAGE, ...SPEC_TOPIC_FILES } as const;
+export type SpecSource = keyof typeof SPEC_SOURCE_FILES;
+export type SpecTexts = Partial<Record<SpecSource, string>>;
 
 /** Documents longer than this answer with their outline unless a section (or "all") is asked for. */
 export const SPEC_WHOLE_LIMIT = 24_000;
@@ -323,12 +328,28 @@ export function specSections(markdown: string, query: string, limit = 2): { text
   };
 }
 
+/** The capabilities answer with no section: the cheat sheet, then where the capabilities page is and its outline. */
+function capabilitiesAnswer(page: string | undefined): string {
+  if (page === undefined) return CAPABILITIES_CHEATSHEET;
+  return `${CAPABILITIES_CHEATSHEET}\n\n---\n\n${CAPABILITIES_PAGE} (agimator.com/docs) lists platform support, every agent tool and the roadmap. Call get_spec with topic "capabilities" and a \`section\` from its outline (or "all"):\n\n${specOutline(page)}`;
+}
+
 /**
- * What `get_spec` answers: the capabilities cheat sheet; or a spec document (`texts[topic]`) whole when short or
+ * What `get_spec` answers: the capabilities cheat sheet (with the capabilities page's outline), or a section of that
+ * page; or a spec document (`texts[topic]`) whole when short or
  * when `section` is "all"; its outline when long and no section is asked for; or the asked-for sections.
  */
-export function readSpecTopic(texts: Partial<Record<SpecTopic, string>>, topic: string, section?: string): { text: string; isError: boolean } {
-  if (topic === "capabilities") return { text: CAPABILITIES_CHEATSHEET, isError: false };
+export function readSpecTopic(texts: SpecTexts, topic: string, section?: string): { text: string; isError: boolean } {
+  if (topic === "capabilities") {
+    const page = texts.capabilities;
+    const want = section?.trim() ?? "";
+    if (!want || page === undefined) return { text: capabilitiesAnswer(page), isError: false };
+    if (want.toLowerCase() === "all") return { text: page, isError: false };
+    const { text, matched } = specSections(page, want);
+    if (!text) return { text: `No section of ${CAPABILITIES_PAGE} matches "${want}". Its outline:\n\n${specOutline(page)}`, isError: true };
+    const more = matched.length > 2 ? `\n\n(${matched.length - 2} more sections match: ${matched.slice(2).join("; ")})` : "";
+    return { text: text + more, isError: false };
+  }
   if (!(topic in SPEC_TOPIC_FILES)) return { text: `Unknown spec topic "${topic}". Topics: capabilities, ${Object.keys(SPEC_TOPIC_FILES).join(", ")}.`, isError: true };
   const source = texts[topic as SpecTopic];
   if (source === undefined) return { text: `Spec file not found: ${SPEC_TOPIC_FILES[topic as SpecTopic]}`, isError: true };

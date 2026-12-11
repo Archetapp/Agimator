@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { auditProjectComponents, formatAuditReport } from "./component-audit.js";
 import {
@@ -159,7 +160,7 @@ import { importFigmaToAgim } from "./import-figma.js";
 import { gltfIdentifier } from "./gltf.js";
 import { createDocumentSteps, exportWorkspaceDocument, importGltfFile, importSummary, readGltfAssetFile, retargetIntoDocument, retargetSummary } from "./gltf-workspace.js";
 import { formatDocumentText } from "./format.js";
-import { readSpecTopic, SPEC_TOPIC_FILES, type SpecTopic } from "./agent-reference.js";
+import { readSpecTopic, SPEC_SOURCE_FILES, type SpecSource, type SpecTexts } from "./agent-reference.js";
 import { formatLiveAppsList } from "./live-app.js";
 import type { AgentBackend } from "./mcp-backend.js";
 import { renderFrame } from "./render-frame.js";
@@ -191,6 +192,17 @@ function rgbaHex(rgba: readonly [number, number, number, number]): string {
   return rgba[3] < 0.999 ? `${base}${byte(rgba[3])}` : base;
 }
 
+
+const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+/** Reads a doc from the workspace, falling back to the copy shipped in the npm package. */
+function readShippedDoc(root: string, rel: string): string | null {
+  for (const base of [root, PACKAGE_ROOT]) {
+    const full = join(base, rel);
+    if (existsSync(full)) return readFileSync(full, "utf8");
+  }
+  return null;
+}
 
 const readTools: Tool[] = [
   {
@@ -253,15 +265,15 @@ const readTools: Tool[] = [
       },
       section: {
         type: "string",
-        description: "Only this part of the document: a section number (\"6.3.1\"), words from its heading (\"layers\", \"rig constraints\", \"fur\"), a schema definition name for topic schema (\"scene3dNode\"), or \"all\" for the whole file. Omit to get a long document's outline.",
+        description: "Only this part of the document: a section number (\"6.3.1\"), words from its heading (\"layers\", \"rig constraints\", \"fur\"), a schema definition name for topic schema (\"scene3dNode\"), a part of the capabilities page for topic capabilities (\"platform support\", \"roadmap\"), or \"all\" for the whole file. Omit to get a long document's outline.",
       },
     }),
     async call(args, _backend, root) {
       const topic = String(args.topic ?? "capabilities");
-      const texts: Partial<Record<SpecTopic, string>> = {};
-      if (topic in SPEC_TOPIC_FILES) {
-        const full = join(root, SPEC_TOPIC_FILES[topic as SpecTopic]);
-        if (existsSync(full)) texts[topic as SpecTopic] = readFileSync(full, "utf8");
+      const texts: SpecTexts = {};
+      if (topic in SPEC_SOURCE_FILES) {
+        const source = readShippedDoc(root, SPEC_SOURCE_FILES[topic as SpecSource]);
+        if (source !== null) texts[topic as SpecSource] = source;
       }
       const answer = readSpecTopic(texts, topic, typeof args.section === "string" ? args.section : undefined);
       return text(answer.text, answer.isError);

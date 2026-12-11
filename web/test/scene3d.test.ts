@@ -307,7 +307,9 @@ test("agent-first MCP tools: get_spec, list_theme, inspect_scene3d, codegen_prev
   const specRes = await callTool("get_spec", { topic: "capabilities" });
   assert.ok(!specRes.isError);
   assert.ok((specRes.content[0] as { text: string }).text.includes("procedural:brushedMetal"));
-  assert.ok((specRes.content[0] as { text: string }).text.startsWith("# Agimator Capabilities"), "get_spec capabilities leads with docs/CAPABILITIES.md");
+  assert.ok((specRes.content[0] as { text: string }).text.includes("docs/CAPABILITIES.md (agimator.com/docs)"), "get_spec capabilities points at the capabilities page");
+  const platformRes = await callTool("get_spec", { topic: "capabilities", section: "platform support" });
+  assert.match((platformRes.content[0] as { text: string }).text, /^## 2\. Platform support/, "get_spec serves sections of docs/CAPABILITIES.md");
 
   const themeRes = await callTool("list_theme", { filter: "button" });
   assert.ok(!themeRes.isError);

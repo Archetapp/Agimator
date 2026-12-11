@@ -3,9 +3,9 @@
 What Agimator can do today, on which platforms, and what an AI agent can do with it. This page is the one list of capabilities for people who use Agimator and for the agents that work on it.
 
 - **People:** read it to learn what you can build and which platforms render it.
-- **Agents:** the Agimator MCP server returns this page from `get_spec` (no `topic`, or `topic: "capabilities"`), followed by the authoring notes. Read it before you tell someone a feature is missing. If it really is missing, offer the closest shipped feature and file it with `submit_feature_request`.
+- **Agents:** the Agimator MCP server serves this page through `get_spec` with `topic: "capabilities"`. With no `section`, it returns the authoring cheat sheet followed by this page's outline. With `section: "platform support"`, `"roadmap"`, `"agent capabilities"` or `"all"`, it returns that part of this page. It is also at [agimator.com/docs](https://agimator.com/docs) and as Markdown at `/docs/capabilities.md`. Read it before you tell someone a feature is missing. If it really is missing, offer the closest shipped feature and file it with `submit_feature_request`.
 
-> **Keeping this page current.** When you ship, rename or remove a feature, update this page in the same pull request: the platform matrix (§2), the feature section, and the roadmap (§9). The format itself is defined in the specs ([format](../spec/format.md), [components](../spec/components.md), [scene3d](../spec/scene3d.md), [bundle](../spec/bundle.md)). This page summarizes them and links to them. Where the two disagree, the spec wins, and this page needs fixing.
+> **Keeping this page current.** When you ship, rename or remove a feature, update this page in the same pull request: the platform matrix (§2), the feature section, and the roadmap (§9). Then run `npm run agent-docs` to refresh the copy embedded for Studio's in-browser agent (a test fails while it is stale). The format itself is defined in the specs ([format](../spec/format.md), [components](../spec/components.md), [scene3d](../spec/scene3d.md), [bundle](../spec/bundle.md)). This page summarizes them and links to them. Where the two disagree, the spec wins, and this page needs fixing.
 
 Version described: npm `agimator` 0.1.x, format version 0 (`"bba": 0`).
 
@@ -273,6 +273,7 @@ The live roadmap is the [GitHub issues labeled `roadmap`](https://github.com/Arc
 - Hosted Browser Studio and local bridge (#3); share links (#9); curve graph editor (#6)
 - MCP server and component audit (#4); Streamable HTTP MCP (#10); Figma and SVG importers (#8); React, Vue and SwiftUI wrapper codegen (#7)
 - npm, SwiftPM and Maven Central v0.1 releases (#5)
+- Runtime separated from the sample library: apps that use only their own files don't ship the samples (#43)
 
 **Planned** (not available yet: agents should offer the closest shipped feature, or `submit_feature_request`)
 - **P0:**
@@ -284,7 +285,6 @@ The live roadmap is the [GitHub issues labeled `roadmap`](https://github.com/Arc
   - Kinetic typography: variable font axes and rolling counters (#26)
   - Perceptual visual-regression CI (#27)
   - Remaining items in the rigging umbrella issue (#37)
-  - Separating the runtime from the sample library (#43)
 - **P2:**
   - Chart marks (#28) and game-feel action phases with hitstop (#29)
   - A virtual camera grammar, sky and FFT audio (#30)
