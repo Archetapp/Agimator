@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'color_space.dart';
+import 'component_direction.dart';
 import 'component_goo.dart';
 import 'component_path.dart';
 import 'component_trim.dart';
@@ -62,6 +63,10 @@ class AgimatorComponentWidget extends StatefulWidget {
   /// The params [timeline] is resolved with.
   final Map<String, double> timelineParams;
 
+  /// The layout direction (spec components §2.2). Null reads the ambient [Directionality], so a component
+  /// lays out right to left in an RTL app with nothing to pass.
+  final TextDirection? layoutDirection;
+
   const AgimatorComponentWidget({
     super.key,
     required this.document,
@@ -77,6 +82,7 @@ class AgimatorComponentWidget extends StatefulWidget {
     this.timeline,
     this.timelineFrame = 0,
     this.timelineParams = const {},
+    this.layoutDirection,
   });
 
   @override
@@ -117,6 +123,7 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
   Duration? _lastOverlayElapsed;
   bool _stateTimelineSynced = false;
   Size _laidOutSize = Size.zero;
+  bool _rtl = false;
   Map<String, _PartInfo> _expandedParts = const {};
   Map<String, Rect> _laidOutFrames = const {};
   Map<String, Object?> _resolvedProps = const {};
@@ -535,10 +542,12 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
     double clamp(double v) => v.isFinite ? v.clamp(0.0, 1.0) : 0.5;
     final x = _laidOutSize.width > 0 ? clamp(local.dx / _laidOutSize.width) : 0.5;
     final y = _laidOutSize.height > 0 ? clamp(local.dy / _laidOutSize.height) : 0.5;
-    if (partRect == null) return AgimTapLocation(x: x, y: y, partX: x, partY: y);
+    // `pointerX`, `tapX` and `partTapX` count from the leading edge (spec §7.2, §7.3).
+    double lead(double v) => _rtl ? 1 - v : v;
+    if (partRect == null) return AgimTapLocation(x: lead(x), y: y, partX: lead(x), partY: y);
     final partX = partRect.width > 0 ? clamp((local.dx - partRect.left) / partRect.width) : x;
     final partY = partRect.height > 0 ? clamp((local.dy - partRect.top) / partRect.height) : y;
-    return AgimTapLocation(x: x, y: y, partX: partX, partY: partY);
+    return AgimTapLocation(x: lead(x), y: y, partX: lead(partX), partY: partY);
   }
 
   void _onTick(Duration elapsed) {
@@ -714,6 +723,9 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
     final acc = comp.accessibility;
     final resolvedLabel = _resolveTextValue(acc?.label, resolvedProps);
 
+    final rtl = (widget.layoutDirection ?? Directionality.maybeOf(context) ?? TextDirection.ltr) == TextDirection.rtl;
+    _rtl = rtl;
+
     Widget content = LayoutBuilder(
       builder: (context, constraints) {
         final offerW = widget.width ??
@@ -727,6 +739,7 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
           offerW,
           offerH,
           theme,
+          rtl: rtl,
         );
 
         final paintWidth = widget.width ?? layout.width;
@@ -744,8 +757,15 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
             painter: _AgimComponentPainter(
               parts: expandedParts,
               frames: layout.frames,
-              looks: looks,
+              // Mirrored after every source of motion is combined (spec §4.1).
+              looks: rtl
+                  ? {
+                      for (final MapEntry(:key, :value) in looks.entries)
+                        key: mirrorAgimLook(value, expandedParts[key]?.type ?? 'group', expandedParts[key]?.fields['mirrorInRTL'] == true),
+                    }
+                  : looks,
               theme: theme,
+              rtl: rtl,
             ),
           ),
         );
@@ -2741,8 +2761,9 @@ _LayoutResult _layoutComponent(
   Map<String, Object?> props,
   double offerW,
   double offerH,
-  AgimTheme? theme,
-) {
+  AgimTheme? theme, {
+  bool rtl = false,
+}) {
   final scope = _propScope(props);
   final fields = _componentFields(component, props, null);
   final parts = _expandComponentParts(component);
@@ -3003,9 +3024,11 @@ _LayoutResult _layoutComponent(
     final innerW = math.max(0.0, width - left - right);
     final innerH = math.max(0.0, height - top - bottom);
 
-    void put(_LayoutNode child, double x, double y, Size sz) {
+    void put(_LayoutNode child, double ltrX, double y, Size sz) {
       final faceHeight = math.max(0.0, sz.height - child.extrude);
       final o = child.outset;
+      // Right to left, every frame mirrors in its parent (spec §4.1).
+      final x = rtl ? width - ltrX - sz.width : ltrX;
       frames[child.name] = Rect.fromLTWH(
         x - o,
         y - o,
@@ -3087,12 +3110,14 @@ class _AgimComponentPainter extends CustomPainter {
   final Map<String, Rect> frames;
   final Map<String, _PartLook> looks;
   final AgimTheme? theme;
+  final bool rtl;
 
   const _AgimComponentPainter({
     required this.parts,
     required this.frames,
     required this.looks,
     required this.theme,
+    this.rtl = false,
   });
 
   @override
@@ -3536,11 +3561,15 @@ class _AgimComponentPainter extends CustomPainter {
         ? _rgbaToColor(colorRgba)
         : const ui.Color(0xff000000);
     final alignStr = look['textAlign'] as String? ?? 'center';
+    // Lines sit on the layout's leading or trailing edge; the paragraph's own direction comes from its text.
     final textAlign = switch (alignStr) {
-      'start' || 'left' => TextAlign.left,
-      'end' || 'right' => TextAlign.right,
+      'start' => rtl ? TextAlign.right : TextAlign.left,
+      'end' => rtl ? TextAlign.left : TextAlign.right,
+      'left' => TextAlign.left,
+      'right' => TextAlign.right,
       _ => TextAlign.center,
     };
+    final paragraph = agimParagraphIsRtl(text, rtl) ? TextDirection.rtl : TextDirection.ltr;
     final maxLines = _lookDouble(look, 'maxLines').round();
     final minScale = _lookDouble(look, 'minScale', 1.0).clamp(0.1, 1.0);
 
@@ -3551,7 +3580,7 @@ class _AgimComponentPainter extends CustomPainter {
           text: text,
           style: _resolveTextStyle(styleToken, theme, color),
         ),
-        textDirection: TextDirection.ltr,
+        textDirection: paragraph,
         maxLines: 1,
       )..layout();
       if (full.width > rect.width && full.width > 0.0) {
@@ -3565,7 +3594,7 @@ class _AgimComponentPainter extends CustomPainter {
         style: _resolveTextStyle(styleToken, theme, color, scale: scale),
       ),
       textAlign: textAlign,
-      textDirection: TextDirection.ltr,
+      textDirection: paragraph,
       maxLines: maxLines > 0 ? maxLines : (minScale < 1.0 ? 1 : null),
       ellipsis: maxLines > 0 ? '\u2026' : null,
     )..layout(minWidth: rect.width, maxWidth: math.max(rect.width, 0.0));

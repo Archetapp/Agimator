@@ -5,11 +5,11 @@
  * along the same flipped axis: `translateX` runs toward the left and `anchorX` counts from the right edge,
  * so a slide-in or a bar growing from its start comes from the right. Drawings stay as authored unless the
  * part sets `mirrorInRTL`: then its own art is reflected too (path data, gradient, corner radii, a solid's
- * trim window, and the sense of `rotate` and `tiltY`). Text is never reflected; it runs in the RTL base
- * direction and `textAlign` start is its right edge.
+ * trim window, and the sense of `rotate` and `tiltY`). Text is never reflected: `textAlign` start is its right
+ * edge, and each paragraph's direction comes from its first strong character, else the layout direction.
  *
  * Runtimes mirror the look they are about to draw, after state, transition, timeline and binding looks are
- * combined, so every source of motion mirrors alike. Swift `BBAMirror` and Kotlin `ComponentMirror` port this file.
+ * combined, so every source of motion mirrors alike. Swift `BBAMirror`, Kotlin `ComponentMirror` and Flutter `component_direction.dart` port this file.
  */
 import type { Look, PartInfo, PartType } from "./component.js";
 import { parseSvgSubpaths, serializeSvgSubpaths } from "./component-path.js";

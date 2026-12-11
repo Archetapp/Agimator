@@ -104,6 +104,7 @@
             return (c[0], c[1], c[2], c[3])
           },
           reduceMotion: true)
+        if item["direction"] as? String == "rtl" { view.preferredLayoutDirection = .rightToLeft }
         let size = view.sizeThatFits(CGSize(width: 10_000, height: 10_000))
         view.frame = CGRect(origin: .zero, size: size)
         view.backgroundColor = .clear

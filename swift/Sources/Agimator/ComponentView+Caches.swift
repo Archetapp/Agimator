@@ -12,6 +12,7 @@
     let props: [String: BBAPropValue]
     let width: CGFloat
     let height: CGFloat
+    let direction: BBALayoutDirection
   }
 
   // MARK: - Caches

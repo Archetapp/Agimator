@@ -367,7 +367,8 @@ export class DomComponent {
       element.dataset.part = name;
       element.dataset.bbaPart = "";
       Object.assign(element.style, { position: "absolute", boxSizing: "border-box", pointerEvents: "none" });
-      if (info.type === "text") Object.assign(element.style, { whiteSpace: "pre-wrap", overflowWrap: "break-word" });
+      // The paragraph direction comes from the text's first strong character, else the layout direction (spec §4.1).
+      if (info.type === "text") Object.assign(element.style, { whiteSpace: "pre-wrap", overflowWrap: "break-word", unicodeBidi: "plaintext" });
       this.elements.set(name, element);
       const parent = info.parent ? this.elements.get(info.parent)! : this.element;
       if (isSolid(info.type)) {

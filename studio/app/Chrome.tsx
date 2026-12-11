@@ -672,7 +672,7 @@ function ExportMenu({ docName }: { docName: string | null }): ReactElement {
 
 /** The top studio bar: breadcrumb, save status, playback transport, ⌘K command bar, undo/redo, JSON source, Export, and Agent dock. */
 export function Toolbar(): ReactElement {
-  const { area, selection, documents, status, appearance, frame, playing, loop, dock, sourceOpen, componentBottomTab, updateInfo, bridgeUpdating } = useStudio();
+  const { area, selection, documents, status, appearance, layoutDirection, frame, playing, loop, dock, sourceOpen, componentBottomTab, updateInfo, bridgeUpdating } = useStudio();
   const document = selection.doc ? documents[selection.doc] : undefined;
   const areaLabel = area === "library" ? "Library" : area === "theme" ? "Theme" : "Explore";
   const compTimelines =
@@ -835,6 +835,18 @@ export function Toolbar(): ReactElement {
         >
           <Icon name={appearance === "light" ? "sun" : "moon"} size={14} />
         </button>
+
+        {area === "library" ? (
+          <button
+            type="button"
+            className={`icon-button${layoutDirection === "rtl" ? " on" : ""}`}
+            title={`Preview components ${layoutDirection === "ltr" ? "right to left" : "left to right"}`}
+            aria-pressed={layoutDirection === "rtl"}
+            onClick={() => update({ layoutDirection: layoutDirection === "ltr" ? "rtl" : "ltr" })}
+          >
+            <span style={{ fontSize: 10, fontWeight: 600 }}>{layoutDirection === "ltr" ? "LTR" : "RTL"}</span>
+          </button>
+        ) : null}
 
         <button
           className={`agent${dock.open ? " on" : ""}`}

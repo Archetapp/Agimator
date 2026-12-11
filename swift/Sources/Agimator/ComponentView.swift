@@ -131,6 +131,48 @@
         (view: BBAComponentView, _: UITraitCollection) in
         view.textSizeChanged()
       }
+      registerForTraitChanges([UITraitLayoutDirection.self]) {
+        (view: BBAComponentView, _: UITraitCollection) in
+        view.layoutDirectionChanged()
+      }
+    }
+
+    /// The direction to lay out in (spec §4.1), or nil to follow `effectiveUserInterfaceLayoutDirection`:
+    /// the trait collection's layout direction and `semanticContentAttribute`.
+    public var preferredLayoutDirection: BBALayoutDirection? {
+      didSet { if oldValue != preferredLayoutDirection { layoutDirectionChanged() } }
+    }
+
+    public override var semanticContentAttribute: UISemanticContentAttribute {
+      didSet { if oldValue != semanticContentAttribute { layoutDirectionChanged() } }
+    }
+
+    /// The direction the component is laid out in (spec §4.1).
+    public var layoutDirection: BBALayoutDirection {
+      preferredLayoutDirection
+        ?? (effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight)
+    }
+
+    /// The direction the views were last laid out in, so a change can be noticed once.
+    private var laidOutDirection: BBALayoutDirection = .leftToRight
+
+    /// Lays out and draws again in the direction now in effect.
+    private func layoutDirectionChanged() {
+      let direction = layoutDirection
+      guard direction != laidOutDirection else { return }
+      // The pointer is kept along the layout direction; keep it on the same spot on screen.
+      pointer = BBAPointerLocation(x: 1 - pointer.x, y: pointer.y)
+      laidOutDirection = direction
+      staticFields = nil
+      applyStatic()
+      layoutBounds = nil
+      appliedLooks.removeAll()
+      setNeedsLayout()
+    }
+
+    /// `looks` as drawn in the layout direction: mirrored under RTL (spec §4.1).
+    func drawn(_ looks: [String: BBALook]) -> [String: BBALook] {
+      layoutDirection == .rightToLeft ? BBAMirror.looks(looks, component: component) : looks
     }
 
     /// Recolors from the bundle theme for the appearance now in effect.
@@ -265,12 +307,14 @@
     private func layout(
       width: CGFloat, height: CGFloat = 0
     ) -> (size: CGSize, frames: [String: BBAPartFrame])? {
-      let key = BBALayoutKey(props: props, width: width, height: max(height, 0))
+      let direction = layoutDirection
+      let key = BBALayoutKey(props: props, width: width, height: max(height, 0), direction: direction)
       if let cached = layoutCache[key] { return cached }
       let proposedHeight = height > 0 ? Double(height) : Self.unboundedHeight
       guard
         let result = try? component.layout(
-          props: props, proposed: (Double(width), proposedHeight), theme: document.theme, measure: measureText)
+          props: props, proposed: (Double(width), proposedHeight), theme: document.theme,
+          direction: direction, measure: measureText)
       else {
         return nil
       }
@@ -316,11 +360,14 @@
       if result.size.height != measuredSize.height { invalidateIntrinsicContentSize() }
       measuredSize = result.size
       appliedFrames = result.frames
+      laidOutDirection = layoutDirection
+      let rightToLeft = laidOutDirection == .rightToLeft
       CATransaction.begin()
       CATransaction.setDisableActions(true)
       for (name, frame) in result.frames {
         guard let view = partViews[name], let look = shown[name] else { continue }
-        let anchor = CGPoint(x: look["anchorX"]?.number ?? 0.5, y: look["anchorY"]?.number ?? 0.5)
+        let anchorX = look["anchorX"]?.number ?? 0.5
+        let anchor = CGPoint(x: rightToLeft ? 1 - anchorX : anchorX, y: look["anchorY"]?.number ?? 0.5)
         view.layer.anchorPoint = anchor
         view.bounds = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
         view.layer.position = CGPoint(
@@ -403,16 +450,29 @@
         let style = look["style"]?.text ?? ""
         let font = resolveFont(style)
         label.font = font
+        // Lines line up with the layout direction's leading edge (spec §4.1); each paragraph's own
+        // direction comes from its text, as UIKit's natural writing direction reads it.
         let align = look["textAlign"]?.text
-        label.textAlignment = align == "center" ? .center : align == "end" ? .right : .left
+        let leading: NSTextAlignment = layoutDirection == .rightToLeft ? .right : .left
+        let trailing: NSTextAlignment = layoutDirection == .rightToLeft ? .left : .right
+        let alignment: NSTextAlignment = align == "center" ? .center : align == "end" ? trailing : leading
+        label.textAlignment = alignment
         let minScale = look["minScale"]?.number ?? 1
         label.numberOfLines = minScale < 1 ? 1 : Int(look["maxLines"]?.number ?? 0)
         label.lineBreakMode = label.numberOfLines > 0 ? .byTruncatingTail : .byWordWrapping
         label.adjustsFontSizeToFitWidth = minScale < 1
         label.minimumScaleFactor = CGFloat(min(max(minScale, 0.01), 1))
         label.baselineAdjustment = .alignCenters
+        let text = look["text"]?.text ?? ""
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = alignment
+        paragraph.lineBreakMode = label.lineBreakMode
+        // Text with no letter (digits, `9:41`, `+5`) takes the layout direction; the rest reads its own.
+        let hasLetter = text.unicodeScalars.contains { $0.properties.isAlphabetic }
+        paragraph.baseWritingDirection =
+          hasLetter ? .natural : layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
         label.attributedText = NSAttributedString(
-          string: look["text"]?.text ?? "", attributes: [.font: font, .kern: tracking(style)])
+          string: text, attributes: [.font: font, .kern: tracking(style), .paragraphStyle: paragraph])
       }
       for part in component.parts where part.kind == .image {
         guard let view = partViews[part.name] as? UIImageView, let look = looks[part.name] else {
@@ -440,9 +500,10 @@
       return CGColor(srgbRed: parts[0], green: parts[1], blue: parts[2], alpha: parts[3])
     }
 
-    /// Puts `looks` on the layers as model values, with no animation.
-    func apply(_ looks: [String: BBALook]) {
+    /// Puts `looks` on the layers as model values, with no animation, mirrored under RTL (spec §4.1).
+    func apply(_ logical: [String: BBALook]) {
       guard hasLaidOut else { return }
+      let looks = drawn(logical)
       CATransaction.begin()
       CATransaction.setDisableActions(true)
       for part in component.parts {

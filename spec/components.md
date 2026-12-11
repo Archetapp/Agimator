@@ -37,7 +37,7 @@ A component holds no copy of its own. Every string a person reads comes from a `
 
 ### 2.2 Layout direction
 
-A component is laid out left to right or right to left (§4.1). The host passes `layoutDirection`, `ltr` or `rtl`, and each runtime defaults to the platform's own: iOS uses the view's `effectiveUserInterfaceLayoutDirection` (from `UITraitCollection.layoutDirection` and `semanticContentAttribute`), Compose uses `LocalLayoutDirection`, and the web uses the CSS `direction` of the element the component is mounted in (`dir="rtl"`).
+A component is laid out left to right or right to left (§4.1). The host passes `layoutDirection`, `ltr` or `rtl`, and each runtime defaults to the platform's own: iOS uses the view's `effectiveUserInterfaceLayoutDirection` (from `UITraitCollection.layoutDirection` and `semanticContentAttribute`), Compose uses `LocalLayoutDirection`, Flutter uses the ambient `Directionality`, and the web uses the CSS `direction` of the element the component is mounted in (`dir="rtl"`). React Native's evaluator takes `layoutDirection` as an option (`I18nManager.isRTL`).
 
 ## 3. Parts
 
@@ -286,7 +286,9 @@ In `rtl` layout (§2.2) the horizontal axis runs from the right edge. The layout
 - a `row` runs from right to left, and the children that fill share what is left in the same way;
 - `alignX` `start` is the right edge and `end` the left;
 - `padding` `[top, right, bottom, left]` reads as `[top, trailing, bottom, leading]`: the authored `left` is the leading side, so it is on the right;
-- text runs in the right-to-left base direction, and `textAlign` `start` is its right edge.
+- `textAlign` `start` is the right edge and `end` the left.
+
+A text part's paragraph direction comes from its own text, not the layout: the first strong character decides (Unicode bidi rule P2–P3), so Hebrew or Arabic reads right to left in an `ltr` layout and an English product name reads left to right in an `rtl` one. Text with no strong character (digits, `9:41`, `+5`) takes the layout direction. Alignment doesn't follow the paragraph: it stays on the layout's leading or trailing edge.
 
 A part's look is read along the same axis. Positions mirror, but art is drawn as authored:
 
@@ -295,7 +297,7 @@ A part's look is read along the same axis. Positions mirror, but art is drawn as
 - A part with `mirrorInRTL: true` reflects its own art too: path data across the vertical center of its `viewBox`, a gradient's `start` and `end` x to `1 − x`, `cornerRadius` `[topLeft, topRight, bottomRight, bottomLeft]` to `[topRight, topLeft, bottomLeft, bottomRight]`, `rotate` and `tiltY` negated, and on a rect or ellipse the trim window `[start, end]` to `[1 − end, 1 − start]` with `trimOffset` negated (it runs counter-clockwise from 12 o'clock). A path's trim is a share of its length from its first point, so it is unchanged. Children are laid out mirrored anyway, so on a container `mirrorInRTL` only turns its rotation and tilt the other way.
 - `pointerX` (§7.3), `tapX` and `partTapX` (§7.2) count from the right edge, so a binding or trigger written for `ltr` follows the pointer the same way on screen.
 
-Runtimes mirror the look they draw, after state, transition, timeline and binding looks are combined, so state, timeline and transition values stay as authored and every source of motion mirrors alike. Text is never reflected. Images are drawn as authored. `web/src/component-direction.ts` is the reference, ported to Swift `BBAMirror` and Kotlin `ComponentMirror`.
+Runtimes mirror the look they draw, after state, transition, timeline and binding looks are combined, so state, timeline and transition values stay as authored and every source of motion mirrors alike. Text is never reflected. Images are drawn as authored. `web/src/component-direction.ts` is the reference, ported to Swift `BBAMirror`, Kotlin `ComponentMirror` and Flutter `component_direction.dart`.
 
 ## 5. Variants and states
 

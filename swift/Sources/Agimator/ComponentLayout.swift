@@ -62,13 +62,15 @@ extension BBAComponent {
   }
 
   /// Lays the component out in a proposed size (spec §4): its own size and every part's parent-relative frame.
+  /// Under `.rightToLeft` every frame is mirrored in its parent (spec §4.1); sizes don't change.
   public func layout(
     props: [String: BBAPropValue], proposed: (width: Double, height: Double),
     theme: BBATheme? = nil,
+    direction: BBALayoutDirection = .leftToRight,
     measure: @escaping BBATextMeasurer
   ) throws -> (size: (width: Double, height: Double), frames: [String: BBAPartFrame]) {
     let root = try layoutTree(props, theme: theme)
-    var engine = LayoutEngine(measure: measure)
+    var engine = LayoutEngine(measure: measure, rightToLeft: direction == .rightToLeft)
     let size = engine.size(root, proposed.width, proposed.height)
     engine.place(root, size.0, size.1)
     return ((size.0, size.1), engine.frames)
@@ -140,10 +142,13 @@ extension BBAComponent {
 
 struct LayoutEngine {
   let measure: BBATextMeasurer
+  /// Mirrors every frame in its parent (spec §4.1): rows run right to left, start is the right edge, padding's left is the trailing side.
+  let rightToLeft: Bool
   var frames: [String: BBAPartFrame] = [:]
 
-  init(measure: @escaping BBATextMeasurer) {
+  init(measure: @escaping BBATextMeasurer, rightToLeft: Bool = false) {
     self.measure = measure
+    self.rightToLeft = rightToLeft
   }
 
   private static func align(_ mode: String, _ space: Double, _ size: Double) -> Double {
@@ -276,9 +281,10 @@ struct LayoutEngine {
     let padding = node.padding
     let innerW = max(0, width - padding.left - padding.right)
     let innerH = max(0, height - padding.top - padding.bottom)
-    func put(_ child: BBAComponent.LayoutNode, _ x: Double, _ y: Double, _ size: (Double, Double)) {
+    func put(_ child: BBAComponent.LayoutNode, _ ltrX: Double, _ y: Double, _ size: (Double, Double)) {
       let faceHeight = max(0, size.1 - child.extrude)
       let o = child.outset
+      let x = rightToLeft ? width - ltrX - size.0 : ltrX
       frames[child.name] = BBAPartFrame(
         x: x - o, y: y - o, width: size.0 + 2 * o, height: faceHeight + 2 * o)
       place(child, size.0, faceHeight)

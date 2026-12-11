@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -59,6 +60,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -68,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.max
@@ -103,8 +106,13 @@ fun AnimatorComponent(
     timelines: ComponentTimelineController? = null,
     onCue: (String, Double?) -> Unit = { _, _ -> },
     slots: Map<String, @Composable () -> Unit> = emptyMap(),
+    layoutDirection: LayoutDirection? = null,
 ) {
     val component = document.component ?: throw ComponentException("${document.name} is not a component")
+    // Spec §2.2: the host's direction unless it names one. The component mirrors its own frames and looks (§4.1),
+    // so its parts are placed with absolute (left-to-right) offsets.
+    val direction = layoutDirection ?: LocalLayoutDirection.current
+    val rtl = direction == LayoutDirection.Rtl
     val theme = document.theme
     val appearance = AnimatorTheme.appearance()
     val colors = resolveColor ?: remember(theme, appearance) { theme?.colorResolver(appearance) ?: Preparer.placeholderColor }
@@ -133,7 +141,9 @@ fun AnimatorComponent(
     val currentProps by rememberUpdatedState(resolved)
     val inputsMap = mapOf("pressed" to pressed, "hovered" to hovered, "focused" to focused) + partPress
     val currentInputs by rememberUpdatedState(inputsMap)
-    var pointer by remember(component) { mutableStateOf(PointerLocation()) }
+    var screenPointer by remember(component) { mutableStateOf(PointerLocation()) }
+    // `pointerX` counts from the leading edge (spec §7.3).
+    val pointer = if (rtl) screenPointer.copy(x = 1 - screenPointer.x) else screenPointer
     val overlay = remember(component) { mutableStateOf<Pair<Map<String, Map<String, Double>>, Map<String, String>>?>(null) }
     val blendFrom = remember(component) { mutableStateOf<Map<String, Look>?>(null) }
     val blendProgress = remember(component) { mutableStateOf(1.0) }
@@ -148,6 +158,9 @@ fun AnimatorComponent(
     }
     val displayed = remember(component) {
         derivedStateOf { boundLooks.value ?: baseDisplayed.value }
+    }
+    val drawn = remember(component, rtl) {
+        derivedStateOf { if (rtl) ComponentMirror.looks(displayed.value, component) else displayed.value }
     }
     val internalTimelines = remember(component) { ComponentTimelineController() }
     val activeTimelines = timelines ?: internalTimelines
@@ -347,8 +360,8 @@ fun AnimatorComponent(
     val density = LocalDensity.current
     BoxWithConstraints(modifier) {
         val proposedWidth = ComponentLayoutEngine.proposedWidth(component, resolved, constraints.hasBoundedWidth, maxWidth.value.toDouble())
-        val layout = remember(component, resolved, proposedWidth, density, textStyles, theme) {
-            ComponentLayoutEngine.layout(component, resolved, proposedWidth, 100_000.0, theme) { text, style, maxWidth, hugLines ->
+        val layout = remember(component, resolved, proposedWidth, density, textStyles, theme, direction) {
+            ComponentLayoutEngine.layout(component, resolved, proposedWidth, 100_000.0, theme, direction) { text, style, maxWidth, hugLines ->
                 val px = with(density) { maxWidth.dp.roundToPx() }
                 val single = measurer.measure(text, textStyles(style), softWrap = false)
                 val wraps = single.size.width > px && px > 0
@@ -385,12 +398,12 @@ fun AnimatorComponent(
                                 val pos = event.changes.firstOrNull()?.position ?: continue
                                 val x = if (layout.width > 0.0) (pos.x.toDouble() / pixelsPerPoint / layout.width).coerceIn(0.0, 1.0) else 0.5
                                 val y = if (layout.height > 0.0) (pos.y.toDouble() / pixelsPerPoint / layout.height).coerceIn(0.0, 1.0) else 0.5
-                                pointer = PointerLocation(x, y)
+                                screenPointer = PointerLocation(x, y)
                             }
                         }
                     }
                 }
-                .pointerInput(disabled, layout) {
+                .pointerInput(disabled, layout, rtl) {
                     if (disabled) return@pointerInput
                     val pixelsPerPoint = this.density.toDouble()
                     fun tapPartAt(offset: androidx.compose.ui.geometry.Offset): Pair<Component.Part, PartFrame>? {
@@ -422,7 +435,8 @@ fun AnimatorComponent(
                         val y = if (layout.height > 0.0) (yPt / layout.height).coerceIn(0.0, 1.0) else 0.5
                         val partX = if (partRect != null && partRect.width > 0.0) ((xPt - partRect.x) / partRect.width).coerceIn(0.0, 1.0) else x
                         val partY = if (partRect != null && partRect.height > 0.0) ((yPt - partRect.y) / partRect.height).coerceIn(0.0, 1.0) else y
-                        return ComponentTimeline.TapLocation(x, y, partX, partY)
+                        // `tapX` and `partTapX` count from the leading edge (spec §7.2).
+                        return if (rtl) ComponentTimeline.TapLocation(1 - x, y, 1 - partX, partY) else ComponentTimeline.TapLocation(x, y, partX, partY)
                     }
                     detectTapGestures(
                         onPress = { offset ->
@@ -466,8 +480,10 @@ fun AnimatorComponent(
                     }
                 },
         ) {
-            for (name in component.rootParts) {
-                ComponentPart(component, name, layout, displayed, textStyles, ring.takeIf { focused && keyboard && it?.part != null }, colors, slots)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                for (name in component.rootParts) {
+                    ComponentPart(component, name, layout, drawn, textStyles, ring.takeIf { focused && keyboard && it?.part != null }, colors, slots, direction)
+                }
             }
         }
     }
@@ -483,6 +499,7 @@ private fun ComponentPart(
     ring: Component.FocusRing?,
     resolveColor: ColorResolver,
     slots: Map<String, @Composable () -> Unit>,
+    direction: LayoutDirection,
 ) {
     val part = component.part(name) ?: return
     val frame = layout.frames[name] ?: return
@@ -573,20 +590,23 @@ private fun ComponentPart(
             }
             BasicText(
                 text = textProps.text,
+                // Lines sit on the layout's leading or trailing edge; the paragraph's direction comes from its first
+                // strong character, else the layout direction (spec §4.1).
                 style = resolveTextStyle(textProps.styleToken).copy(
                     textAlign = when (textProps.alignToken) {
                         "center" -> androidx.compose.ui.text.style.TextAlign.Center
-                        "end" -> androidx.compose.ui.text.style.TextAlign.Right
-                        else -> androidx.compose.ui.text.style.TextAlign.Left
+                        "end" -> if (direction == LayoutDirection.Rtl) androidx.compose.ui.text.style.TextAlign.Left else androidx.compose.ui.text.style.TextAlign.Right
+                        else -> if (direction == LayoutDirection.Rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left
                     },
+                    textDirection = if (direction == LayoutDirection.Rtl) androidx.compose.ui.text.style.TextDirection.ContentOrRtl else androidx.compose.ui.text.style.TextDirection.ContentOrLtr,
                 ),
                 color = { shown.value[name]?.color("color") ?: Color.Unspecified },
                 maxLines = textProps.maxLines,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
-        slots[name]?.invoke()
-        for (child in part.children) ComponentPart(component, child, layout, shown, resolveTextStyle, ring, resolveColor, slots)
+        slots[name]?.let { slot -> CompositionLocalProvider(LocalLayoutDirection provides direction) { slot() } }
+        for (child in part.children) ComponentPart(component, child, layout, shown, resolveTextStyle, ring, resolveColor, slots, direction)
     }
 }
 
