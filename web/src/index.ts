@@ -319,6 +319,7 @@ export {
   SCENE3D_FUR_MAX_SHELLS,
   SCENE3D_FUR_MIN_SHELLS,
   SCENE3D_FUR_MOTION,
+  updateScene3DFurStrandSurface,
   type Scene3DFurCollider,
   type Scene3DFurColliderNode,
   type Scene3DFurStrands,

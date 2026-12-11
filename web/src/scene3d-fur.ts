@@ -353,27 +353,59 @@ export function scene3dFurColliderDistance(c: Scene3DFurCollider, x: number, y: 
   switch (c.kind) {
     case "ellipsoid": {
       const rx = Math.max(c.size[0] * c.scale[0], 1e-9), ry = Math.max(c.size[1] * c.scale[1], 1e-9), rz = Math.max(c.size[2] * c.scale[2], 1e-9);
-      const k0 = Math.hypot(lx / rx, ly / ry, lz / rz);
-      const k1 = Math.hypot(lx / (rx * rx), ly / (ry * ry), lz / (rz * rz));
+      const k0 = len3(lx / rx, ly / ry, lz / rz);
+      const k1 = len3(lx / (rx * rx), ly / (ry * ry), lz / (rz * rz));
       return k1 > 1e-12 ? (k0 * (k0 - 1)) / k1 : -Math.min(rx, ry, rz);
     }
     case "box": {
       const qx = Math.abs(lx) - c.size[0] * c.scale[0];
       const qy = Math.abs(ly) - c.size[1] * c.scale[1];
       const qz = Math.abs(lz) - c.size[2] * c.scale[2];
-      return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0);
+      return len3(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0);
     }
     case "cylinder": {
       const r = c.size[0] * (c.scale[0] + c.scale[2]) * 0.5;
-      const dx = Math.hypot(lx, lz) - r;
+      const dx = Math.sqrt(lx * lx + lz * lz) - r;
       const dy = Math.abs(ly) - c.size[1] * c.scale[1];
-      return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0);
+      return len3(Math.max(dx, 0), Math.max(dy, 0), 0) + Math.min(Math.max(dx, dy), 0);
     }
     case "torus": {
       const s = (c.scale[0] + c.scale[1] + c.scale[2]) / 3;
-      return Math.hypot(Math.hypot(lx, lz) - c.size[0] * s, ly) - c.size[1] * s;
+      const ring = Math.sqrt(lx * lx + lz * lz) - c.size[0] * s;
+      return Math.sqrt(ring * ring + ly * ly) - c.size[1] * s;
     }
   }
+}
+
+/** Length of (x, y, z): Math.hypot without its overflow guard, which the groom's hot loop can't afford. */
+function len3(x: number, y: number, z: number): number {
+  return Math.sqrt(x * x + y * y + z * z);
+}
+
+/**
+ * A world sphere (center x, y, z, radius) holding a collider's shape, for the groom's broad phase: centered on the
+ * node's origin, where every shape is centered, with the radius of its farthest point in world lengths.
+ */
+export function scene3dFurColliderBound(c: Scene3DFurCollider): [number, number, number, number] {
+  const w = invertMat4(c.inverse);
+  const [sx, sy, sz] = c.scale;
+  let r: number;
+  switch (c.kind) {
+    case "ellipsoid":
+      r = Math.max(c.size[0] * sx, c.size[1] * sy, c.size[2] * sz);
+      break;
+    case "box":
+      r = Math.hypot(c.size[0] * sx, c.size[1] * sy, c.size[2] * sz);
+      break;
+    case "cylinder":
+      r = Math.hypot(c.size[0] * Math.max(sx, sz), c.size[1] * sy);
+      break;
+    case "torus":
+      r = (c.size[0] + c.size[1]) * Math.max(sx, sy, sz);
+      break;
+  }
+  // A singular world (no inverse to undo) never culls.
+  return w ? [w[12]!, w[13]!, w[14]!, r] : [0, 0, 0, Infinity];
 }
 
 /** Smoothstep on [e0, e1], as GLSL's. */
@@ -404,6 +436,11 @@ export function buildScene3DFurGroom(
   const out = new Float32Array(n * 4);
   const inv = invertMat4(world);
   const others = seam > 0 ? colliders.filter((c) => c.node !== self) : [];
+  // Broad phase: a collider whose bounding sphere stays more than 2 × seam from a root can neither hold the strand's
+  // root, nor be entered within its seam, nor be the nearest piece where the strand crosses into another (that
+  // distance is under a step, seam / 8), so leaving it out changes no length; it only skips its distances.
+  const bounds = others.map(scene3dFurColliderBound);
+  const near: Scene3DFurCollider[] = [];
   for (let i = 0; i < n; i++) {
     const px = positions[i * 3]!, py = positions[i * 3 + 1]!, pz = positions[i * 3 + 2]!;
     const nx = normals[i * 3]!, ny = normals[i * 3 + 1]!, nz = normals[i * 3 + 2]!;
@@ -447,7 +484,16 @@ export function buildScene3DFurGroom(
         const sl = Math.hypot(sx, sy, sz);
         sx /= sl; sy /= sl; sz /= sl;
       }
-      len = wl > 1e-12 && inv ? scene3dFurFreeLength(others, x, y, z, sx, sy, sz, seam) : 1;
+      if (wl > 1e-12 && inv) {
+        near.length = 0;
+        for (let k = 0; k < others.length; k++) {
+          const b = bounds[k]!;
+          const r = b[3] + 2 * seam;
+          const dx = x - b[0], dy = y - b[1], dz = z - b[2];
+          if (dx * dx + dy * dy + dz * dz <= r * r) near.push(others[k]!);
+        }
+        len = near.length > 0 ? scene3dFurFreeLength(near, x, y, z, sx, sy, sz, seam) : 1;
+      }
     }
     out[i * 4] = cx;
     out[i * 4 + 1] = cy;
@@ -473,7 +519,10 @@ export function scene3dFurFreeLength(
 ): number {
   const dist = (px: number, py: number, pz: number) => {
     let d = Infinity;
-    for (const c of colliders) d = Math.min(d, scene3dFurColliderDistance(c, px, py, pz));
+    for (let k = 0; k < colliders.length; k++) {
+      const dk = scene3dFurColliderDistance(colliders[k]!, px, py, pz);
+      if (dk < d) d = dk;
+    }
     return d;
   };
   let prev = dist(x, y, z);
@@ -543,6 +592,10 @@ export interface Scene3DFurStrands {
   groom: Float32Array;
   indices: Uint16Array | Uint32Array;
   count: number;
+  /** Per strand: the corner vertices (a, b, c) of the triangle its root sits on. */
+  rootCorners: Uint32Array;
+  /** Per strand: the root's barycentric weights (u, v, w) on those corners. */
+  rootWeights: Float32Array;
 }
 
 /**
@@ -610,10 +663,14 @@ export function buildScene3DFurStrands(
     groom: new Float32Array(n * 4),
     indices: n > 65535 ? new Uint32Array(roots.length * SCENE3D_FUR_STRAND_SEGMENTS * 6) : new Uint16Array(roots.length * SCENE3D_FUR_STRAND_SEGMENTS * 6),
     count: roots.length,
+    rootCorners: new Uint32Array(roots.length * 3),
+    rootWeights: new Float32Array(roots.length * 3),
   };
   const lerp3 = (src: ArrayLike<number>, r: Root, k: number) =>
     (src[r.a * 3 + k] ?? 0) * r.u + (src[r.b * 3 + k] ?? 0) * r.v + (src[r.c * 3 + k] ?? 0) * r.w;
   roots.forEach((r, s) => {
+    out.rootCorners.set([r.a, r.b, r.c], s * 3);
+    out.rootWeights.set([r.u, r.v, r.w], s * 3);
     const p: Vec3 = [lerp3(positions, r, 0), lerp3(positions, r, 1), lerp3(positions, r, 2)];
     const nn = normalize([lerp3(normals, r, 0), lerp3(normals, r, 1), lerp3(normals, r, 2)]);
     const tg: Vec3 = [lerp3(tangents, r, 0), lerp3(tangents, r, 1), lerp3(tangents, r, 2)];
@@ -642,4 +699,42 @@ export function buildScene3DFurStrands(
     }
   });
   return out;
+}
+
+/**
+ * Moves grown outline strands onto a deformed copy of the surface they grew on (same vertices and triangles, such as
+ * a skinned mesh in a new pose): each root keeps its triangle and barycentric weights, and takes that triangle's new
+ * interpolated position, normal and tangent, and with `groom` its interpolated groom. Writes `strands.positions`,
+ * `normals`, `tangents` (and `groom`) in place.
+ */
+export function updateScene3DFurStrandSurface(
+  strands: Scene3DFurStrands,
+  positions: ArrayLike<number>,
+  normals: ArrayLike<number>,
+  tangents: ArrayLike<number>,
+  groom?: ArrayLike<number>,
+): void {
+  const perStrand = (SCENE3D_FUR_STRAND_SEGMENTS + 1) * 2;
+  const { rootCorners: rc, rootWeights: rw } = strands;
+  for (let s = 0; s < strands.count; s++) {
+    const a = rc[s * 3]!, b = rc[s * 3 + 1]!, c = rc[s * 3 + 2]!;
+    const u = rw[s * 3]!, v = rw[s * 3 + 1]!, w = rw[s * 3 + 2]!;
+    const lerp = (src: ArrayLike<number>, k: number) => (src[a * 3 + k] ?? 0) * u + (src[b * 3 + k] ?? 0) * v + (src[c * 3 + k] ?? 0) * w;
+    const px = lerp(positions, 0), py = lerp(positions, 1), pz = lerp(positions, 2);
+    let nx = lerp(normals, 0), ny = lerp(normals, 1), nz = lerp(normals, 2);
+    const nl = Math.hypot(nx, ny, nz);
+    if (nl > 1e-12) { nx /= nl; ny /= nl; nz /= nl; }
+    const tx = lerp(tangents, 0), ty = lerp(tangents, 1), tz = lerp(tangents, 2);
+    for (let k = 0, o = s * perStrand * 3; k < perStrand; k++, o += 3) {
+      strands.positions[o] = px; strands.positions[o + 1] = py; strands.positions[o + 2] = pz;
+      strands.normals[o] = nx; strands.normals[o + 1] = ny; strands.normals[o + 2] = nz;
+      strands.tangents[o] = tx; strands.tangents[o + 1] = ty; strands.tangents[o + 2] = tz;
+    }
+    if (groom) {
+      for (let ch = 0; ch < 4; ch++) {
+        const g = groom[a * 4 + ch]! * u + groom[b * 4 + ch]! * v + groom[c * 4 + ch]! * w;
+        for (let k = 0, o = s * perStrand * 4 + ch; k < perStrand; k++, o += 4) strands.groom[o] = g;
+      }
+    }
+  }
 }

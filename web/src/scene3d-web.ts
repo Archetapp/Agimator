@@ -63,7 +63,9 @@ import {
   scene3dFurColliders,
   scene3dFurShellCount,
   Scene3DFurDynamics,
+  updateScene3DFurStrandSurface,
   type Scene3DFurCollider,
+  type Scene3DFurStrands,
   type Scene3DFurMotionUniforms,
 } from "./scene3d-fur.js";
 
@@ -206,6 +208,7 @@ export function computeVertexTangents(
   normals: ArrayLike<number>,
   uvs: ArrayLike<number>,
   indices: ArrayLike<number>,
+  weld: ReadonlyArray<ArrayLike<number>> = scene3dTangentWeld(positions, normals),
 ): Float32Array {
   const n = Math.floor(positions.length / 3);
   const acc = new Float64Array(n * 3);
@@ -220,27 +223,19 @@ export function computeVertexTangents(
     // dP/du = (e1·dv2 − e2·dv1) / det; scaling by |det| instead weights each triangle by its UV area's share.
     const s = Math.sign(det);
     const tx = (e1x * dv2 - e2x * dv1) * s, ty = (e1y * dv2 - e2y * dv1) * s, tz = (e1z * dv2 - e2z * dv1) * s;
-    for (const i of [i0, i1, i2]) {
-      acc[i * 3] = acc[i * 3]! + tx;
-      acc[i * 3 + 1] = acc[i * 3 + 1]! + ty;
-      acc[i * 3 + 2] = acc[i * 3 + 2]! + tz;
+    for (let k = 0; k < 3; k++) {
+      const o = (k === 0 ? i0 : k === 1 ? i1 : i2) * 3;
+      acc[o] = acc[o]! + tx;
+      acc[o + 1] = acc[o + 1]! + ty;
+      acc[o + 2] = acc[o + 2]! + tz;
     }
   }
   // Weld: vertices split only by a UV seam (same position and normal) share one tangent, so the seam's two copies,
   // each seeing only its own side's triangles, don't disagree by half a segment.
-  const groups = new Map<string, number[]>();
-  const q = (x: number) => Math.round(x * 1e4);
-  for (let i = 0; i < n; i++) {
-    const key = `${q(positions[i * 3]!)},${q(positions[i * 3 + 1]!)},${q(positions[i * 3 + 2]!)},${q(normals[i * 3] ?? 0)},${q(normals[i * 3 + 1] ?? 0)},${q(normals[i * 3 + 2] ?? 0)}`;
-    const list = groups.get(key);
-    if (list) list.push(i);
-    else groups.set(key, [i]);
-  }
-  for (const list of groups.values()) {
-    if (list.length < 2) continue;
+  for (const list of weld) {
     let sx = 0, sy = 0, sz = 0;
-    for (const i of list) { sx += acc[i * 3]!; sy += acc[i * 3 + 1]!; sz += acc[i * 3 + 2]!; }
-    for (const i of list) { acc[i * 3] = sx; acc[i * 3 + 1] = sy; acc[i * 3 + 2] = sz; }
+    for (let k = 0; k < list.length; k++) { const i = list[k]!; sx += acc[i * 3]!; sy += acc[i * 3 + 1]!; sz += acc[i * 3 + 2]!; }
+    for (let k = 0; k < list.length; k++) { const i = list[k]!; acc[i * 3] = sx; acc[i * 3 + 1] = sy; acc[i * 3 + 2] = sz; }
   }
   const out = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
@@ -255,6 +250,23 @@ export function computeVertexTangents(
     }
   }
   return out;
+}
+
+/**
+ * The seam groups `computeVertexTangents` welds: vertices sharing a position and normal (to 1e-4), two or more to a
+ * group. They depend only on how a mesh is built, so a mesh that deforms without tearing (a skin) can keep its own.
+ */
+export function scene3dTangentWeld(positions: ArrayLike<number>, normals: ArrayLike<number>): number[][] {
+  const n = Math.floor(positions.length / 3);
+  const groups = new Map<string, number[]>();
+  const q = (x: number) => Math.round(x * 1e4);
+  for (let i = 0; i < n; i++) {
+    const key = `${q(positions[i * 3]!)},${q(positions[i * 3 + 1]!)},${q(positions[i * 3 + 2]!)},${q(normals[i * 3] ?? 0)},${q(normals[i * 3 + 1] ?? 0)},${q(normals[i * 3 + 2] ?? 0)}`;
+    const list = groups.get(key);
+    if (list) list.push(i);
+    else groups.set(key, [i]);
+  }
+  return [...groups.values()].filter((list) => list.length > 1);
 }
 
 function indexedToSubMesh(mesh: Scene3DIndexedMesh): SubMesh {
@@ -1030,6 +1042,8 @@ interface GLSubMesh {
   /** CPU copies of the vertex data, kept for baking a fur groom and growing outline strands on first need. */
   src?: SubMesh;
   tangents?: Float32Array;
+  /** The seam groups its tangents weld (scene3dTangentWeld), kept for re-skinning without re-welding. */
+  weld?: number[][];
   /** The fur groom (§4.1, Fur groom) for this mesh, baked on its first fur draw; null when it gets none. */
   groom?: GLFurGroom | null;
   /** Outline strands (§4.1, Fur strands) for this mesh, grown on its first fur draw; null when it gets none. */
@@ -1048,6 +1062,8 @@ interface GLFurGroom {
 /** A mesh's outline strands: their ribbon geometry plus its aStrand and aGroom buffers. */
 interface GLFurStrands {
   key: string;
+  /** The grown strands, kept so a skinned surface can move their roots (updateScene3DFurStrandSurface). */
+  data: Scene3DFurStrands;
   mesh: GLSubMesh;
   strandBuf: WebGLBuffer;
   groomBuf: WebGLBuffer;
@@ -1234,7 +1250,13 @@ export class Scene3DWebRenderer {
   /** While drawing outline strands: uFurStrand (amount, radians per pixel, node world scale, 0); null otherwise. */
   private furStrand: [number, number, number, number] | null = null;
   /** Node world matrices and colliders in the scene's starting pose, for baking fur grooms (§4.1, Fur groom). */
-  private furRest: { worlds: Map<string, Float64Array>; colliders: Scene3DFurCollider[] } | null = null;
+  private furRest: {
+    pose: Scene3DEvaluatedPose;
+    worlds: Map<string, Float64Array>;
+    colliders: Scene3DFurCollider[];
+    /** Skinned nodes' meshes in the starting pose, which their groom and outline strands are baked from. */
+    skins: Map<string, SubMesh[]>;
+  } | null = null;
   /** Motion uniforms of the furry node being drawn (shells and outline strands). */
   private furMotion: Scene3DFurMotionUniforms | null = null;
   /** Per-node fur springs (scene3d-fur.ts). */
@@ -2088,6 +2110,53 @@ export class Scene3DWebRenderer {
     }
   }
 
+  /**
+   * Moves a skinned node's meshes to a new pose in place: a skin keeps its vertices and triangles, so only positions,
+   * normals and tangents are re-uploaded, the fur groom is re-baked for the new pose into its own buffer, and the
+   * outline strands keep their roots, which ride the skin (updateScene3DFurStrandSurface), instead of being regrown.
+   * Falls back to replacing the meshes when their shape changed.
+   */
+  private reskinNodeMeshes(nodeName: string, subs: SubMesh[]): void {
+    const gl = this.gl;
+    const prev = this.meshes.get(nodeName);
+    const sameShape = prev && prev.length === subs.length && prev.every((g, i) =>
+      g.src && g.src.positions.length === subs[i]!.positions.length && g.count === subs[i]!.indices.length && g.materialSlot === subs[i]!.materialSlot);
+    if (!gl || !prev || !sameShape) {
+      this.replaceNodeMeshes(nodeName, subs);
+      return;
+    }
+    const write = (buf: WebGLBuffer, data: Float32Array) => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+    };
+    prev.forEach((g, i) => {
+      const s = subs[i]!;
+      const tangents = computeVertexTangents(s.positions, s.normals, s.uvs, s.indices, g.weld);
+      g.src = s;
+      g.tangents = tangents;
+      write(g.posBuf, s.positions);
+      write(g.normBuf, s.normals);
+      write(g.tanBuf, tangents);
+      const groom = g.groom;
+      if (groom) {
+        const rest = this.furRestState();
+        const world = rest.worlds.get(nodeName);
+        if (world) {
+          groom.data = buildScene3DFurGroom(s.positions, s.normals, world, rest.colliders, nodeName, groom.seam, groom.comb);
+          write(groom.buf, groom.data);
+        }
+      }
+      if (g.strands) {
+        const f = g.strands.data;
+        updateScene3DFurStrandSurface(f, s.positions, s.normals, tangents, groom?.data);
+        write(g.strands.mesh.posBuf, f.positions);
+        write(g.strands.mesh.normBuf, f.normals);
+        write(g.strands.mesh.tanBuf, f.tangents);
+        if (groom) write(g.strands.groomBuf, f.groom);
+      }
+    });
+  }
+
   private syncDynamicMeshes(pose: Scene3DEvaluatedPose): void {
     this.syncPeelingSheets(pose);
     const waveKeyOf = (t: Scene3DNodeTransform) =>
@@ -2109,7 +2178,7 @@ export class Scene3DWebRenderer {
         if (this.lastDynamicKeys.get(node.name) !== key) {
           this.lastDynamicKeys.set(node.name, key);
           const meshes = evaluateScene3DNodeMeshes(this.scene, node, pose, false).filter((m) => m.indices.length > 0);
-          if (meshes.length > 0) this.replaceNodeMeshes(node.name, meshes.map(indexedToSubMesh));
+          if (meshes.length > 0) this.reskinNodeMeshes(node.name, meshes.map(indexedToSubMesh));
         }
         continue;
       }
@@ -2279,10 +2348,12 @@ export class Scene3DWebRenderer {
         ? sub.indices
         : new Uint16Array(sub.indices);
     const indexType = useUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-    const tangents = computeVertexTangents(sub.positions, sub.normals, sub.uvs, sub.indices);
+    const weld = scene3dTangentWeld(sub.positions, sub.normals);
+    const tangents = computeVertexTangents(sub.positions, sub.normals, sub.uvs, sub.indices, weld);
     return {
       src: sub,
       tangents,
+      weld,
       posBuf: buf(sub.positions, gl.ARRAY_BUFFER),
       normBuf: buf(sub.normals, gl.ARRAY_BUFFER),
       uvBuf: buf(sub.uvs, gl.ARRAY_BUFFER),
@@ -2314,21 +2385,43 @@ export class Scene3DWebRenderer {
    * width or comb changes. GPU-deformed meshes (wave spheres and meshes conformed onto them) get none: their vertices are
    * lattice coordinates, not positions, until the vertex stage runs.
    */
+  private furRestState(): NonNullable<Scene3DWebRenderer["furRest"]> {
+    if (!this.furRest) {
+      const pose = evaluateScene3DState(this.scene, this.scene.initialState);
+      const worlds = scene3dNodeWorldMatrices(this.scene, pose);
+      this.furRest = { pose, worlds, colliders: scene3dFurColliders(this.scene.nodes, worlds), skins: new Map() };
+    }
+    return this.furRest;
+  }
+
+  /**
+   * The surface a mesh's outline strands are rooted on: the mesh itself, or for a skinned node the same mesh skinned
+   * to the scene's starting pose, so where strands grow doesn't depend on the pose they were first drawn in. The roots
+   * then ride the skin (reskinNodeMeshes).
+   */
+  private furSourceFor(node: Scene3DNode, sub: GLSubMesh): SubMesh {
+    if (!node.skin) return sub.src!;
+    const rest = this.furRestState();
+    let skins = rest.skins.get(node.name);
+    if (!skins) {
+      skins = evaluateScene3DNodeMeshes(this.scene, node, rest.pose, false).filter((m) => m.indices.length > 0).map(indexedToSubMesh);
+      rest.skins.set(node.name, skins);
+    }
+    const restSub = skins[this.meshes.get(node.name)?.indexOf(sub) ?? -1];
+    return restSub && restSub.positions.length === sub.src!.positions.length ? restSub : sub.src!;
+  }
+
   private furGroomFor(node: Scene3DNode, sub: GLSubMesh, mat: Scene3DMaterial): GLFurGroom | null {
     const gl = this.gl;
     if (!gl || !sub.src || this.gpuWaveNodes.has(node.name) || this.gpuConformNodes.has(node.name)) return null;
-    if (!this.furRest) {
-      const rest = evaluateScene3DState(this.scene, this.scene.initialState);
-      const worlds = scene3dNodeWorldMatrices(this.scene, rest);
-      this.furRest = { worlds, colliders: scene3dFurColliders(this.scene.nodes, worlds) };
-    }
-    const world = this.furRest.worlds.get(node.name);
+    const rest = this.furRestState();
+    const world = rest.worlds.get(node.name);
     if (!world) return null;
     const restScale = (Math.hypot(world[0]!, world[1]!, world[2]!) + Math.hypot(world[4]!, world[5]!, world[6]!) + Math.hypot(world[8]!, world[9]!, world[10]!)) / 3;
     const seam = mat.furSeam * mat.fur * restScale;
     const comb = mat.furComb;
     if (sub.groom && sub.groom.seam === seam && sub.groom.comb === comb) return sub.groom;
-    const data = buildScene3DFurGroom(sub.src.positions, sub.src.normals, world, this.furRest.colliders, node.name, seam, comb);
+    const data = buildScene3DFurGroom(sub.src.positions, sub.src.normals, world, rest.colliders, node.name, seam, comb);
     const buf = sub.groom?.buf ?? gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
@@ -2351,8 +2444,11 @@ export class Scene3DWebRenderer {
       gl.deleteBuffer(sub.strands.groomBuf);
     }
     sub.strands = null;
-    const f = buildScene3DFurStrands(sub.src.positions, sub.src.normals, sub.src.uvs, sub.tangents ?? new Float32Array(0), sub.src.indices, mat.furDensity, groom.data);
+    const src = this.furSourceFor(node, sub);
+    const srcTangents = src === sub.src ? sub.tangents : computeVertexTangents(src.positions, src.normals, src.uvs, src.indices, sub.weld);
+    const f = buildScene3DFurStrands(src.positions, src.normals, src.uvs, srcTangents ?? new Float32Array(0), src.indices, mat.furDensity, groom.data);
     if (f.count === 0) return null;
+    if (src !== sub.src) updateScene3DFurStrandSurface(f, sub.src.positions, sub.src.normals, sub.tangents ?? new Float32Array(0), groom.data);
     const buf = (data: ArrayBufferView, target: number) => {
       const b = gl.createBuffer()!;
       gl.bindBuffer(target, b);
@@ -2361,6 +2457,7 @@ export class Scene3DWebRenderer {
     };
     sub.strands = {
       key,
+      data: f,
       mesh: {
         posBuf: buf(f.positions, gl.ARRAY_BUFFER),
         normBuf: buf(f.normals, gl.ARRAY_BUFFER),
