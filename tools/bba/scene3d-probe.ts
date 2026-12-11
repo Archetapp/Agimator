@@ -245,8 +245,8 @@ async function main(): Promise<void> {
 
     const shaded = current.call("bbaShade", [linearMaterial(draw, point.surface.base), surf, lights, bd, null], { trace: true });
     const color = shaded.value as { color: Vec; alpha: number };
-    const toneMapped = current.call("bbaToneMap", [color.color]).value as Vec;
-    const dither = current.call("bbaDither8", [fragCoord]).value as number;
+    const toneMapped = current.call("bbaToneMap", [color.color, probe.toneMap]).value as Vec;
+    const dither = probe.dither ? (current.call("bbaDither8", [fragCoord]).value as number) : 0;
     const encoded = (current.call("bbaLinearToSrgb", [toneMapped]).value as Vec).map((c) => Math.min(Math.max(c + dither, 0), 1));
     const cpu = [...encoded.map((c) => c * color.alpha * 255), color.alpha * 255];
 

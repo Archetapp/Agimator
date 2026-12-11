@@ -196,14 +196,11 @@ test("component transitions mix fills and strokes in their colorSpace; leaving i
 });
 
 test("tone mapping: PBR Neutral keeps base colors, every mapper is monotonic and bounded, EDR headroom lifts only highlights (#21)", () => {
-  // Brand fidelity: under PBR Neutral a lit base color below the compression knee comes back unchanged except the
-  // tiny black-level offset (≤ 0.04), so hue and saturation survive; AgX/ACES visibly shift it.
+  // Brand fidelity: PBR Neutral without its toe (the shading library's curve) returns a lit base color below the
+  // 0.8 compression knee unchanged, so hue and saturation survive; AgX/ACES visibly shift it.
   const brand: [number, number, number] = [0.7, 0.18, 0.06];
   const neutral = pbrNeutral(...brand);
-  const darkest = Math.min(...brand);
-  const offset = darkest < 0.08 ? darkest - 6.25 * darkest * darkest : 0.04;
-  assert.ok(offset <= 0.04);
-  close(neutral, brand.map((value) => value - offset), 1e-9, "pbrNeutral below the knee");
+  close(neutral, brand, 1e-12, "pbrNeutral below the knee");
   const hue = (rgb: readonly number[]) => oklabToOklch(...srgbToOklab(...(rgb.map(linearToSrgb) as [number, number, number])))[2];
   assert.ok(Math.abs(hue(neutral) - hue(brand)) < 3, `PBR Neutral hue ${hue(neutral)} vs ${hue(brand)}`);
   for (const mapping of TONE_MAPPINGS) {
@@ -229,14 +226,14 @@ test("tone mapping: PBR Neutral keeps base colors, every mapper is monotonic and
   }
 });
 
-test("dither: triangular noise within ±1/255 with zero mean breaks an 8-bit dark gradient's bands (#21)", () => {
+test("dither: the shading library's noise stays within ±½ LSB with zero mean and breaks an 8-bit dark gradient's bands (#21)", () => {
   let sum = 0;
   let count = 0;
   const histogram = new Map<number, number>();
   for (let y = 0; y < 64; y++) {
     for (let x = 0; x < 64; x++) {
       const value = ditherOffset(x + 0.5, y + 0.5);
-      assert.ok(Math.abs(value) <= 1 / 255 + 1e-12);
+      assert.ok(Math.abs(value) <= 0.5 / 255 + 1e-12);
       sum += value;
       count += 1;
       const bucket = Math.round(value * 255 * 4);
@@ -244,8 +241,8 @@ test("dither: triangular noise within ±1/255 with zero mean breaks an 8-bit dar
     }
   }
   assert.ok(Math.abs(sum / count) < 0.05 / 255, `mean ${(sum / count) * 255} LSB`);
-  // Triangular: the middle is denser than the ends.
-  assert.ok((histogram.get(0) ?? 0) > (histogram.get(4) ?? 0) + (histogram.get(-4) ?? 0));
+  // Spread across the whole ±½ LSB range, not clumped: every quarter-LSB bucket is used.
+  for (const bucket of [-2, -1, 0, 1, 2]) assert.ok((histogram.get(bucket) ?? 0) > 0, `bucket ${bucket / 4} LSB is empty`);
   // A dark gradient #0E1015 → #1A1E28 over 256 px quantized to 8 bits: undithered it is a staircase of ~21 px bands,
   // so a 9 px local average (roughly what the eye integrates) misses the true ramp; dithered, it tracks the ramp.
   const banding = (dither: boolean) => {

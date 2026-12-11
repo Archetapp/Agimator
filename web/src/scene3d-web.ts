@@ -4,7 +4,6 @@ import {
   type BindingSpringState,
   type ComponentPointer,
 } from "./component-bindings.js";
-import { srgbToLinear } from "./color-space.js";
 import type { ToneMapping } from "./tone-mapping.js";
 import {
   applyComponentTimeline,
@@ -940,6 +939,14 @@ void main() {
 
 // MARK: - Lights
 
+/**
+ * The `uToneMap` code for a scene's view transform (bbaToneMap in spec/shaders/scene3d-shading.glsl): 0 none,
+ * 1 pbrNeutral (also when the scene sets none), 2 agx, 3 aces2.
+ */
+export function toneMapCode(mapping: ToneMapping | undefined): number {
+  return mapping === "none" ? 0 : mapping === "agx" ? 2 : mapping === "aces2" ? 3 : 1;
+}
+
 /** Directional light slots in the canonical shader (`uLightDir[4]` / `uLightCol[4]`). */
 export const SCENE3D_MAX_DIR_LIGHTS = 4;
 
@@ -1142,6 +1149,9 @@ export interface Scene3DProbeResult {
   viewProj: number[];
   envMode: number;
   lights: { ambient: number[]; dirs: number[]; colors: number[] };
+  /** The scene's `uToneMap` view transform code (`toneMapCode`) and whether its 8-bit output dithers. */
+  toneMap: number;
+  dither: boolean;
   draws: Scene3DProbeDraw[];
   points: Scene3DProbePoint[];
   /** Level 0 of the backdrop (premultiplied linear RGBA, rows bottom-up), when the frame had transmissive glass. */
@@ -1704,6 +1714,8 @@ export class Scene3DWebRenderer {
       viewProj: Array.from(mat4Mul(proj, mat4LookAt(camPos, camLook))),
       envMode: env === "warmJewelry" ? 1 : env === "dramaticDark" ? 2 : env === "softPastel" ? 3 : 0,
       lights: { ambient: Array.from(lights.ambient), dirs: Array.from(lights.dirs), colors: Array.from(lights.colors) },
+      toneMap: toneMapCode(this.scene.toneMapping),
+      dither: this.scene.dither,
       draws,
       points: inside.map(([x, y], i) => {
         const id = Math.round(aId[i]![1]!);
@@ -2179,6 +2191,8 @@ export class Scene3DWebRenderer {
     gl.uniform3fv(this.loc("uAmbient"), lights.ambient);
     gl.uniform3fv(this.loc("uLightDir[0]"), lights.dirs);
     gl.uniform3fv(this.loc("uLightCol[0]"), lights.colors);
+    gl.uniform1f(this.loc("uToneMap"), toneMapCode(this.scene.toneMapping));
+    gl.uniform1f(this.loc("uDither"), this.scene.dither ? 1 : 0);
   }
 
   private drawSubMesh(node: Scene3DNode, sub: GLSubMesh, world: Mat4, wireframe: boolean, pose?: Scene3DEvaluatedPose): void {

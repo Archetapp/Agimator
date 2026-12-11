@@ -16,6 +16,7 @@
 //   the GL entry point's uFur. SceneKit can't blend by the shader's alpha (it scales the destination by 1 −
 //   transparency), so each fur shell draws twice: a .multiply pass (bbaFur.w = 1) that writes 1 − alpha, then an .add
 //   pass of the premultiplied color, which together give the GL passes' (ONE, ONE_MINUS_SRC_ALPHA) blend.
+//   bbaView = (view transform: 0 none, 1 pbrNeutral, 2 agx, 3 aces2; dither on 1 / off 0; unused; unused).
 #pragma arguments
 float4 bbaTint;
 float3 bbaEmissive;
@@ -27,6 +28,7 @@ float4 bbaAtten;
 float4 bbaFur;
 float bbaHasBackdrop;
 float bbaOutputMode;
+float4 bbaView;
 texture2d<float> bbaBackdrop;
 float bbaEnvMode;
 float3 bbaAmbient;
@@ -115,13 +117,13 @@ if (bbaFur.y > 0.0) {
     bbaOut.alpha *= bbaStrand.x;
   }
 }
-float3 bbaDisplay = bbaToneMap(bbaOut.color);
+float3 bbaDisplay = bbaToneMap(bbaOut.color, bbaView.x);
 float2 bbaFrag = bbaBd.screenUv / max(scn_frame.inverseResolution, float2(1e-6));
 float3 bbaEncodedFur = clamp(bbaLinearToSrgb(bbaDisplay) + float3(bbaDither8(bbaFrag)), float3(0.0), float3(1.0));
 if (bbaOutputMode > 0.5) {
   _output.color = float4(bbaDisplay * bbaOut.alpha, bbaOut.alpha);
 } else {
-  float3 bbaEncoded = clamp(bbaLinearToSrgb(bbaDisplay) + float3(bbaDither8(bbaFrag)), float3(0.0), float3(1.0));
+  float3 bbaEncoded = clamp(bbaLinearToSrgb(bbaDisplay) + float3(bbaDither8(bbaFrag) * bbaView.y), float3(0.0), float3(1.0));
   _output.color = float4(bbaSrgbToLinear(bbaEncoded * bbaOut.alpha), bbaOut.alpha);
 }
 if (bbaFur.x > 0.0 && bbaOutputMode < 0.5) {

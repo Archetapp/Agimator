@@ -14,7 +14,7 @@ extension BBARawScene3D {
         issues.append(BBAIssue(path: "scene3d.toneMapping", message: "Must be \(names)"))
       }
     }
-    var dither = false
+    var dither = true
     if let raw = root["dither"] {
       if let flag = raw.bool { dither = flag } else {
         issues.append(BBAIssue(path: "scene3d.dither", message: "Must be true or false"))

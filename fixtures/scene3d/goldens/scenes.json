@@ -7,6 +7,10 @@
     "shadingMatrix": "fixtures/scene3d/shadingMatrix.bba.json",
     "prismGlass": "fixtures/scene3d/prismGlass.bba.json",
     "materialLobes": "fixtures/scene3d/materialLobes.bba.json",
-    "furShells": "fixtures/scene3d/furShells.bba.json"
+    "furShells": "fixtures/scene3d/furShells.bba.json",
+    "toneLab": "fixtures/visual/docs/toneLab.bba.json",
+    "toneLabAgx": "fixtures/visual/docs/toneLabAgx.bba.json",
+    "toneLabAces2": "fixtures/visual/docs/toneLabAces2.bba.json",
+    "toneLabNone": "fixtures/visual/docs/toneLabNone.bba.json"
   }
 }

@@ -77,13 +77,12 @@ export interface ToneProbe {
   /** `uToneMap` code: 0 none, 1 pbrNeutral, 2 agx, 3 aces2 (see `toneMapCode`). */
   mode: number;
   rgb: [number, number, number];
-  headroom: number;
 }
 
 /**
- * Runs the GLSL `TONE_MAPPING_GLSL` on the GPU: for each probe, `linearToSrgb3(toneMap(rgb, mode, headroom) / headroom)`
- * as 8-bit RGB, plus `srgbToLinear3` of a gray ramp and `0.5 + ditherOffset · 64` at a few pixels. Callers compare
- * these with the TypeScript reference.
+ * Runs the shared shading library (spec/shaders/scene3d-shading.glsl) on the GPU in WebGL2: for each probe,
+ * `bbaLinearToSrgb(bbaToneMap(rgb, mode))` as 8-bit RGB, plus `bbaSrgbToLinear` of a gray ramp and
+ * `0.5 + bbaDither8 · 64` at a few pixels. Callers compare these with the TypeScript reference.
  */
 export async function runToneMappingProbes(
   root: string,
@@ -93,13 +92,13 @@ export async function runToneMappingProbes(
 ): Promise<{ tone: number[][]; linear: number[]; dither: number[] }> {
   const page = await webglPage(root);
   try {
+    const library = readFileSync(join(root, "spec/shaders/scene3d-shading.glsl"), "utf8");
     return await page.evaluate(
       (input) => {
-        const BBA = (window as unknown as { BBA: Record<string, any> }).BBA;
         const canvas = document.createElement("canvas");
         canvas.width = 256;
         canvas.height = 4;
-        const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true })!;
+        const gl = canvas.getContext("webgl2", { antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true })!;
         const compile = (type: number, text: string) => {
           const shader = gl.createShader(type)!;
           gl.shaderSource(shader, text);
@@ -108,24 +107,28 @@ export async function runToneMappingProbes(
           return shader;
         };
         const program = gl.createProgram()!;
-        gl.attachShader(program, compile(gl.VERTEX_SHADER, "attribute vec2 aPos; void main() { gl_Position = vec4(aPos, 0.0, 1.0); }"));
+        gl.attachShader(program, compile(gl.VERTEX_SHADER, "#version 300 es\nin vec2 aPos; void main() { gl_Position = vec4(aPos, 0.0, 1.0); }"));
         gl.attachShader(
           program,
           compile(
             gl.FRAGMENT_SHADER,
-            `precision highp float;
+            `#version 300 es
+precision highp float;
 uniform float uWhat;
 uniform vec3 uIn;
 uniform float uMode;
-uniform float uHeadroom;
-${BBA.TONE_MAPPING_GLSL}
+out vec4 fragColor;
+vec4 bbaTexLod(sampler2D tex, vec2 uv, float lod) {
+  return textureLod(tex, uv, lod);
+}
+${input.library}
 void main() {
   if (uWhat < 0.5) {
-    gl_FragColor = vec4(linearToSrgb3(toneMap(uIn, uMode, uHeadroom) / max(1.0, uHeadroom)), 1.0);
+    fragColor = vec4(bbaLinearToSrgb(bbaToneMap(uIn, uMode)), 1.0);
   } else if (uWhat < 1.5) {
-    gl_FragColor = vec4(srgbToLinear3(uIn), 1.0);
+    fragColor = vec4(bbaSrgbToLinear(uIn), 1.0);
   } else {
-    gl_FragColor = vec4(vec3(0.5 + ditherOffset(gl_FragCoord.xy) * 64.0), 1.0);
+    fragColor = vec4(vec3(0.5 + bbaDither8(gl_FragCoord.xy) * 64.0), 1.0);
   }
 }`,
           ),
@@ -155,7 +158,6 @@ void main() {
           gl.uniform1f(at("uWhat"), 0);
           gl.uniform3fv(at("uIn"), probe.rgb);
           gl.uniform1f(at("uMode"), probe.mode);
-          gl.uniform1f(at("uHeadroom"), probe.headroom);
           draw(index, 0);
         });
         input.ramp.forEach((value, index) => {
@@ -171,7 +173,7 @@ void main() {
           dither: input.ditherPixels.map(([x, y]) => read(x, y)[0]!),
         };
       },
-      { probes, ramp, ditherPixels },
+      { probes, ramp, ditherPixels, library },
     );
   } finally {
     await page.close();

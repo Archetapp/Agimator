@@ -470,11 +470,11 @@ export interface RawScene3D {
   /** Procedural studio lighting environment preset for reflections & ambiance. */
   environment?: Scene3DEnvironment;
   /**
-   * View transform (RFC-11): light in linear sRGB, then map radiance to the display with Khronos PBR Neutral, AgX,
-   * the ACES 2.0 tonescale, or a plain clip. Left out, the renderer keeps its original gamma-space look.
+   * View transform (RFC-11, spec/scene3d.md §4.1): how linear HDR light maps to the display. Khronos PBR Neutral
+   * (`pbrNeutral`, the default), AgX, the ACES 2.0 tonescale, or a plain clip (`none`).
    */
   toneMapping?: ToneMapping;
-  /** Adds ±1 LSB triangular noise before 8-bit output so dark gradients don't band. */
+  /** `false` turns off the ±½ LSB noise added before 8-bit output to keep dark gradients from banding. */
   dither?: boolean;
   /** The most EDR headroom (× SDR white) highlights may use on displays that have it; 1 (default) keeps SDR. */
   edrHeadroomMax?: number;
@@ -701,7 +701,7 @@ export interface Scene3DOrbitConfig {
 export interface Scene3D {
   scope: Record<string, number>;
   environment: Scene3DEnvironment;
-  /** The view transform; undefined keeps the legacy gamma-space shading. */
+  /** The view transform; undefined renders as `pbrNeutral`. */
   toneMapping?: ToneMapping;
   dither: boolean;
   edrHeadroomMax: number;
@@ -1930,7 +1930,7 @@ export function prepareScene3D(
     scope,
     environment: raw.environment ?? "studio",
     ...(raw.toneMapping ? { toneMapping: raw.toneMapping } : {}),
-    dither: raw.dither === true,
+    dither: raw.dither !== false,
     edrHeadroomMax: raw.edrHeadroomMax ?? 1,
     ...(backdropSlot ? { backdropSlot } : {}),
     ...(backdropComponent ? { backdropComponent } : {}),

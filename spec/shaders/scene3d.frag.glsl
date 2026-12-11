@@ -50,6 +50,9 @@ uniform vec3 uAmbient;
 uniform vec3 uLightDir[4];
 uniform vec3 uLightCol[4];
 uniform float uOutputMode;
+// The scene's view transform (bbaToneMap: 0 none, 1 pbrNeutral, 2 agx, 3 aces2) and whether 8-bit output dithers.
+uniform float uToneMap;
+uniform float uDither;
 // Probe attribute passes (Scene3DWebRenderer.probe, tools/bba/scene3d-probe.ts): uDebugMode 2..7 write the shader
 // inputs to a float target (normal, world position, normal derivatives, base color, base alpha + draw id), and
 // uProbeId is the 1-based index of the current draw.
@@ -66,7 +69,7 @@ vec4 bbaWrite(vec3 color, float alpha) {
   if (uOutputMode > 0.5) {
     return vec4(color * alpha, alpha);
   }
-  vec3 encoded = clamp(bbaLinearToSrgb(color) + vec3(bbaDither8(gl_FragCoord.xy)), vec3(0.0), vec3(1.0));
+  vec3 encoded = clamp(bbaLinearToSrgb(color) + vec3(bbaDither8(gl_FragCoord.xy) * uDither), vec3(0.0), vec3(1.0));
   return vec4(encoded * alpha, alpha);
 }
 
@@ -163,5 +166,5 @@ void main() {
       alpha *= strand.x;
     }
   }
-  fragColor = bbaWrite(bbaToneMap(color), alpha);
+  fragColor = bbaWrite(bbaToneMap(color, uToneMap), alpha);
 }

@@ -466,9 +466,9 @@ data class Scene3DShadow(
 data class RawScene3D(
     val lets: List<Pair<String, Json>>,
     val environment: String = "studio",
-    /** RFC-11 view transform; null keeps the legacy gamma-space look. */
+    /** RFC-11 view transform; null renders as `pbrNeutral`. */
     val toneMapping: String? = null,
-    val dither: Boolean = false,
+    val dither: Boolean = true,
     val edrHeadroomMax: Double = 1.0,
     val backdrop: String? = null,
     val camera: RawScene3DCamera?,
@@ -1113,7 +1113,7 @@ data class RawScene3D(
                 lets = lets,
                 environment = environment,
                 toneMapping = toneMapping?.str?.takeIf { ToneMapping.isToneMapping(it) },
-                dither = (dither as? Json.Bool)?.value == true,
+                dither = (dither as? Json.Bool)?.value != false,
                 edrHeadroomMax = edrHeadroomMax?.num?.takeIf { it in 1.0..16.0 } ?: 1.0,
                 backdrop = root["backdrop"]?.str,
                 camera = camera,
@@ -1411,9 +1411,9 @@ data class PeelingSheetMeshData(
 data class Scene3D(
     val scope: Map<String, Double>,
     val environment: String = "studio",
-    /** RFC-11 view transform (`pbrNeutral`, `agx`, `aces2`, `none`); null keeps the legacy gamma-space look. */
+    /** RFC-11 view transform (`pbrNeutral`, `agx`, `aces2`, `none`); null renders as `pbrNeutral`. */
     val toneMapping: String? = null,
-    val dither: Boolean = false,
+    val dither: Boolean = true,
     /** How far above SDR white highlights may go on an EDR display; Android renders SDR (headroom 1) whatever this says. */
     val edrHeadroomMax: Double = 1.0,
     val backdropSlot: String? = null,

@@ -891,7 +891,9 @@ final class BBAScene3DGraph {
 
     let lightUniforms = BBAScene3DLightUniforms.pack(scene3d.lights)
     for mat in Array(canonicalMaterials.values) + transmissiveMaterials + furShellMaterials.values.flatMap({ $0 }) {
-      BBAScene3DShading.bindScene(mat, lights: lightUniforms, environment: scene3d.environment)
+      BBAScene3DShading.bindScene(
+        mat, lights: lightUniforms, environment: scene3d.environment, toneMapping: scene3d.toneMapping,
+        dither: scene3d.dither)
     }
 
     for root in scene3d.nodes {

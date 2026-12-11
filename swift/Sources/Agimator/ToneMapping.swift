@@ -11,15 +11,13 @@ public enum BBAToneMapping: String, Sendable, Equatable, CaseIterable {
 }
 
 public enum BBAToneMath {
-  /// Khronos PBR Neutral, with its white point at `headroom`.
+  /// Khronos PBR Neutral without its toe (the shading library's default curve), with its white point at `headroom`.
   public static func pbrNeutral(_ r: Double, _ g: Double, _ b: Double, headroom: Double = 1) -> [Double] {
-    let startCompression = 0.8 - 0.04
+    let startCompression = 0.8
     let desaturation = 0.15
-    let x = min(r, g, b)
-    let offset = x < 0.08 ? x - 6.25 * x * x : 0.04
-    var cr = r - offset
-    var cg = g - offset
-    var cb = b - offset
+    var cr = max(0, r)
+    var cg = max(0, g)
+    var cb = max(0, b)
     let peak = max(cr, cg, cb)
     let white = max(1, headroom)
     let start = startCompression * white
@@ -146,12 +144,9 @@ public enum BBAToneMath {
     }
   }
 
-  /// Triangular-PDF dither for one 8-bit channel at pixel `(x, y)`, added to the sRGB-encoded color before output.
+  /// The shading library's bbaDither8 at pixel `(x, y)`: interleaved gradient noise in ±½ LSB of an 8-bit channel.
   public static func ditherOffset(_ x: Double, _ y: Double) -> Double {
-    func ign(_ px: Double, _ py: Double) -> Double {
-      let v = 52.9829189 * (0.06711056 * px + 0.00583715 * py).truncatingRemainder(dividingBy: 1)
-      return v - floor(v)
-    }
-    return (ign(x, y) + ign(x + 5.588238, y + 5.588238) - 1) / 255
+    func fract(_ v: Double) -> Double { v - floor(v) }
+    return (fract(52.9829189 * fract(0.06711056 * x + 0.00583715 * y)) - 0.5) / 255
   }
 }

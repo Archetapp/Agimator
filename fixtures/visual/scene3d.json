@@ -1,13 +1,13 @@
 {
-  "doc": "RFC-11 scene3d view transforms rendered by the web runtime (WebGL on SwiftShader). Goldens: fixtures/visual/web/scene3d-<name>.png. Regenerate with UPDATE_VISUAL=1 npm test.",
+  "doc": "RFC-11 scene3d view transforms rendered by the web runtime (WebGL2 on SwiftShader) through the shared shading library. `default` sets nothing, so it must match `pbrNeutral` exactly. Goldens: fixtures/visual/web/scene3d-<name>.png. Regenerate with UPDATE_VISUAL=1 npm test.",
   "width": 480,
   "height": 300,
   "cases": [
-    { "name": "legacy", "doc": "fixtures/visual/docs/toneLab.bba.json" },
+    { "name": "default", "doc": "fixtures/visual/docs/toneLab.bba.json" },
     { "name": "pbrNeutral", "doc": "fixtures/visual/docs/toneLab.bba.json", "scene": { "toneMapping": "pbrNeutral" } },
     { "name": "agx", "doc": "fixtures/visual/docs/toneLab.bba.json", "scene": { "toneMapping": "agx" } },
     { "name": "aces2", "doc": "fixtures/visual/docs/toneLab.bba.json", "scene": { "toneMapping": "aces2" } },
     { "name": "none", "doc": "fixtures/visual/docs/toneLab.bba.json", "scene": { "toneMapping": "none" } },
-    { "name": "pbrNeutralDither", "doc": "fixtures/visual/docs/toneLab.bba.json", "scene": { "toneMapping": "pbrNeutral", "dither": true } }
+    { "name": "noDither", "doc": "fixtures/visual/docs/toneLab.bba.json", "scene": { "dither": false } }
   ]
 }

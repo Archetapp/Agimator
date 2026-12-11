@@ -13,15 +13,13 @@ class ToneMapping {
   static double _log2(double x) => math.log(x) / math.ln2;
   static double _clamp(double v, double lo, double hi) => math.min(hi, math.max(lo, v));
 
-  /// Khronos PBR Neutral, with its white raised to [headroom] on HDR displays.
+  /// Khronos PBR Neutral without its toe (the shading library's default curve), with its white raised to [headroom].
   static List<double> pbrNeutral(double r, double g, double b, [double headroom = 1]) {
-    const startCompression = 0.8 - 0.04;
+    const startCompression = 0.8;
     const desaturation = 0.15;
-    final x = math.min(r, math.min(g, b));
-    final offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
-    var cr = r - offset;
-    var cg = g - offset;
-    var cb = b - offset;
+    var cr = math.max(0.0, r);
+    var cg = math.max(0.0, g);
+    var cb = math.max(0.0, b);
     final peak = math.max(cr, math.max(cg, cb));
     final white = math.max(1.0, headroom);
     final start = startCompression * white;
@@ -152,14 +150,10 @@ class ToneMapping {
     return [r, g, b].map((value) => _clamp(value, 0, white)).toList();
   }
 
-  /// A ±1/255 blue-noise offset (two interleaved-gradient-noise taps) for
-  /// pixel ([x], [y]), added before 8-bit quantization to hide banding.
+  /// The shading library's bbaDither8 at pixel ([x], [y]): interleaved
+  /// gradient noise in ±½ LSB, added before 8-bit quantization to hide banding.
   static double ditherOffset(double x, double y) {
-    double ign(double px, double py) {
-      final v = 52.9829189 * (0.06711056 * px + 0.00583715 * py).remainder(1);
-      return v - v.floorToDouble();
-    }
-
-    return (ign(x, y) + ign(x + 5.588238, y + 5.588238) - 1) / 255;
+    double fract(double v) => v - v.floorToDouble();
+    return (fract(52.9829189 * fract(0.06711056 * x + 0.00583715 * y)) - 0.5) / 255;
   }
 }

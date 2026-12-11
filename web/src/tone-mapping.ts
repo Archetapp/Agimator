@@ -1,19 +1,20 @@
 /**
- * Scene3D view transforms (RFC-11, spec scene3d §toneMapping). Shaders light in linear sRGB, then map scene-referred
- * radiance to display-referred values with one of these before sRGB encoding:
+ * Scene3D view transforms (RFC-11, spec/scene3d.md §4.1). The shading library (spec/shaders/scene3d-shading.glsl)
+ * lights in linear sRGB, scales by BBA_EXPOSURE, and maps scene-referred radiance to display-referred values with one
+ * of these before sRGB encoding:
  *
- * - `pbrNeutral`: Khronos PBR Neutral (2024). Base colors up to ~0.8 pass through unchanged (hue and saturation kept),
- *   so a 3D object shows the same brand token as the 2D UI around it; only highlights compress toward white.
+ * - `pbrNeutral` (the default): Khronos PBR Neutral without its toe. Colors up to 0.8 pass through unchanged (hue and
+ *   saturation kept), so a 3D object shows the same brand token as the 2D UI around it; only highlights compress.
  * - `agx`: Troy Sobotka's AgX with the Blender "base" look (as three.js ships it), desaturating bright primaries
  *   toward white like film.
  * - `aces2`: the ACES 2.0 tonescale on luminance, hue-preserving, with chroma traded for lightness above the peak.
  * - `none`: linear values clipped to 0…1.
  *
- * `headroom` (≥ 1) is how far above SDR white the display can go (Apple EDR); 1 on SDR displays. PBR Neutral, `aces2`
- * and `none` raise their white point to it (AgX stays SDR), so specular glints may exceed 1.0 on EDR displays while midtones stay put.
+ * `headroom` (≥ 1) is how far above SDR white the display can go (Apple EDR); 1 on SDR displays, which is all the
+ * shaders draw today. PBR Neutral, `aces2` and `none` raise their white point to it (AgX stays SDR).
  *
- * The GLSL (web/src/scene3d-web.ts), Kotlin GLSL and Metal shaders implement the same functions; this file is
- * their reference and `fixtures/color/color.expected.json` checks it.
+ * This file is the reference for the library's bbaToneMap and bbaDither8; `fixtures/color/color.expected.json` and
+ * web/test/scene3d-tonemap.test.ts check them against each other.
  */
 
 export type ToneMapping = "pbrNeutral" | "agx" | "aces2" | "none";
@@ -23,15 +24,16 @@ export function isToneMapping(value: unknown): value is ToneMapping {
   return typeof value === "string" && (TONE_MAPPINGS as readonly string[]).includes(value);
 }
 
-/** Khronos PBR Neutral, with its white point at `headroom`. */
+/**
+ * Khronos PBR Neutral without its toe (the shading library's bbaToneMapPbrNeutral(c, 0)), with its white point at
+ * `headroom`: dark values pass through unchanged instead of losing the reference curve's 4% specular-floor offset.
+ */
 export function pbrNeutral(r: number, g: number, b: number, headroom = 1): [number, number, number] {
-  const startCompression = 0.8 - 0.04;
+  const startCompression = 0.8;
   const desaturation = 0.15;
-  const x = Math.min(r, g, b);
-  const offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
-  let cr = r - offset;
-  let cg = g - offset;
-  let cb = b - offset;
+  let cr = Math.max(0, r);
+  let cg = Math.max(0, g);
+  let cb = Math.max(0, b);
   const peak = Math.max(cr, cg, cb);
   const white = Math.max(1, headroom);
   const start = startCompression * white;
@@ -159,14 +161,10 @@ export function toneMap(mapping: ToneMapping, r: number, g: number, b: number, h
 }
 
 /**
- * Triangular-PDF dither for one 8-bit channel at pixel `(x, y)`: the sum of two interleaved-gradient-noise samples
- * minus 1, times 1/255, so a dark gradient's 8-bit steps break into noise instead of bands. Shaders add it to the
- * sRGB-encoded color right before output.
+ * The 8-bit dither the shading library's bbaDither8 adds to sRGB-encoded output at pixel `(x, y)`: interleaved
+ * gradient noise in ±½ LSB, so a dark gradient's 8-bit steps break into noise instead of bands.
  */
 export function ditherOffset(x: number, y: number): number {
-  const ign = (px: number, py: number) => {
-    const v = 52.9829189 * ((0.06711056 * px + 0.00583715 * py) % 1);
-    return v - Math.floor(v);
-  };
-  return (ign(x, y) + ign(x + 5.588238, y + 5.588238) - 1) / 255;
+  const fract = (v: number) => v - Math.floor(v);
+  return (fract(52.9829189 * fract(0.06711056 * x + 0.00583715 * y)) - 0.5) / 255;
 }

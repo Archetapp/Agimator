@@ -1054,19 +1054,19 @@ export const scene3dCommands: Command[] = [
     name: "scene3d.setToneMapping",
     title: "Set 3D tone mapping",
     area: "scene3d",
-    doc: "Sets the view transform (RFC-11): pbrNeutral keeps brand colors exact, agx is filmic, aces2 is the ACES 2.0 tonescale, none clips, legacy removes it (original gamma-space look). Also turns dithering on or off and caps EDR headroom.",
+    doc: "Sets the view transform (RFC-11): pbrNeutral (the default) keeps brand colors exact, agx is filmic, aces2 is the ACES 2.0 tonescale, none clips; default removes the field. Also turns dithering on or off and caps EDR headroom.",
     args: {
       doc: docArg,
-      toneMapping: { type: "string", doc: "View transform; legacy removes the field", values: [...TONE_MAPPING_CHOICES, "legacy"], optional: true },
-      dither: { type: "boolean", doc: "Add ±1 LSB triangular noise before 8-bit output so dark gradients don't band", optional: true },
+      toneMapping: { type: "string", doc: "View transform; default removes the field (renders as pbrNeutral)", values: [...TONE_MAPPING_CHOICES, "default"], optional: true },
+      dither: { type: "boolean", doc: "Add ±½ LSB noise before 8-bit output so dark gradients don't band (on by default)", optional: true },
       edrHeadroomMax: { type: "json", doc: "Most EDR headroom (1–16 × SDR white) highlights may use, or null to clear", optional: true },
     },
     run(context, args) {
       editScene(context, args, (scene) => {
-        if (args.toneMapping === "legacy") delete scene.toneMapping;
+        if (args.toneMapping === "default") delete scene.toneMapping;
         else if (args.toneMapping !== undefined) scene.toneMapping = String(args.toneMapping);
-        if (args.dither === false) delete scene.dither;
-        else if (args.dither === true) scene.dither = true;
+        if (args.dither === true) delete scene.dither;
+        else if (args.dither === false) scene.dither = false;
         if (args.edrHeadroomMax === null) delete scene.edrHeadroomMax;
         else if (args.edrHeadroomMax !== undefined) {
           const value = Number(args.edrHeadroomMax);

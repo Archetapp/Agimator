@@ -1,4 +1,4 @@
-import Agimator
+@testable import Agimator
 import Foundation
 import ImageIO
 import XCTest
@@ -246,14 +246,14 @@ final class ColorScienceTests: XCTestCase {
   }
 
   func testScene3DToneMappingFieldsParseAndValidate() throws {
-    let legacy = try XCTUnwrap(BBADocument(json: Self.toneLabSource(nil)).scene3d)
-    XCTAssertNil(legacy.toneMapping)
-    XCTAssertFalse(legacy.dither)
-    XCTAssertEqual(legacy.edrHeadroomMax, 1)
+    let plain = try XCTUnwrap(BBADocument(json: Self.toneLabSource(nil)).scene3d)
+    XCTAssertNil(plain.toneMapping)
+    XCTAssertTrue(plain.dither, "dither is on unless the scene turns it off")
+    XCTAssertEqual(plain.edrHeadroomMax, 1)
     let mapped = try XCTUnwrap(
-      BBADocument(json: Self.toneLabSource(#""toneMapping": "agx", "dither": true, "edrHeadroomMax": 4"#)).scene3d)
+      BBADocument(json: Self.toneLabSource(#""toneMapping": "agx", "dither": false, "edrHeadroomMax": 4"#)).scene3d)
     XCTAssertEqual(mapped.toneMapping, .agx)
-    XCTAssertTrue(mapped.dither)
+    XCTAssertFalse(mapped.dither)
     XCTAssertEqual(mapped.edrHeadroomMax, 4)
     for mapping in BBAToneMapping.allCases {
       let raw = try XCTUnwrap(BBADocument(json: Self.toneLabSource(#""toneMapping": "\#(mapping.rawValue)""#)).scene3d)
@@ -274,18 +274,19 @@ final class ColorScienceTests: XCTestCase {
   }
 
   #if canImport(SceneKit)
-    /// Renders toneLab with SceneKit's offscreen `SCNRenderer` (macOS or the iOS Simulator), legacy vs each
-    /// view transform. Renders go to `AGIMATOR_VISUAL_OUT` (default `<root>/build/visual-ios`) as
-    /// `scene3d-<name>.png`.
+    /// Renders toneLab with SceneKit's offscreen `SCNRenderer` (macOS or the iOS Simulator) through the generated
+    /// shading modifier, with each view transform. Renders go to `AGIMATOR_VISUAL_OUT` (default
+    /// `<root>/build/visual-ios`) as `scene3d-<name>.png`. Cross-runtime pixel parity is the toneLab scenes in
+    /// fixtures/scene3d/goldens (Scene3DRenderParityTests); this checks what the operators do to the brand colors.
     @MainActor
     func testToneLabRendersKeepTheBrandHueUnderPbrNeutral() throws {
       let cases: [(name: String, fields: String?)] = [
-        ("legacy", nil),
+        ("default", nil),
         ("pbrNeutral", #""toneMapping": "pbrNeutral""#),
         ("agx", #""toneMapping": "agx""#),
         ("aces2", #""toneMapping": "aces2""#),
         ("none", #""toneMapping": "none""#),
-        ("pbrNeutralDither", #""toneMapping": "pbrNeutral", "dither": true"#),
+        ("noDither", #""dither": false"#),
       ]
       let env = ProcessInfo.processInfo.environment
       let out = URL(fileURLWithPath: env["AGIMATOR_VISUAL_OUT"] ?? Self.root.appendingPathComponent("build/visual-ios").path)
@@ -307,43 +308,43 @@ final class ColorScienceTests: XCTestCase {
       // The toneLab ball and cube boxes in 480×300 pixels (web/test/scene3d-tonemap.test.ts).
       let ball = (118, 125, 162, 165)
       let cube = (330, 135, 360, 165)
-      let legacy = try XCTUnwrap(renders["legacy"])
       let neutral = try XCTUnwrap(renders["pbrNeutral"])
-      let ballLegacy = Self.lch(try XCTUnwrap(legacy.mean(ball)))
       let ballNeutral = Self.lch(try XCTUnwrap(neutral.mean(ball)))
       let cubeNeutral = Self.lch(try XCTUnwrap(neutral.mean(cube)))
       let ballAgx = Self.lch(try XCTUnwrap(renders["agx"]?.mean(ball)))
       let report = [
-        "brand \(Self.describe(brand))", "ball legacy \(Self.describe(ballLegacy))",
-        "ball pbrNeutral \(Self.describe(ballNeutral))", "ball agx \(Self.describe(ballAgx))",
-        "navy \(Self.describe(navy))", "cube pbrNeutral \(Self.describe(cubeNeutral))",
+        "brand \(Self.describe(brand))", "ball pbrNeutral \(Self.describe(ballNeutral))",
+        "ball agx \(Self.describe(ballAgx))", "navy \(Self.describe(navy))",
+        "cube pbrNeutral \(Self.describe(cubeNeutral))",
       ].joined(separator: "; ")
       print("toneLab brand fidelity: \(report)")
       try report.write(to: out.appendingPathComponent("scene3d-brand-fidelity.txt"), atomically: true, encoding: .utf8)
 
-      XCTAssertLessThan(Self.hueGap(ballNeutral[2], brand[2]), 6, "PBR Neutral ball hue: \(report)")
-      XCTAssertGreaterThan(
-        Self.hueGap(ballLegacy[2], brand[2]), Self.hueGap(ballNeutral[2], brand[2]) + 3,
-        "the legacy shading drifts the ball's hue further: \(report)")
-      XCTAssertLessThan(Self.hueGap(cubeNeutral[2], navy[2]), 6, "PBR Neutral cube hue: \(report)")
-      XCTAssertGreaterThan(legacy.difference(neutral), 0.01, "pbrNeutral must change the render")
-      XCTAssertLessThan(ballAgx[1], ballNeutral[1], "AgX desaturates the lit ball: \(report)")
-      let dithered = try XCTUnwrap(renders["pbrNeutralDither"])
-      let ditherChange = neutral.difference(dithered)
+      XCTAssertLessThan(Self.hueGap(ballNeutral[2], brand[2]), 4, "PBR Neutral ball hue: \(report)")
+      XCTAssertLessThan(Self.hueGap(cubeNeutral[2], navy[2]), 4, "PBR Neutral cube hue: \(report)")
+      XCTAssertLessThan(ballAgx[1], ballNeutral[1] * 0.75, "AgX desaturates the lit ball: \(report)")
+      XCTAssertEqual(try XCTUnwrap(renders["default"]).difference(neutral), 0, "no toneMapping renders as pbrNeutral")
+      for name in ["agx", "aces2", "none"] {
+        XCTAssertGreaterThan(try XCTUnwrap(renders[name]).difference(neutral), 0.001, "\(name) changes the render (only highlights, for none)")
+      }
+      let plain = try XCTUnwrap(renders["noDither"])
+      let ditherChange = neutral.difference(plain)
       XCTAssertGreaterThan(ditherChange, 0, "dither adds noise")
-      XCTAssertLessThan(ditherChange, 2.0 / 255, "dither stays within about 1 LSB")
+      XCTAssertLessThan(ditherChange, 1.0 / 255, "dither stays within ½ LSB on average")
       for (name, pixels) in renders {
         XCTAssertGreaterThan(pixels.coverage, 0.15, "\(name) draws the whole scene")
       }
     }
 
     @MainActor
-    func testScenesWithoutAViewTransformKeepTheirMaterialsUntouched() throws {
+    func testScenesWithoutAViewTransformRenderAsPbrNeutral() throws {
       let scene = try BBAScene3DEvaluator.prepare(BBADocument(json: Self.toneLabSource(nil)))
-      let mapped = try BBAScene3DEvaluator.prepare(BBADocument(json: Self.toneLabSource(#""toneMapping": "aces2""#)))
       XCTAssertNil(scene.toneMapping)
-      XCTAssertEqual(mapped.toneMapping, .aces2)
-      XCTAssertFalse(scene.dither)
+      XCTAssertTrue(scene.dither)
+      XCTAssertEqual(BBAScene3DShading.toneMapCode(nil), BBAScene3DShading.toneMapCode(.pbrNeutral))
+      XCTAssertEqual(
+        BBAToneMapping.allCases.map { BBAScene3DShading.toneMapCode($0) }, [1, 2, 3, 0],
+        "codes match web toneMapCode (pbrNeutral, agx, aces2, none)")
     }
 
     struct Pixels {

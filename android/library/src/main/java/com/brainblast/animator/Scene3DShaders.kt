@@ -159,6 +159,9 @@ uniform vec3 uAmbient;
 uniform vec3 uLightDir[4];
 uniform vec3 uLightCol[4];
 uniform float uOutputMode;
+// The scene's view transform (bbaToneMap: 0 none, 1 pbrNeutral, 2 agx, 3 aces2) and whether 8-bit output dithers.
+uniform float uToneMap;
+uniform float uDither;
 // Probe attribute passes (Scene3DWebRenderer.probe, tools/bba/scene3d-probe.ts): uDebugMode 2..7 write the shader
 // inputs to a float target (normal, world position, normal derivatives, base color, base alpha + draw id), and
 // uProbeId is the 1-based index of the current draw.
@@ -184,17 +187,19 @@ vec4 bbaTexLod(sampler2D tex, vec2 uv, float lod) {
 //
 // Color model: physically linear light. Every color input is uploaded decoded from sRGB to linear (material,
 // emissive, attenuation, and each light's color, which is then scaled by its linear intensity); base color textures
-// are sRGB textures the GPU decodes. All terms add in linear HDR, scaled by BBA_EXPOSURE, the Khronos PBR Neutral
-// tone mapper maps the sum to display-referred linear [0, 1], and the entry point sRGB-encodes (with a ±½ LSB
-// dither) when it writes an 8-bit target.
+// are sRGB textures the GPU decodes. All terms add in linear HDR, scaled by BBA_EXPOSURE, the scene's view transform
+// (bbaToneMap: Khronos PBR Neutral unless the scene picks agx, aces2 or none) maps the sum to display-referred linear
+// [0, 1], and the entry point sRGB-encodes (with a ±½ LSB dither unless the scene turns it off) when it writes an
+// 8-bit target.
 
 const float BBA_PI = 3.14159265;
 
 // Look tunables, named so tools/bba/scene3d-sweep.ts can vary them (npm run scene3d:sweep -- --set NAME=a,b,c).
 // Scales the linear HDR result before tone mapping.
 const float BBA_EXPOSURE = 1.5;
-// Tone mapper (bbaToneMap): 0 = per-channel highlight shoulder, 1 = Khronos PBR Neutral, 2 = PBR Neutral's
-// highlight compression without its toe (dark colors pass through unchanged).
+// The curve of the default view transform (scene3d toneMapping "pbrNeutral", or none set): 0 = per-channel highlight
+// shoulder, 1 = Khronos PBR Neutral, 2 = PBR Neutral's highlight compression without its toe (dark colors pass
+// through unchanged). The "agx", "aces2" and "none" view transforms ignore it.
 const float BBA_TONE_MAP = 2.0;
 // Scales the studio environment's reflections (base and clearcoat).
 const float BBA_ENV_STRENGTH = 0.4;
@@ -318,8 +323,84 @@ vec3 bbaToneMapShoulder(vec3 c) {
   return bbaSrgbToLinear(clamp(soft, vec3(0.0), vec3(1.0)));
 }
 
-// Maps linear HDR to display-referred linear [0, 1] with the tone mapper BBA_TONE_MAP selects.
-vec3 bbaToneMap(vec3 c) {
+// AgX (Troy Sobotka, Blender 4 "base" look, as three.js ships it): linear sRGB → Rec.2020, inset, log2 encode,
+// 6th-order sigmoid fit, outset, gamma 2.2 decode, back to linear sRGB. Desaturates bright primaries like film.
+vec3 bbaAgxContrast(vec3 x) {
+  vec3 x2 = x * x;
+  vec3 x4 = x2 * x2;
+  return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - vec3(0.00232);
+}
+
+vec3 bbaToneMapAgx(vec3 c) {
+  mat3 toRec2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.0880), vec3(0.0433, 0.0113, 0.8956));
+  mat3 fromRec2020 = mat3(vec3(1.6605, -0.1246, -0.0182), vec3(-0.5876, 1.1329, -0.1006), vec3(-0.0728, -0.0083, 1.1187));
+  mat3 inset = mat3(
+    vec3(0.856627153315983, 0.137318972929847, 0.11189821299995),
+    vec3(0.0951212405381588, 0.761241990602591, 0.0767994186031903),
+    vec3(0.0482516061458583, 0.101439036467562, 0.811302368396859));
+  mat3 outset = mat3(
+    vec3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826),
+    vec3(-0.11060664309660323, 1.157823702216272, -0.11060664309660294),
+    vec3(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405));
+  vec3 x = inset * (toRec2020 * c);
+  x = clamp((log2(max(x, vec3(1e-10))) + vec3(12.47393)) / (4.026069 + 12.47393), vec3(0.0), vec3(1.0));
+  x = outset * bbaAgxContrast(x);
+  x = pow(max(x, vec3(0.0)), vec3(2.2));
+  return clamp(fromRec2020 * x, vec3(0.0), vec3(1.0));
+}
+
+// The ACES 2.0 tonescale (Daniele curve) for a display whose peak is headroom × SDR white (100 nits): scene 0.18 maps
+// to 10 nits at SDR. Returns display light where 1.0 is SDR white.
+float bbaAces2Tonescale(float x, float headroom) {
+  float peak = 100.0 * max(1.0, headroom);
+  float rHit = 128.0 + 768.0 * (log(peak / 100.0) / log(100.0));
+  float m0 = peak / 100.0;
+  float m1 = 0.5 * (m0 + sqrt(m0 * (m0 + 0.16)));
+  float u = pow((rHit / m1) / (rHit / m1 + 1.0), 1.15);
+  float m = m1 / u;
+  float ct = 0.10013 * (1.0 + log2(peak / 100.0) * 0.14);
+  float gip = 0.5 * (ct + sqrt(ct * (ct + 0.16)));
+  float ratio = pow(gip / m, 1.0 / 1.15);
+  float gipp2 = -(m1 * ratio) / (ratio - 1.0);
+  float w2 = 0.18 / gipp2;
+  float s2 = w2 * m1;
+  float u2 = pow((rHit / m1) / (rHit / m1 + w2), 1.15);
+  float m2 = m1 / u2;
+  float xs = max(0.0, x);
+  float f = m2 * pow(xs / (xs + s2), 1.15);
+  return max(0.0, f * f / (f + 0.04));
+}
+
+// "aces2": the ACES 2.0 tonescale on luminance with hue kept; colors brighter than the peak lose chroma toward their
+// own gray until they fit (ACES 2.0's intent without its JMh appearance model).
+vec3 bbaToneMapAces2(vec3 c, float headroom) {
+  float peak = max(1.0, headroom);
+  vec3 color = max(c, vec3(0.0));
+  float y = dot(color, vec3(0.2126, 0.7152, 0.0722));
+  if (y <= 0.0) {
+    return vec3(0.0);
+  }
+  float yt = min(peak, bbaAces2Tonescale(y, headroom));
+  vec3 outColor = color * (yt / y);
+  float top = max(outColor.r, max(outColor.g, outColor.b));
+  if (top > peak && top > yt) {
+    outColor = mix(outColor, vec3(yt), (top - peak) / (top - yt));
+  }
+  return clamp(outColor, vec3(0.0), vec3(peak));
+}
+
+// Maps linear HDR to display-referred linear [0, 1] with the scene's view transform (scene3d toneMapping, set by the
+// entry point): 0 none (clip), 1 pbrNeutral (the curve BBA_TONE_MAP selects), 2 agx, 3 aces2.
+vec3 bbaToneMap(vec3 c, float viewTransform) {
+  if (viewTransform > 2.5) {
+    return bbaToneMapAces2(c, 1.0);
+  }
+  if (viewTransform > 1.5) {
+    return bbaToneMapAgx(c);
+  }
+  if (viewTransform < 0.5) {
+    return clamp(c, vec3(0.0), vec3(1.0));
+  }
   if (BBA_TONE_MAP > 1.5) {
     return bbaToneMapPbrNeutral(c, 0.0);
   }
@@ -329,7 +410,8 @@ vec3 bbaToneMap(vec3 c) {
   return bbaToneMapShoulder(c);
 }
 
-// Interleaved gradient noise in [-0.5, 0.5] LSB of an 8-bit target, added to sRGB-encoded output to break up banding.
+// Interleaved gradient noise in [-0.5, 0.5] LSB of an 8-bit target, added to sRGB-encoded output to break up banding
+// (unless the scene sets dither: false).
 float bbaDither8(vec2 fragCoord) {
   float n = fract(52.9829189 * fract(dot(fragCoord, vec2(0.06711056, 0.00583715))));
   return (n - 0.5) / 255.0;
@@ -750,7 +832,7 @@ vec4 bbaWrite(vec3 color, float alpha) {
   if (uOutputMode > 0.5) {
     return vec4(color * alpha, alpha);
   }
-  vec3 encoded = clamp(bbaLinearToSrgb(color) + vec3(bbaDither8(gl_FragCoord.xy)), vec3(0.0), vec3(1.0));
+  vec3 encoded = clamp(bbaLinearToSrgb(color) + vec3(bbaDither8(gl_FragCoord.xy) * uDither), vec3(0.0), vec3(1.0));
   return vec4(encoded * alpha, alpha);
 }
 
@@ -847,7 +929,7 @@ void main() {
       alpha *= strand.x;
     }
   }
-  fragColor = bbaWrite(bbaToneMap(color), alpha);
+  fragColor = bbaWrite(bbaToneMap(color, uToneMap), alpha);
 }
 """
 }

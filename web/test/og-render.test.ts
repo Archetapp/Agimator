@@ -208,7 +208,7 @@ test("share previews draw liquid goo (blendRadius) as one evenodd silhouette and
   }
 });
 
-test("share previews tone-map scene3d like the live renderer: PBR Neutral keeps the brand hue the legacy look shifts (#21)", async () => {
+test("share previews tone-map scene3d like the live renderer: PBR Neutral, also the default, keeps the brand hue (#21)", async () => {
   const { decodePng } = await import("../../tools/bba/png.js");
   const { oklabToOklch, srgbToOklab } = await import("../../web/src/color-space.js");
   const raw = JSON.parse(readFileSync(join(ROOT, "fixtures/visual/docs/toneLab.bba.json"), "utf8")) as JsonObject;
@@ -231,7 +231,7 @@ test("share previews tone-map scene3d like the live renderer: PBR Neutral keeps 
   const brand = oklabToOklch(...srgbToOklab(0xfa / 255, 0x6b / 255, 0x36 / 255))[2];
   const gap = (h: number) => Math.abs(((h - brand + 540) % 360) - 180);
   const neutral = gap(ballHue({ toneMapping: "pbrNeutral" }));
-  const legacy = gap(ballHue({}));
   assert.ok(neutral < 6, `PBR Neutral preview hue is ${neutral.toFixed(1)}° from the brand`);
-  assert.ok(legacy > neutral + 4, `legacy preview hue gap ${legacy.toFixed(1)}° vs PBR Neutral ${neutral.toFixed(1)}°`);
+  assert.equal(gap(ballHue({})), neutral, "a scene without toneMapping previews as pbrNeutral");
+  assert.ok(gap(ballHue({ toneMapping: "agx" })) !== neutral, "agx changes the preview");
 });

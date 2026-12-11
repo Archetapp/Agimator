@@ -8,55 +8,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * RFC-11 scene3d view transforms on Android: the GLSL is web's text, both fragment shaders carry the uniforms and the
- * linear-light branch, and `toneMapping`/`dither`/`edrHeadroomMax` parse and validate like web.
+ * RFC-11 scene3d view transforms on Android: the generated shader (Scene3DShaders, from spec/shaders) takes the
+ * scene's view transform and dither switch as uniforms, the codes match web `toneMapCode`, and
+ * `toneMapping`/`dither`/`edrHeadroomMax` parse and validate like web.
  *
- * No render check: Robolectric's GLES20 is a no-op shadow with no GL context, so the toneLab cases in
- * fixtures/visual/scene3d.json can't be drawn in a unit test.
+ * The pixels are checked by the toneLab scenes in fixtures/scene3d/goldens (Scene3DGoldenRenderTest on a device and
+ * web/test/scene3d-goldens.test.ts): Robolectric's GLES20 is a no-op shadow with no GL context.
  */
 class Scene3DToneMappingTest {
     private val root = File(System.getProperty("bba.root") ?: "../..")
 
     @Test
-    fun glslMatchesWebTemplateExactly() {
-        val web = File(root, "web/src/scene3d-web.ts").readText()
-        val marker = "export const TONE_MAPPING_GLSL = `"
-        val start = web.indexOf(marker)
-        assertTrue("TONE_MAPPING_GLSL not found in web/src/scene3d-web.ts", start >= 0)
-        val body = web.substring(start + marker.length, web.indexOf('`', start + marker.length))
-        assertEquals(body, ToneMappingGlsl.TEXT)
-    }
-
-    @Test
-    fun fragmentShadersCarryUniformsAndLinearBranch() {
-        for ((name, source) in listOf("fast" to Scene3DGLSurfaceView.FAST_FRAG_SRC, "glass" to Scene3DGLSurfaceView.GLASS_FRAG_SRC)) {
-            for (uniform in listOf("uniform float uToneMap;", "uniform float uHeadroom;", "uniform float uDither;")) {
-                assertTrue("$name: $uniform", source.contains(uniform))
-            }
-            assertTrue("$name includes the tone-mapping GLSL", source.contains(ToneMappingGlsl.TEXT))
-            assertTrue("$name declares uniforms before the GLSL uses them", source.indexOf("uniform float uToneMap;") < source.indexOf(ToneMappingGlsl.TEXT))
-            assertTrue("$name decodes the base color", Regex("uToneMap > -0\\.5[^;]*srgbToLinear3\\((uColor|base)\\.rgb\\)").containsMatchIn(source))
-            assertTrue("$name tone maps then encodes", source.contains("linearToSrgb3(toneMap(lit, uToneMap, uHeadroom))"))
-            assertTrue("$name keeps the legacy shoulder", source.contains(": lit / (vec3(1.0) + max(lit - vec3(0.84), vec3(0.0)) * 0.65);"))
-            assertTrue("$name dithers", source.contains("if (uDither > 0.5) soft += vec3(ditherOffset(gl_FragCoord.xy));"))
-            assertEquals("$name: one main", 1, Regex("void main\\(\\)").findAll(source).count())
+    fun generatedShaderTakesTheViewTransformAndDither() {
+        val frag = Scene3DShaders.FRAG
+        for (text in listOf(
+            "uniform float uToneMap;",
+            "uniform float uDither;",
+            "bbaToneMap(shaded.color, uToneMap)",
+            "bbaDither8(gl_FragCoord.xy) * uDither",
+            "vec3 bbaToneMapAgx(vec3 c)",
+            "vec3 bbaToneMapAces2(vec3 c, float headroom)",
+        )) {
+            assertTrue("Scene3DShaders.FRAG has $text", frag.contains(text))
         }
-        // Transmission samples are display-encoded and decoded in a linear scene.
-        assertTrue(Scene3DGLSurfaceView.GLASS_FRAG_SRC.contains("if (uToneMap > -0.5) bg.rgb = srgbToLinear3(bg.rgb);"))
-        // The fast (mediump) shader evaluates the tone mappers at high precision where available, then goes back.
-        val fast = Scene3DGLSurfaceView.FAST_FRAG_SRC
-        assertTrue(fast.indexOf("precision highp float;") < fast.indexOf(ToneMappingGlsl.TEXT))
-        assertTrue(fast.lastIndexOf("precision mediump float;") > fast.indexOf(ToneMappingGlsl.TEXT))
     }
 
     @Test
     fun toneMapCodesMatchWeb() {
-        assertEquals(-1f, ToneMappingGlsl.toneMapCode(null))
-        assertEquals(0f, ToneMappingGlsl.toneMapCode("none"))
-        assertEquals(1f, ToneMappingGlsl.toneMapCode("pbrNeutral"))
-        assertEquals(2f, ToneMappingGlsl.toneMapCode("agx"))
-        assertEquals(3f, ToneMappingGlsl.toneMapCode("aces2"))
-        assertEquals(1f, ToneMappingGlsl.HEADROOM)
+        assertEquals(1f, scene3dToneMapCode(null))
+        assertEquals(0f, scene3dToneMapCode("none"))
+        assertEquals(1f, scene3dToneMapCode("pbrNeutral"))
+        assertEquals(2f, scene3dToneMapCode("agx"))
+        assertEquals(3f, scene3dToneMapCode("aces2"))
     }
 
     private fun toneLab(edit: (String) -> String = { it }): String = edit(File(root, "fixtures/visual/docs/toneLab.bba.json").readText())
@@ -72,14 +55,14 @@ class Scene3DToneMappingTest {
 
     @Test
     fun parsesToneMappingFields() {
-        val legacy = Scene3DEvaluator.prepare(Document.load(toneLab()))
-        assertNull(legacy.toneMapping)
-        assertFalse(legacy.dither)
-        assertEquals(1.0, legacy.edrHeadroomMax, 0.0)
+        val plain = Scene3DEvaluator.prepare(Document.load(toneLab()))
+        assertNull(plain.toneMapping)
+        assertTrue("dither is on unless the scene turns it off", plain.dither)
+        assertEquals(1.0, plain.edrHeadroomMax, 0.0)
         for (mapping in ToneMapping.TONE_MAPPINGS) {
-            val scene = Scene3DEvaluator.prepare(Document.load(withScene("\"toneMapping\": \"$mapping\", \"dither\": true, \"edrHeadroomMax\": 4")))
+            val scene = Scene3DEvaluator.prepare(Document.load(withScene("\"toneMapping\": \"$mapping\", \"dither\": false, \"edrHeadroomMax\": 4")))
             assertEquals(mapping, scene.toneMapping)
-            assertTrue(scene.dither)
+            assertFalse(scene.dither)
             assertEquals(4.0, scene.edrHeadroomMax, 0.0)
         }
     }
@@ -92,17 +75,5 @@ class Scene3DToneMappingTest {
         assertEquals(listOf("scene3d.edrHeadroomMax"), issues(withScene("\"edrHeadroomMax\": 17")).map { it.path })
         assertEquals(listOf("scene3d.edrHeadroomMax"), issues(withScene("\"edrHeadroomMax\": \"4\"")).map { it.path })
         assertTrue(issues(withScene("\"edrHeadroomMax\": 16")).isEmpty())
-    }
-
-    @Test
-    fun lightsAndEmissiveAreLinearOnlyWhenToneMapped() {
-        val legacy = Scene3DEvaluator.prepare(Document.load(toneLab()))
-        val mapped = Scene3DEvaluator.prepare(Document.load(withScene("\"toneMapping\": \"pbrNeutral\"")))
-        val glow = mapped.materials["glow"]!!.emissive
-        assertEquals(glow, ToneMappingGlsl.lightColor(legacy, glow))
-        val linear = ToneMappingGlsl.lightColor(mapped, glow)!!
-        (0..2).forEach { assertEquals(ColorSpaces.srgbToLinear(glow[it]), linear[it], 1e-12) }
-        if (glow.size > 3) assertEquals(glow[3], linear[3], 0.0)
-        assertNull(ToneMappingGlsl.lightColor(mapped, null))
     }
 }

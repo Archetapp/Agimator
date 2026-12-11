@@ -113,6 +113,7 @@ tasks.withType<Test>().configureEach {
 /** Copies the shared fixtures, animations and theme into assets/bba/ for the Scene3D golden instrumentation test. */
 abstract class SyncBbaGoldenAssets @Inject constructor(private val fs: FileSystemOperations) : DefaultTask() {
     @get:InputFiles abstract val fixtures: ConfigurableFileCollection
+    @get:InputFiles abstract val visualDocs: ConfigurableFileCollection
     @get:InputFiles abstract val animations: ConfigurableFileCollection
     @get:InputFiles abstract val theme: ConfigurableFileCollection
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
@@ -121,6 +122,7 @@ abstract class SyncBbaGoldenAssets @Inject constructor(private val fs: FileSyste
     fun sync() {
         fs.sync {
             from(fixtures) { into("bba/fixtures/scene3d") }
+            from(visualDocs) { into("bba/fixtures/visual/docs") }
             from(animations) { into("bba/animations") }
             from(theme) { into("bba/theme") }
             into(outputDir)
@@ -130,6 +132,8 @@ abstract class SyncBbaGoldenAssets @Inject constructor(private val fs: FileSyste
 
 val syncGoldenAssets = tasks.register<SyncBbaGoldenAssets>("syncBbaGoldenAssets") {
     fixtures.from(rootDir.resolve("../fixtures/scene3d"))
+    // The toneLab golden scenes (fixtures/scene3d/goldens/scenes.json) live with the other visual fixtures.
+    visualDocs.from(rootDir.resolve("../fixtures/visual/docs"))
     animations.from(rootDir.resolve("../animations"))
     theme.from(rootDir.resolve("../theme"))
 }

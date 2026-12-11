@@ -179,6 +179,7 @@ internal class Scene3DGLSurfaceView(
         private var uDispersion = -1; private var uAttenColor = -1; private var uAttenDist = -1
         private var uTransTex = -1; private var uHasTransTex = -1; private var uResolution = -1
         private var uEnvMode = -1; private var uOutputMode = -1
+        private var uToneMap = -1; private var uDither = -1
         private var uAmbient = -1; private var uLightDir = -1; private var uLightCol = -1
 
         private var transmissionFbo = 0
@@ -201,6 +202,9 @@ internal class Scene3DGLSurfaceView(
         // Pre-computed static light arrays
         private var lights = scene3dLightUniforms(emptyList())
         private var envIdx: Float = 0f
+        // The scene's view transform (scene3dToneMapCode) and dither switch, set with the scene's resources.
+        private var toneMapIdx = 1f
+        private var ditherIdx = 1f
 
         // Pre-allocated scratch buffers (zero GC per frame)
         private val camArr = FloatArray(3)
@@ -258,6 +262,7 @@ internal class Scene3DGLSurfaceView(
             uDispersion = u("uDispersion"); uAttenColor = u("uAttenuationColor"); uAttenDist = u("uAttenuationDistance")
             uTransTex = u("uTransmissionTex"); uHasTransTex = u("uHasTransmissionTex"); uResolution = u("uResolution")
             uEnvMode = u("uEnvMode"); uOutputMode = u("uOutputMode")
+            uToneMap = u("uToneMap"); uDither = u("uDither")
             uAmbient = u("uAmbient"); uLightDir = u("uLightDir[0]"); uLightCol = u("uLightCol[0]")
 
             val currentScene = sceneProvider()
@@ -348,7 +353,7 @@ internal class Scene3DGLSurfaceView(
                 "softPastel" -> 3f
                 else -> 0f
             }
-            toneMapIdx = ToneMappingGlsl.toneMapCode(currentScene.toneMapping)
+            toneMapIdx = scene3dToneMapCode(currentScene.toneMapping)
             ditherIdx = if (currentScene.dither) 1f else 0f
             precomputeLights(currentScene)
             buildMeshes(currentScene, currentScene.nodes, pose)
@@ -821,6 +826,8 @@ internal class Scene3DGLSurfaceView(
             GLES20.glUniform3fv(uCamPos, 1, camArr, 0)
             GLES20.glUniform1f(uOutputMode, outputMode)
             GLES20.glUniform1f(uEnvMode, envIdx)
+            GLES20.glUniform1f(uToneMap, toneMapIdx)
+            GLES20.glUniform1f(uDither, ditherIdx)
             GLES20.glUniform1f(uDebugMode, 0f)
             GLES20.glUniform1f(uUnlit, 0f)
             GLES20.glUniform1f(uHasTex, 0f)
@@ -1105,6 +1112,17 @@ internal class Scene3DGLSurfaceView(
 }
 
 private const val TAG = "Scene3DGLView"
+
+/**
+ * The `uToneMap` code for a scene's view transform (bbaToneMap in spec/shaders/scene3d-shading.glsl), as web
+ * `toneMapCode`: 0 none, 1 pbrNeutral (also when the scene sets none), 2 agx, 3 aces2.
+ */
+internal fun scene3dToneMapCode(mapping: String?): Float = when (mapping) {
+    "none" -> 0f
+    "agx" -> 2f
+    "aces2" -> 3f
+    else -> 1f
+}
 
 /** Directional light slots in the canonical shader (`uLightDir[4]` / `uLightCol[4]`). */
 internal const val SCENE3D_MAX_DIR_LIGHTS = 4

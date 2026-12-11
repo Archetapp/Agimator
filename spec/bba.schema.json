@@ -1505,11 +1505,11 @@
             "aces2",
             "none"
           ],
-          "description": "View transform (RFC-11). Shading switches to linear sRGB and maps radiance with Khronos PBR Neutral (brand colors exact), AgX, the ACES 2.0 tonescale, or a clip. Omit for the legacy gamma-space look."
+          "description": "View transform (RFC-11): how linear light maps to the display. Khronos PBR Neutral (brand colors exact; the default), AgX, the ACES 2.0 tonescale, or a clip."
         },
         "dither": {
           "type": "boolean",
-          "description": "Adds ±1 LSB triangular noise before 8-bit output so dark gradients don't band."
+          "description": "false turns off the ±½ LSB noise added before 8-bit output to keep dark gradients from banding (on by default)."
         },
         "edrHeadroomMax": {
           "type": "number",

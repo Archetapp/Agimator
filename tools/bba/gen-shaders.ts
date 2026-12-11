@@ -204,7 +204,7 @@ fragment float4 bbaCheck(texture2d<float> backdrop [[texture(0)]], float4 pos [[
   l.dir2 = l.dir0; l.col2 = l.col0; l.dir3 = l.dir0; l.col3 = l.col0; l.envMode = 0.0;
   BbaBackdrop b; b.viewProj = float4x4(1.0); b.screenUv = pos.xy; b.invResolution = float2(0.001); b.clipFlipY = -1.0; b.available = 1.0;
   BbaShaded o = bbaShade(m, s, l, b, backdrop);
-  return float4(bbaLinearToSrgb(bbaToneMap(o.color)) + float3(bbaDither8(pos.xy)), o.alpha);
+  return float4(bbaLinearToSrgb(bbaToneMap(o.color, 1.0)) + float3(bbaDither8(pos.xy)), o.alpha);
 }
 `,
     );

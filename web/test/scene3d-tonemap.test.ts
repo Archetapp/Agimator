@@ -71,32 +71,28 @@ for (const item of suite.cases) {
   });
 }
 
-test("GLSL tone mappers, sRGB decode and dither on the GPU match the TypeScript reference within 1 LSB (#21)", { skip }, async () => {
+test("the shading library's view transforms, sRGB decode and dither on the GPU match the TypeScript reference within 1 LSB (#21)", { skip }, async () => {
   const inputs: Array<[number, number, number]> = [
     [0, 0, 0], [0.18, 0.18, 0.18], [0.5, 0.3, 0.1], [0.9, 0.2, 0.05], [0.75, 0.75, 0.75], [2, 2, 2], [4, 0.1, 0.1],
     [0.2, 0.4, 8], [16, 16, 16], [0.02, 0.6, 0.3], [1.2, 0.9, 0.3], [0.004, 0.002, 0.001],
   ];
-  const probes: ToneProbe[] = [];
-  for (const mapping of TONE_MAPPINGS) {
-    for (const rgb of inputs) probes.push({ mode: toneMapCode(mapping), rgb, headroom: 1 });
-    if (mapping !== "agx") for (const rgb of [[3, 3, 3], [0.5, 0.3, 0.1], [12, 4, 1]] as Array<[number, number, number]>) probes.push({ mode: toneMapCode(mapping), rgb, headroom: 2.5 });
-  }
+  const probes: ToneProbe[] = TONE_MAPPINGS.flatMap((mapping) => inputs.map((rgb) => ({ mode: toneMapCode(mapping), rgb })));
   const ramp = Array.from({ length: 64 }, (_, index) => index / 63);
   const ditherPixels: Array<[number, number]> = Array.from({ length: 40 }, (_, index) => [index * 6 + 1, 2 + (index % 2)]);
   const gpu = await runToneMappingProbes(ROOT, probes, ramp, ditherPixels);
   probes.forEach((probe, index) => {
     const mapping = TONE_MAPPINGS.find((name) => toneMapCode(name) === probe.mode)!;
-    const white = Math.max(1, probe.headroom);
-    const expected = toneMap(mapping, ...probe.rgb, probe.headroom).map((value) => linearToSrgb(value / white) * 255);
+    const expected = toneMap(mapping, ...probe.rgb).map((value) => linearToSrgb(value) * 255);
     gpu.tone[index]!.forEach((channel, c) => {
-      assert.ok(Math.abs(channel - expected[c]!) <= 1.01, `${mapping} ${probe.rgb} h${probe.headroom} [${c}]: GPU ${channel} vs ${expected[c]!.toFixed(2)}`);
+      assert.ok(Math.abs(channel - expected[c]!) <= 1.01, `${mapping} ${probe.rgb} [${c}]: GPU ${channel} vs ${expected[c]!.toFixed(2)}`);
     });
   });
-  ramp.forEach((value, index) => assert.ok(Math.abs(gpu.linear[index]! - srgbToLinear(value) * 255) <= 1.01, `srgbToLinear3(${value})`));
+  ramp.forEach((value, index) => assert.ok(Math.abs(gpu.linear[index]! - srgbToLinear(value) * 255) <= 1.01, `bbaSrgbToLinear(${value})`));
   ditherPixels.forEach(([x, y], index) => {
     const expected = (0.5 + ditherOffset(x + 0.5, y + 0.5) * 64) * 255;
     assert.ok(Math.abs(gpu.dither[index]! - expected) <= 1.51, `dither at ${x},${y}: GPU ${gpu.dither[index]} vs ${expected.toFixed(2)}`);
   });
+  assert.equal(toneMapCode(undefined), toneMapCode("pbrNeutral"), "no toneMapping renders as pbrNeutral");
 });
 
 // The toneLab ball (brand orange #FA6B36) and cube (navy #1A2D6B), in 480×300 pixels.
@@ -105,17 +101,14 @@ const CUBE: [number, number, number, number] = [330, 135, 360, 165];
 const BRAND = [0xfa / 255, 0x6b / 255, 0x36 / 255];
 const NAVY = [0x1a / 255, 0x2d / 255, 0x6b / 255];
 
-test("brand fidelity: PBR Neutral keeps the brand hue on the lit ball and cube; the legacy shading and AgX drift (#21)", { skip }, async () => {
+test("brand fidelity: PBR Neutral keeps the brand hue on the lit ball and cube; AgX desaturates (#21)", { skip }, async () => {
   const neutral = await rendered("pbrNeutral");
-  const legacy = await rendered("legacy");
   const agx = await rendered("agx");
   const ballNeutral = lch(meanColor(neutral, BALL));
-  const ballLegacy = lch(meanColor(legacy, BALL));
   const ballAgx = lch(meanColor(agx, BALL));
   const brand = lch(BRAND);
   assert.ok(hueGap(ballNeutral[2], brand[2]) < 4, `PBR Neutral ball hue ${ballNeutral[2].toFixed(1)}° vs brand ${brand[2].toFixed(1)}°`);
   assert.ok(ballNeutral[1] > brand[1] * 0.85, `PBR Neutral keeps chroma: ${ballNeutral[1].toFixed(3)} vs ${brand[1].toFixed(3)}`);
-  assert.ok(hueGap(ballLegacy[2], brand[2]) > 10, `the legacy gamma-space shading shifts the ball's hue (${ballLegacy[2].toFixed(1)}°)`);
   assert.ok(ballAgx[1] < ballNeutral[1] * 0.75, `AgX desaturates the bright ball (${ballAgx[1].toFixed(3)} vs ${ballNeutral[1].toFixed(3)})`);
   const cubeNeutral = lch(meanColor(neutral, CUBE));
   const navy = lch(NAVY);
@@ -129,7 +122,7 @@ test("every toneMapping draws the whole scene; none clips, and aces2 is darker i
     for (let i = 3; i < image.data.length; i += 4) if (image.data[i]! > 128) n++;
     return n / (image.width * image.height);
   };
-  const reference = coverage(await rendered("legacy"));
+  const reference = coverage(await rendered("default"));
   assert.ok(reference > 0.1);
   for (const name of ["pbrNeutral", "agx", "aces2", "none"]) assert.ok(Math.abs(coverage(await rendered(name)) - reference) < 0.002, name);
   const luminance = (rgb: readonly number[]) => 0.2126 * srgbToLinear(rgb[0]!) + 0.7152 * srgbToLinear(rgb[1]!) + 0.0722 * srgbToLinear(rgb[2]!);
@@ -141,9 +134,14 @@ test("every toneMapping draws the whole scene; none clips, and aces2 is darker i
   assert.ok(ballNone[0] > 0.995, `none clips red (${ballNone[0]})`);
 });
 
-test("dither: the dithered render differs from the plain one by at most 1 LSB per channel, across most pixels (#21)", { skip }, async () => {
-  const plain = await rendered("pbrNeutral");
-  const dithered = await rendered("pbrNeutralDither");
+test("a scene without toneMapping renders exactly as pbrNeutral (#21)", { skip }, async () => {
+  const diff = compareImages(await rendered("default"), await rendered("pbrNeutral"));
+  assert.equal(diff.differing, 0, JSON.stringify({ ...diff, map: undefined }));
+});
+
+test("dither: on by default, it moves pixels by at most 1 LSB per channel from the dither: false render (#21)", { skip }, async () => {
+  const plain = await rendered("noDither");
+  const dithered = await rendered("default");
   let changed = 0;
   let opaque = 0;
   let overOne = 0;
@@ -157,8 +155,8 @@ test("dither: the dithered render differs from the plain one by at most 1 LSB pe
     if (largest > 0) changed++;
     if (largest > 1) overOne++;
   }
-  // ±1 LSB per sample; only multisampled edges, which average two faces' samples, may land 2 away.
+  // ±½ LSB per sample can flip rounding by 1; only multisampled edges, which average two faces' samples, may land 2 away.
   assert.ok(worst <= 2, `largest change ${worst} LSB`);
   assert.ok(overOne / opaque < 0.001, `${overOne} pixels moved more than 1 LSB`);
-  assert.ok(changed / opaque > 0.25, `dither touches ${((changed / opaque) * 100).toFixed(1)}% of pixels`);
+  assert.ok(changed / opaque > 0.2, `dither touches ${((changed / opaque) * 100).toFixed(1)}% of pixels`);
 });

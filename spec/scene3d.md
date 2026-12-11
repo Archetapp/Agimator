@@ -49,17 +49,20 @@ An ordered list of lights:
 
 ### 3.3 View transform (`toneMapping`, `dither`, `edrHeadroomMax`)
 
-RFC-11. Without `toneMapping` a scene keeps the original look: shading in gamma-encoded sRGB with a soft highlight shoulder. With it, shading runs in linear light and a view transform maps the result to the display:
+RFC-11. Every scene lights in linear light (§4.1); the view transform maps the result to the display. `toneMapping` picks it:
 
-1. Base colors (material colors and textures), emissive colors, light colors and the transmission backdrop are decoded from sRGB to linear (format §5.1) before lighting.
-2. After lighting, `toneMapping` maps linear radiance to display light: `"pbrNeutral"` (Khronos PBR Neutral: colors up to the 0.76 knee pass unchanged apart from a black offset of at most 0.04, so a lit 3D surface shows the same token as the 2D UI around it), `"agx"` (AgX base look, as three.js ships it), `"aces2"` (the ACES 2.0 tonescale applied to luminance with hue kept; colors brighter than the peak lose chroma toward their own gray until they fit; ACES 2.0's full JMh appearance model is not implemented), or `"none"` (clip).
-3. The result is sRGB-encoded for output.
+- `"pbrNeutral"`, the default when `toneMapping` is left out: Khronos PBR Neutral without its toe. Colors up to the 0.8 knee pass unchanged, so a 3D surface lit at unit strength shows the same token as the 2D UI around it; brighter values compress smoothly and keep their hue.
+- `"agx"`: AgX base look, as three.js ships it. Desaturates bright primaries toward white, like film.
+- `"aces2"`: the ACES 2.0 tonescale applied to luminance with hue kept; colors brighter than the peak lose chroma toward their own gray until they fit. ACES 2.0's full JMh appearance model is not implemented.
+- `"none"`: clip to `[0, 1]`.
 
-`dither: true` adds triangular noise `(ign(p) + ign(p + 5.588238) − 1) / 255` to each encoded channel, where `ign(p) = fract(52.9829189 · fract(0.06711056·x + 0.00583715·y))` at pixel center `p = (x, y)`, so dark gradients don't band. It works with or without `toneMapping`.
+The shading library implements them in `bbaToneMap(color, viewTransform)` (`spec/shaders/scene3d-shading.glsl`), which each entry point calls with the scene's code: 0 `none`, 1 `pbrNeutral`, 2 `agx`, 3 `aces2`. The `pbrNeutral` slot uses the curve the `BBA_TONE_MAP` tunable selects (§4.1).
 
-`edrHeadroomMax` (1–16, default 1) is the most headroom above SDR white the view transform may use when the display offers extended dynamic range; `pbrNeutral`, `aces2` and `none` then raise their white point to `min(edrHeadroomMax, display headroom)`, so midtones stay put and only highlights exceed 1.0. `agx` stays SDR. Renderers without an EDR surface use 1.
+Output is dithered by default: the display write adds `(fract(52.9829189 · fract(0.06711056·x + 0.00583715·y)) − 0.5) / 255` to each sRGB-encoded channel at pixel center `(x, y)` (`bbaDither8`), so dark gradients don't band. `dither: false` turns it off.
 
-`web/src/tone-mapping.ts` is the reference; `fixtures/color/color.expected.json` lists each mapper's output for given radiance and headroom (match within 1e−4).
+`edrHeadroomMax` (1–16, default 1) is the most headroom above SDR white the view transform may use when the display offers extended dynamic range; `pbrNeutral`, `aces2` and `none` then raise their white point to `min(edrHeadroomMax, display headroom)`, so midtones stay put and only highlights exceed 1.0. `agx` stays SDR. No renderer draws to an EDR surface yet, so all use 1.
+
+`web/src/tone-mapping.ts` is the reference: `fixtures/color/color.expected.json` lists each operator's output for given radiance and headroom (match within 1e−4), and `web/test/scene3d-tonemap.test.ts` runs the library's operators on the GPU against it. The `toneLab*` scenes in `fixtures/scene3d/goldens` check every operator on every runtime (§4.2).
 
 ## 4. PBR materials (`materials`)
 
@@ -113,15 +116,15 @@ The model's single source is `spec/shaders/`:
 `npm run shaders` generates `web/src/scene3d-shaders.ts`, `Scene3DShaders.kt` and `swift/Sources/Agimator/Generated/Scene3DShaderSource.swift` from them. It also translates the library to Metal for iOS; `npm run shaders -- --check` additionally compiles that Metal translation. The library is written in a portable GLSL subset that `tools/bba/gen-shaders.ts` enforces. Never edit a generated copy.
 
 - **Color space: physically linear light.** Every color input reaches the shader decoded from sRGB to linear: material `color`, `emissive` (× `emissiveIntensity` before decoding), `attenuationColor`, and each light's color. Base-color textures are sRGB textures, which the GPU decodes. All terms add in linear HDR, and the sum is scaled by `BBA_EXPOSURE`.
-  - **Tone mapping.** The Khronos PBR Neutral tone mapper, without its toe, then maps the sum to display-referred linear `[0, 1]`. Colors below about 0.76 pass through unchanged, so an authored color lit at unit strength lands on its own value. Brighter values compress smoothly and keep their hue.
-  - **Display write.** The display write is sRGB-encoded, with a ±½ LSB dither against banding, and premultiplied by alpha.
+  - **Tone mapping.** The scene's view transform (§3.3) then maps the sum to display-referred linear `[0, 1]`. By default that is the Khronos PBR Neutral tone mapper without its toe: colors below 0.8 pass through unchanged, so an authored color lit at unit strength lands on its own value. Brighter values compress smoothly and keep their hue.
+  - **Display write.** The display write is sRGB-encoded, with a ±½ LSB dither against banding unless the scene sets `dither: false`, and premultiplied by alpha.
   - **Platform colors.** Colors handed to platform APIs must be tagged sRGB. On macOS that means `NSColor(srgbRed:…)`, not Generic RGB.
 - **Look tunables.** The library's named `const float` values set the overall look. They are tuned so Orbi matches its original look (mean ΔE about 1.4 against `goldens/v1-srgb`) while authored colors render true. Change them only with `npm run scene3d:sweep` evidence (§4.2).
 
   | Tunable | Value | Effect |
   |---|---|---|
   | `BBA_EXPOSURE` | `1.5` | Overall exposure |
-  | `BBA_TONE_MAP` | `2` | PBR Neutral without its toe; `1` with the toe, `0` the original per-channel shoulder |
+  | `BBA_TONE_MAP` | `2` | The `pbrNeutral` view transform's curve: PBR Neutral without its toe; `1` with the toe, `0` the original per-channel shoulder |
   | `BBA_ENV_STRENGTH` | `0.4` | Studio environment reflections (base and clearcoat) |
   | `BBA_SPECULAR_GAIN` | `1.5` | Directional-light highlights |
   | `BBA_DIELECTRIC_F0` | `0.04` | Non-metal reflectance at normal incidence |

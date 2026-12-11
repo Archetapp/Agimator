@@ -86,7 +86,7 @@ const OG_SANS_FONT = "Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-
 const OG_MONO_FONT = "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace";
 
 /** Bump when OG/stage rendering fixes should bust immutable CDN/browser caches on existing share URLs. */
-export const OG_RENDER_VERSION = "4";
+export const OG_RENDER_VERSION = "5";
 
 export function withOgRenderVersion(url: string): string {
   if (!url || /[?&]v=/.test(url)) return url;
@@ -1613,7 +1613,8 @@ function renderScene3DStage(
   const lightCols: Vec3[] = [];
   for (const light of scene.lights) {
     const scale = light.intensity / 1000;
-    const color = scene.toneMapping ? light.color.map(srgbToLinear) : light.color;
+    // Every scene lights in linear sRGB (spec/scene3d.md §4.1); no toneMapping means pbrNeutral.
+    const color = light.color.map(srgbToLinear);
     const rgb: Vec3 = [color[0]! * scale, color[1]! * scale, color[2]! * scale];
     if (light.type === "ambient") {
       ambient = rgb;
@@ -1801,7 +1802,7 @@ function renderScene3DStage(
         const v = a0 * tri.v0 + a1 * tri.v1 + a2 * tri.v2;
 
         const N = norm3([nx, ny, nz]);
-        const rgba = shadePbrCpu(N, [wx, wy, wz], camPos, tri.baseColor, tri.mat, [u, v], ambient, lightDirs, lightCols, envMode, scene.toneMapping);
+        const rgba = shadePbrCpu(N, [wx, wy, wz], camPos, tri.baseColor, tri.mat, [u, v], ambient, lightDirs, lightCols, envMode, scene.toneMapping ?? "pbrNeutral");
         const off = idx * 4;
 
         if (!blend) {

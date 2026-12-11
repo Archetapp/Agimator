@@ -147,6 +147,7 @@ enum BBAScene3DShading {
     mat.setValue(SCNMaterialProperty(contents: emptyBackdrop), forKey: "bbaBackdrop")
     mat.setValue(Float(0), forKey: "bbaHasBackdrop")
     mat.setValue(Float(0), forKey: "bbaOutputMode")
+    mat.setValue(viewValue(toneMapping: nil, dither: true), forKey: "bbaView")
     mat.shaderModifiers = [.fragment: BBAScene3DShaderSource.fragmentModifier]
   }
 
@@ -196,8 +197,23 @@ enum BBAScene3DShading {
     mat.setValue(v4(Double(lin(a.red)), Double(lin(a.green)), Double(lin(a.blue)), glass.attenuationDistance), forKey: "bbaAtten")
   }
 
-  /// Binds the scene-wide light and environment uniforms (identical for every canonical material).
-  static func bindScene(_ mat: SCNMaterial, lights: BBAScene3DLightUniforms, environment: BBAScene3DEnvironment) {
+  /// The view transform code (`bbaView.x`) for a scene's view transform (bbaToneMap in spec/shaders/scene3d-shading.glsl), as web
+  /// `toneMapCode`: 0 none, 1 pbrNeutral (also when the scene leaves it unset), 2 agx, 3 aces2.
+  static func toneMapCode(_ mapping: BBAToneMapping?) -> Float {
+    switch mapping {
+    case .some(.none): return 0
+    case .some(.agx): return 2
+    case .some(.aces2): return 3
+    case .some(.pbrNeutral), nil: return 1
+    }
+  }
+
+  /// Binds the scene-wide light, environment, view transform and dither uniforms (identical for every canonical
+  /// material).
+  static func bindScene(
+    _ mat: SCNMaterial, lights: BBAScene3DLightUniforms, environment: BBAScene3DEnvironment,
+    toneMapping: BBAToneMapping? = nil, dither: Bool = true
+  ) {
     func v(_ c: BBAScene3DLightUniforms.BBAVec3Value) -> NSValue { NSValue(scnVector3: SCNVector3(c.x, c.y, c.z)) }
     mat.setValue(v(lights.ambient), forKey: "bbaAmbient")
     for i in 0..<BBAScene3DLightUniforms.maxDirectionalLights {
@@ -205,6 +221,12 @@ enum BBAScene3DShading {
       mat.setValue(v(lights.colors[i]), forKey: "bbaLightCol\(i)")
     }
     mat.setValue(envIndex(environment), forKey: "bbaEnvMode")
+    mat.setValue(viewValue(toneMapping: toneMapping, dither: dither), forKey: "bbaView")
+  }
+
+  /// The packed `bbaView` argument: (view transform code, dither 1/0, 0, 0).
+  static func viewValue(toneMapping: BBAToneMapping?, dither: Bool) -> NSValue {
+    NSValue(scnVector4: SCNVector4(toneMapCode(toneMapping), dither ? 1 : 0, 0, 0))
   }
 
   /// A 1×1 transparent image for materials without a transmission backdrop.

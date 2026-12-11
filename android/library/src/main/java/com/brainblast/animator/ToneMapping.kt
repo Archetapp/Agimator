@@ -19,15 +19,13 @@ object ToneMapping {
 
     fun isToneMapping(value: Any?): Boolean = value is String && value in TONE_MAPPINGS
 
-    /** Khronos PBR Neutral, with its white point at `headroom`. */
+    /** Khronos PBR Neutral without its toe (the shading library's default curve), with its white point at `headroom`. */
     fun pbrNeutral(r: Double, g: Double, b: Double, headroom: Double = 1.0): DoubleArray {
-        val startCompression = 0.8 - 0.04
+        val startCompression = 0.8
         val desaturation = 0.15
-        val x = min(r, min(g, b))
-        val offset = if (x < 0.08) x - 6.25 * x * x else 0.04
-        var cr = r - offset
-        var cg = g - offset
-        var cb = b - offset
+        var cr = max(0.0, r)
+        var cg = max(0.0, g)
+        var cb = max(0.0, b)
         val peak = max(cr, max(cg, cb))
         val white = max(1.0, headroom)
         val start = startCompression * white
@@ -144,12 +142,9 @@ object ToneMapping {
         return DoubleArray(3) { min(white, max(0.0, rgb[it])) }
     }
 
-    /** Triangular-PDF dither for one 8-bit channel at pixel `(x, y)` (two interleaved-gradient-noise samples − 1, ÷ 255). */
+    /** The shading library's bbaDither8 at pixel `(x, y)`: interleaved gradient noise in ±½ LSB of an 8-bit channel. */
     fun ditherOffset(x: Double, y: Double): Double {
-        fun ign(px: Double, py: Double): Double {
-            val v = 52.9829189 * ((0.06711056 * px + 0.00583715 * py) % 1)
-            return v - floor(v)
-        }
-        return (ign(x, y) + ign(x + 5.588238, y + 5.588238) - 1) / 255
+        fun fract(v: Double) = v - floor(v)
+        return (fract(52.9829189 * fract(0.06711056 * x + 0.00583715 * y)) - 0.5) / 255
     }
 }

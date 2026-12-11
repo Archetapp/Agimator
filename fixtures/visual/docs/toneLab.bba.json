@@ -7,8 +7,8 @@
   "scene3d": {
     "camera": { "fov": 30, "near": 0.1, "far": 50, "position": [0, 0, 7.2], "lookAt": [0, 0, 0] },
     "lights": [
-      { "type": "directional", "intensity": 1000, "color": "#FFFFFF", "rotation": [-0.35, 0.4, 0] },
-      { "type": "ambient", "intensity": 520, "color": "#FFFFFF" }
+      { "type": "directional", "intensity": 450, "color": "#FFFFFF", "rotation": [-0.35, 0.4, 0] },
+      { "type": "ambient", "intensity": 230, "color": "#FFFFFF" }
     ],
     "materials": {
       "brand": { "color": "#FA6B36", "roughness": 0.7, "metalness": 0 },
@@ -16,7 +16,14 @@
       "glow": { "color": "#3A7BFF", "emissive": "#3A7BFF", "emissiveIntensity": 2.5, "roughness": 0.3, "metalness": 0 }
     },
     "nodes": [
-      { "name": "ball", "type": "sphere", "radius": 1, "segments": 48, "position": [-1.25, 0.05, 0], "materials": ["brand"] },
+      {
+        "name": "ball",
+        "type": "sphere",
+        "radius": 1,
+        "segments": 48,
+        "position": [-1.25, 0.05, 0],
+        "materials": ["brand"]
+      },
       {
         "name": "cube",
         "type": "box",
@@ -27,7 +34,14 @@
         "rotation": ["18deg", "32deg", 0],
         "materials": ["navy"]
       },
-      { "name": "orb", "type": "sphere", "radius": 0.34, "segments": 32, "position": [0.05, -0.95, 0.9], "materials": ["glow"] }
+      {
+        "name": "orb",
+        "type": "sphere",
+        "radius": 0.34,
+        "segments": 32,
+        "position": [0.05, -0.95, 0.9],
+        "materials": ["glow"]
+      }
     ]
   }
 }

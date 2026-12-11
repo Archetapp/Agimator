@@ -438,10 +438,10 @@ export function Scene3DInspector({ document }: { document: WorkspaceDocument }):
         <div className="field">
           <label className="static">tone map</label>
           <select
-            value={typeof scene.toneMapping === "string" ? scene.toneMapping : "legacy"}
+            value={typeof scene.toneMapping === "string" ? scene.toneMapping : "default"}
             onChange={(e) => void run("scene3d.setToneMapping", { doc: document.name, toneMapping: e.target.value })}
           >
-            <option value="legacy">Legacy (gamma)</option>
+            <option value="default">Default (PBR Neutral)</option>
             <option value="pbrNeutral">PBR Neutral (brand-exact)</option>
             <option value="agx">AgX (filmic)</option>
             <option value="aces2">ACES 2.0</option>
@@ -452,7 +452,7 @@ export function Scene3DInspector({ document }: { document: WorkspaceDocument }):
           <label className="static">dither</label>
           <input
             type="checkbox"
-            checked={scene.dither === true}
+            checked={scene.dither !== false}
             onChange={(e) => void run("scene3d.setToneMapping", { doc: document.name, dither: e.target.checked })}
           />
         </div>

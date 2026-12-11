@@ -464,7 +464,7 @@ public struct BBARawScene3D: Sendable {
   public let environment: BBAScene3DEnvironment
   /// RFC-11 view transform, `dither` and EDR cap (see `BBAScene3D`).
   public var toneMapping: BBAToneMapping? = nil
-  public var dither = false
+  public var dither = true
   public var edrHeadroomMax = 1.0
   public let backdrop: String?
   public let camera: BBARawScene3DCamera?
@@ -750,10 +750,10 @@ public struct BBAPeelingSheetMeshData: Sendable {
 public struct BBAScene3D: Sendable {
   public let scope: [String: Double]
   public let environment: BBAScene3DEnvironment
-  /// RFC-11 view transform; nil keeps the legacy gamma-space shading.
+  /// RFC-11 view transform; nil renders as `pbrNeutral`.
   public var toneMapping: BBAToneMapping? = nil
-  /// Adds ±1 LSB triangular noise before 8-bit output so dark gradients don't band.
-  public var dither = false
+  /// Adds ±½ LSB noise before 8-bit output so dark gradients don't band (`dither: false` turns it off).
+  public var dither = true
   /// The most EDR headroom (× SDR white) highlights may use; 1 keeps SDR.
   public var edrHeadroomMax = 1.0
   public let backdropSlot: String?
