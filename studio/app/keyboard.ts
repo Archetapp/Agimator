@@ -17,22 +17,21 @@ import {
   undo,
   update,
   updateDock,
-  type AnimFilter,
   type Area,
+  type LibraryFilter,
   type Selection,
   type StudioState,
   type ThemeSection,
 } from "./store.js";
 
 export const THEME_SECTIONS: ThemeSection[] = ["colors", "fonts", "textStyles", "radii", "spacing", "shadows", "motion"];
-export const ANIM_FILTERS: AnimFilter[] = ["all", "standalone", "3d", "component"];
+export const LIBRARY_FILTERS: LibraryFilter[] = ["all", "2d", "3d", "effects"];
 const COMPONENT_ZOOMS = [1, 2, 3, 4] as const;
 const CANVAS_ZOOMS = [0.75, 1, 1.5, 2] as const;
 
 export type LibraryItem =
   | { kind: "component"; doc: string; key: string }
-  | { kind: "animation"; doc: string; key: string }
-  | { kind: "component-timeline"; doc: string; timeline: string; key: string };
+  | { kind: "animation"; doc: string; key: string };
 
 export type OutlineItem =
   | { kind: "part"; part: string | null }
@@ -55,13 +54,13 @@ export const STUDIO_SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: "Navigation",
     items: [
-      { keys: ["1", "2", "3", "4"], label: "Switch Components / Animations / Theme / Explore" },
+      { keys: ["1", "2", "3"], label: "Switch Library / Theme / Explore" },
       { keys: ["↑", "↓"], label: "Previous / next item in active list (Library, Layers, or Tokens; also J / K)" },
       { keys: ["⇧↑", "⇧↓"], label: "Previous / next layer, outline item, or theme group" },
       { keys: ["[", "]"], label: "Cycle states, timelines, or theme sections" },
       { keys: ["/"], label: "Focus library / theme filter" },
-      { keys: ["F"], label: "Cycle Animations filter (All / 2D / 3D / Component)" },
-      { keys: ["T"], label: "Switch between Component looks & timelines" },
+      { keys: ["F"], label: "Cycle Library filter (All / 2D / 3D / Effects)" },
+      { keys: ["T"], label: "Toggle States / Timelines tab on 2D components" },
     ],
   },
   {
@@ -107,96 +106,43 @@ function docComponentTimelines(document: WorkspaceDocument | undefined): Record<
   return isObject(component) && isObject(component.timelines) ? (component.timelines as Record<string, JsonObject>) : {};
 }
 
-export function getComponentsList(documents: Record<string, WorkspaceDocument>, query: string): WorkspaceDocument[] {
-  const needle = query.trim().toLowerCase();
-  return Object.values(documents)
-    .filter((d) => d.kind === "component" && (!needle || d.name.toLowerCase().includes(needle)))
-    .sort((a, b) => a.name.localeCompare(b.name));
-}
-
-export function getAnimationsList(
+export function getLibraryList(
   documents: Record<string, WorkspaceDocument>,
   query: string,
-  animFilter: AnimFilter,
+  libraryFilter: LibraryFilter,
 ): WorkspaceDocument[] {
   const needle = query.trim().toLowerCase();
   return Object.values(documents)
     .filter((d) => {
-      if (d.kind !== "animation") return false;
       if (needle && !d.name.toLowerCase().includes(needle)) return false;
-      const is3d = isObject(d.raw.scene3d);
-      if (animFilter === "3d") return is3d;
-      if (animFilter === "standalone") return !is3d;
-      if (animFilter === "component") return false;
+      if (libraryFilter === "2d") return d.kind === "component";
+      if (libraryFilter === "3d") return isObject(d.raw.scene3d);
+      if (libraryFilter === "effects") return d.kind === "animation" && !isObject(d.raw.scene3d);
       return true;
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function getComponentAnimRows(
-  documents: Record<string, WorkspaceDocument>,
-  query: string,
-  animFilter: AnimFilter,
-): Array<{ document: WorkspaceDocument; timeline: string }> {
-  if (animFilter === "3d" || animFilter === "standalone") return [];
-  const needle = query.trim().toLowerCase();
-  return Object.values(documents)
-    .filter((d) => d.kind === "component")
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .flatMap((document) =>
-      Object.keys(docComponentTimelines(document))
-        .filter((timeline) => !needle || `${document.name} ${timeline}`.toLowerCase().includes(needle))
-        .map((timeline) => ({ document, timeline })),
-    );
-}
-
-/** Ordered visible rows in the active sidebar Library (Components or Animations). */
+/** Ordered visible rows in the active sidebar Library. */
 export function getVisibleLibraryItems(
-  state: Pick<StudioState, "area" | "documents" | "sidebarQuery" | "animFilter">,
+  state: Pick<StudioState, "area" | "documents" | "sidebarQuery" | "libraryFilter">,
 ): LibraryItem[] {
-  if (state.area === "components") {
-    return getComponentsList(state.documents, state.sidebarQuery).map((doc) => ({
-      kind: "component",
-      doc: doc.name,
-      key: `component:${doc.name}`,
-    }));
-  }
-  if (state.area === "animations") {
-    const items: LibraryItem[] = [];
-    if (state.animFilter !== "component") {
-      for (const doc of getAnimationsList(state.documents, state.sidebarQuery, state.animFilter)) {
-        items.push({ kind: "animation", doc: doc.name, key: `animation:${doc.name}` });
-      }
-    }
-    for (const row of getComponentAnimRows(state.documents, state.sidebarQuery, state.animFilter)) {
-      items.push({
-        kind: "component-timeline",
-        doc: row.document.name,
-        timeline: row.timeline,
-        key: `component-timeline:${row.document.name}.${row.timeline}`,
-      });
-    }
-    return items;
-  }
-  return [];
+  if (state.area !== "library") return [];
+  return getLibraryList(state.documents, state.sidebarQuery, state.libraryFilter).map((doc) => ({
+    kind: doc.kind,
+    doc: doc.name,
+    key: `${doc.kind}:${doc.name}`,
+  }));
 }
 
-/** Finds the index of the currently selected document/timeline in `items`, or -1 if absent. */
+/** Finds the index of the currently selected document in `items`, or -1 if absent. */
 export function findActiveLibraryIndex(
   items: LibraryItem[],
   selection: Pick<Selection, "doc" | "timeline">,
-  documents: Record<string, WorkspaceDocument>,
+  _documents?: Record<string, WorkspaceDocument>,
 ): number {
   if (!selection.doc) return -1;
-  const activeDoc = documents[selection.doc];
-  const fallbackTimeline = activeDoc?.kind === "component" ? Object.keys(docComponentTimelines(activeDoc))[0] ?? null : null;
-  const effectiveTimeline = selection.timeline ?? fallbackTimeline;
-  return items.findIndex((item) => {
-    if (item.kind === "component-timeline") {
-      return item.doc === selection.doc && item.timeline === effectiveTimeline;
-    }
-    return item.doc === selection.doc;
-  });
+  return items.findIndex((item) => item.doc === selection.doc);
 }
 
 /** Ordered visible token keys in the active Theme section, matching `ThemeCanvas`. */
@@ -279,37 +225,30 @@ function collect3DNodeNames(list: unknown): string[] {
 export function getOutlineItems(
   state: Pick<StudioState, "area" | "documents" | "selection">,
 ): OutlineItem[] {
+  if (state.area !== "library") return [];
   const doc = state.selection.doc ? state.documents[state.selection.doc] : undefined;
   if (!doc) return [];
 
-  if (state.area === "components" && doc.kind === "component") {
+  if (doc.kind === "component") {
     const parts = componentParts(doc.raw.component as unknown as RawComponent);
     return [{ kind: "part", part: null }, ...[...parts.values()].map((p) => ({ kind: "part" as const, part: p.name }))];
   }
 
-  if (state.area === "animations" && doc.kind === "component") {
-    return Object.keys(docComponentTimelines(doc)).map((timeline) => ({ kind: "timeline", timeline }));
-  }
-
-  if (state.area === "animations" && doc.kind === "animation") {
-    const items: OutlineItem[] = [];
-    const scene3d = isObject(doc.raw.scene3d) ? doc.raw.scene3d : null;
-    if (scene3d) {
-      if (isObject(scene3d.states)) {
-        for (const st of Object.keys(scene3d.states)) items.push({ kind: "scene3d-state", state: st });
-      }
-      for (const name of collect3DNodeNames(scene3d.nodes)) items.push({ kind: "scene3d-node", part: name });
+  const items: OutlineItem[] = [];
+  const scene3d = isObject(doc.raw.scene3d) ? doc.raw.scene3d : null;
+  if (scene3d) {
+    if (isObject(scene3d.states)) {
+      for (const st of Object.keys(scene3d.states)) items.push({ kind: "scene3d-state", state: st });
     }
-    const timelines = isObject(doc.raw.timelines) ? Object.keys(doc.raw.timelines) : [];
-    for (const timeline of timelines) items.push({ kind: "timeline", timeline });
-    const nodes = isObject(doc.raw.nodes) ? Object.keys(doc.raw.nodes) : [];
-    for (const node of nodes) items.push({ kind: "node", node });
-    const targets = isObject(doc.raw.targets) ? Object.keys(doc.raw.targets) : [];
-    for (const node of targets) items.push({ kind: "node", node });
-    return items;
+    for (const name of collect3DNodeNames(scene3d.nodes)) items.push({ kind: "scene3d-node", part: name });
   }
-
-  return [];
+  const timelines = isObject(doc.raw.timelines) ? Object.keys(doc.raw.timelines) : [];
+  for (const timeline of timelines) items.push({ kind: "timeline", timeline });
+  const nodes = isObject(doc.raw.nodes) ? Object.keys(doc.raw.nodes) : [];
+  for (const node of nodes) items.push({ kind: "node", node });
+  const targets = isObject(doc.raw.targets) ? Object.keys(doc.raw.targets) : [];
+  for (const node of targets) items.push({ kind: "node", node });
+  return items;
 }
 
 /** Computes the next index in a list of length `len` moving by `delta` (`+1` or `-1`), clamped or wrapped. */
@@ -343,11 +282,6 @@ export function stepPrimaryList(delta: number): boolean {
   const next = items[nextIdx];
   if (!next) return false;
 
-  if (next.kind === "component-timeline") {
-    if (st.selection.doc === next.doc && st.selection.timeline === next.timeline) return false;
-    select({ doc: next.doc, timeline: next.timeline, track: null, key: null, cue: null });
-    return true;
-  }
   if (st.selection.doc === next.doc && idx === nextIdx) return false;
   select({ doc: next.doc });
   return true;
@@ -427,7 +361,7 @@ export function stepContextTab(delta: number): boolean {
   const doc = st.selection.doc ? st.documents[st.selection.doc] : undefined;
   if (!doc) return false;
 
-  if (st.area === "components" && doc.kind === "component") {
+  if (doc.kind === "component") {
     const comp = isObject(doc.raw.component) ? (doc.raw.component as JsonObject) : null;
     if (st.componentBottomTab === "timeline") {
       const tls = Object.keys(docComponentTimelines(doc));
@@ -453,38 +387,28 @@ export function stepContextTab(delta: number): boolean {
     return false;
   }
 
-  if (st.area === "animations") {
-    if (doc.kind === "component") {
-      const tls = Object.keys(docComponentTimelines(doc));
-      if (tls.length <= 1) return false;
-      const cur = st.selection.timeline ?? tls[0]!;
-      const nextTl = tls[stepIndex(tls.indexOf(cur), tls.length, delta, true)]!;
-      select({ timeline: nextTl, track: null, key: null, cue: null });
-      return true;
-    }
-    const scene3d = isObject(doc.raw.scene3d) ? (doc.raw.scene3d as JsonObject) : null;
-    const states3d = scene3d && isObject(scene3d.states) ? Object.keys(scene3d.states) : [];
-    if (scene3d && st.scene3dStage.mode === "pose" && states3d.length > 1) {
-      const cur = st.selection.state ?? (typeof scene3d.initialState === "string" ? scene3d.initialState : states3d[0]!);
-      const nextState = states3d[stepIndex(states3d.indexOf(cur), states3d.length, delta, true)]!;
-      select({ state: nextState });
-      return true;
-    }
-    const tls = isObject(doc.raw.timelines) ? Object.keys(doc.raw.timelines) : [];
-    if (tls.length > 1) {
-      const cur = st.selection.timeline ?? tls[0]!;
-      const nextTl = tls[stepIndex(tls.indexOf(cur), tls.length, delta, true)]!;
-      select({ timeline: nextTl, node: null, track: null, key: null, cue: null });
-      return true;
-    }
+  const scene3d = isObject(doc.raw.scene3d) ? (doc.raw.scene3d as JsonObject) : null;
+  const states3d = scene3d && isObject(scene3d.states) ? Object.keys(scene3d.states) : [];
+  if (scene3d && st.scene3dStage.mode === "pose" && states3d.length > 1) {
+    const cur = st.selection.state ?? (typeof scene3d.initialState === "string" ? scene3d.initialState : states3d[0]!);
+    const nextState = states3d[stepIndex(states3d.indexOf(cur), states3d.length, delta, true)]!;
+    select({ state: nextState });
+    return true;
+  }
+  const tls = isObject(doc.raw.timelines) ? Object.keys(doc.raw.timelines) : [];
+  if (tls.length > 1) {
+    const cur = st.selection.timeline ?? tls[0]!;
+    const nextTl = tls[stepIndex(tls.indexOf(cur), tls.length, delta, true)]!;
+    select({ timeline: nextTl, node: null, track: null, key: null, cue: null });
+    return true;
   }
   return false;
 }
 
-/** Steps the active Group axis value in Components Group view (via ← / →). */
+/** Steps the active Group axis value in Component Group view (via ← / →). */
 export function stepGroupAxisValue(delta: number): boolean {
   const st = current();
-  if (st.area !== "components" || st.componentViewMode !== "group") return false;
+  if (st.area !== "library" || st.componentViewMode !== "group") return false;
   const doc = st.selection.doc ? st.documents[st.selection.doc] : undefined;
   if (!doc || doc.kind !== "component" || !isObject(doc.raw.component)) return false;
   const comp = doc.raw.component as JsonObject;
@@ -517,9 +441,9 @@ export function stepGroupAxisValue(delta: number): boolean {
 
 export function isTimelineContext(st: StudioState): boolean {
   const doc = st.selection.doc ? st.documents[st.selection.doc] : undefined;
-  if (!doc || st.area === "theme" || st.area === "explore") return false;
-  if (st.area === "animations") return true;
-  if (st.area === "components" && doc.kind === "component") {
+  if (!doc || st.area !== "library") return false;
+  if (doc.kind === "animation") return true;
+  if (doc.kind === "component") {
     const tls = Object.keys(docComponentTimelines(doc));
     if (tls.length === 0) return false;
     return st.componentBottomTab === "timeline" || st.componentPreview?.doc === doc.name || st.playing || st.frame > 0;
@@ -527,12 +451,12 @@ export function isTimelineContext(st: StudioState): boolean {
   return false;
 }
 
-export function cycleAnimFilter(delta: number): void {
+export function cycleLibraryFilter(delta: number): void {
   const st = current();
-  if (st.area !== "animations") return;
-  const idx = ANIM_FILTERS.indexOf(st.animFilter);
-  const next = ANIM_FILTERS[stepIndex(idx, ANIM_FILTERS.length, delta, true)]!;
-  update({ animFilter: next });
+  if (st.area !== "library") return;
+  const idx = LIBRARY_FILTERS.indexOf(st.libraryFilter);
+  const next = LIBRARY_FILTERS[stepIndex(idx, LIBRARY_FILTERS.length, delta, true)]!;
+  update({ libraryFilter: next });
 }
 
 export function stepZoom(delta: number): void {
@@ -563,7 +487,7 @@ export function resetZoom(): void {
 function playOrToggleActive(): void {
   const st = current();
   const doc = st.selection.doc ? st.documents[st.selection.doc] : undefined;
-  if (st.area === "components" && doc?.kind === "component") {
+  if (st.area === "library" && doc?.kind === "component") {
     const tls = Object.keys(docComponentTimelines(doc));
     const activeTl = (st.selection.timeline && tls.includes(st.selection.timeline) ? st.selection.timeline : tls[0]) ?? null;
     if (activeTl && !st.playing && st.componentPreview?.doc !== doc.name && st.componentBottomTab !== "timeline") {
@@ -577,7 +501,7 @@ function playOrToggleActive(): void {
 function replayActive(): void {
   const st = current();
   const doc = st.selection.doc ? st.documents[st.selection.doc] : undefined;
-  if (st.area === "components" && doc?.kind === "component") {
+  if (st.area === "library" && doc?.kind === "component") {
     const tls = Object.keys(docComponentTimelines(doc));
     const activeTl = (st.selection.timeline && tls.includes(st.selection.timeline) ? st.selection.timeline : tls[0]) ?? null;
     if (activeTl) {
@@ -696,7 +620,8 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
   }
   if (command && lower === "n") {
     event.preventDefault();
-    openPalette("document.create", { kind: st.area === "animations" ? "animation" : "component" });
+    const defaultKind = st.libraryFilter === "3d" ? "scene3d" : st.libraryFilter === "effects" ? "animation" : "component";
+    openPalette("document.create", { kind: defaultKind });
     return;
   }
   if (command && lower === "d") {
@@ -717,10 +642,10 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
     return;
   }
 
-  // Workspace switching (matches NavRail tooltips: 1 / 2 / 3 / 4)
-  if (key === "1" || key === "2" || key === "3" || key === "4") {
+  // Workspace switching (matches NavRail tooltips: 1 / 2 / 3)
+  if (key === "1" || key === "2" || key === "3") {
     event.preventDefault();
-    const areas: Record<string, Area> = { "1": "components", "2": "animations", "3": "theme", "4": "explore" };
+    const areas: Record<string, Area> = { "1": "library", "2": "theme", "3": "explore" };
     switchArea(areas[key]!);
     return;
   }
@@ -765,7 +690,7 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
       stepPrimaryList(dir);
       return;
     }
-    if (st.area === "components") {
+    if (st.area === "library") {
       event.preventDefault();
       if (!stepGroupAxisValue(dir)) stepContextTab(dir);
       return;
@@ -779,7 +704,7 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
     return;
   }
   if (lower === "r") {
-    if (isTimelineContext(st) || (st.area === "components" && st.selection.doc && Object.keys(docComponentTimelines(st.documents[st.selection.doc])).length > 0)) {
+    if (isTimelineContext(st) || (st.area === "library" && st.selection.doc && Object.keys(docComponentTimelines(st.documents[st.selection.doc])).length > 0)) {
       event.preventDefault();
       replayActive();
     }
@@ -816,15 +741,15 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
     return;
   }
 
-  // Animations filter pill cycling
-  if (lower === "f" && st.area === "animations") {
+  // Library filter pill cycling
+  if (lower === "f" && st.area === "library") {
     event.preventDefault();
-    cycleAnimFilter(event.shiftKey ? -1 : 1);
+    cycleLibraryFilter(event.shiftKey ? -1 : 1);
     return;
   }
 
-  // Toggle Single / Group view (Components)
-  if (lower === "v" && st.area === "components") {
+  // Toggle Single / Group view (2D Components)
+  if (lower === "v" && st.area === "library") {
     const doc = st.selection.doc ? st.documents[st.selection.doc] : undefined;
     if (doc?.kind === "component" && isObject(doc.raw.component) && componentAxes(doc.raw.component as JsonObject).length > 0) {
       event.preventDefault();
@@ -840,10 +765,10 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
     return;
   }
 
-  // Toggle between Component Looks & Component Timelines (works from both Components and Animations!)
-  if (lower === "t") {
+  // Toggle between Component States & Timelines bottom tabs
+  if (lower === "t" && st.area === "library") {
     const doc = st.selection.doc ? st.documents[st.selection.doc] : undefined;
-    if (st.area === "components" && doc?.kind === "component") {
+    if (doc?.kind === "component") {
       event.preventDefault();
       const nextTab = st.componentBottomTab === "timeline" ? "states" : "timeline";
       const tls = Object.keys(docComponentTimelines(doc));
@@ -851,11 +776,6 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
       if (nextTab === "timeline" && !st.selection.timeline && tls[0]) {
         select({ timeline: tls[0], track: null, key: null, cue: null });
       }
-      return;
-    }
-    if (st.area === "animations" && doc?.kind === "component") {
-      event.preventDefault();
-      update({ area: "components", playing: false });
       return;
     }
   }

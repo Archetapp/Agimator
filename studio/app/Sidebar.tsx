@@ -3,7 +3,7 @@ import { componentParts, type RawComponent } from "../../web/src/index.js";
 import { isObject, type JsonObject, type WorkspaceDocument } from "../core/index.js";
 import { Head } from "./fields.js";
 import { Icon } from "./icons.js";
-import { getAnimationsList, getComponentAnimRows, getComponentsList, stepPrimaryList } from "./keyboard.js";
+import { getLibraryList, stepPrimaryList } from "./keyboard.js";
 import {
   askAgent,
   openComponentTimelineEditor,
@@ -15,7 +15,7 @@ import {
   setSidebarFocus,
   update,
   useStudio,
-  type AnimFilter,
+  type LibraryFilter,
   type MenuItem,
 } from "./store.js";
 import { togglePlay } from "./playback.js";
@@ -56,12 +56,24 @@ function timelineMenu(doc: string, timeline: string): MenuItem[] {
   ];
 }
 
-function animBadge(document: WorkspaceDocument): { label: string; cls: string; icon: string } | null {
+function libraryItemBadge(document: WorkspaceDocument): { label: string; cls: string; icon: string; title?: string } | null {
+  if (document.kind === "component") {
+    const tlCount = Object.keys(componentTimelines(document)).length;
+    if (tlCount > 0) {
+      return {
+        label: `▶ ${tlCount}`,
+        cls: "badge-anim",
+        icon: "components",
+        title: `${tlCount} animation timeline${tlCount === 1 ? "" : "s"}`,
+      };
+    }
+    return null;
+  }
   if (isObject(document.raw.scene3d)) return { label: "3D", cls: "badge-3d", icon: "cube" };
   const nodes = isObject(document.raw.nodes) ? Object.values(document.raw.nodes as JsonObject) : [];
   if (nodes.some((n) => isObject(n) && n.type === "emitter")) return { label: "Emitter", cls: "badge-emitter", icon: "emitter" };
   if (nodes.some((n) => isObject(n) && n.type === "strokes")) return { label: "Strokes", cls: "", icon: "strokes" };
-  return null;
+  return { label: "FX", cls: "", icon: "animations" };
 }
 
 function nodeIcon(type: string): string {
@@ -323,85 +335,26 @@ function AnimationOutline({ document }: { document: WorkspaceDocument }): ReactE
   );
 }
 
-function ComponentTimelineOutline({ document }: { document: WorkspaceDocument }): ReactElement {
-  const { selection, sidebarFocus } = useStudio();
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const names = Object.keys(componentTimelines(document));
-  useEffect(() => {
-    scrollRef.current?.querySelector<HTMLElement>(".row.on")?.scrollIntoView({ block: "nearest" });
-  }, [selection.timeline, document.name]);
-  return (
-    <div
-      className={`sidebar-outline${sidebarFocus === "outline" ? " focused" : ""}`}
-      onMouseDown={() => setSidebarFocus("outline")}
-      onFocus={() => setSidebarFocus("outline")}
-    >
-      <div className="outline-header">
-        <span>Timelines · <b>{document.name}</b></span>
-        <button
-          className="icon-button"
-          style={{ width: 22, height: 22 }}
-          title="Add component timeline"
-          onClick={() => openPalette("component.addTimeline", { doc: document.name, duration: 60 })}
-        >
-          <Icon name="plus" size={13} />
-        </button>
-      </div>
-      <div className="outline-scroll" ref={scrollRef} tabIndex={0} role="listbox" aria-label={`Timelines · ${document.name}`}>
-        {names.map((name) => (
-          <div
-            key={name}
-            className={`row${(selection.timeline ?? names[0]) === name ? " on" : ""}`}
-            onClick={() => select({ timeline: name, track: null, key: null, cue: null })}
-            onContextMenu={(event) => openMenu(event, timelineMenu(document.name, name))}
-          >
-            <Icon name="timeline" size={13} />
-            <span className="row-name">{name}</span>
-          </div>
-        ))}
-        <div
-          className="row"
-          style={{ marginTop: 6 }}
-          onClick={() => update({ area: "components" })}
-          title="Jump to this component's parts, states and looks"
-        >
-          <Icon name="components" size={13} />
-          <span className="row-name">Edit {document.name} looks →</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /** The left column: searchable Library (top) + pinned Outline for the active document (bottom). */
 export function Sidebar(): ReactElement {
-  const { documents, area, selection, status, sidebarQuery, animFilter, sidebarFocus } = useStudio();
+  const { documents, area, selection, status, sidebarQuery, libraryFilter, sidebarFocus } = useStudio();
   const libraryScrollRef = useRef<HTMLDivElement>(null);
 
-  const componentsList = useMemo(
-    () => getComponentsList(documents, sidebarQuery),
-    [documents, sidebarQuery],
-  );
-
-  const animationsList = useMemo(
-    () => getAnimationsList(documents, sidebarQuery, animFilter),
-    [documents, sidebarQuery, animFilter],
-  );
-
-  const componentAnimRows = useMemo(
-    () => getComponentAnimRows(documents, sidebarQuery, animFilter),
-    [documents, sidebarQuery, animFilter],
+  const libraryList = useMemo(
+    () => getLibraryList(documents, sidebarQuery, libraryFilter),
+    [documents, sidebarQuery, libraryFilter],
   );
 
   useEffect(() => {
     libraryScrollRef.current?.querySelector<HTMLElement>(".row.on")?.scrollIntoView({ block: "nearest" });
-  }, [selection.doc, selection.timeline, area, animFilter, sidebarQuery]);
+  }, [selection.doc, selection.timeline, area, libraryFilter, sidebarQuery]);
 
   if (area === "theme") {
     return <ThemeSidebar />;
   }
 
   const open = selection.doc ? documents[selection.doc] : undefined;
+  const defaultCreateKind = libraryFilter === "3d" ? "scene3d" : libraryFilter === "effects" ? "animation" : "component";
 
   return (
     <aside className="panel left">
@@ -415,7 +368,7 @@ export function Sidebar(): ReactElement {
           <input
             data-studio-search="library"
             value={sidebarQuery}
-            placeholder={area === "components" ? "Filter components… (/)" : "Filter animations… (/)"}
+            placeholder="Filter library… (/)"
             onChange={(e) => update({ sidebarQuery: e.target.value })}
             onKeyDown={(e) => {
               if (e.metaKey || e.ctrlKey) return;
@@ -456,121 +409,63 @@ export function Sidebar(): ReactElement {
           )}
         </div>
 
-        {area === "animations" ? (
-          <div className="sidebar-filters" title="Cycle filter with F">
-            {([
-              ["all", "All"],
-              ["standalone", "2D"],
-              ["3d", "3D"],
-              ["component", "Component"],
-            ] as Array<[AnimFilter, string]>).map(([key, label]) => (
-              <button
-                key={key}
-                className={`filter-pill${animFilter === key ? " on" : ""}`}
-                onClick={() => update({ animFilter: key })}
+        <div className="sidebar-filters" title="Cycle filter with F">
+          {([
+            ["all", "All"],
+            ["2d", "2D"],
+            ["3d", "3D"],
+            ["effects", "Effects"],
+          ] as Array<[LibraryFilter, string]>).map(([key, label]) => (
+            <button
+              key={key}
+              className={`filter-pill${libraryFilter === key ? " on" : ""}`}
+              onClick={() => update({ libraryFilter: key })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="sidebar-scroll" ref={libraryScrollRef} tabIndex={0} role="listbox" aria-label="Library">
+          <Head
+            title={`Library (${libraryList.length})`}
+            action="+ New"
+            onAction={(event) =>
+              openMenu(event ?? { clientX: 260, clientY: 96, preventDefault: () => undefined }, [
+                { label: "Create with Agent…", run: () => openPalette("document.create", { kind: defaultCreateKind }) },
+                { label: "New Blank 2D Component…", run: () => openPalette("document.create", { kind: "component", mode: "blank" }) },
+                { label: "New 3D Scene Preset (Book/Card/Coin/Box)…", run: () => openPalette("scene3d.create", { preset: "book" }) },
+                { label: "New Blank 2D Effect…", run: () => openPalette("document.create", { kind: "animation", mode: "blank" }) },
+              ])
+            }
+          />
+          {libraryList.map((document) => {
+            const badge = libraryItemBadge(document);
+            const icon = badge?.icon ?? (document.kind === "component" ? "components" : "animations");
+            return (
+              <div
+                key={document.name}
+                className={`row${document.name === selection.doc ? " on" : ""}`}
+                onClick={() => select({ doc: document.name })}
+                onContextMenu={(event) => openMenu(event, documentMenu(document))}
               >
-                {label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-
-        <div className="sidebar-scroll" ref={libraryScrollRef} tabIndex={0} role="listbox" aria-label={area === "components" ? "Components" : "Animations"}>
-          {area === "components" ? (
-            <>
-              <Head
-                title={`Components (${componentsList.length})`}
-                action="+ New"
-                onAction={() => openPalette("document.create", { kind: "component" })}
-              />
-              {componentsList.map((document) => {
-                const tlCount = Object.keys(componentTimelines(document)).length;
-                return (
-                  <div
-                    key={document.name}
-                    className={`row${document.name === selection.doc ? " on" : ""}`}
-                    onClick={() => select({ doc: document.name })}
-                    onContextMenu={(event) => openMenu(event, documentMenu(document))}
-                  >
-                    <Icon name="components" size={13} />
-                    <span className="row-name">{document.name}</span>
-                    {tlCount > 0 ? (
-                      <span className="meta badge-anim" title={`${tlCount} animation timeline${tlCount === 1 ? "" : "s"}`}>
-                        ▶ {tlCount}
-                      </span>
-                    ) : null}
-                    {status.dirty.includes(document.name) ? <span className="dirty-dot" title="Unsaved changes" /> : null}
-                  </div>
-                );
-              })}
-              {componentsList.length === 0 ? <div className="note" style={{ padding: "10px 8px" }}>No matching components.</div> : null}
-            </>
-          ) : (
-            <>
-              {animFilter !== "component" ? (
-                <>
-                  <Head
-                    title={`Animations (${animationsList.length})`}
-                    action="+ New"
-                    onAction={(event) =>
-                      openMenu(event ?? { clientX: 260, clientY: 96, preventDefault: () => undefined }, [
-                        { label: "Create with Agent…", run: () => openPalette("document.create", { kind: "animation" }) },
-                        { label: "New Blank 2D Animation…", run: () => openPalette("document.create", { kind: "animation", mode: "blank" }) },
-                        { label: "New 3D Scene Preset (Book/Card/Coin/Box)…", run: () => openPalette("scene3d.create", { preset: "book" }) },
-                      ])
-                    }
-                  />
-                  {animationsList.map((document) => {
-                    const badge = animBadge(document);
-                    return (
-                      <div
-                        key={document.name}
-                        className={`row${document.name === selection.doc ? " on" : ""}`}
-                        onClick={() => select({ doc: document.name })}
-                        onContextMenu={(event) => openMenu(event, documentMenu(document))}
-                      >
-                        <Icon name={badge?.icon ?? "animations"} size={13} />
-                        <span className="row-name">{document.name}</span>
-                        {badge ? <span className={`meta ${badge.cls}`}>{badge.label}</span> : null}
-                        {status.dirty.includes(document.name) ? <span className="dirty-dot" title="Unsaved changes" /> : null}
-                      </div>
-                    );
-                  })}
-                </>
-              ) : null}
-
-              {componentAnimRows.length > 0 ? (
-                <>
-                  <Head title={`Component Timelines (${componentAnimRows.length})`} />
-                  {componentAnimRows.map(({ document, timeline }) => {
-                    const on =
-                      selection.doc === document.name &&
-                      (selection.timeline ?? Object.keys(componentTimelines(document))[0]) === timeline;
-                    return (
-                      <div
-                        key={`${document.name}.${timeline}`}
-                        className={`row${on ? " on" : ""}`}
-                        onClick={() => select({ doc: document.name, timeline })}
-                        onContextMenu={(event) => openMenu(event, timelineMenu(document.name, timeline))}
-                      >
-                        <Icon name="timeline" size={13} />
-                        <span className="row-name">
-                          {document.name} <span className="muted">›</span> {timeline}
-                        </span>
-                        {status.dirty.includes(document.name) ? <span className="dirty-dot" title="Unsaved changes" /> : null}
-                      </div>
-                    );
-                  })}
-                </>
-              ) : null}
-            </>
-          )}
+                <Icon name={icon} size={13} />
+                <span className="row-name">{document.name}</span>
+                {badge ? (
+                  <span className={`meta ${badge.cls}`} title={badge.title}>
+                    {badge.label}
+                  </span>
+                ) : null}
+                {status.dirty.includes(document.name) ? <span className="dirty-dot" title="Unsaved changes" /> : null}
+              </div>
+            );
+          })}
+          {libraryList.length === 0 ? <div className="note" style={{ padding: "10px 8px" }}>No matching items.</div> : null}
         </div>
       </div>
 
-      {open && area === "components" && open.kind === "component" ? <ComponentOutline document={open} /> : null}
-      {open && area === "animations" && open.kind === "animation" ? <AnimationOutline document={open} /> : null}
-      {open && area === "animations" && open.kind === "component" ? <ComponentTimelineOutline document={open} /> : null}
+      {open && open.kind === "component" ? <ComponentOutline document={open} /> : null}
+      {open && open.kind === "animation" ? <AnimationOutline document={open} /> : null}
     </aside>
   );
 }

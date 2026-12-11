@@ -142,8 +142,11 @@ export function focusInStudio(
     toast(`Document "${docName}" not found`, "error");
     return;
   }
-  const nextArea = doc.kind === "component" && opts?.timeline ? "animations" : doc.kind === "component" ? "components" : "animations";
-  update({ area: nextArea, ...(opts?.appearance ? { appearance: opts.appearance } : {}) });
+  update({
+    area: "library",
+    ...(doc.kind === "component" && opts?.timeline ? { componentBottomTab: "timeline" } : {}),
+    ...(opts?.appearance ? { appearance: opts.appearance } : {}),
+  });
   select({ doc: docName });
   if (opts?.part !== undefined || opts?.state !== undefined || opts?.timeline !== undefined) {
     select({

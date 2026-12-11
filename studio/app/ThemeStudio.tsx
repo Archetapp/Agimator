@@ -1113,7 +1113,7 @@ export function ThemeInspector(): ReactElement {
                   className="chip"
                   title={`Open ${doc.name}`}
                   onClick={() => {
-                    update({ area: doc.kind === "component" ? "components" : "animations" });
+                    update({ area: "library" });
                     select({ doc: doc.name });
                   }}
                 >
@@ -1445,7 +1445,7 @@ export function ThemeInspector(): ReactElement {
                   className="chip"
                   title={`Open ${doc.name}`}
                   onClick={() => {
-                    update({ area: doc.kind === "component" ? "components" : "animations" });
+                    update({ area: "library" });
                     select({ doc: doc.name, part: null, state: null, timeline: null });
                   }}
                 >
@@ -1559,7 +1559,7 @@ export function ThemeInspector(): ReactElement {
                   className="chip"
                   title={`Open ${doc.name}`}
                   onClick={() => {
-                    update({ area: doc.kind === "component" ? "components" : "animations" });
+                    update({ area: "library" });
                     select({ doc: doc.name, part: null, state: null, timeline: null });
                   }}
                 >
@@ -1636,7 +1636,7 @@ export function ThemeInspector(): ReactElement {
                   className="chip"
                   title={`Open ${doc.name}`}
                   onClick={() => {
-                    update({ area: doc.kind === "component" ? "components" : "animations" });
+                    update({ area: "library" });
                     select({ doc: doc.name, part: null, state: null, timeline: null });
                   }}
                 >

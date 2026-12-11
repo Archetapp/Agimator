@@ -1,14 +1,15 @@
 import { useEffect, useRef, type ReactElement } from "react";
 import { DomComponent, themeColorResolver, type Appearance } from "../../web/src/index.js";
 import { STUDIO_RAIL_TAB_DOC, STUDIO_RAIL_THEME } from "./studio-rail-tab-doc.js";
-import type { Area } from "./store.js";
+
+export type RailTabIcon = "components" | "animations" | "theme" | "explore";
 
 export interface StudioRailTabProps {
-  icon: Area;
+  icon: RailTabIcon;
   label: string;
   selected: boolean;
   appearance: Appearance;
-  /** When true on the `animations` tab, loops the subtle Motion Echo `playing` pulse. */
+  /** When true on the `animations` icon, loops the subtle Motion Echo `playing` pulse. */
   playing?: boolean;
   title?: string;
   onSelect: () => void;

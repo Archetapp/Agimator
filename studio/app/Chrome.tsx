@@ -16,7 +16,7 @@ import {
 import { renderShareOgSvg } from "../../tools/bba/og-render.js";
 import { AgimatorLogo } from "./AgimatorLogo.js";
 import { ExplorePublishModal } from "./ExploreView.js";
-import { StudioRailTab } from "./StudioRailTab.js";
+import { StudioRailTab, type RailTabIcon } from "./StudioRailTab.js";
 import { StudioUtilityTab } from "./StudioUtilityTab.js";
 import { Icon } from "./icons.js";
 import { STUDIO_SHORTCUT_GROUPS } from "./keyboard.js";
@@ -24,11 +24,10 @@ import { activeDuration, seekFrame, stepFrame, togglePlay } from "./playback.js"
 import type { SharePayload } from "./share-link.js";
 import { applyBridgeUpdate, checkBridgeUpdate, connectBridge, copyTextToClipboard, createShareLink, disconnectBridge, exportDocument, openPalette, redo, resetSandbox, save, select, switchArea, toast, undo, update, updateDock, useStudio, type Area, type MenuItem } from "./store.js";
 
-const AREAS: Array<{ area: Area; label: string; shortcut: string }> = [
-  { area: "components", label: "Components", shortcut: "1" },
-  { area: "animations", label: "Animations", shortcut: "2" },
-  { area: "theme", label: "Theme", shortcut: "3" },
-  { area: "explore", label: "Explore", shortcut: "4" },
+const AREAS: Array<{ area: Area; icon: RailTabIcon; label: string; shortcut: string }> = [
+  { area: "library", icon: "components", label: "Library", shortcut: "1" },
+  { area: "theme", icon: "theme", label: "Theme", shortcut: "2" },
+  { area: "explore", icon: "explore", label: "Explore", shortcut: "3" },
 ];
 
 /** Design and Agent tabs, shown when the dock is open on narrower viewports. */
@@ -48,7 +47,7 @@ export function RightTabs(): ReactElement {
 
 /** Compact left navigation rail: workspaces at top, utility toggles at bottom. */
 export function NavRail(): ReactElement {
-  const { area, shortcutsOpen, roadmapOpen, dock, connection, appearance, playing } = useStudio();
+  const { area, shortcutsOpen, roadmapOpen, dock, connection, appearance } = useStudio();
   const logoMode = dock.busy ? "thinking" : connection.connecting ? "playhead" : "idle";
   return (
     <nav className="rail" aria-label="Studio workspaces">
@@ -59,11 +58,10 @@ export function NavRail(): ReactElement {
         {AREAS.map((item) => (
           <StudioRailTab
             key={item.area}
-            icon={item.area}
+            icon={item.icon}
             label={item.label}
             selected={item.area === area}
             appearance={appearance}
-            playing={item.area === "animations" && playing}
             title={`${item.label} (${item.shortcut})`}
             onSelect={() => switchArea(item.area)}
           />
@@ -676,25 +674,17 @@ function ExportMenu({ docName }: { docName: string | null }): ReactElement {
 export function Toolbar(): ReactElement {
   const { area, selection, documents, status, appearance, frame, playing, loop, dock, sourceOpen, componentBottomTab, updateInfo, bridgeUpdating } = useStudio();
   const document = selection.doc ? documents[selection.doc] : undefined;
-  const areaLabel =
-    area === "components"
-      ? "Components"
-      : area === "animations"
-        ? "Animations"
-        : area === "theme"
-          ? "Theme"
-          : "Explore";
+  const areaLabel = area === "library" ? "Library" : area === "theme" ? "Theme" : "Explore";
   const compTimelines =
     document?.kind === "component"
       ? Object.keys(((document.raw.component as { timelines?: object }).timelines) ?? {})
       : [];
   const componentTimeline =
-    (area === "animations" || (area === "components" && componentBottomTab === "timeline")) && document?.kind === "component"
+    area === "library" && componentBottomTab === "timeline" && document?.kind === "component"
       ? (selection.timeline && compTimelines.includes(selection.timeline) ? selection.timeline : compTimelines[0] ?? null)
       : null;
   const isAnimation =
-    (area === "animations" && (document?.kind === "animation" || componentTimeline !== null)) ||
-    (area === "components" && componentBottomTab === "timeline" && componentTimeline !== null);
+    area === "library" && (document?.kind === "animation" || componentTimeline !== null);
   const fps = Number(document?.raw.fps ?? 60);
   const durInfo = activeDuration();
   const dirtyCount = status.dirty.length;
@@ -726,13 +716,13 @@ export function Toolbar(): ReactElement {
                   <span className="crumb-sub">{componentTimeline}</span>
                 </>
               ) : null}
-              {selection.part && (area === "components" || typeof document.raw.scene3d === "object") ? (
+              {selection.part && (document.kind === "component" || typeof document.raw.scene3d === "object") ? (
                 <>
                   <span className="sep">/</span>
                   <span className="crumb-sub">{selection.part}</span>
                 </>
               ) : null}
-              {selection.node && area === "animations" ? (
+              {selection.node && document.kind === "animation" ? (
                 <>
                   <span className="sep">/</span>
                   <span className="crumb-sub">{selection.node}</span>

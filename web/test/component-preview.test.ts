@@ -103,7 +103,7 @@ test("resolveComponentPreviewProps overlays timeline `with` defaults underneath 
 test("persisted view cleanly round-trips Group view mode, appearance, and zoom", () => {
   const snapshot = extractPersistedView({
     appearance: "dark",
-    area: "components",
+    area: "library",
     selection: { doc: "tierLogo", part: null, node: null, state: null, timeline: "pop", track: null, key: null, cue: null },
     themeSection: "colors",
     themeSelection: null,
@@ -311,7 +311,7 @@ test("switching animations while playing preserves playback and resumes on the n
 
   try {
     update({
-      area: "animations",
+      area: "library",
       loop: true,
       playing: true,
       frame: 42,

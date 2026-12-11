@@ -244,7 +244,7 @@ export function ComponentTimelineCanvas({ document, name }: { document: Workspac
             </button>
           ))}
         </span>
-        <button className="chip" onClick={() => update({ area: "components" })}>
+        <button className="chip" onClick={() => update({ area: "library", componentBottomTab: "states" })}>
           <Icon name="components" size={12} /> Edit {document.name} Looks
         </button>
       </div>
@@ -378,7 +378,7 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
   const scrubAt = (at: number) => {
     const st = current();
     if (
-      st.area === "components" &&
+      st.area === "library" &&
       (st.componentPreview?.doc !== document.name || st.componentPreview.timeline !== name || st.componentPreview.playing)
     ) {
       update({

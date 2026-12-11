@@ -3,7 +3,7 @@ import type { Json } from "../core/index.js";
 import { imageFilesFromClipboard, MAX_ATTACHMENTS, readImageFiles } from "./attachments.js";
 import { formatValue, parseValue } from "./fields.js";
 import { Icon } from "./icons.js";
-import { askAgent, createWithAgent, current, exportDocument, redo, run, save, select, switchArea, toast, undo, update, useStudio, type Area, type ChatAttachment, type CommandSpec, type CreateKind } from "./store.js";
+import { askAgent, createWithAgent, current, exportDocument, redo, run, save, select, switchArea, toast, undo, update, useStudio, type ChatAttachment, type CommandSpec, type CreateKind } from "./store.js";
 
 interface Result {
   section: string;
@@ -40,12 +40,10 @@ function fromSelection(spec: CommandSpec): Record<string, Json> {
 /** What to select after a command that made something. */
 function afterRun(command: string, args: Record<string, Json>, result: Json | undefined): void {
   if (command === "document.create" || command === "document.duplicate") {
-    const kind = command === "document.create" ? args.kind : current().documents[String(args.doc)]?.kind;
-    const area: Area = kind === "animation" ? "animations" : "components";
-    update({ area });
+    update({ area: "library" });
     select({ doc: String(command === "document.create" ? args.name : args.as) });
   } else if (command === "scene3d.create") {
-    update({ area: "animations" });
+    update({ area: "library" });
     select({ doc: String(args.name) });
   } else if (command === "component.addPart") select({ part: String(args.part) });
   else if (command === "component.renamePart") select({ part: String(args.to) });
@@ -543,7 +541,7 @@ export function Palette(): ReactElement | null {
           detail,
           icon: is3d ? "cube" : document.kind === "component" ? "components" : "animations",
           choose: () => {
-            update({ area: document.kind === "component" ? "components" : "animations" });
+            update({ area: "library" });
             select({ doc: document.name });
             close();
           },
@@ -580,10 +578,9 @@ export function Palette(): ReactElement | null {
             ["Copy workspace for agent", "", "sparkles", () => void exportDocument("agent", { doc: null, copy: true })],
           ] as Array<[string, string, string, () => void]>)),
       ["Export full workspace .agim.bundle", "", "bundle", () => void exportDocument("bundle", { doc: null })],
-      ["Go to Components", "1", "components", () => switchArea("components")],
-      ["Go to Animations", "2", "animations", () => switchArea("animations")],
-      ["Go to Theme", "3", "theme", () => switchArea("theme")],
-      ["Go to Explore", "4", "explore", () => switchArea("explore")],
+      ["Go to Library", "1", "components", () => switchArea("library")],
+      ["Go to Theme", "2", "theme", () => switchArea("theme")],
+      ["Go to Explore", "3", "explore", () => switchArea("explore")],
       ["Keyboard shortcuts", "?", "keyboard", () => update({ shortcutsOpen: true, roadmapOpen: false })],
       ["Open Roadmap", "", "roadmap", () => update({ roadmapOpen: true, shortcutsOpen: false })],
       ["Toggle JSON source inspector", "⌘E", "code", () => update((s) => ({ sourceOpen: !s.sourceOpen }))],

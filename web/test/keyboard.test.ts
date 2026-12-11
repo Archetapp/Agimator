@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { WorkspaceDocument } from "../../studio/core/index.js";
 import type { Theme } from "../src/index.js";
 import {
-  cycleAnimFilter,
+  cycleLibraryFilter,
   findActiveLibraryIndex,
   getOutlineItems,
   getThemeColorNamespaces,
@@ -132,13 +132,13 @@ test("stepIndex clamps or wraps cleanly", () => {
   assert.equal(stepIndex(0, 0, 1, true), -1);
 });
 
-test("Animations library navigation walks standalone 2D, 3D, and component timelines in visual order", () => {
+test("Library navigation walks 2D components, 3D scenes, and 2D effects in alphabetical order", () => {
   const docs = makeDocs();
   update({
     documents: docs,
-    area: "animations",
+    area: "library",
     sidebarQuery: "",
-    animFilter: "all",
+    libraryFilter: "all",
     palette: { open: false, command: null, args: {} },
     sourceOpen: false,
     menu: null,
@@ -150,75 +150,67 @@ test("Animations library navigation walks standalone 2D, 3D, and component timel
     items.map((i) => i.key),
     [
       "animation:confettiBurst",
+      "component:depthButton",
       "animation:hardcoverBook",
-      "component-timeline:depthButton.pop",
-      "component-timeline:depthButton.shake",
-      "component-timeline:tabSelection.slide",
+      "component:tabSelection",
     ],
   );
 
   select({ doc: "confettiBurst" });
   assert.equal(findActiveLibraryIndex(items, current().selection, docs), 0);
 
-  // Step down through 2D -> 3D -> component timeline 1 -> component timeline 2 -> next component timeline
+  // Step down through confettiBurst -> depthButton -> hardcoverBook -> tabSelection
+  assert.equal(stepPrimaryList(1), true);
+  assert.equal(current().selection.doc, "depthButton");
+
   assert.equal(stepPrimaryList(1), true);
   assert.equal(current().selection.doc, "hardcoverBook");
 
   assert.equal(stepPrimaryList(1), true);
-  assert.equal(current().selection.doc, "depthButton");
-  assert.equal(current().selection.timeline, "pop");
-
-  assert.equal(stepPrimaryList(1), true);
-  assert.equal(current().selection.doc, "depthButton");
-  assert.equal(current().selection.timeline, "shake");
-
-  assert.equal(stepPrimaryList(1), true);
   assert.equal(current().selection.doc, "tabSelection");
-  assert.equal(current().selection.timeline, "slide");
 
   // Clamped at bottom
   assert.equal(stepPrimaryList(1), false);
 
   // Step back up with ArrowUp via handleStudioKeyDown
   assert.equal(fireKey("ArrowUp").prevented, true);
-  assert.equal(current().selection.doc, "depthButton");
-  assert.equal(current().selection.timeline, "shake");
+  assert.equal(current().selection.doc, "hardcoverBook");
 });
 
-test("Animations filter (`f`) and search query constrain keyboard list stepping", () => {
+test("Library filter (`f`) and search query constrain keyboard list stepping", () => {
   const docs = makeDocs();
-  update({ documents: docs, area: "animations", animFilter: "all", sidebarQuery: "" });
+  update({ documents: docs, area: "library", libraryFilter: "all", sidebarQuery: "" });
 
-  cycleAnimFilter(1);
-  assert.equal(current().animFilter, "standalone");
-  assert.deepEqual(getVisibleLibraryItems(current()).map((i) => i.key), ["animation:confettiBurst"]);
+  cycleLibraryFilter(1);
+  assert.equal(current().libraryFilter, "2d");
+  assert.deepEqual(getVisibleLibraryItems(current()).map((i) => i.key), [
+    "component:depthButton",
+    "component:tabSelection",
+  ]);
 
-  cycleAnimFilter(1);
-  assert.equal(current().animFilter, "3d");
+  cycleLibraryFilter(1);
+  assert.equal(current().libraryFilter, "3d");
   assert.deepEqual(getVisibleLibraryItems(current()).map((i) => i.key), ["animation:hardcoverBook"]);
 
-  cycleAnimFilter(1);
-  assert.equal(current().animFilter, "component");
-  assert.deepEqual(getVisibleLibraryItems(current()).map((i) => i.key), [
-    "component-timeline:depthButton.pop",
-    "component-timeline:depthButton.shake",
-    "component-timeline:tabSelection.slide",
-  ]);
+  cycleLibraryFilter(1);
+  assert.equal(current().libraryFilter, "effects");
+  assert.deepEqual(getVisibleLibraryItems(current()).map((i) => i.key), ["animation:confettiBurst"]);
 
-  update({ sidebarQuery: "slide" });
-  assert.deepEqual(getVisibleLibraryItems(current()).map((i) => i.key), [
-    "component-timeline:tabSelection.slide",
-  ]);
+  cycleLibraryFilter(1);
+  assert.equal(current().libraryFilter, "all");
+
+  update({ sidebarQuery: "book" });
+  assert.deepEqual(getVisibleLibraryItems(current()).map((i) => i.key), ["animation:hardcoverBook"]);
 });
 
-test("Components outline (Shift+Arrows), state cycling ([ / ]), and workspace keys (1 / 2 / 3)", () => {
+test("Component outline (Shift+Arrows), state cycling ([ / ]), and workspace keys (1 / 2 / 3)", () => {
   const docs = makeDocs();
   update({
     documents: docs,
     theme: makeTheme(),
-    area: "components",
+    area: "library",
     sidebarQuery: "",
-    animFilter: "all",
+    libraryFilter: "all",
     componentBottomTab: "states",
   });
   select({ doc: "depthButton" });
@@ -245,17 +237,15 @@ test("Components outline (Shift+Arrows), state cycling ([ / ]), and workspace ke
   assert.equal(stepContextTab(-1), true);
   assert.equal(current().selection.state, "idle");
 
-  // 1 / 2 / 3 workspace switching
+  // 1 / 2 / 3 workspace switching (Library / Theme / Explore)
   fireKey("2");
-  assert.equal(current().area, "animations");
-  // depthButton has timelines so switching to Animations keeps depthButton focused!
-  assert.equal(current().selection.doc, "depthButton");
-
-  fireKey("3");
   assert.equal(current().area, "theme");
 
+  fireKey("3");
+  assert.equal(current().area, "explore");
+
   fireKey("1");
-  assert.equal(current().area, "components");
+  assert.equal(current().area, "library");
   assert.equal(current().selection.doc, "depthButton");
 });
 
@@ -303,14 +293,15 @@ test("Theme navigation walks tokens, namespaces, and sections cleanly", () => {
   const prevApp = current().appearance;
   fireKey("d");
   assert.notEqual(current().appearance, prevApp);
-  switchArea("components");
+  switchArea("library");
 });
 
 test("ArrowUp / ArrowDown walks Layers when outline has focus (including from root)", () => {
   const docs = makeDocs();
   update({
     documents: docs,
-    area: "components",
+    area: "library",
+    libraryFilter: "2d",
     sidebarQuery: "",
     sidebarFocus: "library",
     palette: { open: false, command: null, args: {} },
@@ -376,8 +367,8 @@ test("ArrowUp / ArrowDown walks Animation outline when outline has focus", () =>
   const docs = makeDocs();
   update({
     documents: docs,
-    area: "animations",
-    animFilter: "all",
+    area: "library",
+    libraryFilter: "all",
     sidebarQuery: "",
     sidebarFocus: "library",
     palette: { open: false, command: null, args: {} },
@@ -404,5 +395,5 @@ test("ArrowUp / ArrowDown walks Animation outline when outline has focus", () =>
   // Returning focus to Library walks documents again
   setSidebarFocus("library");
   assert.equal(fireKey("ArrowDown").prevented, true);
-  assert.equal(current().selection.doc, "hardcoverBook");
+  assert.equal(current().selection.doc, "depthButton");
 });

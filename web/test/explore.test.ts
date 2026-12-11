@@ -123,13 +123,13 @@ test("BrowserSandbox.importSharedDocument brings Explore creations into library 
   assert.equal(sandbox.snapshot().documents.length, initialCount + 1);
 });
 
-test("Explore area navigation works via switchArea and keyboard shortcut 4", () => {
-  update({ area: "components" });
-  assert.equal(current().area, "components");
+test("Explore area navigation works via switchArea and keyboard shortcut 3", () => {
+  update({ area: "library" });
+  assert.equal(current().area, "library");
 
   let prevented = false;
   handleStudioKeyDown({
-    key: "4",
+    key: "3",
     metaKey: false,
     ctrlKey: false,
     shiftKey: false,
@@ -145,8 +145,8 @@ test("Explore area navigation works via switchArea and keyboard shortcut 4", () 
   assert.equal(prevented, true);
   assert.equal(current().area, "explore");
 
-  switchArea("components");
-  assert.equal(current().area, "components");
+  switchArea("library");
+  assert.equal(current().area, "library");
 });
 
 test("Every featured Explore showcase resolves all referenced theme tokens cleanly", () => {

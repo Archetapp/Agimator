@@ -65,10 +65,10 @@ export interface Status {
 }
 
 /** The editor's main areas, matching the nav rail. */
-export type Area = "components" | "animations" | "theme" | "explore";
+export type Area = "library" | "theme" | "explore";
 
-/** Filter pill in the Animations library sidebar. */
-export type AnimFilter = "all" | "standalone" | "3d" | "component";
+/** Filter pill in the Library sidebar. */
+export type LibraryFilter = "all" | "2d" | "3d" | "effects";
 
 /** Which sidebar list owns ↑ / ↓ (and J / K) keyboard navigation. */
 export type SidebarFocus = "library" | "outline";
@@ -292,8 +292,8 @@ export interface StudioState {
   sidebarQuery: string;
   /** Which list owns ↑ / ↓ (and J / K) keyboard navigation: the top library or the layers/outline pane. */
   sidebarFocus: SidebarFocus;
-  /** Active filter pill in the Animations library sidebar. */
-  animFilter: AnimFilter;
+  /** Active filter pill in the Library sidebar. */
+  libraryFilter: LibraryFilter;
   /** Active Theme gallery filter query (shared with keyboard navigation). */
   themeQuery: string;
   /** Whether the Keyboard Shortcuts overlay (`?`) is open. */
@@ -306,7 +306,7 @@ const EMPTY_SELECTION: Selection = { doc: null, part: null, node: null, state: n
 const DEFAULT_SCENE3D_STAGE: StudioState["scene3dStage"] = { mode: "pose", fromState: null, toState: null, action: null };
 export const VIEW_STORAGE_KEY = "agimator.studio.view.v1";
 
-const VALID_AREAS = new Set<Area>(["components", "animations", "theme", "explore"]);
+const VALID_AREAS = new Set<Area>(["library", "theme", "explore"]);
 const VALID_THEME_SECTIONS = new Set<ThemeSection>(["colors", "fonts", "textStyles", "radii", "spacing", "shadows", "motion"]);
 
 export interface PersistedStudioView {
@@ -350,7 +350,10 @@ export function readPersistedView(storage?: Pick<Storage, "getItem"> | null): Pe
     if (!parsed || typeof parsed !== "object") return {};
     const out: PersistedStudioView = {};
     if (parsed.appearance === "light" || parsed.appearance === "dark") out.appearance = parsed.appearance;
-    if (typeof parsed.area === "string" && VALID_AREAS.has(parsed.area as Area)) out.area = parsed.area as Area;
+    if (typeof parsed.area === "string") {
+      if (VALID_AREAS.has(parsed.area as Area)) out.area = parsed.area as Area;
+      else if (parsed.area === "components" || parsed.area === "animations") out.area = "library";
+    }
     if (typeof parsed.themeSection === "string" && VALID_THEME_SECTIONS.has(parsed.themeSection as ThemeSection)) {
       out.themeSection = parsed.themeSection as ThemeSection;
     }
@@ -570,7 +573,7 @@ let state: StudioState = {
   themePreviewText: "The quick brown fox jumps over 123",
   commands: [],
   status: { canUndo: false, canRedo: false, undoLabel: null, dirty: [], staged: { count: 0, documents: [], changes: [], personEdited: [] } },
-  area: initialView.area ?? "components",
+  area: initialView.area ?? "library",
   selection: initialView.selection ?? EMPTY_SELECTION,
   hoveredPart: null,
   appearance: initialView.appearance ?? "light",
@@ -623,7 +626,7 @@ let state: StudioState = {
   componentTriggerRun: null,
   sidebarQuery: "",
   sidebarFocus: initialView.selection?.part || initialView.selection?.node ? "outline" : "library",
-  animFilter: "all",
+  libraryFilter: "all",
   themeQuery: "",
   shortcutsOpen: false,
   roadmapOpen: false,
@@ -715,7 +718,7 @@ export function select(change: Partial<Selection>): void {
     const timelineChanged = !docChanged && change.timeline !== undefined && change.timeline !== previous.selection.timeline;
     const keepPlayingOnDocSwitch =
       docChanged &&
-      previous.area === "animations" &&
+      previous.area === "library" &&
       previous.playing &&
       hasPlayableTimeline(nextDocObj);
     const keepPlayingOnTimelineSwitch = timelineChanged && previous.playing;
@@ -753,36 +756,23 @@ export function select(change: Partial<Selection>): void {
   });
 }
 
-/** Switches between Components, Animations, Theme, and Explore workspaces while preserving relevant context. */
+/** Switches between Library, Theme, and Explore workspaces while preserving relevant context. */
 export function switchArea(targetArea: Area): void {
   if (targetArea === "explore") {
     update({ area: "explore", playing: false, componentPreview: null, sidebarQuery: "", sidebarFocus: "library" });
     return;
   }
+  if (targetArea === "theme") {
+    update({ area: "theme", playing: false, componentPreview: null, sidebarQuery: "", sidebarFocus: "library" });
+    return;
+  }
   const { documents, selection } = state;
   const currentDoc = selection.doc ? documents[selection.doc] : undefined;
-  const currentCompTimelines =
-    currentDoc?.kind === "component" && isObject(currentDoc.raw.component) && isObject(currentDoc.raw.component.timelines)
-      ? Object.keys(currentDoc.raw.component.timelines)
-      : [];
-  if (targetArea === "animations" && currentDoc?.kind === "component" && currentCompTimelines.length > 0) {
-    update({ area: "animations", frame: 0, playing: false, componentPreview: null, sidebarQuery: "", sidebarFocus: "library" });
-    select({ timeline: selection.timeline ?? currentCompTimelines[0]!, track: null, key: null, cue: null });
-    return;
+  update({ area: "library", playing: false, sidebarQuery: "", sidebarFocus: "library" });
+  if (!currentDoc) {
+    const first = Object.keys(documents).sort((a, b) => a.localeCompare(b))[0] ?? null;
+    select({ doc: first });
   }
-  if (targetArea === "components" && currentDoc?.kind === "component") {
-    update({ area: "components", playing: false, sidebarQuery: "", sidebarFocus: "library" });
-    return;
-  }
-  const kind = targetArea === "components" ? "component" : targetArea === "animations" ? "animation" : null;
-  const first = kind
-    ? Object.values(documents)
-        .filter((document) => document.kind === kind)
-        .map((document) => document.name)
-        .sort()[0] ?? null
-    : null;
-  update({ area: targetArea, sidebarQuery: "", sidebarFocus: "library" });
-  if (targetArea !== "theme") select({ doc: first });
 }
 
 let previewRunSeq = 1;
@@ -852,10 +842,10 @@ export function triggerComponentTest(
   }));
 }
 
-/** Opens a component's timeline in the inline Bottom Timeline tab right inside Components. */
+/** Opens a component's timeline in the inline Bottom Timeline tab inside Library. */
 export function openComponentTimelineEditor(doc: string, timeline: string): void {
   update((previous) => ({
-    area: "components",
+    area: "library",
     componentBottomTab: "timeline",
     componentPreview: null,
     frame: 0,
@@ -923,12 +913,9 @@ export function resolveRestoredView(
   } else if (saved.selection.doc && documents[saved.selection.doc]) {
     selection = validSelection(saved.selection, documents);
   } else {
-    const preferredKind = area === "animations" ? "animation" : "component";
     const first =
       Object.values(documents)
-        .filter((document) => document.kind === preferredKind)
         .sort((a, b) => a.name.localeCompare(b.name))[0]?.name ??
-      Object.keys(documents).sort()[0] ??
       null;
     selection = { ...EMPTY_SELECTION, doc: first };
   }
@@ -985,12 +972,7 @@ export function agentFollowUpdate(
   const isComponentTimelineCmd =
     docObj.kind === "component" &&
     /Timeline|Track|Cue/.test(cmd);
-  const nextArea: Area =
-    docObj.kind === "component"
-      ? isComponentTimelineCmd
-        ? "animations"
-        : "components"
-      : "animations";
+  const nextArea: Area = "library";
 
   const docChanged = previous.selection.doc !== targetDocName;
   const baseSel: Selection = docChanged ? { ...EMPTY_SELECTION, doc: targetDocName } : { ...previous.selection, doc: targetDocName };
@@ -1023,6 +1005,7 @@ export function agentFollowUpdate(
     frame: nextFrame,
     playing: false,
     agentActivity: activity,
+    ...(isComponentTimelineCmd ? { componentBottomTab: "timeline" as const } : docChanged ? { componentBottomTab: defaultComponentBottomTab(docObj) } : {}),
     ...(docChanged ? { hoveredPart: null, scene3dStage: { mode: "pose", fromState: null, toState: null, action: null } } : {}),
   };
 }
@@ -1330,9 +1313,10 @@ export async function load(): Promise<void> {
         apiBase = "";
         const snap = getSandbox().loadSharedDocument(shared.doc, shared.theme);
         applyLoadedSnapshot(snap, { mode: "sandbox", url: bridgeUrl, connecting: false, error: null });
-        const targetArea: Area = shared.doc.kind === "component" ? "components" : "animations";
+        const targetArea: Area = "library";
         update({
           area: targetArea,
+          ...(shared.doc.kind === "component" && shared.timeline ? { componentBottomTab: "timeline" } : {}),
           ...(shared.appearance ? { appearance: shared.appearance } : {}),
         });
         select({
@@ -1403,13 +1387,14 @@ export async function load(): Promise<void> {
 
 /**
  * Imports a creation from Explore into the active workspace (Browser Sandbox or connected local Studio server)
- * and opens it directly in Components or Animations for inspection and editing.
+ * and opens it directly in the Library for inspection and editing.
  */
 export async function importExploreCreation(
   payload: SharePayload,
   opts?: { label?: string; asCopy?: boolean },
 ): Promise<boolean> {
-  const targetArea: Area = payload.doc.kind === "component" ? "components" : "animations";
+  const targetArea: Area = "library";
+  const compBottomOverride = payload.doc.kind === "component" && payload.timeline ? { componentBottomTab: "timeline" as const } : {};
   if (state.connection.mode === "sandbox") {
     const { docName, reused, snapshot } = getSandbox().importSharedDocument(payload.doc, payload.theme, {
       asCopy: opts?.asCopy,
@@ -1417,6 +1402,7 @@ export async function importExploreCreation(
     applyLoadedSnapshot(snapshot, state.connection);
     update({
       area: targetArea,
+      ...compBottomOverride,
       ...(payload.appearance ? { appearance: payload.appearance } : {}),
     });
     select({
@@ -1452,6 +1438,7 @@ export async function importExploreCreation(
     applyDocuments(docsPatch, json as unknown as Status, "import");
     update({
       area: targetArea,
+      ...compBottomOverride,
       ...(payload.appearance ? { appearance: payload.appearance } : {}),
     });
     select({
@@ -2354,7 +2341,10 @@ export async function logoutProviderAccount(provider: ProviderId): Promise<void>
 
 /** Formats the context header sent to the agent for either the active selection or detached workspace mode. */
 export function formatChatContext(
-  s: Pick<StudioState, "area" | "selection" | "appearance" | "frame" | "documents" | "scene3dStage"> & { dock: Pick<DockState, "scope"> },
+  s: Pick<StudioState, "area" | "selection" | "appearance" | "frame" | "documents" | "scene3dStage"> & {
+    componentBottomTab?: StudioState["componentBottomTab"];
+    dock: Pick<DockState, "scope">;
+  },
   scopeOverride?: ChatScope,
 ): string {
   const scope = scopeOverride ?? s.dock.scope;
@@ -2380,7 +2370,7 @@ export function formatChatContext(
   } else {
     if (selection.state) parts.push(`state ${selection.state}`);
     if (kind === "animation") parts.push(`timeline ${selection.timeline ?? "first"}, frame ${frame.toFixed(1)}`);
-    if (kind === "component" && s.area === "animations") parts.push(`its timeline ${selection.timeline ?? "first"}, frame ${frame.toFixed(1)}`);
+    if (kind === "component" && s.componentBottomTab === "timeline") parts.push(`its timeline ${selection.timeline ?? "first"}, frame ${frame.toFixed(1)}`);
   }
   parts.push(`${appearance} appearance`);
   return parts.join(", ");

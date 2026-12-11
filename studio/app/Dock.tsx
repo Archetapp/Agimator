@@ -34,7 +34,6 @@ import {
   update,
   updateDock,
   useStudio,
-  type Area,
   type ChatAttachment,
   type ChatItem,
   type ProviderId,
@@ -387,7 +386,7 @@ function ToolGroupRow({
 }
 
 /** Shows where a staged change is: its document, and its part or state when it names one. */
-function reveal(change: StagedChange, area: Area): void {
+function reveal(change: StagedChange): void {
   const doc =
     typeof change.args.doc === "string"
       ? change.args.doc
@@ -395,8 +394,8 @@ function reveal(change: StagedChange, area: Area): void {
         ? change.args.name
         : null;
   if (!doc) return;
-  const kind = change.command.startsWith("component.") ? "components" : change.command.startsWith("document.") ? area : "animations";
-  update({ area: kind });
+  const isCompTimeline = change.command.startsWith("component.") && /Timeline|Track|Cue/.test(change.command);
+  update({ area: "library", ...(isCompTimeline ? { componentBottomTab: "timeline" } : {}) });
   select({ doc });
   const part =
     typeof change.args.part === "string"
@@ -414,7 +413,7 @@ function changeVerb(command: string): "added" | "removed" | "updated" {
 }
 
 function StagedTray(): ReactElement | null {
-  const { status, dock, area } = useStudio();
+  const { status, dock } = useStudio();
   const staged = status.staged;
   const [open, setOpen] = useState(false);
 
@@ -456,7 +455,7 @@ function StagedTray(): ReactElement | null {
             const verb = changeVerb(change.command);
             const summary = argSummary(change.args);
             return (
-              <label key={change.id} className="dock-change" onMouseEnter={() => reveal(change, area)}>
+              <label key={change.id} className="dock-change" onMouseEnter={() => reveal(change)}>
                 <input
                   type="checkbox"
                   checked={!dock.unticked.includes(change.id)}
@@ -535,7 +534,7 @@ function ContextStrip({
 
 /** The Agimator Studio Agent Co-pilot Dock (⌘J): multi-provider auth, animated chat, live playable widgets & staged review. */
 export function Dock(): ReactElement | null {
-  const { dock, selection, documents, theme, appearance, rightTab, area } = useStudio();
+  const { dock, selection, documents, theme, appearance, rightTab, area, libraryFilter } = useStudio();
   const [pickedProvider, setPickedProvider] = useState<ProviderId | null>(null);
   const [width, setWidth] = useState(400);
   const [slashIndex, setSlashIndex] = useState(0);
@@ -688,7 +687,8 @@ export function Dock(): ReactElement | null {
   const runSlash = (cmd: string): boolean => {
     const clean = cmd.trim().toLowerCase();
     if (clean === "/new") {
-      openPalette("document.create", { kind: area === "animations" ? "animation" : "component" });
+      const defaultKind = libraryFilter === "3d" ? "scene3d" : libraryFilter === "effects" ? "animation" : "component";
+      openPalette("document.create", { kind: defaultKind });
       return true;
     }
     if (clean === "/preview") { void spawnWidget("preview"); return true; }

@@ -207,14 +207,7 @@ function ComponentInspector({ document }: { document: WorkspaceDocument }): Reac
               onContextMenu={(event) =>
                 openMenu(event, [
                   { label: isRunning ? "Pause preview" : "Play animation", run: handlePreview },
-                  { label: "Edit keyframes here", run: () => openComponentTimelineEditor(document.name, name) },
-                  {
-                    label: "Open in Animations workspace",
-                    run: () => {
-                      update({ area: "animations", frame: 0, componentPreview: null });
-                      select({ timeline: name, track: null, key: null, cue: null });
-                    },
-                  },
+                  { label: "Edit keyframes", run: () => openComponentTimelineEditor(document.name, name) },
                   { label: "Rename…", run: () => openPalette("component.renameTimeline", { doc: document.name, timeline: name }) },
                   { label: "Delete", danger: true, run: () => void run("component.removeTimeline", { doc: document.name, timeline: name }).then(() => select({ timeline: null })) },
                 ])
@@ -299,9 +292,6 @@ export function Inspector(): ReactElement {
     body = <ThemeInspector />;
   } else if (!document) {
     body = <div className="note">Select a document from the library on the left, or press ⌘K to create one.</div>;
-  } else if (area === "animations" && document.kind === "component") {
-    const name = selection.timeline ?? Object.keys(componentTimelines(document))[0];
-    body = name ? <ComponentTimelineInspector document={document} name={name} /> : <div className="note">{document.name} has no timelines yet.</div>;
   } else if (document.kind === "component") {
     const inlineTimelineEditing =
       componentBottomTab === "timeline" &&

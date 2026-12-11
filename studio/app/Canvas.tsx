@@ -27,7 +27,7 @@ import {
   shouldSuppressPartHandles,
   type ComponentAxis,
 } from "./component-preview.js";
-import { ComponentTimelineCanvas, componentTimelines } from "./ComponentTimeline.js";
+import { componentTimelines } from "./ComponentTimeline.js";
 import { Icon } from "./icons.js";
 import { replay, seekFrame, setActivePlayable, stopPlayback, togglePlay, type Playable } from "./playback.js";
 import { Scene3DCanvas } from "./Scene3DCanvas.js";
@@ -1665,26 +1665,9 @@ function AgentLiveBar(): ReactElement | null {
 export function Canvas(): ReactElement {
   const { documents, selection, area } = useStudio();
   const document = selection.doc ? documents[selection.doc] : undefined;
-  const kind = area === "components" ? "component" : "animation";
   let body: ReactElement;
   if (area === "theme") body = <ThemeCanvas />;
-  else if (area === "animations" && document?.kind === "component") {
-    const name = selection.timeline ?? Object.keys(componentTimelines(document))[0];
-    body = name ? (
-      <ComponentTimelineCanvas document={document} name={name} />
-    ) : (
-      <div
-        className="stage-viewport"
-        onPointerDown={(event) => {
-          if (!(event.target as HTMLElement).closest("button, input, select")) {
-            select({ part: null, node: null, track: null, key: null, cue: null });
-          }
-        }}
-      >
-        <div className="note">{document.name} has no timelines yet. Add one with ⌘K › Add component timeline.</div>
-      </div>
-    );
-  } else if (!document || document.kind !== kind) {
+  else if (!document) {
     body = (
       <div
         className="stage-viewport"
@@ -1694,7 +1677,7 @@ export function Canvas(): ReactElement {
           }
         }}
       >
-        <div className="note">Pick a {kind} from the library on the left, or press ⌘K to create one.</div>
+        <div className="note">Pick an item from the library on the left, or press ⌘K to create one.</div>
       </div>
     );
   } else if (document.kind === "component") body = <ComponentCanvas document={document} />;

@@ -516,8 +516,8 @@ export function Bottom(): ReactElement | null {
     document.kind === "component" && isObject(document.raw.component) && isObject(document.raw.component.states)
       ? Object.keys(document.raw.component.states).length
       : 0;
-  const isInlineCompTimeline = area === "components" && document.kind === "component" && componentBottomTab === "timeline";
-  const isCompTimeline = (area === "animations" && document.kind === "component") || isInlineCompTimeline;
+  const isInlineCompTimeline = area === "library" && document.kind === "component" && componentBottomTab === "timeline";
+  const isCompTimeline = isInlineCompTimeline;
   const isComponent = document.kind === "component" && !isCompTimeline;
   const timeline = isCompTimeline
     ? (selection.timeline && compTimelineNames.includes(selection.timeline) ? selection.timeline : compTimelineNames[0])
@@ -527,7 +527,7 @@ export function Bottom(): ReactElement | null {
     <section className="bottom" style={{ height: bottomHeight }}>
       <div className="bottom-resize" title="Drag to resize panel" onPointerDown={(e) => startResizeBottom(e, bottomHeight)} />
       <div className="bottom-head">
-        {area === "components" && document.kind === "component" ? (
+        {area === "library" && document.kind === "component" ? (
           <span className="seg small">
             <button
               className={componentBottomTab === "states" ? "on" : ""}

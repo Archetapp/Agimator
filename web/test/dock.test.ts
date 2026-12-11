@@ -321,7 +321,8 @@ test("studio view persistence restores appearance, workspace area, selection, an
   );
   const parsed = readPersistedView({ getItem: (k) => store.get(k) ?? null });
   assert.equal(parsed.appearance, "dark");
-  assert.equal(parsed.area, "animations");
+  // Legacy "animations" / "components" persisted views migrate cleanly to "library"
+  assert.equal(parsed.area, "library");
   assert.equal(parsed.selection?.doc, "cardConfetti");
   assert.equal(parsed.selection?.node, "leaflets");
   assert.equal(parsed.themeSection, "textStyles");
@@ -340,25 +341,25 @@ test("studio view persistence restores appearance, workspace area, selection, an
   };
 
   const restored = resolveRestoredView(
-    { area: "animations", selection: parsed.selection!, scene3dStage: { mode: "pose", fromState: null, toState: null, action: null } },
+    { area: "library", selection: parsed.selection!, scene3dStage: { mode: "pose", fromState: null, toState: null, action: null } },
     docs,
   );
-  assert.equal(restored.area, "animations");
+  assert.equal(restored.area, "library");
   assert.equal(restored.selection.doc, "cardConfetti");
   assert.equal(restored.selection.node, "leaflets");
   assert.equal(restored.selection.timeline, "burst");
   assert.equal(restored.selection.cue, 0);
 
-  // Deleted document falls back to the first doc of that area instead of crashing or jumping areas
+  // Deleted document falls back to the first doc in the library instead of crashing
   const fallback = resolveRestoredView(
     {
-      area: "animations",
+      area: "library",
       selection: { doc: "deletedAnim", part: null, node: null, state: null, timeline: null, track: null, key: null, cue: null },
       scene3dStage: { mode: "pose", fromState: null, toState: null, action: null },
     },
     docs,
   );
-  assert.equal(fallback.area, "animations");
+  assert.equal(fallback.area, "library");
   assert.equal(fallback.selection.doc, "cardConfetti");
 
   // Theme area stays on theme with empty selection
@@ -410,42 +411,43 @@ test("agentFollowUpdate focuses newly created components, component timelines, a
 
   // 1. Agent edits a component look on state "pressed"
   const compUpdate = agentFollowUpdate(
-    { area: "animations", selection: emptySel, frame: 0, followAgent: true },
+    { area: "theme", selection: emptySel, frame: 0, followAgent: true },
     docs,
     makeStatus("component.setLook", { doc: "starBadge", part: "card", state: "pressed", field: "opacity", value: 0.8 }, "Set card opacity"),
     ["starBadge"],
   );
-  assert.equal(compUpdate.area, "components");
+  assert.equal(compUpdate.area, "library");
   assert.equal(compUpdate.selection?.doc, "starBadge");
   assert.equal(compUpdate.selection?.part, "card");
   assert.equal(compUpdate.selection?.state, "pressed");
 
-  // 2. Agent edits a component timeline track -> jumps to animations area + timeline + key frame
+  // 2. Agent edits a component timeline track -> focuses Library + inline timeline tab + key frame
   const compTlUpdate = agentFollowUpdate(
-    { area: "components", selection: { ...emptySel, doc: "starBadge" }, frame: 0, followAgent: true },
+    { area: "library", selection: { ...emptySel, doc: "starBadge" }, frame: 0, followAgent: true },
     docs,
     makeStatus("component.setTrack", { doc: "starBadge", timeline: "bounce", track: 0, keys: [[0, 1], [15, 1.15]] }, "Edit bounce track"),
     ["starBadge"],
   );
-  assert.equal(compTlUpdate.area, "animations");
+  assert.equal(compTlUpdate.area, "library");
+  assert.equal(compTlUpdate.componentBottomTab, "timeline");
   assert.equal(compTlUpdate.selection?.doc, "starBadge");
   assert.equal(compTlUpdate.selection?.timeline, "bounce");
   assert.equal(compTlUpdate.frame, 15);
 
   // 3. Agent moves a 2D animation keyframe -> focuses animation + scrubs to frame
   const animUpdate = agentFollowUpdate(
-    { area: "components", selection: { ...emptySel, doc: "starBadge" }, frame: 0, followAgent: true },
+    { area: "library", selection: { ...emptySel, doc: "starBadge" }, frame: 0, followAgent: true },
     docs,
     makeStatus("key.move", { doc: "coinDrop", timeline: "main", track: 0, key: 1, at: 22 }, "Move key"),
     ["coinDrop"],
   );
-  assert.equal(animUpdate.area, "animations");
+  assert.equal(animUpdate.area, "library");
   assert.equal(animUpdate.selection?.doc, "coinDrop");
   assert.equal(animUpdate.frame, 22);
 
   // 4. When followAgent is false, still reports agentActivity without changing selection
   const unfollowed = agentFollowUpdate(
-    { area: "components", selection: { ...emptySel, doc: "starBadge" }, frame: 5, followAgent: false },
+    { area: "library", selection: { ...emptySel, doc: "starBadge" }, frame: 5, followAgent: false },
     docs,
     makeStatus("key.move", { doc: "coinDrop", timeline: "main", track: 0, key: 1, at: 22 }, "Move key"),
     ["coinDrop"],
@@ -575,7 +577,7 @@ test("detached workspace chat scope omits the open document and formats workspac
     },
   };
   const baseState = {
-    area: "components" as const,
+    area: "library" as const,
     selection: { doc: "trialReminder", part: "card", node: null, state: "idle", timeline: null, track: null, key: null, cue: null },
     appearance: "light" as const,
     frame: 0,
