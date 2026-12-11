@@ -24,7 +24,7 @@ class Scene3DToneMappingTest {
         for (text in listOf(
             "uniform float uToneMap;",
             "uniform float uDither;",
-            "bbaToneMap(shaded.color, uToneMap)",
+            "bbaToneMap(color, uToneMap)",
             "bbaDither8(gl_FragCoord.xy) * uDither",
             "vec3 bbaToneMapAgx(vec3 c)",
             "vec3 bbaToneMapAces2(vec3 c, float headroom)",
