@@ -38,3 +38,27 @@ export const PROPERTIES: Record<string, PropertySpec> = {
 export function isCustomProperty(prop: string): boolean {
   return /^x-[a-z][A-Za-z0-9]*$/.test(prop);
 }
+
+const SCENE3D_EXTRA_SCALAR_PROPS = new Set([
+  "translateZ",
+  "rotateZ",
+  "scaleZ",
+  "peel",
+  "arch",
+  "curl",
+  "cornerCurl",
+  "wave.lobes",
+  "wave.amplitude",
+  "wave.phase",
+  "wave.secondaryLobes",
+  "wave.secondaryAmplitude",
+  "wave.secondaryPhase",
+]);
+
+/** True when `prop` is an extra Scene3D channel (`translateZ`, `wave.*`, `morph.*`, `d`). */
+export function scene3DTrackPropertyKind(prop: string): ValueKind | undefined {
+  if (prop === "d") return "path";
+  if (SCENE3D_EXTRA_SCALAR_PROPS.has(prop)) return "scalar";
+  if (/^morph\.[a-z][A-Za-z0-9]*$/.test(prop)) return "scalar";
+  return undefined;
+}

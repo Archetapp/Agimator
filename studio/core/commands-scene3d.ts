@@ -590,6 +590,12 @@ export const scene3dCommands: Command[] = [
       opacity: { type: "number", doc: "Opacity 0..1 (< 1 enables translucent crystal/glass pass)", optional: true },
       clearcoat: { type: "number", doc: "Glossy clearcoat lacquer layer 0..1", optional: true },
       iridescence: { type: "number", doc: "View-angle holographic rainbow sheen 0..1", optional: true },
+      transmission: { type: "number", doc: "Optical glass transmission 0..1 (refracts background/scene behind mesh)", optional: true },
+      ior: { type: "number", doc: "Index of refraction 1.0..2.5 (1.5 glass, 2.0 crystal/flint glass)", optional: true },
+      thickness: { type: "number", doc: "Optical volume thickness in scene units (refraction & attenuation)", optional: true },
+      dispersion: { type: "number", doc: "Chromatic prism dispersion (>= 0; e.g. 4..24 for rainbow caustics)", optional: true },
+      attenuationColor: { type: "json", doc: "Beer-Lambert volume absorption tint (#rrggbb, token:, slot:) or null", optional: true },
+      attenuationDistance: { type: "number", doc: "Beer-Lambert attenuation distance in scene units (> 0)", optional: true },
       doubleSided: { type: "boolean", doc: "Whether both sides of triangles render", optional: true },
     },
     run(context, args) {
@@ -597,13 +603,18 @@ export const scene3dCommands: Command[] = [
       editScene(context, args, (scene) => {
         const mats = isObject(scene.materials) ? scene.materials : (scene.materials = {});
         const mat = isObject(mats[name]) ? (mats[name] as JsonObject) : (mats[name] = { color: "#ffffff" });
-        for (const key of ["color", "roughness", "metalness", "emissiveIntensity", "opacity", "clearcoat", "iridescence", "doubleSided"] as const) {
+        for (const key of [
+          "color", "roughness", "metalness", "emissiveIntensity", "opacity", "clearcoat", "iridescence",
+          "transmission", "ior", "thickness", "dispersion", "attenuationDistance", "doubleSided",
+        ] as const) {
           if (args[key] !== undefined) mat[key] = args[key]!;
         }
         if (args.texture === null) delete mat.texture;
         else if (args.texture !== undefined) mat.texture = args.texture;
         if (args.emissive === null) delete mat.emissive;
         else if (args.emissive !== undefined) mat.emissive = args.emissive;
+        if (args.attenuationColor === null) delete mat.attenuationColor;
+        else if (args.attenuationColor !== undefined) mat.attenuationColor = args.attenuationColor;
       });
     },
   },
@@ -648,7 +659,12 @@ export const scene3dCommands: Command[] = [
       flatShading: { type: "boolean", doc: "Use crisp per-facet flat normals (ideal for cut gems, crystals, and polyhedra)", optional: true },
       profile: { type: "json", doc: "2D [[radius, y], ...] revolution profile for lathe nodes (revolved around Y axis)", optional: true },
       points: { type: "json", doc: "2D [[x, y], ...] closed polygon contour for extrude nodes (supports concave stars, shields, hearts, gems)", optional: true },
-      d: { type: "string", doc: "SVG path string (M, L, H, V, C, S, Q, T, Z) for curved extrude contours", optional: true },
+      holes: { type: "json", doc: "Optional array of 2D hole polygons for extrude nodes", optional: true },
+      d: { type: "string", doc: "SVG path string (M, L, H, V, C, S, Q, T, A, Z) for curved extrude contours (multi-subpath holes supported)", optional: true },
+      bevelSegments: { type: "json", doc: "Bevel ring subdivision count for extrude nodes (default 6; up to 24)", optional: true },
+      curveSegments: { type: "json", doc: "Sampled segments per curve in SVG d paths (default 12; up to 96)", optional: true },
+      center: { type: "boolean", doc: "Center extrude XY bounding box at (0, 0)", optional: true },
+      flipY: { type: "boolean", doc: "Flip Y coordinates (SVG Y-down to 3D Y-up) for extrude nodes", optional: true },
       path: { type: "json", doc: "3D [[x, y, z], ...] Catmull-Rom spline control points for tube nodes", optional: true },
       closed: { type: "boolean", doc: "Whether a tube spline closes into a loop", optional: true },
       size: { type: "json", doc: "Star flare size for sparkle billboard nodes", optional: true },
@@ -680,7 +696,7 @@ export const scene3dCommands: Command[] = [
         const node: JsonObject = { name, type: String(args.type) };
         for (const key of [
           "width", "height", "depth", "radius", "tubeRadius", "spineRadius", "outerRadius", "chamferRadius",
-          "segments", "tubeSegments", "flatShading", "profile", "points", "d", "path", "closed", "size", "phase", "speed", "vertices", "faces",
+          "segments", "tubeSegments", "flatShading", "profile", "points", "holes", "d", "bevelSegments", "curveSegments", "center", "flipY", "path", "closed", "size", "phase", "speed", "vertices", "faces",
           "cols", "rows", "maxAngle", "curlBoost", "peel", "arch", "curl", "cornerCurl",
           "materials", "position", "rotation", "scale", "visible", "blendTrack", "liftTrack",
         ] as const) {
@@ -718,7 +734,12 @@ export const scene3dCommands: Command[] = [
       flatShading: { type: "boolean", doc: "Use crisp per-facet flat normals (ideal for cut gems and crystals)", optional: true },
       profile: { type: "json", doc: "2D [[radius, y], ...] revolution profile for lathe nodes", optional: true },
       points: { type: "json", doc: "2D [[x, y], ...] closed polygon contour for extrude nodes", optional: true },
-      d: { type: "string", doc: "SVG path string for curved extrude contours", optional: true },
+      holes: { type: "json", doc: "Optional array of 2D hole polygons for extrude nodes", optional: true },
+      d: { type: "string", doc: "SVG path string for curved extrude contours (multi-subpath holes supported)", optional: true },
+      bevelSegments: { type: "json", doc: "Bevel ring subdivision count for extrude nodes", optional: true },
+      curveSegments: { type: "json", doc: "Sampled segments per curve in SVG d paths", optional: true },
+      center: { type: "boolean", doc: "Center extrude XY bounding box at (0, 0)", optional: true },
+      flipY: { type: "boolean", doc: "Flip Y coordinates (SVG Y-down to 3D Y-up)", optional: true },
       path: { type: "json", doc: "3D [[x, y, z], ...] spline control points for tube nodes", optional: true },
       closed: { type: "boolean", doc: "Whether a tube spline loops closed", optional: true },
       size: { type: "json", doc: "Star flare size for sparkle nodes", optional: true },
@@ -750,7 +771,7 @@ export const scene3dCommands: Command[] = [
         if (!hit) throw new CommandError(`No node named "${name}"`);
         for (const key of [
           "width", "height", "depth", "radius", "tubeRadius", "spineRadius", "outerRadius", "chamferRadius",
-          "segments", "tubeSegments", "flatShading", "profile", "points", "d", "path", "closed", "size", "phase", "speed", "vertices", "faces",
+          "segments", "tubeSegments", "flatShading", "profile", "points", "holes", "d", "bevelSegments", "curveSegments", "center", "flipY", "path", "closed", "size", "phase", "speed", "vertices", "faces",
           "cols", "rows", "maxAngle", "curlBoost", "peel", "arch", "curl", "cornerCurl",
           "materials", "position", "rotation", "scale", "visible",
         ] as const) {
@@ -938,11 +959,14 @@ export const scene3dCommands: Command[] = [
     doc: "Sets the studio reflection environment preset (studio, warmJewelry, dramaticDark, or softPastel).",
     args: {
       doc: docArg,
-      environment: { type: "string", doc: "Lighting/reflection environment preset", values: ENVIRONMENTS },
+      environment: { type: "string", doc: "Lighting/reflection environment preset", values: ENVIRONMENTS, optional: true },
+      backdrop: { type: "json", doc: "Optional transmission-only refraction backdrop (slot:, component:, procedural:starfield) or null to clear", optional: true },
     },
     run(context, args) {
       editScene(context, args, (scene) => {
-        scene.environment = String(args.environment);
+        if (args.environment !== undefined) scene.environment = String(args.environment);
+        if (args.backdrop === null) delete scene.backdrop;
+        else if (args.backdrop !== undefined) scene.backdrop = String(args.backdrop);
       });
     },
   },

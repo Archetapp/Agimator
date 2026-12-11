@@ -790,6 +790,15 @@
           "items": {
             "$ref": "#/$defs/cue"
           }
+        },
+        "params": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/param"
+          }
         }
       }
     },
@@ -1108,7 +1117,57 @@
     },
     "scene3dColor": {
       "type": "string",
-      "description": "Hex color (#RRGGBB or #RRGGBBAA), theme token (token:...), or host slot (slot:...)"
+      "description": "Hex color (#RRGGBB or #RRGGBBAA), theme token (token:...), or host slot (slot:...), with optional HSB/alpha modifiers like saturation(-0.22) brightness(0.12) alpha(0.8)"
+    },
+    "scene3dWave": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lobes": { "$ref": "#/$defs/scalar" },
+        "amplitude": { "$ref": "#/$defs/scalar" },
+        "phase": { "$ref": "#/$defs/scalar" },
+        "secondaryLobes": { "$ref": "#/$defs/scalar" },
+        "secondaryAmplitude": { "$ref": "#/$defs/scalar" },
+        "secondaryPhase": { "$ref": "#/$defs/scalar" }
+      }
+    },
+    "scene3dNodePose": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "translateX": { "$ref": "#/$defs/scalar" },
+        "translateY": { "$ref": "#/$defs/scalar" },
+        "translateZ": { "$ref": "#/$defs/scalar" },
+        "rotateX": { "$ref": "#/$defs/scalar" },
+        "rotateY": { "$ref": "#/$defs/scalar" },
+        "rotateZ": { "$ref": "#/$defs/scalar" },
+        "scaleX": { "$ref": "#/$defs/scalar" },
+        "scaleY": { "$ref": "#/$defs/scalar" },
+        "scaleZ": { "$ref": "#/$defs/scalar" },
+        "peel": { "$ref": "#/$defs/scalar" },
+        "arch": { "$ref": "#/$defs/scalar" },
+        "curl": { "$ref": "#/$defs/scalar" },
+        "cornerCurl": { "$ref": "#/$defs/scalar" },
+        "wave.lobes": { "$ref": "#/$defs/scalar" },
+        "wave.amplitude": { "$ref": "#/$defs/scalar" },
+        "wave.phase": { "$ref": "#/$defs/scalar" },
+        "wave.secondaryLobes": { "$ref": "#/$defs/scalar" },
+        "wave.secondaryAmplitude": { "$ref": "#/$defs/scalar" },
+        "wave.secondaryPhase": { "$ref": "#/$defs/scalar" },
+        "d": { "type": "string" },
+        "morphWeights": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/scalar" }
+        },
+        "materials": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "visible": { "type": "boolean" }
+      },
+      "patternProperties": {
+        "^morph\\.[a-z][A-Za-z0-9]*$": { "$ref": "#/$defs/scalar" }
+      }
     },
     "scene3dNode": {
       "type": "object",
@@ -1129,6 +1188,7 @@
             "plane",
             "cylinder",
             "sphere",
+            "waveSphere",
             "torus",
             "lathe",
             "extrude",
@@ -1170,6 +1230,46 @@
         },
         "radius": {
           "$ref": "#/$defs/scalar"
+        },
+        "radiusXY": {
+          "$ref": "#/$defs/scalar"
+        },
+        "radiusZ": {
+          "$ref": "#/$defs/scalar"
+        },
+        "latSegments": {
+          "$ref": "#/$defs/scalar"
+        },
+        "wave": {
+          "$ref": "#/$defs/scene3dWave"
+        },
+        "morphTargets": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 3,
+              "items": { "$ref": "#/$defs/scalar" }
+            }
+          }
+        },
+        "morphWeights": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/scalar" }
+        },
+        "conformTo": {
+          "$ref": "#/$defs/identifier"
+        },
+        "conformOffset": {
+          "$ref": "#/$defs/scalar"
+        },
+        "tap": {
+          "type": "string"
+        },
+        "pressedState": {
+          "$ref": "#/$defs/identifier"
         },
         "tubeRadius": {
           "$ref": "#/$defs/scalar"
@@ -1218,6 +1318,33 @@
         },
         "d": {
           "type": "string"
+        },
+        "holes": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/scalar"
+              }
+            }
+          }
+        },
+        "bevelSegments": {
+          "$ref": "#/$defs/scalar"
+        },
+        "curveSegments": {
+          "$ref": "#/$defs/scalar"
+        },
+        "center": {
+          "type": "boolean"
+        },
+        "flipY": {
+          "type": "boolean"
         },
         "path": {
           "type": "array",
@@ -1320,6 +1447,9 @@
             "softPastel"
           ]
         },
+        "backdrop": {
+          "type": "string"
+        },
         "camera": {
           "type": "object",
           "additionalProperties": false,
@@ -1404,6 +1534,24 @@
               "iridescence": {
                 "$ref": "#/$defs/scalar"
               },
+              "transmission": {
+                "$ref": "#/$defs/scalar"
+              },
+              "ior": {
+                "$ref": "#/$defs/scalar"
+              },
+              "thickness": {
+                "$ref": "#/$defs/scalar"
+              },
+              "dispersion": {
+                "$ref": "#/$defs/scalar"
+              },
+              "attenuationColor": {
+                "$ref": "#/$defs/scene3dColor"
+              },
+              "attenuationDistance": {
+                "$ref": "#/$defs/scalar"
+              },
               "wrap": {
                 "enum": [
                   "clamp",
@@ -1413,9 +1561,116 @@
               "doubleSided": {
                 "type": "boolean"
               },
+              "componentSync": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "syncState": {
+                    "oneOf": [
+                      { "type": "boolean" },
+                      { "type": "object", "additionalProperties": { "type": "string" } }
+                    ]
+                  },
+                  "syncProps": {
+                    "oneOf": [
+                      { "type": "boolean" },
+                      { "type": "object", "additionalProperties": { "type": "string" } }
+                    ]
+                  },
+                  "syncPointer": { "type": "boolean" },
+                  "syncTimeline": {
+                    "oneOf": [
+                      { "type": "boolean" },
+                      { "type": "object", "additionalProperties": { "type": "string" } }
+                    ]
+                  },
+                  "resolution": { "type": "number", "minimum": 32, "maximum": 2048 }
+                }
+              },
               "doc": {
                 "type": "string"
               }
+            }
+          }
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["type"],
+            "additionalProperties": false,
+            "properties": {
+              "type": { "enum": ["enum", "bool", "number", "string", "text"] },
+              "values": { "type": "array", "items": { "type": "string" } },
+              "default": { "type": ["string", "number", "boolean"] },
+              "min": { "type": "number" },
+              "max": { "type": "number" },
+              "doc": { "type": "string" }
+            }
+          }
+        },
+        "variants": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "doc": { "type": "string" },
+                "nodes": {
+                  "type": "object",
+                  "additionalProperties": { "$ref": "#/$defs/scene3dNodePose" }
+                },
+                "materials": {
+                  "type": "object",
+                  "additionalProperties": { "type": "object" }
+                }
+              }
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["expr"],
+            "additionalProperties": false,
+            "properties": {
+              "target": { "$ref": "#/$defs/identifier" },
+              "node": { "$ref": "#/$defs/identifier" },
+              "prop": { "type": "string" },
+              "field": { "type": "string" },
+              "expr": { "$ref": "#/$defs/scalar" },
+              "when": { "type": "object" },
+              "motion": {
+                "oneOf": [
+                  { "type": "string" },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "response": { "type": "number" },
+                      "damping": { "type": "number" }
+                    }
+                  }
+                ]
+              },
+              "spring": {
+                "oneOf": [
+                  { "type": "string" },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "response": { "type": "number" },
+                      "damping": { "type": "number" }
+                    }
+                  }
+                ]
+              },
+              "additive": { "type": "boolean" },
+              "doc": { "type": "string" }
             }
           }
         },
@@ -1438,27 +1693,26 @@
               "doc": {
                 "type": "string"
               },
+              "timeline": {
+                "$ref": "#/$defs/identifier"
+              },
+              "speed": {
+                "$ref": "#/$defs/scalar"
+              },
+              "blendIn": {
+                "type": ["number", "string"]
+              },
+              "blendOut": {
+                "type": ["number", "string"]
+              },
+              "materials": {
+                "type": "object",
+                "additionalProperties": { "type": "object" }
+              },
               "nodes": {
                 "type": "object",
                 "additionalProperties": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "translateX": { "$ref": "#/$defs/scalar" },
-                    "translateY": { "$ref": "#/$defs/scalar" },
-                    "translateZ": { "$ref": "#/$defs/scalar" },
-                    "rotateX": { "$ref": "#/$defs/scalar" },
-                    "rotateY": { "$ref": "#/$defs/scalar" },
-                    "rotateZ": { "$ref": "#/$defs/scalar" },
-                    "scaleX": { "$ref": "#/$defs/scalar" },
-                    "scaleY": { "$ref": "#/$defs/scalar" },
-                    "scaleZ": { "$ref": "#/$defs/scalar" },
-                    "peel": { "$ref": "#/$defs/scalar" },
-                    "arch": { "$ref": "#/$defs/scalar" },
-                    "curl": { "$ref": "#/$defs/scalar" },
-                    "cornerCurl": { "$ref": "#/$defs/scalar" },
-                    "visible": { "type": "boolean" }
-                  }
+                  "$ref": "#/$defs/scene3dNodePose"
                 }
               },
               "camera": {
@@ -1520,6 +1774,13 @@
               "rockXProp": { "type": "string" },
               "rockYProp": { "type": "string" },
               "requireState": { "$ref": "#/$defs/identifier" },
+              "params": {
+                "type": "object",
+                "additionalProperties": { "$ref": "#/$defs/scalar" }
+              },
+              "blendIn": { "type": ["number", "string"] },
+              "blendOut": { "type": ["number", "string"] },
+              "then": { "type": "string" },
               "doc": { "type": "string" }
             }
           }
@@ -1569,12 +1830,47 @@
                     "type": "array",
                     "items": { "type": "string" }
                   },
+                  "node": { "$ref": "#/$defs/identifier" },
                   "minX": { "type": "number" },
                   "maxX": { "type": "number" },
+                  "minY": { "type": "number" },
+                  "maxY": { "type": "number" },
+                  "pressedState": { "$ref": "#/$defs/identifier" },
                   "transitionTo": { "$ref": "#/$defs/identifier" },
                   "action": { "$ref": "#/$defs/identifier" },
+                  "params": {
+                    "type": "object",
+                    "additionalProperties": { "$ref": "#/$defs/scalar" }
+                  },
                   "emit": { "type": "string" }
                 }
+              }
+            },
+            "press": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["state"],
+                "additionalProperties": false,
+                "properties": {
+                  "whenState": {
+                    "type": "array",
+                    "items": { "type": "string" }
+                  },
+                  "node": { "$ref": "#/$defs/identifier" },
+                  "minX": { "type": "number" },
+                  "maxX": { "type": "number" },
+                  "minY": { "type": "number" },
+                  "maxY": { "type": "number" },
+                  "state": { "$ref": "#/$defs/identifier" }
+                }
+              }
+            },
+            "hover": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "state": { "$ref": "#/$defs/identifier" }
               }
             }
           }

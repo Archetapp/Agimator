@@ -6,8 +6,10 @@ import {
   FlightStageController,
   analyzeScene3DPose,
   checkDocument,
+  classifyExtrudeContours,
   evaluateCustomMesh,
   evaluateExtrudeMesh,
+  evaluateExtrudeShapes,
   evaluateLatheMesh,
   evaluatePeelingSheetMesh,
   evaluateScene3DActionFrame,
@@ -18,6 +20,7 @@ import {
   evaluateTubeMesh,
   loadDocument,
   matchScene3DTap,
+  parseSvgPathContours,
   parseSvgPathToPolygon,
   prepareScene3D,
   prepareTimeline,
@@ -675,4 +678,128 @@ test("SVG extrude, 3D tube, sparkle, PBR fields, environment, node-driven action
   assert.ok(analysis.nodes.heart!.triangles > 50);
   assert.ok(analysis.nodes.halo!.triangles > 100);
   assert.equal(analysis.nodes.starGlint!.triangles, 2);
+});
+
+test("optical dispersive glass materials, backdrop, and compound SVG extrude with holes + smooth bevels", () => {
+  // 1. Compound 2-subpath SVG with outer contour + inner circular hole
+  const markSvg =
+    "M466.344 0C536.588 0 593.528 56.9427 593.528 127.185C593.528 197.427 536.588 254.369 466.344 254.369L592.498 380.525C608.523 396.549 597.174 423.949 574.514 423.949H211.974C94.9043 423.949 0 329.044 0 211.974C0 94.9043 94.9043 0 211.974 0H466.344ZM211.974 84.7898C141.732 84.7898 84.7897 141.732 84.7897 211.974C84.7897 282.216 141.732 339.159 211.974 339.159C282.216 339.159 339.159 282.216 339.159 211.974C339.159 141.732 282.216 84.7898 211.974 84.7898Z";
+  const contours = parseSvgPathContours(markSvg, 20);
+  assert.equal(contours.length, 2, "multi-subpath SVG extracts outer contour and hole contour");
+  const shapes = classifyExtrudeContours(contours);
+  assert.equal(shapes.length, 1, "evenodd nesting classifies 1 outer shape with 1 hole");
+  assert.equal(shapes[0]!.holes.length, 1, "inner circle classified as hole");
+
+  // 2. SVG elliptical arc support (`A` command)
+  const arcContours = parseSvgPathContours("M 1 0 A 1 1 0 1 0 -1 0 A 1 1 0 1 0 1 0 Z", 16);
+  assert.equal(arcContours.length, 1);
+  assert.ok(arcContours[0]!.length >= 32, "arc path samples full smooth circle");
+
+  // 3. Extrude with hole + smooth bevels + center + flipY leaves the hole interior open
+  const subs = evaluateExtrudeShapes(shapes, 127, 25, false, 8, true, true);
+  assert.equal(subs.length, 3);
+  const front = subs[0]!;
+  assert.ok(front.indices.length > 0, "front cap triangulated");
+  // Check bounding box is centered near (0, 0)
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < front.positions.length; i += 3) {
+    minX = Math.min(minX, front.positions[i]!);
+    maxX = Math.max(maxX, front.positions[i]!);
+    minY = Math.min(minY, front.positions[i + 1]!);
+    maxY = Math.max(maxY, front.positions[i + 1]!);
+  }
+  approx((minX + maxX) * 0.5, 0, "centered X midpoint", 15);
+  approx((minY + maxY) * 0.5, 0, "centered Y midpoint", 15);
+
+  // Hole center in SVG space is (211.974, 211.974), centered around ~(299.5, 212) => x ≈ -87.5, y ≈ 0
+  const holeCx = 211.974 - (0 + 599) * 0.5;
+  const holeCy = 0;
+  const pointInTri2D = (px: number, py: number, ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
+    const c1 = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+    const c2 = (cx - bx) * (py - by) - (cy - by) * (px - bx);
+    const c3 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+    return (c1 >= 0 && c2 >= 0 && c3 >= 0) || (c1 <= 0 && c2 <= 0 && c3 <= 0);
+  };
+  let holeCovered = false;
+  for (let k = 0; k < front.indices.length; k += 3) {
+    const ia = front.indices[k]! * 3;
+    const ib = front.indices[k + 1]! * 3;
+    const ic = front.indices[k + 2]! * 3;
+    if (pointInTri2D(
+      holeCx, holeCy,
+      front.positions[ia]!, front.positions[ia + 1]!,
+      front.positions[ib]!, front.positions[ib + 1]!,
+      front.positions[ic]!, front.positions[ic + 1]!,
+    )) {
+      holeCovered = true;
+      break;
+    }
+  }
+  assert.equal(holeCovered, false, "front cap triangles must not cover the cutout hole");
+
+  // 4. Full document with dispersive glass material + backdrop validates and prepares cleanly
+  const raw = {
+    agim: 0,
+    name: "prismGlassMark",
+    fps: 60,
+    timelines: { idle: { duration: 60, tracks: [] } },
+    scene3d: {
+      environment: "dramaticDark",
+      backdrop: "procedural:starfield",
+      camera: { fov: 28, position: [0, 0, 5.4], lookAt: [0, 0, 0] },
+      lights: [
+        { type: "ambient", intensity: 280, color: "#dce8ff" },
+        { type: "directional", intensity: 1400, color: "#ffffff", rotation: ["-30deg", "26deg", 0] },
+      ],
+      materials: {
+        prismGlass: {
+          color: "#ffffff",
+          roughness: 0.02,
+          metalness: 0,
+          clearcoat: 1,
+          iridescence: 0.2,
+          transmission: 1,
+          ior: 2.0,
+          thickness: 1.4,
+          dispersion: 24,
+          attenuationColor: "#f2f6ff",
+          attenuationDistance: 3.0,
+          opacity: 0.88,
+        },
+      },
+      nodes: [
+        {
+          name: "mark",
+          type: "extrude",
+          d: markSvg,
+          depth: 127,
+          chamferRadius: 25,
+          bevelSegments: 10,
+          curveSegments: 24,
+          center: true,
+          flipY: true,
+          scale: [1 / 424, 1 / 424, 1 / 424],
+          materials: ["prismGlass", "prismGlass", "prismGlass"],
+        },
+      ],
+      initialState: "rest",
+      states: { rest: { nodes: {} } },
+    },
+  };
+  const checked = checkDocument(raw);
+  assert.deepEqual(checked.issues, []);
+  const scene = prepareScene3D(checked.doc!.scene3d!, {});
+  assert.equal(scene.backdropProcedural, "starfield");
+  const mat = scene.materials.prismGlass!;
+  approx(mat.transmission, 1, "transmission");
+  approx(mat.ior, 2.0, "ior");
+  approx(mat.thickness, 1.4, "thickness");
+  approx(mat.dispersion, 24, "dispersion");
+  approx(mat.attenuationDistance, 3.0, "attenuationDistance");
+  assert.equal(scene.nodeMap.mark!.holes.length, 1);
+  assert.equal(scene.nodeMap.mark!.bevelSegments, 10);
+  assert.equal(scene.nodeMap.mark!.center, true);
+  assert.equal(scene.nodeMap.mark!.flipY, true);
+  const analysis = analyzeScene3DPose(scene, evaluateScene3DState(scene, "rest"));
+  assert.ok(analysis.nodes.mark!.triangles > 1000, "high-res beveled glass mark generates rich geometry");
 });

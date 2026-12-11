@@ -1,6 +1,7 @@
+import { isValidPathData } from "./component-path.js";
 import { EasingError, linear, parseEasing } from "./easing.js";
 import { ExpressionError, evaluateExpression } from "./expr.js";
-import { PROPERTIES, isCustomProperty } from "./props.js";
+import { PROPERTIES, isCustomProperty, scene3DTrackPropertyKind } from "./props.js";
 import { prepareScene } from "./scene.js";
 import { StrokesError, parseStrokes } from "./strokes.js";
 import type {
@@ -44,9 +45,13 @@ export function defaultColors(doc: Document): ColorResolver {
 export const placeholderColor: ColorResolver = () => [0.5, 0.5, 0.5, 1];
 
 /** The kind of value a property holds; custom `x-` properties take theirs from the first key. */
-export function kindOf(track: RawTrack): ValueKind | undefined {
+export function kindOf(track: RawTrack, allowScene3DProps = false): ValueKind | undefined {
   const known = PROPERTIES[track.prop];
   if (known) return known.kind;
+  if (allowScene3DProps) {
+    const s3dKind = scene3DTrackPropertyKind(track.prop);
+    if (s3dKind) return s3dKind;
+  }
   if (!isCustomProperty(track.prop)) return undefined;
   const first = track.keys[0]?.[1];
   if (Array.isArray(first)) return "point";
@@ -78,6 +83,13 @@ class Preparer {
   }
 
   value(raw: RawValue, kind: ValueKind, path: string): Value | undefined {
+    if (kind === "path") {
+      if (!isValidPathData(raw)) {
+        this.issues.push({ path, message: `Path data must be a valid SVG path string starting with M/m, got ${JSON.stringify(raw)}` });
+        return undefined;
+      }
+      return raw;
+    }
     if (kind === "strokes") {
       if (typeof raw !== "string") {
         this.issues.push({ path, message: "Strokes are written as a string of x,y,width triples" });
@@ -116,8 +128,8 @@ class Preparer {
     return this.number(raw, path);
   }
 
-  track(raw: RawTrack, path: string, duration: number): Track | undefined {
-    const kind = kindOf(raw);
+  track(raw: RawTrack, path: string, duration: number, allowScene3DProps = false): Track | undefined {
+    const kind = kindOf(raw, allowScene3DProps);
     if (!kind) {
       this.issues.push({ path: `${path}.prop`, message: `Unknown property "${raw.prop}"; custom ones start with "x-"` });
       return undefined;
@@ -170,10 +182,15 @@ export function tryPrepareTimeline(
   if (!raw) return { issues: [{ path: "timelines", message: `No timeline named "${timelineName}"` }] };
   const scope: Record<string, number> = { unit: 1 };
   for (const [name, param] of Object.entries(doc.params)) scope[name] = param.default;
+  if (raw.params) {
+    for (const [name, param] of Object.entries(raw.params)) scope[name] = param.default;
+  }
   const issues: Issue[] = [];
   for (const [name, value] of Object.entries(options.params ?? {})) {
-    if (!(name in scope)) issues.push({ path: `params.${name}`, message: `The file declares no param "${name}"` });
-    else scope[name] = value;
+    if (!(name in scope)) {
+      if (doc.scene3d) scope[name] = value;
+      else issues.push({ path: `params.${name}`, message: `The file declares no param "${name}"` });
+    } else scope[name] = value;
   }
   const preparer = new Preparer(scope, options.resolveColor ?? defaultColors(doc));
   preparer.issues.push(...issues);
@@ -210,7 +227,8 @@ export function tryPrepareTimeline(
       preparer.issues.push({ path: trackPath, message: `"${id}" replaces its value, so only one track may animate it` });
     }
     seen.add(id);
-    const track = preparer.track(rawTrack, trackPath, duration);
+    const isScene3DTarget = scene3dNodes.has(rawTrack.target);
+    const track = preparer.track(rawTrack, trackPath, duration, isScene3DTarget);
     if (track) tracks.push(track);
   });
 

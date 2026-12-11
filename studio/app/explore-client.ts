@@ -5,6 +5,7 @@ import {
   DEMO_THEME_RAW,
   HARDCOVER_BOOK_RAW,
   HERO_MEDALLION_RAW,
+  PRISM_GLASS_MARK_RAW,
   TACTILE_BUTTON_RAW,
 } from "../../site/demos.js";
 import { extractShareMetadata, renderShareOgSvg } from "../../tools/bba/og-render.js";
@@ -192,6 +193,17 @@ export function getFeaturedExploreItems(): ExploreFeedItem[] {
     state?: string;
     publishedAt: number;
   }> = [
+    {
+      id: "featured-prism-glass",
+      title: "Dispersive Prism Glass Mark",
+      description: "Compound SVG extrusion with circular cutout, beveled optical transmission, chromatic rainbow dispersion, and live starfield refraction.",
+      author: "Agimator Team",
+      kind: "animation",
+      name: "prismGlassMark",
+      raw: JSON.parse(JSON.stringify(PRISM_GLASS_MARK_RAW)) as JsonObject,
+      appearance: "dark",
+      publishedAt: Date.UTC(2026, 11, 10),
+    },
     {
       id: "featured-tactile-button",
       title: "Tactile 2.5D Button",

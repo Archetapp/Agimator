@@ -2,6 +2,8 @@ package com.brainblast.animator
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -77,6 +79,12 @@ data class RawScene3DMaterial(
     val opacity: Json? = null,
     val clearcoat: Json? = null,
     val iridescence: Json? = null,
+    val transmission: Json? = null,
+    val ior: Json? = null,
+    val thickness: Json? = null,
+    val dispersion: Json? = null,
+    val attenuationColor: String? = null,
+    val attenuationDistance: Json? = null,
     val wrap: String,
     val doubleSided: Boolean,
 )
@@ -103,7 +111,12 @@ data class RawScene3DNode(
     val flatShading: Boolean? = null,
     val profile: List<RawVec2>? = null,
     val points: List<RawVec2>? = null,
+    val holes: List<List<RawVec2>>? = null,
     val d: String? = null,
+    val bevelSegments: Json? = null,
+    val curveSegments: Json? = null,
+    val center: Boolean? = null,
+    val flipY: Boolean? = null,
     val path: List<RawVec3>? = null,
     val closed: Boolean? = null,
     val size: Json? = null,
@@ -232,6 +245,7 @@ data class Scene3DShadow(
 data class RawScene3D(
     val lets: List<Pair<String, Json>>,
     val environment: String = "studio",
+    val backdrop: String? = null,
     val camera: RawScene3DCamera?,
     val lights: List<RawScene3DLight>,
     val materials: Map<String, RawScene3DMaterial>,
@@ -250,7 +264,7 @@ data class RawScene3D(
     companion object {
         private val identifier = Regex("^[a-z][A-Za-z0-9]*$")
         private val allowedTop = setOf(
-            "doc", "let", "environment", "camera", "lights", "materials", "nodes",
+            "doc", "let", "environment", "backdrop", "camera", "lights", "materials", "nodes",
             "initialState", "states", "transitions", "constraints", "actions", "idle", "interaction", "flight", "shadow",
         )
         private val allowedEnvironments = setOf("studio", "warmJewelry", "dramaticDark", "softPastel")
@@ -331,6 +345,12 @@ data class RawScene3D(
                         opacity = mObj["opacity"],
                         clearcoat = mObj["clearcoat"],
                         iridescence = mObj["iridescence"],
+                        transmission = mObj["transmission"],
+                        ior = mObj["ior"],
+                        thickness = mObj["thickness"],
+                        dispersion = mObj["dispersion"],
+                        attenuationColor = mObj["attenuationColor"]?.str,
+                        attenuationDistance = mObj["attenuationDistance"],
                         wrap = wrap,
                         doubleSided = (mObj["doubleSided"] as? Json.Bool)?.value ?: false,
                     )
@@ -384,6 +404,10 @@ data class RawScene3D(
                             if (idxs.size >= 3) idxs else null
                         }
                     }
+                    fun parseHoles(rawVal: Json?): List<List<RawVec2>>? {
+                        val arr = rawVal?.arr ?: return null
+                        return arr.mapNotNull { h -> parseVec2List(h)?.takeIf { it.size >= 3 } }
+                    }
                     val children = if (obj["children"] != null) parseNodes(obj["children"], "$p.children") else emptyList()
                     out += RawScene3DNode(
                         name = name,
@@ -407,7 +431,12 @@ data class RawScene3D(
                         flatShading = (obj["flatShading"] as? Json.Bool)?.value,
                         profile = parseVec2List(obj["profile"]),
                         points = parseVec2List(obj["points"]),
+                        holes = parseHoles(obj["holes"]),
                         d = obj["d"]?.str,
+                        bevelSegments = obj["bevelSegments"],
+                        curveSegments = obj["curveSegments"],
+                        center = (obj["center"] as? Json.Bool)?.value,
+                        flipY = (obj["flipY"] as? Json.Bool)?.value,
                         path = parseVec3List(obj["path"]),
                         closed = (obj["closed"] as? Json.Bool)?.value,
                         size = obj["size"],
@@ -614,6 +643,7 @@ data class RawScene3D(
             return RawScene3D(
                 lets = lets,
                 environment = environment,
+                backdrop = root["backdrop"]?.str,
                 camera = camera,
                 lights = lights,
                 materials = materials,
@@ -663,6 +693,12 @@ data class Scene3DMaterial(
     val opacity: Double = 1.0,
     val clearcoat: Double = 0.0,
     val iridescence: Double = 0.0,
+    val transmission: Double = 0.0,
+    val ior: Double = 1.5,
+    val thickness: Double = 0.5,
+    val dispersion: Double = 0.0,
+    val attenuationColor: List<Double> = listOf(1.0, 1.0, 1.0, 1.0),
+    val attenuationDistance: Double = 2.5,
     val wrap: String,
     val doubleSided: Boolean,
 )
@@ -719,6 +755,11 @@ data class Scene3DNodeTransform(
     }
 }
 
+data class Scene3DExtrudeShape(
+    val outer: List<Vec2>,
+    val holes: List<List<Vec2>> = emptyList(),
+)
+
 data class Scene3DNode(
     val name: String,
     val type: Scene3DNodeType,
@@ -738,6 +779,12 @@ data class Scene3DNode(
     val flatShading: Boolean = false,
     val profile: List<Vec2> = emptyList(),
     val points: List<Vec2> = emptyList(),
+    val holes: List<List<Vec2>> = emptyList(),
+    val shapes: List<Scene3DExtrudeShape> = emptyList(),
+    val bevelSegments: Int = 6,
+    val curveSegments: Int = 12,
+    val center: Boolean = false,
+    val flipY: Boolean = false,
     val path: List<Vec3> = emptyList(),
     val closed: Boolean = false,
     val size: Double = 0.24,
@@ -805,6 +852,9 @@ data class PeelingSheetMeshData(
 data class Scene3D(
     val scope: Map<String, Double>,
     val environment: String = "studio",
+    val backdropSlot: String? = null,
+    val backdropComponent: String? = null,
+    val backdropProcedural: String? = null,
     val camera: Scene3DCamera,
     val lights: List<Scene3DLight>,
     val materials: Map<String, Scene3DMaterial>,
@@ -861,6 +911,7 @@ object Scene3DEvaluator {
         for ((name, m) in raw.materials) {
             val (rgba, slot) = resolveColorSpec(m.color, resolveColor, colorSlots)
             val emissiveRgba = if (m.emissive != null) resolveColorSpec(m.emissive, resolveColor, colorSlots).first else listOf(0.0, 0.0, 0.0, 1.0)
+            val attenRgba = if (m.attenuationColor != null) resolveColorSpec(m.attenuationColor, resolveColor, colorSlots).first else listOf(1.0, 1.0, 1.0, 1.0)
             val texSlot = m.texture?.takeIf { it.startsWith("slot:") }?.removePrefix("slot:")
             val compTex = m.texture?.takeIf { it.startsWith("component:") }?.removePrefix("component:")
             val procTex = m.texture?.takeIf { it.startsWith("procedural:") }?.removePrefix("procedural:")
@@ -878,6 +929,12 @@ object Scene3DEvaluator {
                 opacity = min(1.0, max(0.0, evalScalar(m.opacity, scope, 1.0))),
                 clearcoat = min(1.0, max(0.0, evalScalar(m.clearcoat, scope, 0.0))),
                 iridescence = min(1.0, max(0.0, evalScalar(m.iridescence, scope, 0.0))),
+                transmission = min(1.0, max(0.0, evalScalar(m.transmission, scope, 0.0))),
+                ior = min(2.5, max(1.0, evalScalar(m.ior, scope, 1.5))),
+                thickness = max(0.0, evalScalar(m.thickness, scope, 0.5)),
+                dispersion = max(0.0, evalScalar(m.dispersion, scope, 0.0)),
+                attenuationColor = attenRgba,
+                attenuationDistance = max(0.01, evalScalar(m.attenuationDistance, scope, 2.5)),
                 wrap = m.wrap,
                 doubleSided = m.doubleSided,
             )
@@ -889,6 +946,29 @@ object Scene3DEvaluator {
             val rot = evalVec3(n.rotation, scope, Vec3(0.0, 0.0, 0.0))
             val scl = evalVec3(n.scale, scope, Vec3(1.0, 1.0, 1.0))
             val children = n.children.map(::resolveNode)
+            val curveSegs = evalScalar(n.curveSegments, scope, 12.0).roundToInt().coerceIn(4, 96)
+            val bevelSegs = evalScalar(n.bevelSegments, scope, 6.0).roundToInt().coerceIn(1, 24)
+            val resolvedPoints: List<Vec2>
+            val resolvedHoles: List<List<Vec2>>
+            val resolvedShapes: List<Scene3DExtrudeShape>
+            when {
+                n.points != null && n.points.size >= 3 -> {
+                    resolvedPoints = n.points.map { Vec2(evalScalar(it.x, scope, 0.0), evalScalar(it.y, scope, 0.0)) }
+                    resolvedHoles = n.holes.orEmpty().map { h -> h.map { Vec2(evalScalar(it.x, scope, 0.0), evalScalar(it.y, scope, 0.0)) } }
+                    resolvedShapes = listOf(Scene3DExtrudeShape(resolvedPoints, resolvedHoles))
+                }
+                n.d != null && n.d.isNotBlank() -> {
+                    val contours = parseSvgPathContours(n.d, curveSegs)
+                    resolvedShapes = classifyExtrudeContours(contours)
+                    resolvedPoints = resolvedShapes.firstOrNull()?.outer.orEmpty()
+                    resolvedHoles = resolvedShapes.firstOrNull()?.holes.orEmpty()
+                }
+                else -> {
+                    resolvedPoints = emptyList()
+                    resolvedHoles = emptyList()
+                    resolvedShapes = emptyList()
+                }
+            }
             val resolved = Scene3DNode(
                 name = n.name,
                 type = n.type,
@@ -927,11 +1007,13 @@ object Scene3DEvaluator {
                 tubeSegments = max(3, evalScalar(n.tubeSegments, scope, 28.0).roundToInt()),
                 flatShading = n.flatShading ?: (n.type == Scene3DNodeType.Mesh),
                 profile = n.profile.orEmpty().map { Vec2(evalScalar(it.x, scope, 0.0), evalScalar(it.y, scope, 0.0)) },
-                points = when {
-                    n.points != null -> n.points.map { Vec2(evalScalar(it.x, scope, 0.0), evalScalar(it.y, scope, 0.0)) }
-                    n.d != null -> parseSvgPathToPolygon(n.d)
-                    else -> emptyList()
-                },
+                points = resolvedPoints,
+                holes = resolvedHoles,
+                shapes = resolvedShapes,
+                bevelSegments = bevelSegs,
+                curveSegments = curveSegs,
+                center = n.center ?: false,
+                flipY = n.flipY ?: false,
                 path = n.path.orEmpty().map { evalVec3(it, scope, Vec3(0.0, 0.0, 0.0)) },
                 closed = n.closed ?: false,
                 size = evalScalar(n.size, scope, 0.24),
@@ -1029,9 +1111,16 @@ object Scene3DEvaluator {
             )
         }
 
+        val backdropSlot = raw.backdrop?.takeIf { it.startsWith("slot:") }?.removePrefix("slot:")
+        val backdropComp = raw.backdrop?.takeIf { it.startsWith("component:") }?.removePrefix("component:")
+        val backdropProc = raw.backdrop?.takeIf { it.startsWith("procedural:") }?.removePrefix("procedural:")
+
         return Scene3D(
             scope = scope,
             environment = raw.environment,
+            backdropSlot = backdropSlot,
+            backdropComponent = backdropComp,
+            backdropProcedural = backdropProc,
             camera = camera,
             lights = lights,
             materials = materials,
@@ -1211,10 +1300,70 @@ object Scene3DEvaluator {
         return applyConstraints(scene, pose)
     }
 
-    fun parseSvgPathToPolygon(d: String, curveSteps: Int = 12): List<Vec2> {
+    private fun signedArea2D(pts: List<Vec2>): Double {
+        var area2 = 0.0
+        for (i in pts.indices) {
+            val a = pts[i]; val b = pts[(i + 1) % pts.size]
+            area2 += a.x * b.y - b.x * a.y
+        }
+        return area2 * 0.5
+    }
+
+    private fun pointInPolygon2D(pt: Vec2, poly: List<Vec2>): Boolean {
+        var inside = false
+        var j = poly.lastIndex
+        for (i in poly.indices) {
+            val xi = poly[i].x; val yi = poly[i].y
+            val xj = poly[j].x; val yj = poly[j].y
+            val dy = yj - yi
+            val intersects = ((yi > pt.y) != (yj > pt.y)) && (pt.x < (xj - xi) * (pt.y - yi) / (if (abs(dy) > 1e-12) dy else 1e-12) + xi)
+            if (intersects) inside = !inside
+            j = i
+        }
+        return inside
+    }
+
+    fun classifyExtrudeContours(contours: List<List<Vec2>>): List<Scene3DExtrudeShape> {
+        val valid = contours.filter { it.size >= 3 && abs(signedArea2D(it)) > 1e-9 }
+        if (valid.isEmpty()) return emptyList()
+        if (valid.size == 1) return listOf(Scene3DExtrudeShape(valid[0]))
+        val areas = valid.map { abs(signedArea2D(it)) }
+        val parents = IntArray(valid.size) { -1 }
+        val depths = IntArray(valid.size)
+        for (i in valid.indices) {
+            val sample = valid[i][0]
+            var depth = 0; var bestParent = -1; var bestArea = Double.POSITIVE_INFINITY
+            for (j in valid.indices) {
+                if (i == j || areas[j] <= areas[i]) continue
+                if (pointInPolygon2D(sample, valid[j])) {
+                    depth++
+                    if (areas[j] < bestArea) { bestArea = areas[j]; bestParent = j }
+                }
+            }
+            depths[i] = depth; parents[i] = bestParent
+        }
+        val outers = mutableListOf<Pair<List<Vec2>, MutableList<List<Vec2>>>>()
+        val lookup = HashMap<Int, Int>()
+        for (i in valid.indices) {
+            if ((depths[i] and 1) == 0) {
+                lookup[i] = outers.size
+                outers += valid[i] to mutableListOf()
+            }
+        }
+        for (i in valid.indices) {
+            if ((depths[i] and 1) == 1) {
+                val target = lookup[parents[i]] ?: 0
+                if (target < outers.size) outers[target].second += valid[i]
+            }
+        }
+        return outers.map { Scene3DExtrudeShape(it.first, it.second) }
+    }
+
+    fun parseSvgPathContours(d: String, curveSteps: Int = 12): List<List<Vec2>> {
         val tokens = Regex("[a-zA-Z]|[-+]?(?:\\d+\\.\\d*|\\.\\d+|\\d+)(?:[eE][-+]?\\d+)?")
             .findAll(d).map { it.value }.toList()
-        val pts = mutableListOf<Vec2>()
+        val contours = mutableListOf<List<Vec2>>()
+        var pts = mutableListOf<Vec2>()
         var i = 0
         var cmd = ' '
         var cx = 0.0; var cy = 0.0; var sx = 0.0; var sy = 0.0
@@ -1225,6 +1374,13 @@ object Scene3DEvaluator {
             if (prev != null && hypot(prev.x - x, prev.y - y) < 1e-5) return
             pts += Vec2(x, y)
         }
+        fun flushContour() {
+            if (pts.size >= 2 && hypot(pts.first().x - pts.last().x, pts.first().y - pts.last().y) <= 1e-5) {
+                pts.removeAt(pts.lastIndex)
+            }
+            if (pts.size >= 3) contours += pts
+            pts = mutableListOf()
+        }
         while (i < tokens.size) {
             val tok = tokens[i]
             if (tok.length == 1 && tok[0].isLetter()) { cmd = tok[0]; i++ }
@@ -1233,6 +1389,7 @@ object Scene3DEvaluator {
             else if (cmd == ' ') break
             when (cmd) {
                 'M', 'm' -> {
+                    if (pts.isNotEmpty()) flushContour()
                     val rel = cmd == 'm'
                     cx = nextNum() + if (rel) cx else 0.0
                     cy = nextNum() + if (rel) cy else 0.0
@@ -1290,15 +1447,59 @@ object Scene3DEvaluator {
                     }
                     lastCtrlX = x1; lastCtrlY = y1; cx = x; cy = y
                 }
-                'Z', 'z' -> { cx = sx; cy = sy }
+                'A', 'a' -> {
+                    val rel = cmd == 'a'
+                    var rx = abs(nextNum()); var ry = abs(nextNum())
+                    val phi = nextNum() * PI / 180.0
+                    val largeArc = nextNum() != 0.0
+                    val sweep = nextNum() != 0.0
+                    val x = nextNum() + if (rel) cx else 0.0; val y = nextNum() + if (rel) cy else 0.0
+                    if (rx < 1e-6 || ry < 1e-6) {
+                        pushPt(x, y)
+                    } else {
+                        val cosPhi = cos(phi); val sinPhi = sin(phi)
+                        val dx2 = (cx - x) * 0.5; val dy2 = (cy - y) * 0.5
+                        val x1p = cosPhi * dx2 + sinPhi * dy2
+                        val y1p = -sinPhi * dx2 + cosPhi * dy2
+                        val lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry)
+                        if (lambda > 1.0) { val s = sqrt(lambda); rx *= s; ry *= s }
+                        val rx2 = rx * rx; val ry2 = ry * ry
+                        val num = max(0.0, rx2 * ry2 - rx2 * y1p * y1p - ry2 * x1p * x1p)
+                        val den = max(1e-12, rx2 * y1p * y1p + ry2 * x1p * x1p)
+                        val coef = (if (largeArc == sweep) -1.0 else 1.0) * sqrt(num / den)
+                        val cxp = coef * ((rx * y1p) / ry)
+                        val cyp = coef * (-(ry * x1p) / rx)
+                        val arcCx = cosPhi * cxp - sinPhi * cyp + (cx + x) * 0.5
+                        val arcCy = sinPhi * cxp + cosPhi * cyp + (cy + y) * 0.5
+                        fun vecAng(ux: Double, uy: Double, vx: Double, vy: Double): Double {
+                            val dot = ux * vx + uy * vy
+                            val mag = max(hypot(ux, uy) * hypot(vx, vy), 1e-8)
+                            val a = acos((dot / mag).coerceIn(-1.0, 1.0))
+                            return if (ux * vy - uy * vx < 0.0) -a else a
+                        }
+                        val t1 = vecAng(1.0, 0.0, (x1p - cxp) / rx, (y1p - cyp) / ry)
+                        var dt = vecAng((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry)
+                        if (!sweep && dt > 0.0) dt -= 2.0 * PI
+                        if (sweep && dt < 0.0) dt += 2.0 * PI
+                        val steps = max(curveSteps, ceil((abs(dt) / (PI * 0.5)) * curveSteps).toInt())
+                        for (s in 1..steps) {
+                            val ang = t1 + dt * s / steps
+                            val ex = rx * cos(ang); val ey = ry * sin(ang)
+                            pushPt(cosPhi * ex - sinPhi * ey + arcCx, sinPhi * ex + cosPhi * ey + arcCy)
+                        }
+                    }
+                    cx = x; cy = y
+                }
+                'Z', 'z' -> { cx = sx; cy = sy; flushContour(); cmd = ' ' }
             }
             prevCmd = cmd
         }
-        if (pts.size > 2 && hypot(pts.first().x - pts.last().x, pts.first().y - pts.last().y) < 1e-4) {
-            pts.removeAt(pts.lastIndex)
-        }
-        return pts
+        if (pts.isNotEmpty()) flushContour()
+        return contours
     }
+
+    fun parseSvgPathToPolygon(d: String, curveSteps: Int = 12): List<Vec2> =
+        parseSvgPathContours(d, curveSteps).firstOrNull().orEmpty()
 
     fun applyConstraints(scene: Scene3D, pose: Scene3DEvaluatedPose): Scene3DEvaluatedPose {
         for (c in scene.constraints) {

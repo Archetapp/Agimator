@@ -5,6 +5,7 @@ import { prepareTimeline } from "./prepare.js";
 import {
   evaluateCustomMesh,
   evaluateExtrudeMesh,
+  evaluateExtrudeShapes,
   evaluateLatheMesh,
   evaluatePeelingSheetMesh,
   evaluateScene3DActionFrame,
@@ -148,16 +149,17 @@ interface SubMesh {
   positions: Float32Array;
   normals: Float32Array;
   uvs: Float32Array;
-  indices: Uint16Array;
+  indices: Uint16Array | Uint32Array;
   materialSlot: number;
 }
 
 function indexedToSubMesh(mesh: Scene3DIndexedMesh): SubMesh {
+  const maxIdx = mesh.positions.length / 3;
   return {
     positions: new Float32Array(mesh.positions),
     normals: new Float32Array(mesh.normals),
     uvs: new Float32Array(mesh.uvs),
-    indices: new Uint16Array(mesh.indices),
+    indices: maxIdx > 65535 ? new Uint32Array(mesh.indices) : new Uint16Array(mesh.indices),
     materialSlot: mesh.materialSlot,
   };
 }
@@ -696,6 +698,84 @@ function buildProceduralCanvas(name: string): HTMLCanvasElement | null {
     ctx.fillRect(0, 0, size, size);
     return canvas;
   }
+  if (name === "starfield") {
+    const s = 512;
+    canvas.width = s;
+    canvas.height = s;
+    ctx.fillStyle = "#0b0d13";
+    ctx.fillRect(0, 0, s, s);
+    // Subtle dark-space radial ambient glow
+    const bg = ctx.createRadialGradient(s * 0.5, s * 0.5, 10, s * 0.5, s * 0.5, s * 0.54);
+    bg.addColorStop(0, "rgba(180, 198, 235, 0.14)");
+    bg.addColorStop(0.55, "rgba(95, 118, 165, 0.05)");
+    bg.addColorStop(1, "rgba(8, 10, 16, 0)");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, s, s);
+    // Fine orbital rings
+    ctx.strokeStyle = "rgba(210, 224, 255, 0.11)";
+    ctx.lineWidth = 1;
+    for (const r of [96, 164, 232]) {
+      ctx.beginPath();
+      ctx.arc(s * 0.5, s * 0.5, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // Deterministic galaxy clusters + bright starburst dots for crisp chromatic caustics
+    let seed = 1337;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const hubs: Array<[number, number, string]> = [
+      [s * 0.56, s * 0.38, "rgba(235, 245, 255, 0.95)"],
+      [s * 0.34, s * 0.44, "rgba(190, 220, 255, 0.9)"],
+      [s * 0.64, s * 0.62, "rgba(255, 232, 200, 0.92)"],
+      [s * 0.42, s * 0.66, "rgba(210, 235, 255, 0.88)"],
+      [s * 0.24, s * 0.28, "rgba(255, 244, 220, 0.85)"],
+      [s * 0.78, s * 0.26, "rgba(180, 210, 255, 0.85)"],
+    ];
+    for (const [hx, hy, col] of hubs) {
+      // Spoke lines + satellite nodes
+      const count = 28;
+      for (let i = 0; i < count; i++) {
+        const ang = rand() * Math.PI * 2;
+        const dist = 12 + Math.pow(rand(), 0.75) * 86;
+        const px = hx + Math.cos(ang) * dist;
+        const py = hy + Math.sin(ang) * dist;
+        ctx.strokeStyle = "rgba(220, 232, 255, 0.13)";
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        const rad = 1.4 + rand() * 3.8;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Bright cluster core
+      const glow = ctx.createRadialGradient(hx, hy, 1, hx, hy, 22);
+      glow.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+      glow.addColorStop(0.35, "rgba(190, 215, 255, 0.42)");
+      glow.addColorStop(1, "rgba(190, 215, 255, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Fine scattered stars across the whole field
+    for (let i = 0; i < 180; i++) {
+      const px = rand() * s;
+      const py = rand() * s;
+      const rad = 0.8 + rand() * 2.4;
+      const alpha = 0.35 + rand() * 0.65;
+      ctx.fillStyle = `rgba(245, 250, 255, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return canvas;
+  }
   return null;
 }
 
@@ -737,6 +817,16 @@ uniform vec3 uEmissive;
 uniform float uOpacity;
 uniform float uClearcoat;
 uniform float uIridescence;
+uniform float uTransmission;
+uniform float uIor;
+uniform float uThickness;
+uniform float uDispersion;
+uniform vec3 uAttenuationColor;
+uniform float uAttenuationDistance;
+uniform sampler2D uTransmissionTex;
+uniform float uHasTransmissionTex;
+uniform vec2 uResolution;
+uniform mat4 uViewProj;
 uniform float uEnvMode;
 uniform vec3 uCamPos;
 uniform vec3 uAmbient;
@@ -851,6 +941,31 @@ vec3 evalDirLight(vec3 N, vec3 V, vec3 L, vec3 lightCol, vec3 baseRgb, vec3 F0, 
   return (diff + spec) * lightCol;
 }
 
+vec3 sampleRefracted(vec3 V, vec3 N, vec3 worldPos, float ior, float rough, float thick, float spreadBoost) {
+  vec3 refr = refract(-V, N, 1.0 / max(ior, 1.001));
+  if (dot(refr, refr) < 0.0001) {
+    refr = reflect(-V, N);
+  }
+  vec3 envCol = sampleStudioEnv(refr, rough);
+  if (uHasTransmissionTex < 0.5) return envCol;
+  vec4 clipExit = uViewProj * vec4(worldPos + refr * thick, 1.0);
+  vec2 uv = (clipExit.xy / max(abs(clipExit.w), 0.001)) * 0.5 + 0.5;
+  vec2 clampedUv = clamp(uv, vec2(0.002), vec2(0.998));
+  float ndv = max(dot(N, V), 0.0);
+  float blurPx = (rough * 14.0 + spreadBoost * 16.0 + (1.0 - ndv) * 4.5 + 1.8) / max(min(uResolution.x, uResolution.y), 1.0);
+  vec4 s0 = texture2D(uTransmissionTex, clampedUv);
+  vec4 s1 = texture2D(uTransmissionTex, clamp(clampedUv + vec2(blurPx, blurPx * 0.5), vec2(0.002), vec2(0.998)));
+  vec4 s2 = texture2D(uTransmissionTex, clamp(clampedUv + vec2(-blurPx, blurPx * 0.5), vec2(0.002), vec2(0.998)));
+  vec4 s3 = texture2D(uTransmissionTex, clamp(clampedUv + vec2(blurPx * 0.5, -blurPx), vec2(0.002), vec2(0.998)));
+  vec4 s4 = texture2D(uTransmissionTex, clamp(clampedUv + vec2(-blurPx * 0.5, -blurPx), vec2(0.002), vec2(0.998)));
+  vec4 s5 = texture2D(uTransmissionTex, clamp(clampedUv + vec2(0.0, blurPx * 1.4), vec2(0.002), vec2(0.998)));
+  vec4 s6 = texture2D(uTransmissionTex, clamp(clampedUv + vec2(0.0, -blurPx * 1.4), vec2(0.002), vec2(0.998)));
+  vec4 s7 = texture2D(uTransmissionTex, clamp(clampedUv + vec2(blurPx * 1.4, 0.0), vec2(0.002), vec2(0.998)));
+  vec4 s8 = texture2D(uTransmissionTex, clamp(clampedUv + vec2(-blurPx * 1.4, 0.0), vec2(0.002), vec2(0.998)));
+  vec4 bg = s0 * 0.24 + (s1 + s2 + s3 + s4) * 0.11 + (s5 + s6 + s7 + s8) * 0.08;
+  return mix(envCol * 0.35, bg.rgb, bg.a);
+}
+
 void main() {
   vec4 texel = uHasTex > 0.5 ? texture2D(uTex, vUv) : vec4(1.0);
   vec4 base = uHasTex > 0.5
@@ -866,51 +981,85 @@ void main() {
     return;
   }
   vec3 V = normalize(uCamPos - vWorld);
-  float r = clamp(uRoughness, 0.04, 1.0);
+  float r = clamp(uRoughness, 0.02, 1.0);
   float m = clamp(uMetalness, 0.0, 1.0);
   float coat = clamp(uClearcoat, 0.0, 1.0);
   float irid = clamp(uIridescence, 0.0, 1.0);
+  float trans = clamp(uTransmission, 0.0, 1.0);
+  float ior = clamp(uIor, 1.0, 2.5);
   float ndv = max(dot(N, V), 0.0);
 
-  vec3 F0 = mix(vec3(0.05), base.rgb, m);
+  float dielF0 = trans > 0.001 ? pow((ior - 1.0) / (ior + 1.0), 2.0) : 0.05;
+  vec3 F0 = mix(vec3(dielF0), base.rgb, m);
   if (irid > 0.01) {
-    F0 = mix(F0, evalIridescence(ndv, vWorld), irid * 0.65);
+    F0 = mix(F0, evalIridescence(ndv, vWorld), irid * (trans > 0.001 ? 0.45 : 0.65));
   }
   vec3 Fenv = fresnelSchlick(ndv, F0);
 
-  // Diffuse hemisphere ambient + gentle camera fill
+  // Diffuse hemisphere ambient + gentle camera fill (suppressed on optically transmissive glass)
   float hemi = mix(0.88, 1.12, N.y * 0.5 + 0.5);
   float camBounce = ndv * mix(0.20, 0.12, m) * mix(0.65, 1.0, r);
-  vec3 kDEnv = (vec3(1.0) - Fenv * 0.55) * (1.0 - m * 0.52);
+  vec3 kDEnv = (vec3(1.0) - Fenv * 0.55) * (1.0 - m * 0.52) * (1.0 - trans);
   vec3 lit = base.rgb * kDEnv * (uAmbient * hemi + vec3(camBounce));
+
+  // Physically-based optical transmission + spectral chromatic dispersion
+  if (trans > 0.001) {
+    float thick = max(uThickness, 0.05);
+    float halfSpread = min((ior - 1.0) * 0.025 * max(uDispersion, 0.0), (ior - 1.0) * 0.85);
+    vec3 transmitted;
+    if (halfSpread > 0.001) {
+      vec3 cR = sampleRefracted(V, N, vWorld, max(1.001, ior - halfSpread), r, thick, halfSpread);
+      vec3 cY = sampleRefracted(V, N, vWorld, max(1.001, ior - halfSpread * 0.5), r, thick, halfSpread);
+      vec3 cG = sampleRefracted(V, N, vWorld, ior, r, thick, halfSpread);
+      vec3 cC = sampleRefracted(V, N, vWorld, ior + halfSpread * 0.5, r, thick, halfSpread);
+      vec3 cB = sampleRefracted(V, N, vWorld, ior + halfSpread, r, thick, halfSpread);
+      transmitted = vec3(
+        cR.r * 0.55 + cY.r * 0.45,
+        cY.g * 0.30 + cG.g * 0.40 + cC.g * 0.30,
+        cC.b * 0.45 + cB.b * 0.55
+      );
+    } else {
+      transmitted = sampleRefracted(V, N, vWorld, ior, r, thick, 0.0);
+    }
+    // Beer-Lambert volume absorption tint
+    vec3 atten = pow(max(uAttenuationColor, vec3(0.01)), vec3(thick / max(uAttenuationDistance, 0.01)));
+    transmitted *= atten * base.rgb;
+    lit += transmitted * (vec3(1.0) - Fenv) * trans;
+  }
 
   // Studio IBL specular reflection along R = reflect(-V, N)
   vec3 R = reflect(-V, N);
   vec3 envSpec = sampleStudioEnv(R, r);
-  float envStrength = mix(1.0, 0.14, r * r) * mix(0.72, 1.18, m);
+  float envStrength = mix(1.0, 0.14, r * r) * mix(trans > 0.001 ? 1.25 : 0.72, 1.18, m);
   lit += envSpec * Fenv * envStrength;
 
   // Clearcoat studio reflection + iridescent Fresnel sheen
   if (coat > 0.01) {
-    vec3 coatEnv = sampleStudioEnv(R, 0.06);
+    vec3 coatEnv = sampleStudioEnv(R, 0.04);
     float coatF = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
-    lit += coatEnv * coatF * coat * 0.9;
+    lit += coatEnv * coatF * coat * (trans > 0.001 ? 1.15 : 0.9);
   }
   if (irid > 0.01) {
     vec3 iridCol = evalIridescence(ndv, vWorld);
-    lit += iridCol * pow(1.0 - ndv, 2.2) * irid * 0.55;
+    lit += iridCol * pow(1.0 - ndv, 2.2) * irid * (trans > 0.001 ? 0.35 : 0.55);
   }
 
-  // Key & rim directional PBR lights
+  // Key & rim directional PBR lights (specular-only on fully transmissive glass)
+  vec3 dirBase = base.rgb * (1.0 - trans);
   vec3 L0 = normalize(-uLightDir0);
-  lit += evalDirLight(N, V, L0, uLightCol0, base.rgb, F0, r, m, coat);
+  lit += evalDirLight(N, V, L0, uLightCol0, dirBase, F0, r, m, coat);
 
   vec3 L1 = normalize(-uLightDir1);
-  lit += evalDirLight(N, V, L1, uLightCol1, base.rgb, F0, r, m, coat);
+  lit += evalDirLight(N, V, L1, uLightCol1, dirBase, F0, r, m, coat);
 
   // Translucent crystal/gem internal rim luminescence & Fresnel alpha boost
   float outAlpha = clamp(base.a * uOpacity, 0.0, 1.0);
-  if (uOpacity < 0.99) {
+  if (trans > 0.001) {
+    float rim = pow(1.0 - ndv, 2.2);
+    // Crisp dark-glass edge rim + clean alpha silhouette over host canvas
+    lit += vec3(0.88, 0.93, 1.0) * rim * 0.22 * (0.4 + 0.6 * coat);
+    outAlpha = clamp(mix(outAlpha, min(1.0, uOpacity + rim * 0.25), trans), 0.12, 1.0);
+  } else if (uOpacity < 0.99) {
     float rim = pow(1.0 - ndv, 2.5);
     lit += base.rgb * (0.28 + 0.45 * (1.0 - r)) * (0.4 + 0.6 * ndv);
     outAlpha = clamp(outAlpha + rim * 0.35 + coat * 0.12, 0.08, 1.0);
@@ -925,6 +1074,24 @@ void main() {
 }
 `;
 
+const BACKDROP_VERT_SRC = `
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() {
+  vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
+  gl_Position = vec4(aPos, 0.999, 1.0);
+}
+`;
+
+const BACKDROP_FRAG_SRC = `
+precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uTex;
+void main() {
+  gl_FragColor = texture2D(uTex, vUv);
+}
+`;
+
 // MARK: - WebGL Renderer
 
 interface GLSubMesh {
@@ -932,8 +1099,10 @@ interface GLSubMesh {
   normBuf: WebGLBuffer;
   uvBuf: WebGLBuffer;
   idxBuf: WebGLBuffer;
+  indexType: number;
   wireBuf?: WebGLBuffer;
   wireCount?: number;
+  wireIndexType?: number;
   count: number;
   materialSlot: number;
 }
@@ -966,6 +1135,14 @@ interface PendingSparkle {
 export class Scene3DWebRenderer {
   private readonly gl: WebGLRenderingContext | null;
   private program: WebGLProgram | null = null;
+  private backdropProgram: WebGLProgram | null = null;
+  private backdropQuadBuf: WebGLBuffer | null = null;
+  private transmissionFbo: WebGLFramebuffer | null = null;
+  private transmissionTex: WebGLTexture | null = null;
+  private transmissionDepth: WebGLRenderbuffer | null = null;
+  private transmissionW = 0;
+  private transmissionH = 0;
+  private hasUint32Indices = false;
   private meshes = new Map<string, GLSubMesh[]>();
   private textures = new Map<string, WebGLTexture>();
   private colorSlots = new Map<string, RGBA>();
@@ -979,6 +1156,7 @@ export class Scene3DWebRenderer {
   ) {
     this.gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: true });
     if (this.gl) {
+      this.hasUint32Indices = Boolean(this.gl.getExtension("OES_element_index_uint"));
       this.initGL();
       this.buildSceneMeshes(scene.nodes);
       for (const mat of Object.values(scene.materials)) {
@@ -986,6 +1164,10 @@ export class Scene3DWebRenderer {
           const proc = buildProceduralCanvas(mat.proceduralTexture);
           if (proc) this.setSlotTexture(`procedural:${mat.proceduralTexture}`, proc);
         }
+      }
+      if (scene.backdropProcedural) {
+        const proc = buildProceduralCanvas(scene.backdropProcedural);
+        if (proc) this.setSlotTexture(`procedural:${scene.backdropProcedural}`, proc);
       }
       if (scene.shadow?.enabled) {
         const shadowPlane = buildPlaneSubMeshes(scene.shadow.radius * 2, scene.shadow.radius * 2)[0];
@@ -1076,14 +1258,79 @@ export class Scene3DWebRenderer {
     this.uploadLights();
 
     const identity = mat4Identity();
+    const opaqueQueue: PendingDraw[] = [];
     const transparentQueue: PendingDraw[] = [];
     const sparkleQueue: PendingSparkle[] = [];
+
+    for (const root of this.scene.nodes) {
+      this.collectNode(root, identity, pose, camPos, opaqueQueue, transparentQueue, sparkleQueue);
+    }
+
+    const hasTransmissive = transparentQueue.some((item) => {
+      const matName = item.node.materials[Math.min(item.sub.materialSlot, item.node.materials.length - 1)];
+      const mat = matName ? this.scene.materials[matName] : undefined;
+      return (mat?.transmission ?? 0) > 0.001;
+    });
+
+    // Optional Pass 0: Render transmission backdrop + opaque geometry into offscreen FBO for refraction
+    let hasTransmissionTex = false;
+    if (hasTransmissive && this.ensureTransmissionFbo(this.canvas.width, this.canvas.height)) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.transmissionFbo);
+      gl.viewport(0, 0, this.transmissionW, this.transmissionH);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      const backdropKey =
+        this.scene.backdropSlot
+        ?? this.scene.backdropComponent
+        ?? (this.scene.backdropProcedural ? `procedural:${this.scene.backdropProcedural}` : "backdrop");
+      const backdropTex = this.textures.get(backdropKey);
+      if (backdropTex) {
+        this.drawBackdropQuad(backdropTex);
+      }
+
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.useProgram(this.program);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.program, "uViewProj"), false, viewProj);
+      gl.uniform3fv(gl.getUniformLocation(this.program, "uCamPos"), camPos);
+      gl.uniform1f(gl.getUniformLocation(this.program, "uDebugMode"), debugMode === "normals" ? 1 : 0);
+      gl.uniform1f(gl.getUniformLocation(this.program, "uEnvMode"), envIdx);
+      gl.uniform1f(gl.getUniformLocation(this.program, "uHasTransmissionTex"), 0);
+      gl.uniform2f(gl.getUniformLocation(this.program, "uResolution"), this.transmissionW, this.transmissionH);
+      this.uploadLights();
+      for (const item of opaqueQueue) {
+        this.drawSubMesh(item.node, item.sub, item.world, false);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      hasTransmissionTex = true;
+    }
+
+    // Main Pass: Render to visible transparent canvas
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(this.program);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.program, "uViewProj"), false, viewProj);
+    gl.uniform3fv(gl.getUniformLocation(this.program, "uCamPos"), camPos);
+    gl.uniform1f(gl.getUniformLocation(this.program, "uDebugMode"), debugMode === "normals" ? 1 : 0);
+    gl.uniform1f(gl.getUniformLocation(this.program, "uEnvMode"), envIdx);
+    gl.uniform2f(gl.getUniformLocation(this.program, "uResolution"), this.canvas.width, this.canvas.height);
+    gl.uniform1f(gl.getUniformLocation(this.program, "uHasTransmissionTex"), hasTransmissionTex ? 1 : 0);
+    if (hasTransmissionTex && this.transmissionTex) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.transmissionTex);
+      gl.uniform1i(gl.getUniformLocation(this.program, "uTransmissionTex"), 1);
+    }
+    this.uploadLights();
 
     gl.uniform1f(gl.getUniformLocation(this.program, "uUnlit"), 0);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
-    for (const root of this.scene.nodes) {
-      this.drawNode(root, identity, pose, camPos, debugMode === "wireframe", transparentQueue, sparkleQueue);
+    for (const item of opaqueQueue) {
+      this.drawSubMesh(item.node, item.sub, item.world, debugMode === "wireframe");
     }
 
     if (this.scene.shadow?.enabled && this.shadowMesh) {
@@ -1138,15 +1385,26 @@ export class Scene3DWebRenderer {
       }
     }
 
-    // Pass 3: Depth-sorted translucent glass / crystal materials
+    // Pass 3: Depth-sorted translucent & optically transmissive glass / crystal materials
     if (transparentQueue.length > 0) {
       transparentQueue.sort((a, b) => b.distSq - a.distSq);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
       for (const item of transparentQueue) {
+        const matName = item.node.materials[Math.min(item.sub.materialSlot, item.node.materials.length - 1)];
+        const mat = matName ? this.scene.materials[matName] : undefined;
+        // Transmissive solid glass writes depth so front bevels cleanly occlude back bevels
+        const isGlass = (mat?.transmission ?? 0) > 0.001;
+        gl.depthMask(isGlass);
+        if (isGlass && !mat?.doubleSided) {
+          gl.enable(gl.CULL_FACE);
+          gl.cullFace(gl.BACK);
+        } else {
+          gl.disable(gl.CULL_FACE);
+        }
         this.drawSubMesh(item.node, item.sub, item.world, debugMode === "wireframe");
       }
+      gl.disable(gl.CULL_FACE);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
@@ -1232,6 +1490,80 @@ export class Scene3DWebRenderer {
     gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
     gl.linkProgram(prog);
     this.program = prog;
+
+    const bProg = gl.createProgram()!;
+    gl.attachShader(bProg, compile(gl.VERTEX_SHADER, BACKDROP_VERT_SRC));
+    gl.attachShader(bProg, compile(gl.FRAGMENT_SHADER, BACKDROP_FRAG_SRC));
+    gl.linkProgram(bProg);
+    this.backdropProgram = bProg;
+
+    const qBuf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, qBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    this.backdropQuadBuf = qBuf;
+  }
+
+  private ensureTransmissionFbo(width: number, height: number): boolean {
+    const gl = this.gl;
+    if (!gl || width <= 0 || height <= 0) return false;
+    if (this.transmissionFbo && this.transmissionTex && this.transmissionW === width && this.transmissionH === height) {
+      return true;
+    }
+    if (this.transmissionTex) gl.deleteTexture(this.transmissionTex);
+    if (this.transmissionDepth) gl.deleteRenderbuffer(this.transmissionDepth);
+    if (this.transmissionFbo) gl.deleteFramebuffer(this.transmissionFbo);
+
+    const fbo = gl.createFramebuffer();
+    const tex = gl.createTexture();
+    const depth = gl.createRenderbuffer();
+    if (!fbo || !tex || !depth) return false;
+
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!complete) {
+      gl.deleteTexture(tex);
+      gl.deleteRenderbuffer(depth);
+      gl.deleteFramebuffer(fbo);
+      return false;
+    }
+    this.transmissionFbo = fbo;
+    this.transmissionTex = tex;
+    this.transmissionDepth = depth;
+    this.transmissionW = width;
+    this.transmissionH = height;
+    return true;
+  }
+
+  private drawBackdropQuad(tex: WebGLTexture): void {
+    const gl = this.gl!;
+    if (!this.backdropProgram || !this.backdropQuadBuf) return;
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.backdropProgram);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(gl.getUniformLocation(this.backdropProgram, "uTex"), 0);
+    const aPos = gl.getAttribLocation(this.backdropProgram, "aPos");
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.backdropQuadBuf);
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
   }
 
   private buildSceneMeshes(nodes: Scene3DNode[]): void {
@@ -1251,7 +1583,15 @@ export class Scene3DWebRenderer {
         const m = evaluateLatheMesh(node.profile, node.segments, node.flatShading);
         if (m.indices.length > 0) subs = [indexedToSubMesh(m)];
       } else if (node.type === "extrude") {
-        subs = evaluateExtrudeMesh(node.points, node.depth, node.chamferRadius, node.flatShading)
+        subs = evaluateExtrudeShapes(
+          node.shapes.length > 0 ? node.shapes : [{ outer: node.points, holes: node.holes }],
+          node.depth,
+          node.chamferRadius,
+          node.flatShading,
+          node.bevelSegments,
+          node.center,
+          node.flipY,
+        )
           .filter((m) => m.indices.length > 0)
           .map(indexedToSubMesh);
       } else if (node.type === "tube") {
@@ -1335,20 +1675,29 @@ export class Scene3DWebRenderer {
       return b;
     };
     // Build edge index buffer for wireframe debug overlay
-    const wireIndices = new Uint16Array(sub.indices.length * 2);
+    const useUint32 = sub.indices instanceof Uint32Array && this.hasUint32Indices;
+    const wireIndices = useUint32 ? new Uint32Array(sub.indices.length * 2) : new Uint16Array(sub.indices.length * 2);
     for (let i = 0, w = 0; i < sub.indices.length; i += 3) {
       const a = sub.indices[i]!, b = sub.indices[i + 1]!, c = sub.indices[i + 2]!;
       wireIndices[w++] = a; wireIndices[w++] = b;
       wireIndices[w++] = b; wireIndices[w++] = c;
       wireIndices[w++] = c; wireIndices[w++] = a;
     }
+    const idxData = useUint32
+      ? sub.indices
+      : sub.indices instanceof Uint16Array
+        ? sub.indices
+        : new Uint16Array(sub.indices);
+    const indexType = useUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
     return {
       posBuf: buf(sub.positions, gl.ARRAY_BUFFER),
       normBuf: buf(sub.normals, gl.ARRAY_BUFFER),
       uvBuf: buf(sub.uvs, gl.ARRAY_BUFFER),
-      idxBuf: buf(sub.indices, gl.ELEMENT_ARRAY_BUFFER),
+      idxBuf: buf(idxData, gl.ELEMENT_ARRAY_BUFFER),
+      indexType,
       wireBuf: buf(wireIndices, gl.ELEMENT_ARRAY_BUFFER),
       wireCount: wireIndices.length,
+      wireIndexType: indexType,
       count: sub.indices.length,
       materialSlot: sub.materialSlot,
     };
@@ -1407,6 +1756,13 @@ export class Scene3DWebRenderer {
     gl.uniform1f(gl.getUniformLocation(prog, "uOpacity"), mat?.opacity ?? 1);
     gl.uniform1f(gl.getUniformLocation(prog, "uClearcoat"), mat?.clearcoat ?? 0);
     gl.uniform1f(gl.getUniformLocation(prog, "uIridescence"), mat?.iridescence ?? 0);
+    gl.uniform1f(gl.getUniformLocation(prog, "uTransmission"), mat?.transmission ?? 0);
+    gl.uniform1f(gl.getUniformLocation(prog, "uIor"), mat?.ior ?? 1.5);
+    gl.uniform1f(gl.getUniformLocation(prog, "uThickness"), mat?.thickness ?? 0.5);
+    gl.uniform1f(gl.getUniformLocation(prog, "uDispersion"), mat?.dispersion ?? 0);
+    const atten = mat?.attenuationColor ?? [1, 1, 1, 1];
+    gl.uniform3fv(gl.getUniformLocation(prog, "uAttenuationColor"), [atten[0], atten[1], atten[2]]);
+    gl.uniform1f(gl.getUniformLocation(prog, "uAttenuationDistance"), mat?.attenuationDistance ?? 2.5);
     if (tex) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -1431,23 +1787,23 @@ export class Scene3DWebRenderer {
     gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
 
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sub.idxBuf);
-    gl.drawElements(gl.TRIANGLES, sub.count, gl.UNSIGNED_SHORT, 0);
+    gl.drawElements(gl.TRIANGLES, sub.count, sub.indexType, 0);
 
     if (wireframe && sub.wireBuf && sub.wireCount) {
       gl.uniform1f(gl.getUniformLocation(prog, "uUnlit"), 1);
       gl.uniform1f(gl.getUniformLocation(prog, "uHasTex"), 0);
       gl.uniform4fv(gl.getUniformLocation(prog, "uColor"), [0.08, 0.14, 0.24, 0.7]);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sub.wireBuf);
-      gl.drawElements(gl.LINES, sub.wireCount, gl.UNSIGNED_SHORT, 0);
+      gl.drawElements(gl.LINES, sub.wireCount, sub.wireIndexType ?? gl.UNSIGNED_SHORT, 0);
     }
   }
 
-  private drawNode(
+  private collectNode(
     node: Scene3DNode,
     parentMat: Mat4,
     pose: Scene3DEvaluatedPose,
     camPos: Vec3,
-    wireframe: boolean,
+    opaqueQueue: PendingDraw[],
     transparentQueue: PendingDraw[],
     sparkleQueue: PendingSparkle[],
   ): void {
@@ -1473,18 +1829,18 @@ export class Scene3DWebRenderer {
           const matName = node.materials[Math.min(sub.materialSlot, node.materials.length - 1)];
           const mat = matName ? this.scene.materials[matName] : undefined;
           const color = (mat?.colorSlot && this.colorSlots.get(mat.colorSlot)) || mat?.color || [0.95, 0.93, 0.88, 1];
-          const isTransparent = (mat?.opacity ?? 1) < 0.99 || color[3] < 0.99;
+          const isTransparent = (mat?.transmission ?? 0) > 0.001 || (mat?.opacity ?? 1) < 0.99 || color[3] < 0.99;
           if (isTransparent) {
             transparentQueue.push({ node, sub, world, distSq });
           } else {
-            this.drawSubMesh(node, sub, world, wireframe);
+            opaqueQueue.push({ node, sub, world, distSq });
           }
         }
       }
     }
 
     for (const child of node.children) {
-      this.drawNode(child, world, pose, camPos, wireframe, transparentQueue, sparkleQueue);
+      this.collectNode(child, world, pose, camPos, opaqueQueue, transparentQueue, sparkleQueue);
     }
   }
 }

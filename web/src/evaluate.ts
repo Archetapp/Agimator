@@ -1,8 +1,12 @@
+import { interpolatePathData } from "./component-path.js";
 import { PROPERTIES } from "./props.js";
 import type { Cue, Frame, Key, Timeline, Track, Value } from "./types.js";
 
 function lerp(from: Value, to: Value, amount: number): Value {
   if (typeof from === "number" && typeof to === "number") return from + (to - from) * amount;
+  if (typeof from === "string" && typeof to === "string") {
+    return interpolatePathData(from, to, amount) ?? (amount < 0.5 ? from : to);
+  }
   const a = from as number[];
   const b = to as number[];
   return a.map((part, index) => part + (b[index]! - part) * amount);

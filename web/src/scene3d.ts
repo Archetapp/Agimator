@@ -1,6 +1,15 @@
-import { resolveColorRef } from "./component-color.js";
+import {
+  bindingMatchesWhen,
+  resolveBindingSpring,
+  stepSpring,
+  type BindingSpringSpec,
+  type BindingSpringState,
+} from "./component-bindings.js";
+import { hsbToRgb, resolveColorRef, rgbToHsb } from "./component-color.js";
+import { interpolatePathData, isValidPathData } from "./component-path.js";
+import type { PropValue } from "./component.js";
 import { evaluateExpression, RESERVED_NAMES } from "./expr.js";
-import { parseHexColor } from "./theme.js";
+import { parseHexColor, type Theme } from "./theme.js";
 import type { ColorResolver, Frame, Issue, RGBA, Timeline } from "./types.js";
 import { sampleTimeline } from "./evaluate.js";
 
@@ -15,6 +24,7 @@ export type Scene3DNodeType =
   | "plane"
   | "cylinder"
   | "sphere"
+  | "waveSphere"
   | "torus"
   | "lathe"
   | "extrude"
@@ -44,9 +54,41 @@ export interface RawScene3DLight {
   doc?: string;
 }
 
+export interface RawScene3DComponentSync {
+  /** Forward scene3d state name as component state (or map scene state -> component state). */
+  syncState?: boolean | Record<string, string>;
+  /** Forward scene3d props (or map scene prop -> component prop). */
+  syncProps?: boolean | Record<string, string>;
+  /** Forward hover & pointerX/pointerY to the 2D component's bindings and hover state. */
+  syncPointer?: boolean;
+  /** Forward active scene3d action/state timeline playback to a matching component timeline. */
+  syncTimeline?: boolean | Record<string, string>;
+  /** Offscreen texture resolution in pixels (default 512). */
+  resolution?: number;
+}
+
+export interface RawScene3DWave {
+  lobes?: ScalarExpr;
+  amplitude?: ScalarExpr;
+  phase?: ScalarExpr;
+  secondaryLobes?: ScalarExpr;
+  secondaryAmplitude?: ScalarExpr;
+  secondaryPhase?: ScalarExpr;
+}
+
+export interface Scene3DWave {
+  lobes: number;
+  amplitude: number;
+  phase: number;
+  secondaryLobes: number;
+  secondaryAmplitude: number;
+  secondaryPhase: number;
+}
+
 export interface RawScene3DMaterial {
   color?: string;
   texture?: string;
+  componentSync?: RawScene3DComponentSync;
   roughness?: ScalarExpr;
   metalness?: ScalarExpr;
   /** Optional self-illumination color (#rrggbb, token:, or slot:) for glowing gems, cores, and screens. */
@@ -59,6 +101,18 @@ export interface RawScene3DMaterial {
   clearcoat?: ScalarExpr;
   /** View-angle thin-film iridescence / holographic rainbow sheen in [0, 1]. */
   iridescence?: ScalarExpr;
+  /** Physically-based optical transmission in [0, 1] (> 0 refracts background & scene behind mesh). */
+  transmission?: ScalarExpr;
+  /** Index of refraction in [1.0, 2.5] (1.5 glass, 2.0 crystal/flint glass, 2.4 diamond). */
+  ior?: ScalarExpr;
+  /** Optical volume thickness (scene units) controlling refraction displacement & Beer-Lambert absorption. */
+  thickness?: ScalarExpr;
+  /** Spectral chromatic dispersion strength (>= 0) splitting R/G/B refracted rays for prism caustics. */
+  dispersion?: ScalarExpr;
+  /** Beer-Lambert volume absorption tint (#rrggbb, token:, or slot:) for transmissive glass. */
+  attenuationColor?: string;
+  /** Beer-Lambert attenuation distance in scene units (> 0, default 2.5). */
+  attenuationDistance?: ScalarExpr;
   wrap?: "clamp" | "repeat";
   doubleSided?: boolean;
   doc?: string;
@@ -78,6 +132,26 @@ export interface RawScene3DNode {
   height?: ScalarExpr;
   depth?: ScalarExpr;
   radius?: ScalarExpr;
+  /** Equatorial XY radius for `waveSphere` nodes (defaults to `radius`). */
+  radiusXY?: ScalarExpr;
+  /** Front/back Z depth radius for `waveSphere` nodes (defaults to `radiusXY`). */
+  radiusZ?: ScalarExpr;
+  /** Latitudinal ring count for `waveSphere` nodes. */
+  latSegments?: ScalarExpr;
+  /** Procedural two-harmonic surface wave deformation for `waveSphere` nodes. */
+  wave?: RawScene3DWave;
+  /** Named morph targets / blendshapes for `mesh` (Vec3Expr[]) or `lathe` (Vec2Expr[]). */
+  morphTargets?: Record<string, Vec3Expr[] | Vec2Expr[]>;
+  /** Initial morph target weights for `mesh` or `lathe` nodes. */
+  morphWeights?: Record<string, ScalarExpr>;
+  /** Optional target node name (`waveSphere`, `sphere`, or `mesh`) whose front curved surface this node conforms to. */
+  conformTo?: string;
+  /** Outward surface normal lift offset when `conformTo` is set (default `0.005`). */
+  conformOffset?: ScalarExpr;
+  /** Optional shorthand action/event name invoked when this node is directly tapped via 3D raycasting. */
+  tap?: string;
+  /** Optional pointer-down anticipation state entered when this node is pressed. */
+  pressedState?: string;
   tubeRadius?: ScalarExpr;
   spineRadius?: ScalarExpr;
   outerRadius?: ScalarExpr;
@@ -89,8 +163,18 @@ export interface RawScene3DNode {
   profile?: Vec2Expr[];
   /** 2D [x, y] closed polygon contour for `extrude` nodes (extruded along Z by `depth`). */
   points?: Vec2Expr[];
-  /** SVG path string (`M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T`, `Z`) for curved `extrude` nodes. */
+  /** Optional 2D hole contours for `extrude` nodes (when using `points`; SVG `d` detects holes automatically). */
+  holes?: Vec2Expr[][];
+  /** SVG path string (`M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T`, `A`, `Z`) for curved `extrude` nodes (multi-subpath `evenodd` holes supported). */
   d?: string;
+  /** Number of bevel profile segments per front/back edge for `extrude` nodes (default 6 when smooth). */
+  bevelSegments?: ScalarExpr;
+  /** Number of sampled segments per cubic/quadratic/arc curve in SVG `d` paths (default 12). */
+  curveSegments?: ScalarExpr;
+  /** When true, centers an `extrude` node's XY bounding box at (0, 0). */
+  center?: boolean;
+  /** When true, flips Y coordinates (SVG Y-down -> 3D Y-up) for an `extrude` node. */
+  flipY?: boolean;
   /** 3D [x, y, z] spline control points for `tube` nodes. */
   path?: Vec3Expr[];
   /** Whether a `tube` spline loops closed. */
@@ -131,17 +215,69 @@ export interface RawScene3DNodePose {
   arch?: ScalarExpr;
   curl?: ScalarExpr;
   cornerCurl?: ScalarExpr;
+  "wave.lobes"?: ScalarExpr;
+  "wave.amplitude"?: ScalarExpr;
+  "wave.phase"?: ScalarExpr;
+  "wave.secondaryLobes"?: ScalarExpr;
+  "wave.secondaryAmplitude"?: ScalarExpr;
+  "wave.secondaryPhase"?: ScalarExpr;
+  d?: string;
+  morphWeights?: Record<string, ScalarExpr>;
+  materials?: string[];
   visible?: boolean;
+  [key: `morph.${string}`]: ScalarExpr | undefined;
 }
 
 export interface RawScene3DState {
   doc?: string;
+  timeline?: string;
+  speed?: ScalarExpr;
+  blendIn?: number | string;
+  blendOut?: number | string;
+  materials?: Record<string, Partial<RawScene3DMaterial>>;
   nodes?: Record<string, RawScene3DNodePose>;
   camera?: {
     position?: Vec3Expr;
     lookAt?: Vec3Expr;
     fov?: ScalarExpr;
   };
+}
+
+export interface RawScene3DProp {
+  type: "enum" | "bool" | "number" | "string" | "text";
+  values?: string[];
+  default?: PropValue;
+  min?: number;
+  max?: number;
+  doc?: string;
+}
+
+export interface RawScene3DVariantOverride {
+  doc?: string;
+  nodes?: Record<string, RawScene3DNodePose>;
+  materials?: Record<string, Partial<RawScene3DMaterial>>;
+}
+
+export interface RawScene3DBinding {
+  target?: string;
+  node?: string;
+  prop?: string;
+  field?: string;
+  expr: ScalarExpr;
+  when?: Record<string, PropValue>;
+  motion?: BindingSpringSpec;
+  spring?: BindingSpringSpec;
+  additive?: boolean;
+  doc?: string;
+}
+
+export interface Scene3DBinding {
+  target: string;
+  prop: string;
+  expr: ScalarExpr;
+  when?: Record<string, PropValue>;
+  motion?: BindingSpringSpec;
+  additive?: boolean;
 }
 
 export interface RawScene3DTransition {
@@ -209,7 +345,14 @@ export type Scene3DNodeChannel =
   | "peel"
   | "arch"
   | "curl"
-  | "cornerCurl";
+  | "cornerCurl"
+  | "wave.lobes"
+  | "wave.amplitude"
+  | "wave.phase"
+  | "wave.secondaryLobes"
+  | "wave.secondaryAmplitude"
+  | "wave.secondaryPhase"
+  | `morph.${string}`;
 
 export interface RawScene3DAction {
   timeline: string;
@@ -222,6 +365,14 @@ export interface RawScene3DAction {
   rockXProp?: string;
   rockYProp?: string;
   requireState?: string;
+  /** Default runtime parameter values passed into the action timeline. */
+  params?: Record<string, ScalarExpr>;
+  /** Smooth pose crossfade in duration (ms or `"token:motion.*"`). */
+  blendIn?: number | string;
+  /** Smooth pose crossfade out duration (ms or `"token:motion.*"`). */
+  blendOut?: number | string;
+  /** Completion behavior: `"resumeStateTimeline"`, `"hold"`, or a target state name. */
+  then?: string;
   doc?: string;
 }
 
@@ -243,11 +394,30 @@ export interface RawScene3DOrbit {
 
 export interface RawScene3DTapRule {
   whenState?: string[];
+  node?: string;
   minX?: number;
   maxX?: number;
+  minY?: number;
+  maxY?: number;
+  pressedState?: string;
   transitionTo?: string;
   action?: string;
+  params?: Record<string, ScalarExpr>;
   emit?: string;
+}
+
+export interface RawScene3DPressRule {
+  whenState?: string[];
+  node?: string;
+  minX?: number;
+  maxX?: number;
+  minY?: number;
+  maxY?: number;
+  state: string;
+}
+
+export interface RawScene3DHoverConfig {
+  state?: string;
 }
 
 export interface RawScene3DFlight {
@@ -281,20 +451,27 @@ export interface RawScene3D {
   let?: Record<string, ScalarExpr>;
   /** Procedural studio lighting environment preset for reflections & ambiance. */
   environment?: Scene3DEnvironment;
+  /** Optional transmission-only refraction backdrop (`slot:<name>`, `component:<name>`, or `procedural:starfield`). */
+  backdrop?: string;
   camera?: RawScene3DCamera;
   lights?: RawScene3DLight[];
   materials?: Record<string, RawScene3DMaterial>;
+  props?: Record<string, RawScene3DProp>;
+  variants?: Record<string, Record<string, RawScene3DVariantOverride>>;
   nodes: RawScene3DNode[];
   initialState?: string;
   states?: Record<string, RawScene3DState>;
   transitions?: RawScene3DTransition[];
   constraints?: RawScene3DConstraint[];
+  bindings?: RawScene3DBinding[];
   actions?: Record<string, RawScene3DAction>;
   /** Optional looping ambient idle timeline layered on top of resting poses. */
   idle?: RawScene3DIdle;
   interaction?: {
     orbit?: RawScene3DOrbit;
     tap?: RawScene3DTapRule[];
+    press?: RawScene3DPressRule[];
+    hover?: RawScene3DHoverConfig;
   };
   flight?: RawScene3DFlight;
   shadow?: RawScene3DShadow;
@@ -324,6 +501,7 @@ export interface Scene3DMaterial {
   colorSlot?: string;
   textureSlot?: string;
   componentTexture?: string;
+  componentSync?: RawScene3DComponentSync;
   proceduralTexture?: string;
   roughness: number;
   metalness: number;
@@ -332,6 +510,12 @@ export interface Scene3DMaterial {
   opacity: number;
   clearcoat: number;
   iridescence: number;
+  transmission: number;
+  ior: number;
+  thickness: number;
+  dispersion: number;
+  attenuationColor: RGBA;
+  attenuationDistance: number;
   wrap: "clamp" | "repeat";
   doubleSided: boolean;
 }
@@ -351,7 +535,21 @@ export interface Scene3DNodeTransform {
   curl: number;
   cornerCurl: number;
   peelForward?: boolean;
+  waveLobes: number;
+  waveAmplitude: number;
+  wavePhase: number;
+  waveSecondaryLobes: number;
+  waveSecondaryAmplitude: number;
+  waveSecondaryPhase: number;
+  d?: string;
+  morphWeights?: Record<string, number>;
+  materials?: string[];
   visible: boolean;
+}
+
+export interface Scene3DExtrudeShape {
+  outer: Vec2[];
+  holes: Vec2[][];
 }
 
 export interface Scene3DNode {
@@ -364,6 +562,15 @@ export interface Scene3DNode {
   height: number;
   depth: number;
   radius: number;
+  radiusXY: number;
+  radiusZ: number;
+  latSegments: number;
+  wave?: Scene3DWave;
+  morphTargets?: Record<string, Vec3[] | Vec2[]>;
+  conformTo?: string;
+  conformOffset: number;
+  tap?: string;
+  pressedState?: string;
   tubeRadius: number;
   spineRadius: number;
   outerRadius: number;
@@ -373,6 +580,12 @@ export interface Scene3DNode {
   flatShading: boolean;
   profile: Vec2[];
   points: Vec2[];
+  holes: Vec2[][];
+  shapes: Scene3DExtrudeShape[];
+  bevelSegments: number;
+  curveSegments: number;
+  center: boolean;
+  flipY: boolean;
   d?: string;
   path: Vec3[];
   closed: boolean;
@@ -394,6 +607,11 @@ export interface Scene3DStatePose {
   cameraPosition: Vec3;
   cameraLookAt: Vec3;
   cameraFov: number;
+  timeline?: string;
+  speed: number;
+  blendIn?: number | string;
+  blendOut?: number | string;
+  materials?: Record<string, Scene3DMaterial>;
 }
 
 export interface Scene3DConstraint {
@@ -425,6 +643,10 @@ export interface Scene3DAction {
   rockXProp?: string;
   rockYProp?: string;
   requireState?: string;
+  params?: Record<string, number>;
+  blendIn?: number | string;
+  blendOut?: number | string;
+  then?: string;
 }
 
 export interface Scene3DIdle {
@@ -445,19 +667,28 @@ export interface Scene3DOrbitConfig {
 export interface Scene3D {
   scope: Record<string, number>;
   environment: Scene3DEnvironment;
+  backdropSlot?: string;
+  backdropComponent?: string;
+  backdropProcedural?: string;
   camera: Scene3DCamera;
   lights: Scene3DLight[];
   materials: Record<string, Scene3DMaterial>;
+  propDefs: Record<string, RawScene3DProp>;
+  resolvedProps: Record<string, PropValue>;
+  variants: Record<string, Record<string, RawScene3DVariantOverride>>;
   nodes: Scene3DNode[];
   nodeMap: Record<string, Scene3DNode>;
   initialState: string;
   states: Record<string, Scene3DStatePose>;
   transitions: RawScene3DTransition[];
   constraints: Scene3DConstraint[];
+  bindings: Scene3DBinding[];
   actions: Record<string, Scene3DAction>;
   idle?: Scene3DIdle;
   orbit?: Scene3DOrbitConfig;
   tapRules: RawScene3DTapRule[];
+  pressRules: RawScene3DPressRule[];
+  hover?: RawScene3DHoverConfig;
   flight?: Required<RawScene3DFlight>;
   shadow?: Scene3DShadow;
 }
@@ -475,6 +706,15 @@ export interface Scene3DEvaluatedPose {
   cameraLookAt: Vec3;
   cameraFov: number;
   peel?: Scene3DPeelState;
+  materials?: Record<string, Scene3DMaterial>;
+}
+
+export interface Scene3DRaycastHit {
+  node: string;
+  ancestors: string[];
+  distance: number;
+  point: Vec3;
+  normal: Vec3;
 }
 
 export interface PeelingSheetMeshData {
@@ -500,7 +740,7 @@ export interface Scene3DIndexedMesh {
 
 const IDENTIFIER = /^[a-z][A-Za-z0-9]*$/;
 const NODE_TYPES = new Set<string>([
-  "group", "box", "roundedBoard", "plane", "cylinder", "sphere",
+  "group", "box", "roundedBoard", "plane", "cylinder", "sphere", "waveSphere",
   "torus", "lathe", "extrude", "tube", "sparkle", "mesh", "peelingSheet",
 ]);
 const ENVIRONMENTS = new Set<string>(["studio", "warmJewelry", "dramaticDark", "softPastel"]);
@@ -509,7 +749,11 @@ const CHANNELS = new Set<string>([
   "rotateX", "rotateY", "rotateZ",
   "scaleX", "scaleY", "scaleZ",
   "peel", "arch", "curl", "cornerCurl",
+  "wave.lobes", "wave.amplitude", "wave.phase",
+  "wave.secondaryLobes", "wave.secondaryAmplitude", "wave.secondaryPhase",
 ]);
+const MORPH_CHANNEL = /^morph\.([a-z][A-Za-z0-9]*)$/;
+const isValidChannel = (ch: string): boolean => CHANNELS.has(ch) || MORPH_CHANNEL.test(ch);
 const CONSTRAINT_TYPES = new Set<string>(["clamp", "followMin", "visibility", "drive", "driveCamera"]);
 
 type Json = Record<string, unknown>;
@@ -518,14 +762,53 @@ const isScalar = (v: unknown): v is ScalarExpr => typeof v === "number" || typeo
 const isVec2 = (v: unknown): v is Vec2Expr => Array.isArray(v) && v.length === 2 && v.every(isScalar);
 const isVec3 = (v: unknown): v is Vec3Expr => Array.isArray(v) && v.length === 3 && v.every(isScalar);
 
+function checkNodePoseObject(
+  pose: Json,
+  path: string,
+  materialNames: Set<string>,
+  issues: Issue[],
+): void {
+  for (const [ch, val] of Object.entries(pose)) {
+    if (ch === "visible") {
+      if (typeof val !== "boolean") issues.push({ path: `${path}.visible`, message: "Must be a boolean" });
+      continue;
+    }
+    if (ch === "d") {
+      if (!isValidPathData(val)) issues.push({ path: `${path}.d`, message: "Must be a valid SVG path string starting with M/m" });
+      continue;
+    }
+    if (ch === "materials") {
+      if (!Array.isArray(val) || !val.every((m) => typeof m === "string" && materialNames.has(m))) {
+        issues.push({ path: `${path}.materials`, message: "Must be a list of declared material names" });
+      }
+      continue;
+    }
+    if (ch === "morphWeights") {
+      if (!isObject(val)) {
+        issues.push({ path: `${path}.morphWeights`, message: "Must be an object of morph target weights" });
+      } else {
+        for (const [mwKey, mwVal] of Object.entries(val)) {
+          if (!isScalar(mwVal)) issues.push({ path: `${path}.morphWeights.${mwKey}`, message: "Must be a number or expression" });
+        }
+      }
+      continue;
+    }
+    if (!isValidChannel(ch)) {
+      issues.push({ path: `${path}.${ch}`, message: `Unknown channel "${ch}"` });
+      continue;
+    }
+    if (!isScalar(val)) issues.push({ path: `${path}.${ch}`, message: "Must be a number or expression" });
+  }
+}
+
 export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, issues: Issue[]): void {
   if (!isObject(raw)) {
     issues.push({ path: "scene3d", message: "Must be an object" });
     return;
   }
   const allowedTop = new Set([
-    "doc", "let", "environment", "camera", "lights", "materials", "nodes",
-    "initialState", "states", "transitions", "constraints", "actions", "idle", "interaction", "flight", "shadow",
+    "doc", "let", "environment", "backdrop", "camera", "lights", "materials", "props", "variants", "nodes",
+    "initialState", "states", "transitions", "constraints", "bindings", "actions", "idle", "interaction", "flight", "shadow",
   ]);
   for (const k of Object.keys(raw)) {
     if (!allowedTop.has(k)) issues.push({ path: `scene3d.${k}`, message: `Unknown field "${k}"` });
@@ -591,7 +874,19 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
         if (!IDENTIFIER.test(mName)) issues.push({ path: p, message: `"${mName}" must be camelCase` });
         materialNames.add(mName);
         if (!isObject(mat)) { issues.push({ path: p, message: "Must be an object" }); continue; }
-        for (const f of ["roughness", "metalness", "emissiveIntensity", "opacity", "clearcoat", "iridescence"] as const) {
+        for (const f of [
+          "roughness",
+          "metalness",
+          "emissiveIntensity",
+          "opacity",
+          "clearcoat",
+          "iridescence",
+          "transmission",
+          "ior",
+          "thickness",
+          "dispersion",
+          "attenuationDistance",
+        ] as const) {
           if (mat[f] !== undefined && !isScalar(mat[f])) {
             issues.push({ path: `${p}.${f}`, message: "Must be a number or expression" });
           }
@@ -604,6 +899,7 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
   }
 
   const nodeNames = new Set<string>();
+  const deferredConformTargets: Array<{ path: string; target: string }> = [];
   const checkNodes = (list: unknown, path: string): void => {
     if (!Array.isArray(list)) {
       issues.push({ path, message: "Must be a list of nodes" });
@@ -627,9 +923,40 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
           issues.push({ path: `${p}.${f}`, message: "Must be a 3-element vector" });
         }
       }
+      if (node.type === "waveSphere") {
+        for (const f of ["radius", "radiusXY", "radiusZ", "segments", "latSegments"] as const) {
+          if (node[f] !== undefined && !isScalar(node[f])) {
+            issues.push({ path: `${p}.${f}`, message: "Must be a number or expression" });
+          }
+        }
+        if (node.wave !== undefined) {
+          if (!isObject(node.wave)) issues.push({ path: `${p}.wave`, message: "Must be an object" });
+          else {
+            for (const [wk, wv] of Object.entries(node.wave)) {
+              if (!["lobes", "amplitude", "phase", "secondaryLobes", "secondaryAmplitude", "secondaryPhase"].includes(wk)) {
+                issues.push({ path: `${p}.wave.${wk}`, message: `Unknown wave field "${wk}"` });
+              } else if (!isScalar(wv)) {
+                issues.push({ path: `${p}.wave.${wk}`, message: "Must be a number or expression" });
+              }
+            }
+          }
+        }
+      }
       if (node.type === "lathe") {
         if (!Array.isArray(node.profile) || node.profile.length < 2 || !node.profile.every(isVec2)) {
           issues.push({ path: `${p}.profile`, message: "lathe requires profile: [[r, y], ...] with at least 2 points" });
+        }
+        if (node.morphTargets !== undefined) {
+          const pLen = Array.isArray(node.profile) ? node.profile.length : 0;
+          if (!isObject(node.morphTargets)) issues.push({ path: `${p}.morphTargets`, message: "Must be an object" });
+          else {
+            for (const [mtName, mtPts] of Object.entries(node.morphTargets)) {
+              if (!IDENTIFIER.test(mtName)) issues.push({ path: `${p}.morphTargets.${mtName}`, message: `"${mtName}" must be camelCase` });
+              if (!Array.isArray(mtPts) || mtPts.length !== pLen || !mtPts.every(isVec2)) {
+                issues.push({ path: `${p}.morphTargets.${mtName}`, message: `Must have ${pLen} [r, y] points matching profile` });
+              }
+            }
+          }
         }
       }
       if (node.type === "extrude") {
@@ -637,6 +964,16 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
         const hasPath = typeof node.d === "string" && node.d.trim().length > 0;
         if (!hasPoints && !hasPath) {
           issues.push({ path: `${p}.points`, message: "extrude requires points: [[x, y], ...] (>= 3 vertices) or SVG path string `d`" });
+        }
+        if (node.holes !== undefined) {
+          if (!Array.isArray(node.holes) || !node.holes.every((h) => Array.isArray(h) && h.length >= 3 && h.every(isVec2))) {
+            issues.push({ path: `${p}.holes`, message: "extrude holes must be an array of polygons (each >= 3 [x, y] points)" });
+          }
+        }
+        for (const f of ["bevelSegments", "curveSegments"] as const) {
+          if (node[f] !== undefined && !isScalar(node[f])) {
+            issues.push({ path: `${p}.${f}`, message: "Must be a number or expression" });
+          }
         }
       }
       if (node.type === "tube") {
@@ -660,6 +997,24 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
             }
           }
         }
+        if (node.morphTargets !== undefined) {
+          if (!isObject(node.morphTargets)) issues.push({ path: `${p}.morphTargets`, message: "Must be an object" });
+          else {
+            for (const [mtName, mtVerts] of Object.entries(node.morphTargets)) {
+              if (!IDENTIFIER.test(mtName)) issues.push({ path: `${p}.morphTargets.${mtName}`, message: `"${mtName}" must be camelCase` });
+              if (!Array.isArray(mtVerts) || mtVerts.length !== vCount || !mtVerts.every(isVec3)) {
+                issues.push({ path: `${p}.morphTargets.${mtName}`, message: `Must have ${vCount} [x, y, z] vertices matching mesh vertices` });
+              }
+            }
+          }
+        }
+      }
+      if (node.conformTo !== undefined) {
+        if (typeof node.conformTo !== "string" || !IDENTIFIER.test(node.conformTo)) {
+          issues.push({ path: `${p}.conformTo`, message: "Must be a node name" });
+        } else {
+          deferredConformTargets.push({ path: `${p}.conformTo`, target: node.conformTo });
+        }
       }
       if (node.materials !== undefined) {
         if (!Array.isArray(node.materials)) issues.push({ path: `${p}.materials`, message: "Must be a list" });
@@ -679,6 +1034,66 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
   } else {
     checkNodes(raw.nodes, "scene3d.nodes");
   }
+  for (const ref of deferredConformTargets) {
+    if (!nodeNames.has(ref.target)) {
+      issues.push({ path: ref.path, message: `No node named "${ref.target}"` });
+    }
+  }
+
+  const propDefs: Record<string, Json> = {};
+  if (raw.props !== undefined) {
+    if (!isObject(raw.props)) issues.push({ path: "scene3d.props", message: "Must be an object" });
+    else {
+      for (const [propName, propDef] of Object.entries(raw.props)) {
+        const p = `scene3d.props.${propName}`;
+        if (!IDENTIFIER.test(propName)) issues.push({ path: p, message: `"${propName}" must be camelCase` });
+        if (!isObject(propDef)) { issues.push({ path: p, message: "Must be an object" }); continue; }
+        propDefs[propName] = propDef;
+        if (!["enum", "bool", "number", "string", "text"].includes(String(propDef.type))) {
+          issues.push({ path: `${p}.type`, message: 'Must be "enum", "bool", "number", or "string"' });
+        }
+        if (propDef.type === "enum") {
+          if (!Array.isArray(propDef.values) || propDef.values.length === 0 || !propDef.values.every((v) => typeof v === "string")) {
+            issues.push({ path: `${p}.values`, message: "enum prop needs a non-empty list of string values" });
+          }
+        }
+      }
+    }
+  }
+
+  if (raw.variants !== undefined) {
+    if (!isObject(raw.variants)) issues.push({ path: "scene3d.variants", message: "Must be an object" });
+    else {
+      for (const [propName, valueMap] of Object.entries(raw.variants)) {
+        const p = `scene3d.variants.${propName}`;
+        if (!(propName in propDefs)) issues.push({ path: p, message: `No prop named "${propName}"` });
+        if (!isObject(valueMap)) { issues.push({ path: p, message: "Must be an object" }); continue; }
+        for (const [propVal, override] of Object.entries(valueMap)) {
+          const vp = `${p}.${propVal}`;
+          if (!isObject(override)) { issues.push({ path: vp, message: "Must be an object" }); continue; }
+          if (override.nodes !== undefined) {
+            if (!isObject(override.nodes)) issues.push({ path: `${vp}.nodes`, message: "Must be an object" });
+            else {
+              for (const [nName, pose] of Object.entries(override.nodes)) {
+                if (!nodeNames.has(nName)) issues.push({ path: `${vp}.nodes.${nName}`, message: `No node named "${nName}"` });
+                if (!isObject(pose)) { issues.push({ path: `${vp}.nodes.${nName}`, message: "Must be an object" }); continue; }
+                checkNodePoseObject(pose, `${vp}.nodes.${nName}`, materialNames, issues);
+              }
+            }
+          }
+          if (override.materials !== undefined) {
+            if (!isObject(override.materials)) issues.push({ path: `${vp}.materials`, message: "Must be an object" });
+            else {
+              for (const [mName, matOv] of Object.entries(override.materials)) {
+                if (!materialNames.has(mName)) issues.push({ path: `${vp}.materials.${mName}`, message: `No material named "${mName}"` });
+                if (!isObject(matOv)) issues.push({ path: `${vp}.materials.${mName}`, message: "Must be an object" });
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 
   const stateNames = new Set<string>();
   if (raw.states !== undefined) {
@@ -689,20 +1104,25 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
         if (!IDENTIFIER.test(sName)) issues.push({ path: p, message: `"${sName}" must be camelCase` });
         stateNames.add(sName);
         if (!isObject(st)) { issues.push({ path: p, message: "Must be an object" }); continue; }
+        if (st.timeline !== undefined && (typeof st.timeline !== "string" || !(st.timeline in timelines))) {
+          issues.push({ path: `${p}.timeline`, message: `No timeline named ${JSON.stringify(st.timeline)}` });
+        }
+        if (st.materials !== undefined) {
+          if (!isObject(st.materials)) issues.push({ path: `${p}.materials`, message: "Must be an object" });
+          else {
+            for (const [mName, matOv] of Object.entries(st.materials)) {
+              if (!materialNames.has(mName)) issues.push({ path: `${p}.materials.${mName}`, message: `No material named "${mName}"` });
+              if (!isObject(matOv)) issues.push({ path: `${p}.materials.${mName}`, message: "Must be an object" });
+            }
+          }
+        }
         if (st.nodes !== undefined) {
           if (!isObject(st.nodes)) issues.push({ path: `${p}.nodes`, message: "Must be an object" });
           else {
             for (const [nName, pose] of Object.entries(st.nodes)) {
               if (!nodeNames.has(nName)) issues.push({ path: `${p}.nodes.${nName}`, message: `No node named "${nName}"` });
               if (!isObject(pose)) { issues.push({ path: `${p}.nodes.${nName}`, message: "Must be an object" }); continue; }
-              for (const [ch, val] of Object.entries(pose)) {
-                if (ch === "visible") {
-                  if (typeof val !== "boolean") issues.push({ path: `${p}.nodes.${nName}.visible`, message: "Must be a boolean" });
-                  continue;
-                }
-                if (!CHANNELS.has(ch)) issues.push({ path: `${p}.nodes.${nName}.${ch}`, message: `Unknown channel "${ch}"` });
-                if (!isScalar(val)) issues.push({ path: `${p}.nodes.${nName}.${ch}`, message: "Must be a number or expression" });
-              }
+              checkNodePoseObject(pose, `${p}.nodes.${nName}`, materialNames, issues);
             }
           }
         }
@@ -737,6 +1157,26 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
       });
     }
   }
+  if (raw.bindings !== undefined) {
+    if (!Array.isArray(raw.bindings)) issues.push({ path: "scene3d.bindings", message: "Must be a list" });
+    else {
+      raw.bindings.forEach((b, i) => {
+        const p = `scene3d.bindings[${i}]`;
+        if (!isObject(b)) { issues.push({ path: p, message: "Must be an object" }); return; }
+        const target = b.target ?? b.node;
+        const prop = b.prop ?? b.field;
+        if (typeof target !== "string" || !nodeNames.has(target)) {
+          issues.push({ path: `${p}.target`, message: `No node named ${JSON.stringify(target)}` });
+        }
+        if (typeof prop !== "string" || !isValidChannel(prop)) {
+          issues.push({ path: `${p}.prop`, message: `Unknown channel ${JSON.stringify(prop)}` });
+        }
+        if (!isScalar(b.expr)) {
+          issues.push({ path: `${p}.expr`, message: "Must be a number or expression" });
+        }
+      });
+    }
+  }
   if (raw.actions !== undefined) {
     if (!isObject(raw.actions)) issues.push({ path: "scene3d.actions", message: "Must be an object" });
     else {
@@ -749,7 +1189,41 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
         if (act.sheetNode !== undefined && (typeof act.sheetNode !== "string" || !nodeNames.has(act.sheetNode))) {
           issues.push({ path: `${p}.sheetNode`, message: `No node named ${JSON.stringify(act.sheetNode)}` });
         }
+        if (act.params !== undefined) {
+          if (!isObject(act.params)) issues.push({ path: `${p}.params`, message: "Must be an object" });
+          else {
+            for (const [pk, pv] of Object.entries(act.params)) {
+              if (!isScalar(pv)) issues.push({ path: `${p}.params.${pk}`, message: "Must be a number or expression" });
+            }
+          }
+        }
       }
+    }
+  }
+  if (raw.interaction !== undefined && isObject(raw.interaction)) {
+    if (Array.isArray(raw.interaction.tap)) {
+      raw.interaction.tap.forEach((rule, i) => {
+        const p = `scene3d.interaction.tap[${i}]`;
+        if (!isObject(rule)) { issues.push({ path: p, message: "Must be an object" }); return; }
+        if (rule.node !== undefined && (typeof rule.node !== "string" || !nodeNames.has(rule.node))) {
+          issues.push({ path: `${p}.node`, message: `No node named ${JSON.stringify(rule.node)}` });
+        }
+        if (rule.pressedState !== undefined && (typeof rule.pressedState !== "string" || (stateNames.size > 0 && !stateNames.has(rule.pressedState)))) {
+          issues.push({ path: `${p}.pressedState`, message: `Unknown state ${JSON.stringify(rule.pressedState)}` });
+        }
+      });
+    }
+    if (Array.isArray(raw.interaction.press)) {
+      raw.interaction.press.forEach((rule, i) => {
+        const p = `scene3d.interaction.press[${i}]`;
+        if (!isObject(rule)) { issues.push({ path: p, message: "Must be an object" }); return; }
+        if (rule.node !== undefined && (typeof rule.node !== "string" || !nodeNames.has(rule.node))) {
+          issues.push({ path: `${p}.node`, message: `No node named ${JSON.stringify(rule.node)}` });
+        }
+        if (typeof rule.state !== "string" || (stateNames.size > 0 && !stateNames.has(rule.state))) {
+          issues.push({ path: `${p}.state`, message: `Unknown state ${JSON.stringify(rule.state)}` });
+        }
+      });
     }
   }
   if (raw.idle !== undefined) {
@@ -783,27 +1257,195 @@ function evalVec3(expr: Vec3Expr | undefined, scope: Record<string, number>, fal
   ];
 }
 
+const COLOR_MODIFIER = /^(brightness|saturation|alpha)\((-?\d+(?:\.\d+)?)\)$/;
+
+function applyColorModifiers(rgba: RGBA, modifiers: string[]): RGBA {
+  let brightness = 0;
+  let saturation = 0;
+  let alpha = 1;
+  for (const word of modifiers) {
+    const m = COLOR_MODIFIER.exec(word);
+    if (!m) continue;
+    const val = Number(m[2]);
+    if (m[1] === "alpha") alpha *= val;
+    else if (m[1] === "brightness") brightness += val;
+    else if (m[1] === "saturation") saturation += val;
+  }
+  if (brightness === 0 && saturation === 0) {
+    return [rgba[0], rgba[1], rgba[2], Math.min(1, Math.max(0, rgba[3] * alpha))];
+  }
+  const [h, s, v] = rgbToHsb(rgba[0], rgba[1], rgba[2]);
+  const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+  const [r, g, b] = hsbToRgb(h, clamp01(s + saturation), clamp01(v + brightness));
+  return [r, g, b, clamp01(rgba[3] * alpha)];
+}
+
 export function resolveScene3DColor(
   raw: string | undefined,
   resolveColor?: ColorResolver,
   colorSlots?: Record<string, RGBA>,
 ): { rgba: RGBA; slot?: string } {
   if (!raw) return { rgba: [1, 1, 1, 1] };
-  if (raw.startsWith("slot:")) {
-    const slot = raw.slice(5);
-    return { rgba: colorSlots?.[slot] ?? [0.11, 0.10, 0.09, 1], slot };
+  const parts = raw.trim().split(/\s+/);
+  const head = parts[0] ?? "";
+  const rest = parts.slice(1);
+  if (head.startsWith("slot:")) {
+    const slot = head.slice(5);
+    const base: RGBA = colorSlots?.[slot] ?? [0.11, 0.10, 0.09, 1];
+    return { rgba: rest.length > 0 ? applyColorModifiers(base, rest) : base, slot };
   }
-  if (raw.startsWith("token:")) {
+  if (head.startsWith("token:")) {
     if (resolveColor) {
       const c = resolveColorRef(raw, resolveColor, "scene3d.color");
       return { rgba: [c[0] ?? 1, c[1] ?? 1, c[2] ?? 1, c[3] ?? 1] };
     }
     return { rgba: [1, 1, 1, 1] };
   }
-  if (raw.startsWith("#")) {
-    return { rgba: parseHexColor(raw) };
+  if (head.startsWith("#")) {
+    const base = parseHexColor(head);
+    return { rgba: rest.length > 0 ? applyColorModifiers(base, rest) : base };
   }
   return { rgba: [1, 1, 1, 1] };
+}
+
+function resolveMaterialSpec(
+  name: string,
+  m: RawScene3DMaterial,
+  scope: Record<string, number>,
+  resolveColor?: ColorResolver,
+  colorSlots?: Record<string, RGBA>,
+  base?: Scene3DMaterial,
+): Scene3DMaterial {
+  const c = m.color !== undefined
+    ? resolveScene3DColor(m.color, resolveColor, colorSlots)
+    : base
+      ? { rgba: [...base.color] as RGBA, slot: base.colorSlot }
+      : { rgba: [1, 1, 1, 1] as RGBA };
+  const em = m.emissive !== undefined
+    ? resolveScene3DColor(m.emissive, resolveColor, colorSlots).rgba
+    : base
+      ? ([...base.emissive] as RGBA)
+      : ([0, 0, 0, 1] as RGBA);
+  const atten = m.attenuationColor !== undefined
+    ? resolveScene3DColor(m.attenuationColor, resolveColor, colorSlots).rgba
+    : base
+      ? ([...base.attenuationColor] as RGBA)
+      : ([1, 1, 1, 1] as RGBA);
+  const textureSlot = m.texture !== undefined
+    ? (m.texture.startsWith("slot:") ? m.texture.slice(5) : undefined)
+    : base?.textureSlot;
+  const componentTexture = m.texture !== undefined
+    ? (m.texture.startsWith("component:") ? m.texture.slice(10) : undefined)
+    : base?.componentTexture;
+  const proceduralTexture = m.texture !== undefined
+    ? (m.texture.startsWith("procedural:") ? m.texture.slice(11) : undefined)
+    : base?.proceduralTexture;
+  const componentSync = m.componentSync ?? base?.componentSync;
+  return {
+    name,
+    color: c.rgba,
+    ...(c.slot ? { colorSlot: c.slot } : {}),
+    ...(textureSlot ? { textureSlot } : {}),
+    ...(componentTexture ? { componentTexture } : {}),
+    ...(componentSync ? { componentSync } : {}),
+    ...(proceduralTexture ? { proceduralTexture } : {}),
+    roughness: evalScalar(m.roughness, scope, base?.roughness ?? 0.5),
+    metalness: evalScalar(m.metalness, scope, base?.metalness ?? 0),
+    emissive: em,
+    emissiveIntensity: evalScalar(m.emissiveIntensity, scope, m.emissive ? 1 : (base?.emissiveIntensity ?? 0)),
+    opacity: Math.max(0, Math.min(1, evalScalar(m.opacity, scope, base?.opacity ?? 1))),
+    clearcoat: Math.max(0, Math.min(1, evalScalar(m.clearcoat, scope, base?.clearcoat ?? 0))),
+    iridescence: Math.max(0, Math.min(1, evalScalar(m.iridescence, scope, base?.iridescence ?? 0))),
+    transmission: Math.max(0, Math.min(1, evalScalar(m.transmission, scope, base?.transmission ?? 0))),
+    ior: Math.max(1, Math.min(2.5, evalScalar(m.ior, scope, base?.ior ?? 1.5))),
+    thickness: Math.max(0, evalScalar(m.thickness, scope, base?.thickness ?? 0.5)),
+    dispersion: Math.max(0, evalScalar(m.dispersion, scope, base?.dispersion ?? 0)),
+    attenuationColor: atten,
+    attenuationDistance: Math.max(0.01, evalScalar(m.attenuationDistance, scope, base?.attenuationDistance ?? 2.5)),
+    wrap: m.wrap ?? base?.wrap ?? "clamp",
+    doubleSided: m.doubleSided ?? base?.doubleSided ?? false,
+  };
+}
+
+function applyNodePoseOverride(
+  base: Scene3DNodeTransform,
+  ov: RawScene3DNodePose | undefined,
+  scope: Record<string, number>,
+): Scene3DNodeTransform {
+  const morphWeights: Record<string, number> | undefined =
+    base.morphWeights || ov?.morphWeights || (ov && Object.keys(ov).some((k) => k.startsWith("morph.")))
+      ? { ...(base.morphWeights ?? {}) }
+      : undefined;
+  if (morphWeights && ov) {
+    if (ov.morphWeights) {
+      for (const [k, v] of Object.entries(ov.morphWeights)) {
+        morphWeights[k] = evalScalar(v, scope, morphWeights[k] ?? 0);
+      }
+    }
+    for (const [k, v] of Object.entries(ov)) {
+      if (k.startsWith("morph.") && isScalar(v)) {
+        const mName = k.slice(6);
+        morphWeights[mName] = evalScalar(v, scope, morphWeights[mName] ?? 0);
+      }
+    }
+  }
+  const d = ov?.d ?? base.d;
+  const materials = ov?.materials ? [...ov.materials] : (base.materials ? [...base.materials] : undefined);
+  return {
+    translateX: evalScalar(ov?.translateX, scope, base.translateX),
+    translateY: evalScalar(ov?.translateY, scope, base.translateY),
+    translateZ: evalScalar(ov?.translateZ, scope, base.translateZ),
+    rotateX: evalScalar(ov?.rotateX, scope, base.rotateX),
+    rotateY: evalScalar(ov?.rotateY, scope, base.rotateY),
+    rotateZ: evalScalar(ov?.rotateZ, scope, base.rotateZ),
+    scaleX: evalScalar(ov?.scaleX, scope, base.scaleX),
+    scaleY: evalScalar(ov?.scaleY, scope, base.scaleY),
+    scaleZ: evalScalar(ov?.scaleZ, scope, base.scaleZ),
+    peel: evalScalar(ov?.peel, scope, base.peel),
+    arch: evalScalar(ov?.arch, scope, base.arch),
+    curl: evalScalar(ov?.curl, scope, base.curl),
+    cornerCurl: evalScalar(ov?.cornerCurl, scope, base.cornerCurl),
+    peelForward: base.peelForward ?? true,
+    waveLobes: evalScalar(ov?.["wave.lobes"], scope, base.waveLobes),
+    waveAmplitude: evalScalar(ov?.["wave.amplitude"], scope, base.waveAmplitude),
+    wavePhase: evalScalar(ov?.["wave.phase"], scope, base.wavePhase),
+    waveSecondaryLobes: evalScalar(ov?.["wave.secondaryLobes"], scope, base.waveSecondaryLobes),
+    waveSecondaryAmplitude: evalScalar(ov?.["wave.secondaryAmplitude"], scope, base.waveSecondaryAmplitude),
+    waveSecondaryPhase: evalScalar(ov?.["wave.secondaryPhase"], scope, base.waveSecondaryPhase),
+    ...(d !== undefined ? { d } : {}),
+    ...(morphWeights ? { morphWeights } : {}),
+    ...(materials ? { materials } : {}),
+    visible: ov?.visible ?? base.visible,
+  };
+}
+
+export function resolveScene3DProps(
+  propDefs: Record<string, RawScene3DProp> | undefined,
+  supplied: Record<string, PropValue> = {},
+): Record<string, PropValue> {
+  const out: Record<string, PropValue> = {};
+  if (!propDefs) return out;
+  for (const [k, def] of Object.entries(propDefs)) {
+    const rawVal = supplied[k];
+    if (rawVal !== undefined) {
+      if (def.type === "enum" && def.values && !def.values.includes(String(rawVal))) {
+        out[k] = def.default ?? def.values[0] ?? "";
+      } else {
+        out[k] = rawVal;
+      }
+    } else if (def.default !== undefined) {
+      out[k] = def.default;
+    } else if (def.type === "enum") {
+      out[k] = def.values?.[0] ?? "";
+    } else if (def.type === "bool") {
+      out[k] = false;
+    } else if (def.type === "number") {
+      out[k] = 0;
+    } else {
+      out[k] = "";
+    }
+  }
+  return out;
 }
 
 export function prepareScene3D(
@@ -813,9 +1455,17 @@ export function prepareScene3D(
     resolveColor?: ColorResolver;
     colorSlots?: Record<string, RGBA>;
     defaultParams?: Record<string, { default: number }>;
+    props?: Record<string, PropValue>;
   } = {},
 ): Scene3D {
+  const propDefs = raw.props ?? {};
+  const resolvedProps = resolveScene3DProps(propDefs, options.props);
+
   const scope: Record<string, number> = { unit: 1 };
+  for (const [k, v] of Object.entries(resolvedProps)) {
+    if (typeof v === "number") scope[k] = v;
+    else if (typeof v === "boolean") scope[k] = v ? 1 : 0;
+  }
   if (options.defaultParams) {
     for (const [k, p] of Object.entries(options.defaultParams)) scope[k] = p.default;
   }
@@ -847,28 +1497,25 @@ export function prepareScene3D(
 
   const materials: Record<string, Scene3DMaterial> = {};
   for (const [name, m] of Object.entries(raw.materials ?? {})) {
-    const c = resolveScene3DColor(m.color, options.resolveColor, options.colorSlots);
-    const em = m.emissive ? resolveScene3DColor(m.emissive, options.resolveColor, options.colorSlots).rgba : ([0, 0, 0, 1] as RGBA);
-    const textureSlot = m.texture?.startsWith("slot:") ? m.texture.slice(5) : undefined;
-    const componentTexture = m.texture?.startsWith("component:") ? m.texture.slice(10) : undefined;
-    const proceduralTexture = m.texture?.startsWith("procedural:") ? m.texture.slice(11) : undefined;
-    materials[name] = {
-      name,
-      color: c.rgba,
-      ...(c.slot ? { colorSlot: c.slot } : {}),
-      ...(textureSlot ? { textureSlot } : {}),
-      ...(componentTexture ? { componentTexture } : {}),
-      ...(proceduralTexture ? { proceduralTexture } : {}),
-      roughness: evalScalar(m.roughness, scope, 0.5),
-      metalness: evalScalar(m.metalness, scope, 0),
-      emissive: em,
-      emissiveIntensity: evalScalar(m.emissiveIntensity, scope, m.emissive ? 1 : 0),
-      opacity: Math.max(0, Math.min(1, evalScalar(m.opacity, scope, 1))),
-      clearcoat: Math.max(0, Math.min(1, evalScalar(m.clearcoat, scope, 0))),
-      iridescence: Math.max(0, Math.min(1, evalScalar(m.iridescence, scope, 0))),
-      wrap: m.wrap ?? "clamp",
-      doubleSided: m.doubleSided ?? false,
-    };
+    materials[name] = resolveMaterialSpec(name, m, scope, options.resolveColor, options.colorSlots);
+  }
+
+  // Apply active variant material overrides
+  const variants = raw.variants ?? {};
+  const activeVariantOverrides: RawScene3DVariantOverride[] = [];
+  for (const [propName, valueMap] of Object.entries(variants)) {
+    const propVal = resolvedProps[propName];
+    if (propVal === undefined) continue;
+    const ov = valueMap[String(propVal)];
+    if (!ov) continue;
+    activeVariantOverrides.push(ov);
+    if (ov.materials) {
+      for (const [mName, matPatch] of Object.entries(ov.materials)) {
+        const existing = materials[mName];
+        if (!existing) continue;
+        materials[mName] = resolveMaterialSpec(mName, matPatch, scope, options.resolveColor, options.colorSlots, existing);
+      }
+    }
   }
 
   const nodeMap: Record<string, Scene3DNode> = {};
@@ -876,51 +1523,131 @@ export function prepareScene3D(
     const pos = evalVec3(n.position, scope, [0, 0, 0]);
     const rot = evalVec3(n.rotation, scope, [0, 0, 0]);
     const scl = evalVec3(n.scale, scope, [1, 1, 1]);
+    const radius = evalScalar(n.radius, scope, n.type === "waveSphere" ? 1 : 0.5);
+    const radiusXY = evalScalar(n.radiusXY, scope, radius);
+    const radiusZ = evalScalar(n.radiusZ, scope, radiusXY);
+    const segs = Math.max(3, Math.round(evalScalar(
+      n.segments,
+      scope,
+      n.type === "sphere" || n.type === "waveSphere" ? 48 : n.type === "tube" ? 48 : n.type === "torus" || n.type === "lathe" ? 64 : 72,
+    )));
+    const latSegments = Math.max(6, Math.round(evalScalar(n.latSegments, scope, Math.round(segs * 0.67))));
+    const wave: Scene3DWave | undefined = n.wave || n.type === "waveSphere"
+      ? {
+          lobes: evalScalar(n.wave?.lobes, scope, 6),
+          amplitude: evalScalar(n.wave?.amplitude, scope, 0),
+          phase: evalScalar(n.wave?.phase, scope, 0),
+          secondaryLobes: evalScalar(n.wave?.secondaryLobes, scope, 0),
+          secondaryAmplitude: evalScalar(n.wave?.secondaryAmplitude, scope, 0),
+          secondaryPhase: evalScalar(n.wave?.secondaryPhase, scope, 0),
+        }
+      : undefined;
+
+    let morphTargets: Record<string, Vec3[] | Vec2[]> | undefined;
+    if (n.morphTargets) {
+      morphTargets = {};
+      for (const [mtName, pts] of Object.entries(n.morphTargets)) {
+        if (n.type === "lathe") {
+          morphTargets[mtName] = (pts as Vec2Expr[]).map((pt) => [evalScalar(pt[0], scope, 0), evalScalar(pt[1], scope, 0)] as Vec2);
+        } else {
+          morphTargets[mtName] = (pts as Vec3Expr[]).map((pt) => evalVec3(pt, scope, [0, 0, 0]));
+        }
+      }
+    }
+    let initialMorphWeights: Record<string, number> | undefined;
+    if (morphTargets || n.morphWeights) {
+      initialMorphWeights = {};
+      if (morphTargets) {
+        for (const k of Object.keys(morphTargets)) initialMorphWeights[k] = 0;
+      }
+      if (n.morphWeights) {
+        for (const [k, v] of Object.entries(n.morphWeights)) initialMorphWeights[k] = evalScalar(v, scope, 0);
+      }
+    }
+
+    const baseMaterials = n.materials ? [...n.materials] : [];
+    const base: Scene3DNodeTransform = {
+      translateX: pos[0],
+      translateY: pos[1],
+      translateZ: pos[2],
+      rotateX: rot[0],
+      rotateY: rot[1],
+      rotateZ: rot[2],
+      scaleX: scl[0],
+      scaleY: scl[1],
+      scaleZ: scl[2],
+      peel: evalScalar(n.peel, scope, 0),
+      arch: evalScalar(n.arch, scope, 0),
+      curl: evalScalar(n.curl, scope, 0),
+      cornerCurl: evalScalar(n.cornerCurl, scope, 0),
+      peelForward: true,
+      waveLobes: wave?.lobes ?? 0,
+      waveAmplitude: wave?.amplitude ?? 0,
+      wavePhase: wave?.phase ?? 0,
+      waveSecondaryLobes: wave?.secondaryLobes ?? 0,
+      waveSecondaryAmplitude: wave?.secondaryAmplitude ?? 0,
+      waveSecondaryPhase: wave?.secondaryPhase ?? 0,
+      ...(typeof n.d === "string" ? { d: n.d } : {}),
+      ...(initialMorphWeights ? { morphWeights: initialMorphWeights } : {}),
+      ...(baseMaterials.length > 0 ? { materials: [...baseMaterials] } : {}),
+      visible: n.visible ?? true,
+    };
+
     const resolved: Scene3DNode = {
       name: n.name,
       type: n.type,
-      base: {
-        translateX: pos[0],
-        translateY: pos[1],
-        translateZ: pos[2],
-        rotateX: rot[0],
-        rotateY: rot[1],
-        rotateZ: rot[2],
-        scaleX: scl[0],
-        scaleY: scl[1],
-        scaleZ: scl[2],
-        peel: evalScalar(n.peel, scope, 0),
-        arch: evalScalar(n.arch, scope, 0),
-        curl: evalScalar(n.curl, scope, 0),
-        cornerCurl: evalScalar(n.cornerCurl, scope, 0),
-        peelForward: true,
-        visible: n.visible ?? true,
-      },
+      base,
       blendTrack: n.blendTrack ?? "x-pose",
       ...(n.liftTrack ? { liftTrack: n.liftTrack } : {}),
       width: evalScalar(n.width, scope, 1),
       height: evalScalar(n.height, scope, 1),
       depth: evalScalar(n.depth, scope, 1),
-      radius: evalScalar(n.radius, scope, 0.5),
+      radius,
+      radiusXY,
+      radiusZ,
+      latSegments,
+      ...(wave ? { wave } : {}),
+      ...(morphTargets ? { morphTargets } : {}),
+      ...(n.conformTo ? { conformTo: n.conformTo } : {}),
+      conformOffset: evalScalar(n.conformOffset, scope, 0.005),
+      ...(n.tap ? { tap: n.tap } : {}),
+      ...(n.pressedState ? { pressedState: n.pressedState } : {}),
       tubeRadius: evalScalar(n.tubeRadius, scope, 0.12),
       spineRadius: evalScalar(n.spineRadius, scope, 0.05),
       outerRadius: evalScalar(n.outerRadius, scope, 0.15),
       chamferRadius: evalScalar(n.chamferRadius, scope, 0),
-      segments: Math.max(3, Math.round(evalScalar(
-        n.segments,
-        scope,
-        n.type === "sphere" ? 48 : n.type === "tube" ? 48 : n.type === "torus" || n.type === "lathe" ? 64 : 72,
-      ))),
+      segments: segs,
       tubeSegments: Math.max(3, Math.round(evalScalar(n.tubeSegments, scope, n.type === "tube" ? 20 : 28))),
       flatShading: n.flatShading ?? (n.type === "mesh"),
       profile: Array.isArray(n.profile)
         ? n.profile.map((pt) => [evalScalar(pt[0], scope, 0), evalScalar(pt[1], scope, 0)] as Vec2)
         : [],
-      points: Array.isArray(n.points) && n.points.length >= 3
-        ? n.points.map((pt) => [evalScalar(pt[0], scope, 0), evalScalar(pt[1], scope, 0)] as Vec2)
-        : typeof n.d === "string" && n.d.trim().length > 0
-          ? parseSvgPathToPolygon(n.d)
-          : [],
+      ...(() => {
+        const curveSegs = Math.max(4, Math.min(96, Math.round(evalScalar(n.curveSegments, scope, 12))));
+        const bevelSegs = Math.max(1, Math.min(24, Math.round(evalScalar(n.bevelSegments, scope, 6))));
+        const center = n.center ?? false;
+        const flipY = n.flipY ?? false;
+        let points: Vec2[] = [];
+        let holes: Vec2[][] = [];
+        let shapes: Scene3DExtrudeShape[] = [];
+        if (Array.isArray(n.points) && n.points.length >= 3) {
+          points = n.points.map((pt) => [evalScalar(pt[0], scope, 0), evalScalar(pt[1], scope, 0)] as Vec2);
+          holes = Array.isArray(n.holes)
+            ? n.holes
+                .filter((h) => Array.isArray(h) && h.length >= 3)
+                .map((h) => h.map((pt) => [evalScalar(pt[0], scope, 0), evalScalar(pt[1], scope, 0)] as Vec2))
+            : [];
+          shapes = [{ outer: points, holes }];
+        } else if (typeof n.d === "string" && n.d.trim().length > 0) {
+          const contours = parseSvgPathContours(n.d, curveSegs);
+          shapes = classifyExtrudeContours(contours);
+          if (shapes.length > 0) {
+            points = shapes[0]!.outer;
+            holes = shapes[0]!.holes;
+          }
+        }
+        return { points, holes, shapes, bevelSegments: bevelSegs, curveSegments: curveSegs, center, flipY };
+      })(),
       ...(typeof n.d === "string" ? { d: n.d } : {}),
       path: Array.isArray(n.path)
         ? n.path.map((pt) => evalVec3(pt, scope, [0, 0, 0]))
@@ -935,11 +1662,11 @@ export function prepareScene3D(
       faces: Array.isArray(n.faces)
         ? n.faces.map((f) => f.map((i) => Math.trunc(i)))
         : [],
-      cols: Math.max(1, Math.round(evalScalar(n.cols, scope, 22))),
-      rows: Math.max(1, Math.round(evalScalar(n.rows, scope, 14))),
+      cols: Math.max(1, Math.round(evalScalar(n.cols, scope, n.type === "plane" ? 16 : 22))),
+      rows: Math.max(1, Math.round(evalScalar(n.rows, scope, n.type === "plane" ? 16 : 14))),
       maxAngle: evalScalar(n.maxAngle, scope, (140 * Math.PI) / 180),
       curlBoost: evalScalar(n.curlBoost, scope, 0.58),
-      materials: n.materials ? [...n.materials] : [],
+      materials: baseMaterials,
       children: (n.children ?? []).map(resolveNode),
     };
     nodeMap[resolved.name] = resolved;
@@ -947,34 +1674,42 @@ export function prepareScene3D(
   };
   const nodes = raw.nodes.map(resolveNode);
 
+  // Apply active variant node overrides onto node.base (and node.materials)
+  for (const ov of activeVariantOverrides) {
+    if (!ov.nodes) continue;
+    for (const [nName, nodePatch] of Object.entries(ov.nodes)) {
+      const node = nodeMap[nName];
+      if (!node) continue;
+      node.base = applyNodePoseOverride(node.base, nodePatch, scope);
+      if (nodePatch.materials) node.materials = [...nodePatch.materials];
+    }
+  }
+
   const states: Record<string, Scene3DStatePose> = {};
   for (const [sName, st] of Object.entries(raw.states ?? {})) {
     const stateNodes: Record<string, Scene3DNodeTransform> = {};
     for (const [nName, node] of Object.entries(nodeMap)) {
-      const ov = st.nodes?.[nName];
-      stateNodes[nName] = {
-        translateX: evalScalar(ov?.translateX, scope, node.base.translateX),
-        translateY: evalScalar(ov?.translateY, scope, node.base.translateY),
-        translateZ: evalScalar(ov?.translateZ, scope, node.base.translateZ),
-        rotateX: evalScalar(ov?.rotateX, scope, node.base.rotateX),
-        rotateY: evalScalar(ov?.rotateY, scope, node.base.rotateY),
-        rotateZ: evalScalar(ov?.rotateZ, scope, node.base.rotateZ),
-        scaleX: evalScalar(ov?.scaleX, scope, node.base.scaleX),
-        scaleY: evalScalar(ov?.scaleY, scope, node.base.scaleY),
-        scaleZ: evalScalar(ov?.scaleZ, scope, node.base.scaleZ),
-        peel: evalScalar(ov?.peel, scope, node.base.peel),
-        arch: evalScalar(ov?.arch, scope, node.base.arch),
-        curl: evalScalar(ov?.curl, scope, node.base.curl),
-        cornerCurl: evalScalar(ov?.cornerCurl, scope, node.base.cornerCurl),
-        peelForward: true,
-        visible: ov?.visible ?? node.base.visible,
-      };
+      stateNodes[nName] = applyNodePoseOverride(node.base, st.nodes?.[nName], scope);
+    }
+    let stateMaterials: Record<string, Scene3DMaterial> | undefined;
+    if (st.materials && Object.keys(st.materials).length > 0) {
+      stateMaterials = { ...materials };
+      for (const [mName, matPatch] of Object.entries(st.materials)) {
+        const existing = materials[mName];
+        if (!existing) continue;
+        stateMaterials[mName] = resolveMaterialSpec(mName, matPatch, scope, options.resolveColor, options.colorSlots, existing);
+      }
     }
     states[sName] = {
       nodes: stateNodes,
       cameraPosition: evalVec3(st.camera?.position, scope, camera.position),
       cameraLookAt: evalVec3(st.camera?.lookAt, scope, camera.lookAt),
       cameraFov: evalScalar(st.camera?.fov, scope, camera.fov),
+      ...(st.timeline ? { timeline: st.timeline } : {}),
+      speed: Math.max(0.05, evalScalar(st.speed, scope, 1)),
+      ...(st.blendIn !== undefined ? { blendIn: st.blendIn } : {}),
+      ...(st.blendOut !== undefined ? { blendOut: st.blendOut } : {}),
+      ...(stateMaterials ? { materials: stateMaterials } : {}),
     };
   }
   const initialState = raw.initialState ?? Object.keys(states)[0] ?? "";
@@ -1032,8 +1767,31 @@ export function prepareScene3D(
     }
   });
 
+  const bindings: Scene3DBinding[] = (raw.bindings ?? [])
+    .map((b) => {
+      const target = b.target ?? b.node ?? "";
+      const prop = b.prop ?? b.field ?? "";
+      const motion = b.motion ?? b.spring;
+      return {
+        target,
+        prop,
+        expr: b.expr,
+        ...(b.when ? { when: { ...b.when } } : {}),
+        ...(motion !== undefined ? { motion } : {}),
+        ...(b.additive !== undefined ? { additive: b.additive } : {}),
+      };
+    })
+    .filter((b) => b.target.length > 0 && b.prop.length > 0);
+
   const actions: Record<string, Scene3DAction> = {};
   for (const [name, a] of Object.entries(raw.actions ?? {})) {
+    let resolvedParams: Record<string, number> | undefined;
+    if (a.params) {
+      resolvedParams = {};
+      for (const [pk, pv] of Object.entries(a.params)) {
+        resolvedParams[pk] = evalScalar(pv, scope, 0);
+      }
+    }
     actions[name] = {
       name,
       timeline: a.timeline,
@@ -1045,6 +1803,10 @@ export function prepareScene3D(
       ...(a.rockXProp ? { rockXProp: a.rockXProp } : {}),
       ...(a.rockYProp ? { rockYProp: a.rockYProp } : {}),
       ...(a.requireState ? { requireState: a.requireState } : {}),
+      ...(resolvedParams ? { params: resolvedParams } : {}),
+      ...(a.blendIn !== undefined ? { blendIn: a.blendIn } : {}),
+      ...(a.blendOut !== undefined ? { blendOut: a.blendOut } : {}),
+      ...(a.then ? { then: a.then } : {}),
     };
   }
 
@@ -1089,31 +1851,109 @@ export function prepareScene3D(
       }
     : undefined;
 
+  const backdropSlot = raw.backdrop?.startsWith("slot:") ? raw.backdrop.slice(5) : undefined;
+  const backdropComponent = raw.backdrop?.startsWith("component:") ? raw.backdrop.slice(10) : undefined;
+  const backdropProcedural = raw.backdrop?.startsWith("procedural:") ? raw.backdrop.slice(11) : undefined;
+
   return {
     scope,
     environment: raw.environment ?? "studio",
+    ...(backdropSlot ? { backdropSlot } : {}),
+    ...(backdropComponent ? { backdropComponent } : {}),
+    ...(backdropProcedural ? { backdropProcedural } : {}),
     camera,
     lights,
     materials,
+    propDefs,
+    resolvedProps,
+    variants,
     nodes,
     nodeMap,
     initialState,
     states,
     transitions: raw.transitions ?? [],
     constraints,
+    bindings,
     actions,
     ...(idle ? { idle } : {}),
     ...(orbit ? { orbit } : {}),
     tapRules: raw.interaction?.tap ?? [],
+    pressRules: raw.interaction?.press ?? [],
+    ...(raw.interaction?.hover ? { hover: raw.interaction.hover } : {}),
     ...(flight ? { flight } : {}),
     ...(shadow ? { shadow } : {}),
   };
 }
 
+function cloneNodeTransform(t: Scene3DNodeTransform): Scene3DNodeTransform {
+  return {
+    ...t,
+    ...(t.morphWeights ? { morphWeights: { ...t.morphWeights } } : {}),
+    ...(t.materials ? { materials: [...t.materials] } : {}),
+  };
+}
+
 function cloneNodes(nodes: Record<string, Scene3DNodeTransform>): Record<string, Scene3DNodeTransform> {
   const out: Record<string, Scene3DNodeTransform> = {};
-  for (const [k, v] of Object.entries(nodes)) out[k] = { ...v };
+  for (const [k, v] of Object.entries(nodes)) out[k] = cloneNodeTransform(v);
   return out;
+}
+
+export function readScene3DNodeChannel(t: Scene3DNodeTransform, channel: string): number {
+  switch (channel) {
+    case "translateX": return t.translateX;
+    case "translateY": return t.translateY;
+    case "translateZ": return t.translateZ;
+    case "rotateX": return t.rotateX;
+    case "rotateY": return t.rotateY;
+    case "rotateZ": return t.rotateZ;
+    case "scaleX": return t.scaleX;
+    case "scaleY": return t.scaleY;
+    case "scaleZ": return t.scaleZ;
+    case "peel": return t.peel;
+    case "arch": return t.arch;
+    case "curl": return t.curl;
+    case "cornerCurl": return t.cornerCurl;
+    case "wave.lobes": return t.waveLobes;
+    case "wave.amplitude": return t.waveAmplitude;
+    case "wave.phase": return t.wavePhase;
+    case "wave.secondaryLobes": return t.waveSecondaryLobes;
+    case "wave.secondaryAmplitude": return t.waveSecondaryAmplitude;
+    case "wave.secondaryPhase": return t.waveSecondaryPhase;
+    default:
+      if (channel.startsWith("morph.")) return t.morphWeights?.[channel.slice(6)] ?? 0;
+      return 0;
+  }
+}
+
+export function writeScene3DNodeChannel(t: Scene3DNodeTransform, channel: string, value: number): void {
+  switch (channel) {
+    case "translateX": t.translateX = value; break;
+    case "translateY": t.translateY = value; break;
+    case "translateZ": t.translateZ = value; break;
+    case "rotateX": t.rotateX = value; break;
+    case "rotateY": t.rotateY = value; break;
+    case "rotateZ": t.rotateZ = value; break;
+    case "scaleX": t.scaleX = value; break;
+    case "scaleY": t.scaleY = value; break;
+    case "scaleZ": t.scaleZ = value; break;
+    case "peel": t.peel = value; break;
+    case "arch": t.arch = value; break;
+    case "curl": t.curl = value; break;
+    case "cornerCurl": t.cornerCurl = value; break;
+    case "wave.lobes": t.waveLobes = value; break;
+    case "wave.amplitude": t.waveAmplitude = value; break;
+    case "wave.phase": t.wavePhase = value; break;
+    case "wave.secondaryLobes": t.waveSecondaryLobes = value; break;
+    case "wave.secondaryAmplitude": t.waveSecondaryAmplitude = value; break;
+    case "wave.secondaryPhase": t.waveSecondaryPhase = value; break;
+    default:
+      if (channel.startsWith("morph.")) {
+        if (!t.morphWeights) t.morphWeights = {};
+        t.morphWeights[channel.slice(6)] = value;
+      }
+      break;
+  }
 }
 
 export function applyScene3DConstraints(scene: Scene3D, pose: Scene3DEvaluatedPose): Scene3DEvaluatedPose {
@@ -1121,34 +1961,34 @@ export function applyScene3DConstraints(scene: Scene3D, pose: Scene3DEvaluatedPo
     if (c.type === "clamp" && c.prop) {
       const target = pose.nodes[c.node];
       if (!target) continue;
-      let val = target[c.prop];
+      let val = readScene3DNodeChannel(target, c.prop);
       if (c.min !== undefined) val = Math.max(c.min, val);
       if (c.max !== undefined) val = Math.min(c.max, val);
-      target[c.prop] = val;
+      writeScene3DNodeChannel(target, c.prop, val);
     } else if (c.type === "followMin" && c.prop && c.sourceNode && c.sourceProp) {
       const target = pose.nodes[c.node];
       const source = pose.nodes[c.sourceNode];
       if (!target || !source) continue;
-      let val = Math.max(source[c.sourceProp] + (c.offset ?? 0), target[c.prop]);
+      let val = Math.max(readScene3DNodeChannel(source, c.sourceProp) + (c.offset ?? 0), readScene3DNodeChannel(target, c.prop));
       if (c.max !== undefined) val = Math.min(c.max, val);
-      target[c.prop] = val;
+      writeScene3DNodeChannel(target, c.prop, val);
     } else if (c.type === "visibility" && c.sourceNode && c.sourceProp) {
       const target = pose.nodes[c.node];
       const source = pose.nodes[c.sourceNode];
       if (!target || !source) continue;
-      const mag = Math.abs(source[c.sourceProp]);
+      const mag = Math.abs(readScene3DNodeChannel(source, c.sourceProp));
       if (c.absGreaterThan !== undefined) target.visible = mag >= c.absGreaterThan;
       else if (c.absLessThan !== undefined) target.visible = mag <= c.absLessThan;
     } else if (c.type === "drive" && c.prop && c.sourceNode && c.sourceProp && c.inputAbsMax) {
       const target = pose.nodes[c.node];
       const source = pose.nodes[c.sourceNode];
       if (!target || !source) continue;
-      const ratio = Math.min(1, Math.max(0, Math.abs(source[c.sourceProp]) / c.inputAbsMax));
-      target[c.prop] = (c.from ?? 0) + ((c.to ?? 0) - (c.from ?? 0)) * ratio;
+      const ratio = Math.min(1, Math.max(0, Math.abs(readScene3DNodeChannel(source, c.sourceProp)) / c.inputAbsMax));
+      writeScene3DNodeChannel(target, c.prop, (c.from ?? 0) + ((c.to ?? 0) - (c.from ?? 0)) * ratio);
     } else if (c.type === "driveCamera" && c.sourceNode && c.sourceProp && c.inputAbsMax && c.fromPosition && c.toPosition) {
       const source = pose.nodes[c.sourceNode];
       if (!source) continue;
-      const ratio = Math.min(1, Math.max(0, Math.abs(source[c.sourceProp]) / c.inputAbsMax));
+      const ratio = Math.min(1, Math.max(0, Math.abs(readScene3DNodeChannel(source, c.sourceProp)) / c.inputAbsMax));
       pose.cameraPosition = [
         c.fromPosition[0] + (c.toPosition[0] - c.fromPosition[0]) * ratio,
         c.fromPosition[1] + (c.toPosition[1] - c.fromPosition[1]) * ratio,
@@ -1159,6 +1999,90 @@ export function applyScene3DConstraints(scene: Scene3D, pose: Scene3DEvaluatedPo
   return pose;
 }
 
+function interpolateNodeTransform(
+  s: Scene3DNodeTransform,
+  e: Scene3DNodeTransform,
+  t: number,
+  lift = 0,
+): Scene3DNodeTransform {
+  const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+  let morphWeights: Record<string, number> | undefined;
+  if (s.morphWeights || e.morphWeights) {
+    morphWeights = {};
+    const keys = new Set([...Object.keys(s.morphWeights ?? {}), ...Object.keys(e.morphWeights ?? {})]);
+    for (const k of keys) {
+      morphWeights[k] = lerp(s.morphWeights?.[k] ?? 0, e.morphWeights?.[k] ?? 0, t);
+    }
+  }
+  let d: string | undefined;
+  if (s.d && e.d) {
+    d = s.d === e.d ? e.d : (interpolatePathData(s.d, e.d, t) ?? (t < 0.5 ? s.d : e.d));
+  } else {
+    d = t < 0.5 ? (s.d ?? e.d) : (e.d ?? s.d);
+  }
+  const materials = t < 0.5 ? (s.materials ?? e.materials) : (e.materials ?? s.materials);
+  return {
+    translateX: lerp(s.translateX, e.translateX, t),
+    translateY: lerp(s.translateY, e.translateY, t) + lift,
+    translateZ: lerp(s.translateZ, e.translateZ, t),
+    rotateX: lerp(s.rotateX, e.rotateX, t),
+    rotateY: lerp(s.rotateY, e.rotateY, t),
+    rotateZ: lerp(s.rotateZ, e.rotateZ, t),
+    scaleX: lerp(s.scaleX, e.scaleX, t),
+    scaleY: lerp(s.scaleY, e.scaleY, t),
+    scaleZ: lerp(s.scaleZ, e.scaleZ, t),
+    peel: lerp(s.peel, e.peel, t),
+    arch: lerp(s.arch, e.arch, t),
+    curl: lerp(s.curl, e.curl, t),
+    cornerCurl: lerp(s.cornerCurl, e.cornerCurl, t),
+    peelForward: e.peel >= s.peel,
+    waveLobes: lerp(s.waveLobes, e.waveLobes, t),
+    waveAmplitude: lerp(s.waveAmplitude, e.waveAmplitude, t),
+    wavePhase: lerp(s.wavePhase, e.wavePhase, t),
+    waveSecondaryLobes: lerp(s.waveSecondaryLobes, e.waveSecondaryLobes, t),
+    waveSecondaryAmplitude: lerp(s.waveSecondaryAmplitude, e.waveSecondaryAmplitude, t),
+    waveSecondaryPhase: lerp(s.waveSecondaryPhase, e.waveSecondaryPhase, t),
+    ...(d !== undefined ? { d } : {}),
+    ...(morphWeights ? { morphWeights } : {}),
+    ...(materials ? { materials: [...materials] } : {}),
+    visible: e.visible,
+  };
+}
+
+/** Smoothly crossfades between two full Scene3D poses (used for action/state timeline `blendIn`/`blendOut`). */
+export function blendScene3DPoses(
+  scene: Scene3D,
+  fromPose: Scene3DEvaluatedPose,
+  toPose: Scene3DEvaluatedPose,
+  weight: number,
+): Scene3DEvaluatedPose {
+  const t = Number.isFinite(weight) ? weight : 1;
+  const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+  const nodes: Record<string, Scene3DNodeTransform> = {};
+  for (const [name, node] of Object.entries(scene.nodeMap)) {
+    const s = fromPose.nodes[name] ?? node.base;
+    const e = toPose.nodes[name] ?? node.base;
+    nodes[name] = interpolateNodeTransform(s, e, t);
+  }
+  const pose: Scene3DEvaluatedPose = {
+    nodes,
+    cameraPosition: [
+      lerp(fromPose.cameraPosition[0], toPose.cameraPosition[0], t),
+      lerp(fromPose.cameraPosition[1], toPose.cameraPosition[1], t),
+      lerp(fromPose.cameraPosition[2], toPose.cameraPosition[2], t),
+    ],
+    cameraLookAt: [
+      lerp(fromPose.cameraLookAt[0], toPose.cameraLookAt[0], t),
+      lerp(fromPose.cameraLookAt[1], toPose.cameraLookAt[1], t),
+      lerp(fromPose.cameraLookAt[2], toPose.cameraLookAt[2], t),
+    ],
+    cameraFov: lerp(fromPose.cameraFov, toPose.cameraFov, t),
+    ...(toPose.peel ? { peel: toPose.peel } : fromPose.peel ? { peel: fromPose.peel } : {}),
+    ...(toPose.materials ? { materials: toPose.materials } : fromPose.materials ? { materials: fromPose.materials } : {}),
+  };
+  return applyScene3DConstraints(scene, pose);
+}
+
 export function evaluateScene3DState(
   scene: Scene3D,
   stateName: string,
@@ -1167,9 +2091,9 @@ export function evaluateScene3DState(
   const st = scene.states[stateName];
   const nodes: Record<string, Scene3DNodeTransform> = {};
   if (st) {
-    for (const [k, v] of Object.entries(st.nodes)) nodes[k] = { ...v };
+    for (const [k, v] of Object.entries(st.nodes)) nodes[k] = cloneNodeTransform(v);
   } else {
-    for (const [k, n] of Object.entries(scene.nodeMap)) nodes[k] = { ...n.base };
+    for (const [k, n] of Object.entries(scene.nodeMap)) nodes[k] = cloneNodeTransform(n.base);
   }
   if (scene.orbit && (orbit.yaw || orbit.pitch)) {
     const target = nodes[scene.orbit.target];
@@ -1186,6 +2110,7 @@ export function evaluateScene3DState(
     cameraPosition: st ? [...st.cameraPosition] : [...scene.camera.position],
     cameraLookAt: st ? [...st.cameraLookAt] : [...scene.camera.lookAt],
     cameraFov: st ? st.cameraFov : scene.camera.fov,
+    ...(st?.materials ? { materials: st.materials } : {}),
   };
   return applyScene3DConstraints(scene, pose);
 }
@@ -1234,23 +2159,7 @@ export function evaluateScene3DTransitionFrame(
     const e = endState?.nodes[name] ?? node.base;
     const t = frameScalar(frame, targetName, node.blendTrack, poseT);
     const lift = node.liftTrack ? frameScalar(frame, targetName, node.liftTrack, 0) : 0;
-    nodes[name] = {
-      translateX: lerp(s.translateX, e.translateX, t),
-      translateY: lerp(s.translateY, e.translateY, t) + lift,
-      translateZ: lerp(s.translateZ, e.translateZ, t),
-      rotateX: lerp(s.rotateX, e.rotateX, t),
-      rotateY: lerp(s.rotateY, e.rotateY, t),
-      rotateZ: lerp(s.rotateZ, e.rotateZ, t),
-      scaleX: lerp(s.scaleX, e.scaleX, t),
-      scaleY: lerp(s.scaleY, e.scaleY, t),
-      scaleZ: lerp(s.scaleZ, e.scaleZ, t),
-      peel: lerp(s.peel, e.peel, t),
-      arch: lerp(s.arch, e.arch, t),
-      curl: lerp(s.curl, e.curl, t),
-      cornerCurl: lerp(s.cornerCurl, e.cornerCurl, t),
-      peelForward: e.peel >= s.peel,
-      visible: e.visible,
-    };
+    nodes[name] = interpolateNodeTransform(s, e, t, lift);
   }
   const endCamPos = endState?.cameraPosition ?? scene.camera.position;
   const endCamLook = endState?.cameraLookAt ?? scene.camera.lookAt;
@@ -1268,11 +2177,12 @@ export function evaluateScene3DTransitionFrame(
       lerp(startPose.cameraLookAt[2], endCamLook[2], poseT),
     ],
     cameraFov: lerp(startPose.cameraFov, endFov, poseT),
+    ...(endState?.materials ? { materials: endState.materials } : startPose.materials ? { materials: startPose.materials } : {}),
   };
   return applyScene3DConstraints(scene, pose);
 }
 
-/** Applies any node-targeted delta tracks from a sampled timeline frame onto a cloned node transform map. */
+/** Applies any node-targeted tracks (deltas, wave.*, morph.*, path d) from a sampled timeline frame onto a cloned node transform map. */
 export function applyScene3DTimelineFrame(
   nodes: Record<string, Scene3DNodeTransform>,
   frame: Frame,
@@ -1281,29 +2191,47 @@ export function applyScene3DTimelineFrame(
     const node = nodes[targetName];
     if (!node || !props) continue;
     for (const [prop, rawVal] of Object.entries(props)) {
+      if (prop === "d" && typeof rawVal === "string") {
+        node.d = rawVal;
+        continue;
+      }
       if (typeof rawVal !== "number") continue;
       if (prop === "translateX" || prop === "x-translateX") node.translateX += rawVal;
       else if (prop === "translateY" || prop === "x-translateY") node.translateY += rawVal;
-      else if (prop === "x-translateZ") node.translateZ += rawVal;
+      else if (prop === "translateZ" || prop === "x-translateZ") node.translateZ += rawVal;
       else if (prop === "rotateX" || prop === "x-rotateX") node.rotateX += rawVal;
       else if (prop === "rotateY" || prop === "x-rotateY") node.rotateY += rawVal;
-      else if (prop === "rotate" || prop === "x-rotateZ") node.rotateZ += rawVal;
+      else if (prop === "rotate" || prop === "rotateZ" || prop === "x-rotateZ") node.rotateZ += rawVal;
       else if (prop === "scale" || prop === "x-scale") {
         node.scaleX *= rawVal;
         node.scaleY *= rawVal;
         node.scaleZ *= rawVal;
       } else if (prop === "scaleX" || prop === "x-scaleX") node.scaleX *= rawVal;
       else if (prop === "scaleY" || prop === "x-scaleY") node.scaleY *= rawVal;
-      else if (prop === "x-scaleZ") node.scaleZ *= rawVal;
-      else if (prop === "x-peel") node.peel += rawVal;
-      else if (prop === "x-arch") node.arch += rawVal;
-      else if (prop === "x-curl") node.curl += rawVal;
-      else if (prop === "x-cornerCurl") node.cornerCurl += rawVal;
+      else if (prop === "scaleZ" || prop === "x-scaleZ") node.scaleZ *= rawVal;
+      else if (prop === "peel" || prop === "x-peel") node.peel += rawVal;
+      else if (prop === "arch" || prop === "x-arch") node.arch += rawVal;
+      else if (prop === "curl" || prop === "x-curl") node.curl += rawVal;
+      else if (prop === "cornerCurl" || prop === "x-cornerCurl") node.cornerCurl += rawVal;
+      else if (prop === "wave.lobes") node.waveLobes = rawVal;
+      else if (prop === "wave.amplitude") node.waveAmplitude = rawVal;
+      else if (prop === "wave.phase") node.wavePhase = rawVal;
+      else if (prop === "wave.secondaryLobes") node.waveSecondaryLobes = rawVal;
+      else if (prop === "wave.secondaryAmplitude") node.waveSecondaryAmplitude = rawVal;
+      else if (prop === "wave.secondaryPhase") node.waveSecondaryPhase = rawVal;
+      else if (prop === "x-wavePhase") node.wavePhase += rawVal;
+      else if (prop === "x-waveSecondaryPhase") node.waveSecondaryPhase += rawVal;
+      else if (prop === "x-waveAmplitude") node.waveAmplitude += rawVal;
+      else if (prop === "x-waveSecondaryAmplitude") node.waveSecondaryAmplitude += rawVal;
+      else if (prop.startsWith("morph.")) {
+        if (!node.morphWeights) node.morphWeights = {};
+        node.morphWeights[prop.slice(6)] = rawVal;
+      }
     }
   }
 }
 
-/** Evaluates a looping `idle` timeline frame layered on top of a resting pose. */
+/** Evaluates a looping `idle` or per-state timeline frame layered on top of a resting pose. */
 export function evaluateScene3DIdleFrame(
   scene: Scene3D,
   basePose: Scene3DEvaluatedPose,
@@ -1317,6 +2245,7 @@ export function evaluateScene3DIdleFrame(
     cameraLookAt: [...basePose.cameraLookAt],
     cameraFov: basePose.cameraFov,
     ...(basePose.peel ? { peel: basePose.peel } : {}),
+    ...(basePose.materials ? { materials: basePose.materials } : {}),
   };
   return applyScene3DConstraints(scene, pose);
 }
@@ -1356,20 +2285,222 @@ export function evaluateScene3DActionFrame(
     cameraLookAt: [...basePose.cameraLookAt],
     cameraFov: basePose.cameraFov,
     ...(peel ? { peel } : {}),
+    ...(basePose.materials ? { materials: basePose.materials } : {}),
   };
   return applyScene3DConstraints(scene, pose);
+}
+
+/** Resolves merged numeric parameters for an action (action defaults <- tap rule params <- runtime caller params). */
+export function resolveScene3DActionParams(
+  scene: Scene3D,
+  action: Scene3DAction,
+  tapParams?: Record<string, ScalarExpr>,
+  runtimeParams?: Record<string, number>,
+): Record<string, number> {
+  const merged: Record<string, number> = { ...(action.params ?? {}) };
+  if (tapParams) {
+    for (const [k, v] of Object.entries(tapParams)) {
+      merged[k] = evalScalar(v, scene.scope, 0);
+    }
+  }
+  if (runtimeParams) {
+    for (const [k, v] of Object.entries(runtimeParams)) {
+      merged[k] = v;
+    }
+  }
+  return merged;
+}
+
+const DEFAULT_SCENE3D_ADDITIVE_CHANNELS = new Set([
+  "translateX", "translateY", "translateZ",
+  "rotateX", "rotateY", "rotateZ",
+]);
+const DEFAULT_SCENE3D_MULTIPLICATIVE_CHANNELS = new Set([
+  "scaleX", "scaleY", "scaleZ",
+]);
+
+function scene3DBindingMode(b: Scene3DBinding): "add" | "multiply" | "replace" {
+  if (b.additive === true) return "add";
+  if (b.additive === false) return "replace";
+  if (DEFAULT_SCENE3D_ADDITIVE_CHANNELS.has(b.prop)) return "add";
+  if (DEFAULT_SCENE3D_MULTIPLICATIVE_CHANNELS.has(b.prop)) return "multiply";
+  return "replace";
+}
+
+/**
+ * Evaluates reactive `scene3d.bindings` (continuous hover/pointer tracking with closed-form spring smoothing)
+ * on top of `basePose`. Mutates/populates `springStates` in place and returns `{ pose, settled }`.
+ */
+export function evaluateScene3DBindings(
+  scene: Scene3D,
+  basePose: Scene3DEvaluatedPose,
+  options: {
+    hovered?: boolean;
+    pressed?: boolean;
+    pointerX?: number;
+    pointerY?: number;
+    state?: string;
+    inputs?: Record<string, boolean>;
+    dt?: number;
+    springStates?: Map<number, BindingSpringState>;
+    theme?: Theme;
+  } = {},
+): { pose: Scene3DEvaluatedPose; settled: boolean } {
+  if (scene.bindings.length === 0) return { pose: basePose, settled: true };
+
+  const nodes = cloneNodes(basePose.nodes);
+  const hovered = options.hovered ?? false;
+  const pressed = options.pressed ?? false;
+  const pointerX = Math.min(1, Math.max(0, options.pointerX ?? 0.5));
+  const pointerY = Math.min(1, Math.max(0, options.pointerY ?? 0.5));
+  const stateName = options.state ?? scene.initialState;
+  const inputs: Record<string, boolean> = {
+    ...(options.inputs ?? {}),
+    hovered,
+    pressed,
+  };
+  const scope: Record<string, number> = {
+    ...scene.scope,
+    pointerX,
+    pointerY,
+    hovered: hovered ? 1 : 0,
+    pressed: pressed ? 1 : 0,
+  };
+  for (const [k, v] of Object.entries(inputs)) {
+    if (!(k in scope)) scope[k] = v ? 1 : 0;
+  }
+
+  let settled = true;
+  const dt = options.dt ?? 0;
+
+  scene.bindings.forEach((b, idx) => {
+    const node = nodes[b.target];
+    if (!node) return;
+    const active = bindingMatchesWhen(b.when, scene.resolvedProps, inputs, stateName);
+    const mode = scene3DBindingMode(b);
+    const baseVal = readScene3DNodeChannel(node, b.prop);
+    const restVal = mode === "add" ? 0 : mode === "multiply" ? 1 : baseVal;
+    const rawTarget = active ? evalScalar(b.expr, scope, restVal) : restVal;
+
+    const springParams = b.motion !== undefined ? resolveBindingSpring(b.motion, options.theme) : null;
+    let applied = rawTarget;
+
+    if (springParams && options.springStates) {
+      let st = options.springStates.get(idx);
+      if (!st) {
+        st = { value: restVal, velocity: 0, initialized: true, engaging: active };
+        options.springStates.set(idx, st);
+      }
+      if (active) st.engaging = true;
+      if (st.engaging) {
+        const res = stepSpring(st.value, st.velocity, rawTarget, springParams, dt);
+        st.value = res.value;
+        st.velocity = res.velocity;
+        if (!res.settled) settled = false;
+        else if (!active) st.engaging = false;
+        applied = st.value;
+      } else {
+        applied = restVal;
+      }
+    } else if (!active) {
+      return;
+    }
+
+    if (mode === "add") {
+      writeScene3DNodeChannel(node, b.prop, baseVal + applied);
+    } else if (mode === "multiply") {
+      writeScene3DNodeChannel(node, b.prop, baseVal * applied);
+    } else {
+      if (active || (springParams && options.springStates?.get(idx)?.engaging)) {
+        writeScene3DNodeChannel(node, b.prop, applied);
+      }
+    }
+  });
+
+  const pose: Scene3DEvaluatedPose = {
+    nodes,
+    cameraPosition: [...basePose.cameraPosition],
+    cameraLookAt: [...basePose.cameraLookAt],
+    cameraFov: basePose.cameraFov,
+    ...(basePose.peel ? { peel: basePose.peel } : {}),
+    ...(basePose.materials ? { materials: basePose.materials } : {}),
+  };
+  return { pose: applyScene3DConstraints(scene, pose), settled };
+}
+
+function matchesPointerRule(
+  rule: { whenState?: string[]; node?: string; minX?: number; maxX?: number; minY?: number; maxY?: number },
+  currentState: string,
+  normalizedX: number,
+  normalizedY: number,
+  hitChain: ReadonlyArray<string>,
+): boolean {
+  if (rule.whenState && !rule.whenState.includes(currentState)) return false;
+  if (rule.node !== undefined) {
+    if (!hitChain.includes(rule.node)) return false;
+  }
+  if (rule.minX !== undefined && normalizedX < rule.minX) return false;
+  if (rule.maxX !== undefined && (rule.maxX >= 1 ? normalizedX > rule.maxX : normalizedX >= rule.maxX)) return false;
+  if (rule.minY !== undefined && normalizedY < rule.minY) return false;
+  if (rule.maxY !== undefined && (rule.maxY >= 1 ? normalizedY > rule.maxY : normalizedY >= rule.maxY)) return false;
+  return true;
 }
 
 export function matchScene3DTap(
   scene: Scene3D,
   currentState: string,
   normalizedX: number,
+  normalizedY = 0.5,
+  hitNodeOrChain?: string | ReadonlyArray<string>,
 ): RawScene3DTapRule | undefined {
+  const hitChain = Array.isArray(hitNodeOrChain)
+    ? hitNodeOrChain
+    : typeof hitNodeOrChain === "string"
+      ? [hitNodeOrChain]
+      : [];
   for (const rule of scene.tapRules) {
-    if (rule.whenState && !rule.whenState.includes(currentState)) continue;
-    if (rule.minX !== undefined && normalizedX < rule.minX) continue;
-    if (rule.maxX !== undefined && normalizedX >= rule.maxX) continue;
-    return rule;
+    if (matchesPointerRule(rule, currentState, normalizedX, normalizedY, hitChain)) {
+      return rule;
+    }
+  }
+  // Fallback to node-level shorthand `tap` attribute on closest hit node (or ancestor)
+  for (const nName of hitChain) {
+    const node = scene.nodeMap[nName];
+    if (node?.tap) {
+      if (node.tap in scene.actions) return { node: nName, action: node.tap, emit: node.tap };
+      if (node.tap in scene.states) return { node: nName, transitionTo: node.tap, emit: node.tap };
+      return { node: nName, emit: node.tap };
+    }
+  }
+  return undefined;
+}
+
+/** Matches pointer-down press/anticipation state from `interaction.press`, `interaction.tap[].pressedState`, or `node.pressedState`. */
+export function matchScene3DPress(
+  scene: Scene3D,
+  currentState: string,
+  normalizedX: number,
+  normalizedY = 0.5,
+  hitNodeOrChain?: string | ReadonlyArray<string>,
+): string | undefined {
+  const hitChain = Array.isArray(hitNodeOrChain)
+    ? hitNodeOrChain
+    : typeof hitNodeOrChain === "string"
+      ? [hitNodeOrChain]
+      : [];
+  for (const rule of scene.pressRules) {
+    if (matchesPointerRule(rule, currentState, normalizedX, normalizedY, hitChain)) {
+      return rule.state;
+    }
+  }
+  for (const rule of scene.tapRules) {
+    if (rule.pressedState && matchesPointerRule(rule, currentState, normalizedX, normalizedY, hitChain)) {
+      return rule.pressedState;
+    }
+  }
+  for (const nName of hitChain) {
+    const node = scene.nodeMap[nName];
+    if (node?.pressedState) return node.pressedState;
   }
   return undefined;
 }
@@ -1813,7 +2944,13 @@ function triangulatePolygon2D(pts: ReadonlyArray<Vec2>): number[] {
       for (let j = 0; j < len; j++) {
         const idx = active[j]!;
         if (idx === iPrev || idx === iCurr || idx === iNext) continue;
-        if (inTri(pts[idx]!, a, b, c)) {
+        const p = pts[idx]!;
+        if (
+          (Math.abs(p[0] - a[0]) <= 1e-9 && Math.abs(p[1] - a[1]) <= 1e-9) ||
+          (Math.abs(p[0] - b[0]) <= 1e-9 && Math.abs(p[1] - b[1]) <= 1e-9) ||
+          (Math.abs(p[0] - c[0]) <= 1e-9 && Math.abs(p[1] - c[1]) <= 1e-9)
+        ) continue;
+        if (inTri(p, a, b, c)) {
           hasInside = true;
           break;
         }
@@ -1835,17 +2972,16 @@ function triangulatePolygon2D(pts: ReadonlyArray<Vec2>): number[] {
   return out;
 }
 
-/**
- * Extrudes any 2D closed polygon (convex or concave) along Z by `depth`, with optional edge bevel (`chamferRadius`).
- * Returns 3 submeshes matching material slots [front, back, side].
- */
-export function evaluateExtrudeMesh(
-  rawPoints: ReadonlyArray<Vec2>,
-  depth: number,
-  chamferRadius = 0,
-  flatShading = false,
-): Scene3DIndexedMesh[] {
-  // Filter duplicate consecutive points
+function signedArea2D(pts: ReadonlyArray<Vec2>): number {
+  let area2 = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]!, b = pts[(i + 1) % pts.length]!;
+    area2 += a[0] * b[1] - b[0] * a[1];
+  }
+  return area2 * 0.5;
+}
+
+function cleanPolygon2D(rawPoints: ReadonlyArray<Vec2>): Vec2[] {
   const cleaned: Vec2[] = [];
   for (const pt of rawPoints) {
     const prev = cleaned.at(-1);
@@ -1854,35 +2990,202 @@ export function evaluateExtrudeMesh(
   if (cleaned.length >= 2 && Math.hypot(cleaned[0]![0] - cleaned.at(-1)![0], cleaned[0]![1] - cleaned.at(-1)![1]) <= 1e-6) {
     cleaned.pop();
   }
-  if (cleaned.length < 3) return [];
+  return cleaned;
+}
 
-  // Ensure CCW winding
-  let area2 = 0;
-  for (let i = 0; i < cleaned.length; i++) {
-    const a = cleaned[i]!, b = cleaned[(i + 1) % cleaned.length]!;
-    area2 += a[0] * b[1] - b[0] * a[1];
+function pointInPolygon2D(pt: Vec2, poly: ReadonlyArray<Vec2>): boolean {
+  let inside = false;
+  const px = pt[0], py = pt[1];
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i]![0], yi = poly[i]![1];
+    const xj = poly[j]![0], yj = poly[j]![1];
+    const intersects = ((yi > py) !== (yj > py)) && (px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-12) + xi);
+    if (intersects) inside = !inside;
   }
-  const poly: Vec2[] = area2 < 0 ? [...cleaned].reverse() : cleaned;
+  return inside;
+}
+
+/** Classifies multi-subpath contours using SVG `evenodd` nesting parity into outer shapes with their contained holes. */
+export function classifyExtrudeContours(contours: ReadonlyArray<ReadonlyArray<Vec2>>): Scene3DExtrudeShape[] {
+  const valid = contours
+    .map((c) => cleanPolygon2D(c))
+    .filter((c) => c.length >= 3 && Math.abs(signedArea2D(c)) > 1e-9);
+  if (valid.length === 0) return [];
+  if (valid.length === 1) return [{ outer: valid[0]!, holes: [] }];
+
+  const areas = valid.map((c) => Math.abs(signedArea2D(c)));
+  const parents: number[] = new Array(valid.length).fill(-1);
+  const depths: number[] = new Array(valid.length).fill(0);
+
+  for (let i = 0; i < valid.length; i++) {
+    const sample = valid[i]![0]!;
+    let depth = 0;
+    let bestParent = -1;
+    let bestArea = Infinity;
+    for (let j = 0; j < valid.length; j++) {
+      if (i === j || areas[j]! <= areas[i]!) continue;
+      if (pointInPolygon2D(sample, valid[j]!)) {
+        depth++;
+        if (areas[j]! < bestArea) {
+          bestArea = areas[j]!;
+          bestParent = j;
+        }
+      }
+    }
+    depths[i] = depth;
+    parents[i] = bestParent;
+  }
+
+  const shapeByOuter = new Map<number, Scene3DExtrudeShape>();
+  const shapes: Scene3DExtrudeShape[] = [];
+  for (let i = 0; i < valid.length; i++) {
+    if ((depths[i]! & 1) === 0) {
+      const shape: Scene3DExtrudeShape = { outer: valid[i]!, holes: [] };
+      shapeByOuter.set(i, shape);
+      shapes.push(shape);
+    }
+  }
+  for (let i = 0; i < valid.length; i++) {
+    if ((depths[i]! & 1) === 1) {
+      const p = parents[i]!;
+      const owner = shapeByOuter.get(p) ?? shapes[0];
+      if (owner) owner.holes.push(valid[i]!);
+    }
+  }
+  return shapes;
+}
+
+/**
+ * Triangulates a CCW outer polygon with zero or more CW hole polygons by bridging each hole
+ * (rightmost-first, Eberly visible-vertex algorithm) into a single simple loop and ear-clipping.
+ * Returns triangle indices referencing the concatenated vertex list `[...outerCCW, ...holesCW.flat()]`.
+ */
+function triangulatePolygonWithHoles(
+  outerCCW: ReadonlyArray<Vec2>,
+  holesCW: ReadonlyArray<ReadonlyArray<Vec2>>,
+): { verts: Vec2[]; tris: number[] } {
+  const verts: Vec2[] = outerCCW.map((p) => [p[0], p[1]]);
+  if (holesCW.length === 0) {
+    return { verts, tris: triangulatePolygon2D(verts) };
+  }
+
+  // Record base offsets in `verts` for each hole while sorting bridge order by max X descending
+  const holeInfos = holesCW.map((hole) => {
+    const base = verts.length;
+    let maxIdx = 0;
+    for (let i = 0; i < hole.length; i++) {
+      const p = hole[i]!;
+      verts.push([p[0], p[1]]);
+      if (p[0] > hole[maxIdx]![0] || (p[0] === hole[maxIdx]![0] && p[1] < hole[maxIdx]![1])) {
+        maxIdx = i;
+      }
+    }
+    return { hole, base, maxIdx, maxX: hole[maxIdx]![0] };
+  });
+  holeInfos.sort((a, b) => b.maxX - a.maxX);
+
+  const ring: number[] = [];
+  for (let i = 0; i < outerCCW.length; i++) ring.push(i);
+
+  const cross = (a: Vec2, b: Vec2, c: Vec2) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const inTri = (p: Vec2, a: Vec2, b: Vec2, c: Vec2) => {
+    const c1 = cross(a, b, p);
+    const c2 = cross(b, c, p);
+    const c3 = cross(c, a, p);
+    const hasNeg = c1 < -1e-9 || c2 < -1e-9 || c3 < -1e-9;
+    const hasPos = c1 > 1e-9 || c2 > 1e-9 || c3 > 1e-9;
+    return !(hasNeg && hasPos);
+  };
+
+  for (const info of holeInfos) {
+    const M = info.hole[info.maxIdx]!;
+    const rLen = ring.length;
+    let bestHitX = Infinity;
+    let bestEdgePos = -1;
+    let exactVertexPos = -1;
+
+    for (let i = 0; i < rLen; i++) {
+      const a = verts[ring[i]!]!;
+      const b = verts[ring[(i + 1) % rLen]!]!;
+      // Check if edge crosses ray (+X from M)
+      if ((a[1] <= M[1] && b[1] > M[1]) || (b[1] <= M[1] && a[1] > M[1])) {
+        const t = (M[1] - a[1]) / (b[1] - a[1]);
+        const ix = a[0] + t * (b[0] - a[0]);
+        if (ix >= M[0] - 1e-9 && ix < bestHitX) {
+          bestHitX = ix;
+          bestEdgePos = i;
+          exactVertexPos = Math.abs(a[1] - M[1]) < 1e-9 && Math.abs(a[0] - ix) < 1e-9 ? i : -1;
+        }
+      } else if (Math.abs(a[1] - M[1]) < 1e-9 && a[0] >= M[0] - 1e-9 && a[0] < bestHitX) {
+        bestHitX = a[0];
+        bestEdgePos = i;
+        exactVertexPos = i;
+      }
+    }
+
+    let bridgePos = exactVertexPos;
+    if (bridgePos < 0 && bestEdgePos >= 0) {
+      const i0 = bestEdgePos;
+      const i1 = (bestEdgePos + 1) % rLen;
+      const a = verts[ring[i0]!]!;
+      const b = verts[ring[i1]!]!;
+      bridgePos = a[0] >= b[0] ? i0 : i1;
+      const I: Vec2 = [bestHitX, M[1]];
+      const P = verts[ring[bridgePos]!]!;
+
+      // Check for reflex vertices strictly inside triangle (M, I, P)
+      let bestAngle = Infinity;
+      let bestDistSq = Infinity;
+      for (let i = 0; i < rLen; i++) {
+        if (i === bridgePos) continue;
+        const vIdx = ring[i]!;
+        const v = verts[vIdx]!;
+        if (v[0] < M[0] - 1e-9) continue;
+        const prev = verts[ring[(i + rLen - 1) % rLen]!]!;
+        const next = verts[ring[(i + 1) % rLen]!]!;
+        // Reflex vertex in CCW outer boundary has cross <= 0
+        if (cross(prev, v, next) > 1e-9) continue;
+        if (inTri(v, M, I, P)) {
+          const dx = v[0] - M[0];
+          const dy = Math.abs(v[1] - M[1]);
+          const ang = Math.atan2(dy, Math.max(dx, 1e-9));
+          const distSq = dx * dx + dy * dy;
+          if (ang < bestAngle - 1e-9 || (Math.abs(ang - bestAngle) <= 1e-9 && distSq < bestDistSq)) {
+            bestAngle = ang;
+            bestDistSq = distSq;
+            bridgePos = i;
+          }
+        }
+      }
+    }
+
+    if (bridgePos < 0) {
+      // Fallback: nearest vertex to M with X >= M.x (or globally nearest)
+      let bestD = Infinity;
+      for (let i = 0; i < rLen; i++) {
+        const v = verts[ring[i]!]!;
+        const d = Math.hypot(v[0] - M[0], v[1] - M[1]);
+        if (d < bestD) { bestD = d; bridgePos = i; }
+      }
+    }
+
+    const hLen = info.hole.length;
+    const insert: number[] = [];
+    for (let k = 0; k <= hLen; k++) {
+      insert.push(info.base + ((info.maxIdx + k) % hLen));
+    }
+    insert.push(ring[bridgePos]!);
+    ring.splice(bridgePos + 1, 0, ...insert);
+  }
+
+  const mergedPts = ring.map((idx) => verts[idx]!);
+  const localTris = triangulatePolygon2D(mergedPts);
+  const tris = localTris.map((li) => ring[li]!);
+  return { verts, tris };
+}
+
+function computeMiterVectors(poly: ReadonlyArray<Vec2>): Vec2[] {
   const n = poly.length;
-
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  let minEdge = Infinity;
-  for (let i = 0; i < n; i++) {
-    const [x, y] = poly[i]!;
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
-    const next = poly[(i + 1) % n]!;
-    const eLen = Math.hypot(next[0] - x, next[1] - y);
-    if (eLen < minEdge) minEdge = eLen;
-  }
-  const spanX = Math.max(maxX - minX, 1e-5);
-  const spanY = Math.max(maxY - minY, 1e-5);
-  const hd = Math.max(depth, 0.002) * 0.5;
-  const bevel = Math.max(0, Math.min(chamferRadius, hd * 0.85, minEdge * 0.35));
-
-  // Compute clamped miter inward offset vectors for beveled rings
   const miter: Vec2[] = [];
   for (let i = 0; i < n; i++) {
     const prev = poly[(i + n - 1) % n]!;
@@ -1892,7 +3195,7 @@ export function evaluateExtrudeMesh(
     const l0 = Math.hypot(e0x, e0y) || 1;
     const e1x = next[0] - curr[0], e1y = next[1] - curr[1];
     const l1 = Math.hypot(e1x, e1y) || 1;
-    // Outward 2D normal for CCW edge (ex, ey) is (ey, -ex), so inward is (-ey, ex)
+    // Inward 2D normal into solid: (-ey, ex) works for BOTH CCW outer and CW hole contours!
     const n0x = -e0y / l0, n0y = e0x / l0;
     const n1x = -e1y / l1, n1y = e1x / l1;
     let mx = n0x + n1x, my = n0y + n1y;
@@ -1906,75 +3209,180 @@ export function evaluateExtrudeMesh(
       miter.push([mx * scale, my * scale]);
     }
   }
+  return miter;
+}
 
-  const insetPoly = (amount: number): Vec2[] =>
-    amount <= 1e-7 ? poly : poly.map(([x, y], i) => [x + miter[i]![0] * amount, y + miter[i]![1] * amount] as Vec2);
+/**
+ * Extrudes one or more 2D closed shapes (each with optional holes) along Z by `depth`,
+ * with smooth rounded edge bevels (`chamferRadius`, `bevelSegments`) and creased-angle normals.
+ * Returns 3 submeshes matching material slots [front, back, side].
+ */
+export function evaluateExtrudeShapes(
+  rawShapes: ReadonlyArray<Scene3DExtrudeShape>,
+  depth: number,
+  chamferRadius = 0,
+  flatShading = false,
+  bevelSegments?: number,
+  center = false,
+  flipY = false,
+): Scene3DIndexedMesh[] {
+  const preparedShapes: Array<{ outer: Vec2[]; holes: Vec2[][] }> = [];
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
 
-  const capPoly = insetPoly(bevel);
-  const capTris = triangulatePolygon2D(capPoly);
+  for (const sh of rawShapes) {
+    const cleaned = cleanPolygon2D(sh.outer);
+    if (cleaned.length < 3) continue;
+    const mappedOuter = flipY ? cleaned.map(([x, y]) => [x, -y] as Vec2) : cleaned;
+    const outerCCW = signedArea2D(mappedOuter) < 0 ? [...mappedOuter].reverse() : mappedOuter;
+    const holesCW: Vec2[][] = [];
+    for (const h of sh.holes) {
+      const ch = cleanPolygon2D(h);
+      if (ch.length < 3) continue;
+      const mappedHole = flipY ? ch.map(([x, y]) => [x, -y] as Vec2) : ch;
+      holesCW.push(signedArea2D(mappedHole) > 0 ? [...mappedHole].reverse() : mappedHole);
+    }
+    for (const [x, y] of outerCCW) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    preparedShapes.push({ outer: outerCCW, holes: holesCW });
+  }
+  if (preparedShapes.length === 0) return [];
 
-  // Front cap (slot 0)
+  const cx = center ? (minX + maxX) * 0.5 : 0;
+  const cy = center ? (minY + maxY) * 0.5 : 0;
+  if (center) {
+    minX -= cx; maxX -= cx; minY -= cy; maxY -= cy;
+    for (const sh of preparedShapes) {
+      sh.outer = sh.outer.map(([x, y]) => [x - cx, y - cy]);
+      sh.holes = sh.holes.map((h) => h.map(([x, y]) => [x - cx, y - cy]));
+    }
+  }
+
+  const spanX = Math.max(maxX - minX, 1e-5);
+  const spanY = Math.max(maxY - minY, 1e-5);
+  const hd = Math.max(depth, 0.002) * 0.5;
+  const bevel = Math.max(0, Math.min(chamferRadius, hd * 0.92, Math.min(spanX, spanY) * 0.25));
+  const bevelSteps = bevel > 1e-6 ? (flatShading ? 1 : Math.max(2, Math.min(24, Math.round(bevelSegments ?? 6)))) : 0;
+
   const fPos: number[] = [], fNorm: number[] = [], fUv: number[] = [], fIdx: number[] = [];
-  // Back cap (slot 1)
   const bPos: number[] = [], bNorm: number[] = [], bUv: number[] = [], bIdx: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const [x, y] = capPoly[i]!;
-    const u = (x - minX) / spanX;
-    const v = 1 - (y - minY) / spanY;
-    fPos.push(x, y, hd); fNorm.push(0, 0, 1); fUv.push(u, v);
-    bPos.push(x, y, -hd); bNorm.push(0, 0, -1); bUv.push(1 - u, v);
-  }
-  for (let k = 0; k + 2 < capTris.length; k += 3) {
-    const a = capTris[k]!, b = capTris[k + 1]!, c = capTris[k + 2]!;
-    fIdx.push(a, b, c);
-    bIdx.push(a, c, b);
-  }
-
-  // Side extrusion + optional bevel bands (slot 2)
-  const bevelSteps = bevel > 1e-6 ? (flatShading ? 1 : 3) : 0;
-  // Build Z-ordered rings from front (+hd) to back (-hd): [insetAmount, z, radialWeight, zWeight]
-  const rings: Array<{ pts: Vec2[]; z: number; nr: number; nz: number }> = [];
-  if (bevelSteps > 0) {
-    for (let s = 0; s <= bevelSteps; s++) {
-      const a = (s / bevelSteps) * (Math.PI * 0.5); // 0 = front cap edge, pi/2 = outer wall
-      const inset = bevel * (1 - Math.sin(a));
-      const z = (hd - bevel) + bevel * Math.cos(a);
-      rings.push({ pts: insetPoly(inset), z, nr: Math.sin(a), nz: Math.cos(a) });
-    }
-    for (let s = 0; s <= bevelSteps; s++) {
-      const a = (s / bevelSteps) * (Math.PI * 0.5); // 0 = outer wall, pi/2 = back cap edge
-      const inset = bevel * (1 - Math.cos(a));
-      const z = -(hd - bevel) - bevel * Math.sin(a);
-      rings.push({ pts: insetPoly(inset), z, nr: Math.cos(a), nz: -Math.sin(a) });
-    }
-  } else {
-    rings.push({ pts: poly, z: hd, nr: 1, nz: 0 });
-    rings.push({ pts: poly, z: -hd, nr: 1, nz: 0 });
-  }
-
   const sPos: number[] = [], sNorm: number[] = [], sUv: number[] = [], sIdx: number[] = [];
-  for (let r = 0; r < rings.length - 1; r++) {
-    const r0 = rings[r]!;
-    const r1 = rings[r + 1]!;
-    if (Math.abs(r0.z - r1.z) < 1e-7 && r0.pts === r1.pts) continue;
-    const v0 = r / (rings.length - 1);
-    const v1 = (r + 1) / (rings.length - 1);
+
+  const creaseCos = Math.cos((35 * Math.PI) / 180);
+
+  const appendSideWall = (contour: ReadonlyArray<Vec2>, miter: ReadonlyArray<Vec2>) => {
+    const n = contour.length;
+    const insetContour = (amount: number): Vec2[] =>
+      amount <= 1e-7 ? [...contour] : contour.map(([x, y], i) => [x + miter[i]![0] * amount, y + miter[i]![1] * amount] as Vec2);
+
+    const rings: Array<{ pts: Vec2[]; z: number; nr: number; nz: number }> = [];
+    if (bevelSteps > 0) {
+      for (let s = 0; s <= bevelSteps; s++) {
+        const a = (s / bevelSteps) * (Math.PI * 0.5);
+        const inset = bevel * (1 - Math.sin(a));
+        const z = (hd - bevel) + bevel * Math.cos(a);
+        rings.push({ pts: insetContour(inset), z, nr: Math.sin(a), nz: Math.cos(a) });
+      }
+      for (let s = 0; s <= bevelSteps; s++) {
+        const a = (s / bevelSteps) * (Math.PI * 0.5);
+        const inset = bevel * (1 - Math.cos(a));
+        const z = -(hd - bevel) - bevel * Math.sin(a);
+        rings.push({ pts: insetContour(inset), z, nr: Math.cos(a), nz: -Math.sin(a) });
+      }
+    } else {
+      rings.push({ pts: [...contour], z: hd, nr: 1, nz: 0 });
+      rings.push({ pts: [...contour], z: -hd, nr: 1, nz: 0 });
+    }
+
+    // Precompute per-edge outward 2D normals and crease-aware vertex normals
+    const edgeN: Vec2[] = [];
     for (let i = 0; i < n; i++) {
-      const next = (i + 1) % n;
-      const a0 = r0.pts[i]!, b0 = r0.pts[next]!;
-      const a1 = r1.pts[i]!, b1 = r1.pts[next]!;
-      const dx = b0[0] - a0[0], dy = b0[1] - a0[1];
+      const a = contour[i]!, b = contour[(i + 1) % n]!;
+      const dx = b[0] - a[0], dy = b[1] - a[1];
       const len = Math.hypot(dx, dy) || 1;
-      const ox = dy / len, oy = -dx / len; // outward XY edge normal
-      const n0x = ox * r0.nr, n0y = oy * r0.nr, n0z = r0.nz;
-      const n1x = ox * r1.nr, n1y = oy * r1.nr, n1z = r1.nz;
-      const base = sPos.length / 3;
-      const u0 = i / n, u1 = (i + 1) / n;
-      sPos.push(a0[0], a0[1], r0.z, b0[0], b0[1], r0.z, b1[0], b1[1], r1.z, a1[0], a1[1], r1.z);
-      sNorm.push(n0x, n0y, n0z, n0x, n0y, n0z, n1x, n1y, n1z, n1x, n1y, n1z);
-      sUv.push(u0, v0, u1, v0, u1, v1, u0, v1);
-      // CCW outward winding for ring going from +Z to -Z along CCW perimeter: (a0, a1, b1), (a0, b1, b0)
-      sIdx.push(base, base + 3, base + 2, base, base + 2, base + 1);
+      edgeN.push([dy / len, -dx / len]);
+    }
+
+    const vNormStart: Vec2[] = [];
+    const vNormEnd: Vec2[] = [];
+    for (let i = 0; i < n; i++) {
+      const eCur = edgeN[i]!;
+      const ePrev = edgeN[(i + n - 1) % n]!;
+      const eNext = edgeN[(i + 1) % n]!;
+      if (!flatShading && ePrev[0] * eCur[0] + ePrev[1] * eCur[1] >= creaseCos) {
+        const sx = ePrev[0] + eCur[0], sy = ePrev[1] + eCur[1];
+        const l = Math.hypot(sx, sy) || 1;
+        vNormStart.push([sx / l, sy / l]);
+      } else {
+        vNormStart.push(eCur);
+      }
+      if (!flatShading && eCur[0] * eNext[0] + eCur[1] * eNext[1] >= creaseCos) {
+        const sx = eCur[0] + eNext[0], sy = eCur[1] + eNext[1];
+        const l = Math.hypot(sx, sy) || 1;
+        vNormEnd.push([sx / l, sy / l]);
+      } else {
+        vNormEnd.push(eCur);
+      }
+    }
+
+    // Check if every vertex is smooth — if so we can share vertices along each ring (4x fewer vertices!)
+    for (let r = 0; r < rings.length - 1; r++) {
+      const r0 = rings[r]!;
+      const r1 = rings[r + 1]!;
+      if (Math.abs(r0.z - r1.z) < 1e-7 && r0.pts === r1.pts) continue;
+      const v0 = r / (rings.length - 1);
+      const v1 = (r + 1) / (rings.length - 1);
+      for (let i = 0; i < n; i++) {
+        const next = (i + 1) % n;
+        const a0 = r0.pts[i]!, b0 = r0.pts[next]!;
+        const a1 = r1.pts[i]!, b1 = r1.pts[next]!;
+        const ns = vNormStart[i]!;
+        const ne = vNormEnd[i]!;
+        const n0aX = ns[0] * r0.nr, n0aY = ns[1] * r0.nr, n0z = r0.nz;
+        const n0bX = ne[0] * r0.nr, n0bY = ne[1] * r0.nr;
+        const n1aX = ns[0] * r1.nr, n1aY = ns[1] * r1.nr, n1z = r1.nz;
+        const n1bX = ne[0] * r1.nr, n1bY = ne[1] * r1.nr;
+        const base = sPos.length / 3;
+        const u0 = i / n, u1 = (i + 1) / n;
+        sPos.push(a0[0], a0[1], r0.z, b0[0], b0[1], r0.z, b1[0], b1[1], r1.z, a1[0], a1[1], r1.z);
+        sNorm.push(n0aX, n0aY, n0z, n0bX, n0bY, n0z, n1bX, n1bY, n1z, n1aX, n1aY, n1z);
+        sUv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+        sIdx.push(base, base + 3, base + 2, base, base + 2, base + 1);
+      }
+    }
+  };
+
+  for (const sh of preparedShapes) {
+    const outerMiter = computeMiterVectors(sh.outer);
+    const holeMiters = sh.holes.map((h) => computeMiterVectors(h));
+
+    const insetContour = (pts: ReadonlyArray<Vec2>, miter: ReadonlyArray<Vec2>, amount: number): Vec2[] =>
+      amount <= 1e-7 ? [...pts] : pts.map(([x, y], i) => [x + miter[i]![0] * amount, y + miter[i]![1] * amount] as Vec2);
+
+    const outerCap = insetContour(sh.outer, outerMiter, bevel);
+    const holeCaps = sh.holes.map((h, idx) => insetContour(h, holeMiters[idx]!, bevel));
+    const { verts: capVerts, tris: capTris } = triangulatePolygonWithHoles(outerCap, holeCaps);
+
+    const fBase = fPos.length / 3;
+    const bBase = bPos.length / 3;
+    for (const [x, y] of capVerts) {
+      const u = (x - minX) / spanX;
+      const v = 1 - (y - minY) / spanY;
+      fPos.push(x, y, hd); fNorm.push(0, 0, 1); fUv.push(u, v);
+      bPos.push(x, y, -hd); bNorm.push(0, 0, -1); bUv.push(1 - u, v);
+    }
+    for (let k = 0; k + 2 < capTris.length; k += 3) {
+      const a = capTris[k]!, b = capTris[k + 1]!, c = capTris[k + 2]!;
+      fIdx.push(fBase + a, fBase + b, fBase + c);
+      bIdx.push(bBase + a, bBase + c, bBase + b);
+    }
+
+    appendSideWall(sh.outer, outerMiter);
+    for (let hi = 0; hi < sh.holes.length; hi++) {
+      appendSideWall(sh.holes[hi]!, holeMiters[hi]!);
     }
   }
 
@@ -1986,12 +3394,39 @@ export function evaluateExtrudeMesh(
   ];
 }
 
-/** Parses an SVG path string (`M/m`, `L/l`, `H/h`, `V/v`, `C/c`, `S/s`, `Q/q`, `T/t`, `Z/z`) into sampled 2D polygon vertices. */
-export function parseSvgPathToPolygon(d: string, curveSegments = 12): Vec2[] {
+/**
+ * Extrudes any 2D closed polygon (convex or concave, with optional holes) along Z by `depth`,
+ * with optional edge bevel (`chamferRadius`).
+ * Returns 3 submeshes matching material slots [front, back, side].
+ */
+export function evaluateExtrudeMesh(
+  rawPoints: ReadonlyArray<Vec2>,
+  depth: number,
+  chamferRadius = 0,
+  flatShading = false,
+  rawHoles: ReadonlyArray<ReadonlyArray<Vec2>> = [],
+  bevelSegments?: number,
+  center = false,
+  flipY = false,
+): Scene3DIndexedMesh[] {
+  return evaluateExtrudeShapes(
+    [{ outer: rawPoints.map((p) => [p[0], p[1]]), holes: rawHoles.map((h) => h.map((p) => [p[0], p[1]])) }],
+    depth,
+    chamferRadius,
+    flatShading,
+    bevelSegments,
+    center,
+    flipY,
+  );
+}
+
+/** Parses an SVG path string (`M/m`, `L/l`, `H/h`, `V/v`, `C/c`, `S/s`, `Q/q`, `T/t`, `A/a`, `Z/z`) into closed 2D contours (supports multi-subpath holes). */
+export function parseSvgPathContours(d: string, curveSegments = 12): Vec2[][] {
   const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g);
   if (!tokens || tokens.length === 0) return [];
 
-  const pts: Vec2[] = [];
+  const contours: Vec2[][] = [];
+  let pts: Vec2[] = [];
   let i = 0;
   let cmd = "";
   let cx = 0, cy = 0;
@@ -2005,6 +3440,13 @@ export function parseSvgPathToPolygon(d: string, curveSegments = 12): Vec2[] {
     const prev = pts.at(-1);
     if (!prev || Math.hypot(x - prev[0], y - prev[1]) > 1e-5) pts.push([x, y]);
   };
+  const flushContour = () => {
+    if (pts.length >= 2 && Math.hypot(pts[0]![0] - pts.at(-1)![0], pts[0]![1] - pts.at(-1)![1]) <= 1e-5) {
+      pts.pop();
+    }
+    if (pts.length >= 3) contours.push(pts);
+    pts = [];
+  };
 
   while (i < tokens.length) {
     if (isCmd(tokens[i])) {
@@ -2014,12 +3456,14 @@ export function parseSvgPathToPolygon(d: string, curveSegments = 12): Vec2[] {
 
     if (cmd === "Z" || cmd === "z") {
       cx = sx; cy = sy;
+      flushContour();
       lastCmd = cmd;
       cmd = "";
       continue;
     }
 
     if (cmd === "M" || cmd === "m") {
+      if (pts.length > 0) flushContour();
       const rel = cmd === "m";
       const x = (rel ? cx : 0) + nextNum();
       const y = (rel ? cy : 0) + nextNum();
@@ -2107,9 +3551,66 @@ export function parseSvgPathToPolygon(d: string, curveSegments = 12): Vec2[] {
       continue;
     }
 
+    if (cmd === "A" || cmd === "a") {
+      const rel = cmd === "a";
+      let rx = Math.abs(nextNum());
+      let ry = Math.abs(nextNum());
+      const phi = (nextNum() * Math.PI) / 180;
+      const largeArc = nextNum() !== 0;
+      const sweep = nextNum() !== 0;
+      const x = (rel ? cx : 0) + nextNum();
+      const y = (rel ? cy : 0) + nextNum();
+      if (rx < 1e-6 || ry < 1e-6) {
+        pushPt(x, y);
+      } else {
+        const cosPhi = Math.cos(phi), sinPhi = Math.sin(phi);
+        const dx2 = (cx - x) * 0.5, dy2 = (cy - y) * 0.5;
+        const x1p = cosPhi * dx2 + sinPhi * dy2;
+        const y1p = -sinPhi * dx2 + cosPhi * dy2;
+        const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+        if (lambda > 1) {
+          const s = Math.sqrt(lambda);
+          rx *= s; ry *= s;
+        }
+        const rx2 = rx * rx, ry2 = ry * ry;
+        const num = Math.max(0, rx2 * ry2 - rx2 * y1p * y1p - ry2 * x1p * x1p);
+        const den = Math.max(1e-12, rx2 * y1p * y1p + ry2 * x1p * x1p);
+        const coef = (largeArc === sweep ? -1 : 1) * Math.sqrt(num / den);
+        const cxp = coef * ((rx * y1p) / ry);
+        const cyp = coef * (-(ry * x1p) / rx);
+        const arcCx = cosPhi * cxp - sinPhi * cyp + (cx + x) * 0.5;
+        const arcCy = sinPhi * cxp + cosPhi * cyp + (cy + y) * 0.5;
+        const vecAngle = (ux: number, uy: number, vx: number, vy: number) => {
+          const dot = ux * vx + uy * vy;
+          const mag = Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1;
+          const a = Math.acos(Math.max(-1, Math.min(1, dot / mag)));
+          return ux * vy - uy * vx < 0 ? -a : a;
+        };
+        const t1 = vecAngle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
+        let dt = vecAngle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+        if (!sweep && dt > 0) dt -= Math.PI * 2;
+        if (sweep && dt < 0) dt += Math.PI * 2;
+        const steps = Math.max(curveSegments, Math.ceil((Math.abs(dt) / (Math.PI * 0.5)) * curveSegments));
+        for (let s = 1; s <= steps; s++) {
+          const ang = t1 + (dt * s) / steps;
+          const ex = rx * Math.cos(ang), ey = ry * Math.sin(ang);
+          pushPt(cosPhi * ex - sinPhi * ey + arcCx, sinPhi * ex + cosPhi * ey + arcCy);
+        }
+      }
+      cx = x; cy = y;
+      lastCmd = cmd;
+      continue;
+    }
+
     i++;
   }
-  return pts;
+  if (pts.length > 0) flushContour();
+  return contours;
+}
+
+/** Parses an SVG path string (`M/m`, `L/l`, `H/h`, `V/v`, `C/c`, `S/s`, `Q/q`, `T/t`, `A/a`, `Z/z`) into sampled 2D polygon vertices (first contour). */
+export function parseSvgPathToPolygon(d: string, curveSegments = 12): Vec2[] {
+  return parseSvgPathContours(d, curveSegments)[0] ?? [];
 }
 
 /** Sweeps a circular cross-section along a smooth 3D Catmull-Rom spline using twist-free parallel transport framing. */
@@ -2346,6 +3847,662 @@ export function evaluateCustomMesh(
   return { positions, normals, uvs, indices, materialSlot: 0 };
 }
 
+// MARK: - Procedural 3D Wave Sphere, Morph Targets, Surface Conforming & Raycasting
+
+/**
+ * Evaluates a Z-axis-aligned spheroid with procedural two-harmonic XY silhouette waves (spec/scene3d.md §5.3).
+ * At latitude `theta = 0` (`+Z` front pole) and `theta = PI` (`-Z` back pole) the wave smoothly tapers to zero
+ * via `sin(theta)` so poles stay C1-smooth and pinch-free.
+ */
+export function evaluateWaveSphereMesh(
+  radiusXY: number,
+  radiusZ: number,
+  wave: Scene3DWave,
+  segments = 48,
+  latSegments?: number,
+  flatShading = false,
+): Scene3DIndexedMesh {
+  const lon = Math.max(8, Math.round(segments));
+  const lat = Math.max(6, Math.round(latSegments ?? lon * 0.67));
+  const stride = lon + 1;
+  const vertCount = (lat + 1) * stride;
+
+  const positions = new Array<number>(vertCount * 3);
+  const normals = new Array<number>(vertCount * 3);
+  const uvs = new Array<number>(vertCount * 2);
+  const indices: number[] = [];
+
+  const rxyBase = Math.max(0.001, radiusXY);
+  const rzBase = Math.max(0.001, radiusZ);
+  const k1 = wave.lobes;
+  const a1 = wave.amplitude;
+  const p1 = wave.phase;
+  const k2 = wave.secondaryLobes;
+  const a2 = wave.secondaryAmplitude;
+  const p2 = wave.secondaryPhase;
+
+  const evalPos = (theta: number, phi: number): Vec3 => {
+    const st = Math.sin(theta);
+    const ct = Math.cos(theta);
+    const waveOff = a1 * Math.cos(k1 * phi + p1) + a2 * Math.cos(k2 * phi + p2);
+    const r = Math.max(0.001, rxyBase + waveOff * st) * st;
+    return [r * Math.cos(phi), r * Math.sin(phi), rzBase * ct];
+  };
+
+  for (let j = 0; j <= lat; j++) {
+    const v = j / lat;
+    const theta = v * Math.PI;
+    for (let i = 0; i <= lon; i++) {
+      const u = i / lon;
+      const phi = u * Math.PI * 2;
+      const idx = j * stride + i;
+      const p = evalPos(theta, phi);
+      positions[idx * 3] = p[0];
+      positions[idx * 3 + 1] = p[1];
+      positions[idx * 3 + 2] = p[2];
+      // Front-facing spherical UV: u = 0.5 + x/(2*rxy), v = 0.5 - y/(2*rxy) or spherical (u, v)
+      uvs[idx * 2] = u;
+      uvs[idx * 2 + 1] = v;
+
+      // Analytic / finite-difference outward normal
+      if (j === 0) {
+        normals[idx * 3] = 0;
+        normals[idx * 3 + 1] = 0;
+        normals[idx * 3 + 2] = 1;
+      } else if (j === lat) {
+        normals[idx * 3] = 0;
+        normals[idx * 3 + 1] = 0;
+        normals[idx * 3 + 2] = -1;
+      } else {
+        const eps = 1e-4;
+        const pThA = evalPos(Math.max(0, theta - eps), phi);
+        const pThB = evalPos(Math.min(Math.PI, theta + eps), phi);
+        const pPhA = evalPos(theta, phi - eps);
+        const pPhB = evalPos(theta, phi + eps);
+        // dP/dtheta × dP/dphi points outward (verified at theta=pi/2, phi=0: dP/dtheta=(0,0,-rz), dP/dphi=(0,r,0), cross=(r*rz,0,0) = +X!)
+        const tx = pThB[0] - pThA[0], ty = pThB[1] - pThA[1], tz = pThB[2] - pThA[2];
+        const bx = pPhB[0] - pPhA[0], by = pPhB[1] - pPhA[1], bz = pPhB[2] - pPhA[2];
+        let nx = ty * bz - tz * by;
+        let ny = tz * bx - tx * bz;
+        let nz = tx * by - ty * bx;
+        const len = Math.hypot(nx, ny, nz) || 1;
+        nx /= len; ny /= len; nz /= len;
+        normals[idx * 3] = nx;
+        normals[idx * 3 + 1] = ny;
+        normals[idx * 3 + 2] = nz;
+      }
+    }
+  }
+
+  for (let j = 0; j < lat; j++) {
+    for (let i = 0; i < lon; i++) {
+      const a = j * stride + i;
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      // Front-facing CCW winding matching outward normal (+Z at j=0)
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  const smooth: Scene3DIndexedMesh = { positions, normals, uvs, indices, materialSlot: 0 };
+  return flatShading ? expandFlatTriangles(smooth) : smooth;
+}
+
+/**
+ * Samples the front (`+Z`) hemisphere of a `waveSphere` at local `(x, y)` coordinates,
+ * returning `{ z, normal }` for surface conforming (`conformTo`) and curved decal projection.
+ */
+export function sampleWaveSphereSurface(
+  radiusXY: number,
+  radiusZ: number,
+  wave: Scene3DWave,
+  x: number,
+  y: number,
+): { z: number; normal: Vec3 } {
+  const rxyBase = Math.max(0.001, radiusXY);
+  const rzBase = Math.max(0.001, radiusZ);
+  const rho = Math.hypot(x, y);
+  const phi = rho > 1e-7 ? Math.atan2(y, x) : 0;
+  const waveOff =
+    wave.amplitude * Math.cos(wave.lobes * phi + wave.phase) +
+    wave.secondaryAmplitude * Math.cos(wave.secondaryLobes * phi + wave.secondaryPhase);
+  // Solve (rxyBase + waveOff * s) * s = rho for s = sin(theta) in [0, 1]
+  let s = 0;
+  if (Math.abs(waveOff) < 1e-6) {
+    s = Math.min(0.999, rho / rxyBase);
+  } else {
+    const disc = rxyBase * rxyBase + 4 * waveOff * rho;
+    if (disc >= 0) {
+      s = (-rxyBase + Math.sqrt(disc)) / (2 * waveOff);
+    } else {
+      s = rho / Math.max(0.001, rxyBase + waveOff);
+    }
+    s = Math.min(0.999, Math.max(0, s));
+  }
+  const ct = Math.sqrt(Math.max(0, 1 - s * s));
+  const z = rzBase * ct;
+  const rEq = Math.max(0.001, rxyBase + waveOff * s);
+  // Outward ellipsoid-like normal
+  let nx = (x / (rEq * rEq));
+  let ny = (y / (rEq * rEq));
+  let nz = ct / rzBase;
+  const len = Math.hypot(nx, ny, nz) || 1;
+  nx /= len; ny /= len; nz /= len;
+  return { z, normal: [nx, ny, nz] };
+}
+
+/** Evaluates a custom `mesh` with active blendshape `morphWeights`. */
+export function evaluateMorphedCustomMesh(
+  vertices: ReadonlyArray<Vec3>,
+  faces: ReadonlyArray<ReadonlyArray<number>>,
+  morphTargets?: Record<string, Vec3[] | Vec2[]>,
+  morphWeights?: Record<string, number>,
+  flatShading = true,
+): Scene3DIndexedMesh {
+  if (!morphTargets || !morphWeights) {
+    return evaluateCustomMesh(vertices, faces, flatShading);
+  }
+  const active: Array<{ target: Vec3[]; weight: number }> = [];
+  for (const [k, w] of Object.entries(morphWeights)) {
+    if (!Number.isFinite(w) || Math.abs(w) < 1e-6) continue;
+    const t = morphTargets[k];
+    if (t && t.length === vertices.length) active.push({ target: t as Vec3[], weight: w });
+  }
+  if (active.length === 0) return evaluateCustomMesh(vertices, faces, flatShading);
+  const blended: Vec3[] = vertices.map((v, i) => {
+    let x = v[0], y = v[1], z = v[2];
+    for (const { target, weight } of active) {
+      const tv = target[i]!;
+      x += (tv[0] - v[0]) * weight;
+      y += (tv[1] - v[1]) * weight;
+      z += (tv[2] - v[2]) * weight;
+    }
+    return [x, y, z];
+  });
+  return evaluateCustomMesh(blended, faces, flatShading);
+}
+
+/** Evaluates a `lathe` mesh with active blendshape `morphWeights`. */
+export function evaluateMorphedLatheMesh(
+  profile: ReadonlyArray<Vec2>,
+  morphTargets?: Record<string, Vec3[] | Vec2[]>,
+  morphWeights?: Record<string, number>,
+  segments = 64,
+  flatShading = false,
+): Scene3DIndexedMesh {
+  if (!morphTargets || !morphWeights) {
+    return evaluateLatheMesh(profile, segments, flatShading);
+  }
+  const active: Array<{ target: Vec2[]; weight: number }> = [];
+  for (const [k, w] of Object.entries(morphWeights)) {
+    if (!Number.isFinite(w) || Math.abs(w) < 1e-6) continue;
+    const t = morphTargets[k];
+    if (t && t.length === profile.length) active.push({ target: t as Vec2[], weight: w });
+  }
+  if (active.length === 0) return evaluateLatheMesh(profile, segments, flatShading);
+  const blended: Vec2[] = profile.map((pt, i) => {
+    let r = pt[0], y = pt[1];
+    for (const { target, weight } of active) {
+      const tp = target[i]!;
+      r += (tp[0] - pt[0]) * weight;
+      y += (tp[1] - pt[1]) * weight;
+    }
+    return [Math.max(0, r), y];
+  });
+  return evaluateLatheMesh(blended, segments, flatShading);
+}
+
+/** Builds a subdivided XY plane mesh (`cols × rows`) suitable for curved `conformTo` decal projection. */
+export function evaluateSubdividedPlaneMesh(
+  width: number,
+  height: number,
+  cols = 16,
+  rows = 16,
+): Scene3DIndexedMesh {
+  const c = Math.max(1, Math.round(cols));
+  const r = Math.max(1, Math.round(rows));
+  const hw = width * 0.5;
+  const hh = height * 0.5;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const stride = c + 1;
+  for (let j = 0; j <= r; j++) {
+    const v = j / r;
+    const y = (0.5 - v) * height;
+    for (let i = 0; i <= c; i++) {
+      const u = i / c;
+      const x = -hw + u * width;
+      positions.push(x, y, 0);
+      normals.push(0, 0, 1);
+      uvs.push(u, v);
+    }
+  }
+  for (let j = 0; j < r; j++) {
+    for (let i = 0; i < c; i++) {
+      const a = j * stride + i;
+      const b = a + 1;
+      const d = a + stride;
+      const e = d + 1;
+      indices.push(a, d, b, b, d, e);
+    }
+  }
+  void hh;
+  return { positions, normals, uvs, indices, materialSlot: 0 };
+}
+
+function sampleMeshFrontZ(
+  meshes: ReadonlyArray<Scene3DIndexedMesh>,
+  px: number,
+  py: number,
+): { z: number; normal: Vec3 } | null {
+  let bestZ = -Infinity;
+  let bestNormal: Vec3 = [0, 0, 1];
+  for (const m of meshes) {
+    const pos = m.positions;
+    const idx = m.indices;
+    for (let k = 0; k + 2 < idx.length; k += 3) {
+      const i0 = idx[k]! * 3, i1 = idx[k + 1]! * 3, i2 = idx[k + 2]! * 3;
+      const ax = pos[i0]!, ay = pos[i0 + 1]!, az = pos[i0 + 2]!;
+      const bx = pos[i1]!, by = pos[i1 + 1]!, bz = pos[i1 + 2]!;
+      const cx = pos[i2]!, cy = pos[i2 + 1]!, cz = pos[i2 + 2]!;
+      const v0x = cx - ax, v0y = cy - ay;
+      const v1x = bx - ax, v1y = by - ay;
+      const v2x = px - ax, v2y = py - ay;
+      const dot00 = v0x * v0x + v0y * v0y;
+      const dot01 = v0x * v1x + v0y * v1y;
+      const dot02 = v0x * v2x + v0y * v2y;
+      const dot11 = v1x * v1x + v1y * v1y;
+      const dot12 = v1x * v2x + v1y * v2y;
+      const denom = dot00 * dot11 - dot01 * dot01;
+      if (Math.abs(denom) < 1e-10) continue;
+      const inv = 1 / denom;
+      const u = (dot11 * dot02 - dot01 * dot12) * inv;
+      const v = (dot00 * dot12 - dot01 * dot02) * inv;
+      if (u >= -1e-4 && v >= -1e-4 && u + v <= 1 + 1e-4) {
+        const w = 1 - u - v;
+        const z = w * az + v * bz + u * cz;
+        if (z > bestZ) {
+          bestZ = z;
+          const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+          const e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
+          let nx = e1y * e2z - e1z * e2y;
+          let ny = e1z * e2x - e1x * e2z;
+          let nz = e1x * e2y - e1y * e2x;
+          const len = Math.hypot(nx, ny, nz) || 1;
+          nx /= len; ny /= len; nz /= len;
+          if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+          bestNormal = [nx, ny, nz];
+        }
+      }
+    }
+  }
+  return bestZ > -Infinity ? { z: bestZ, normal: bestNormal } : null;
+}
+
+/**
+ * Conforms a local-space mesh onto the `+Z` front curved surface of `targetNode` (e.g. a `waveSphere`, `sphere`, or `mesh`),
+ * preserving local `vz` depth along the curved outward normal plus `conformOffset`.
+ */
+export function evaluateConformedMesh(
+  mesh: Scene3DIndexedMesh,
+  nodeOffsetXY: Vec2,
+  targetNode: Scene3DNode,
+  targetTransform: Scene3DNodeTransform,
+  conformOffset = 0.005,
+  targetMeshes?: ReadonlyArray<Scene3DIndexedMesh>,
+): Scene3DIndexedMesh {
+  const positions = [...mesh.positions];
+  const normals = [...mesh.normals];
+  const vCount = Math.floor(positions.length / 3);
+  const ox = nodeOffsetXY[0];
+  const oy = nodeOffsetXY[1];
+
+  const sampleSurface = (wx: number, wy: number): { z: number; normal: Vec3 } => {
+    const sx = wx / (targetTransform.scaleX || 1);
+    const sy = wy / (targetTransform.scaleY || 1);
+    if (targetNode.type === "waveSphere") {
+      const res = sampleWaveSphereSurface(
+        targetNode.radiusXY,
+        targetNode.radiusZ,
+        {
+          lobes: targetTransform.waveLobes,
+          amplitude: targetTransform.waveAmplitude,
+          phase: targetTransform.wavePhase,
+          secondaryLobes: targetTransform.waveSecondaryLobes,
+          secondaryAmplitude: targetTransform.waveSecondaryAmplitude,
+          secondaryPhase: targetTransform.waveSecondaryPhase,
+        },
+        sx,
+        sy,
+      );
+      return { z: res.z * targetTransform.scaleZ, normal: res.normal };
+    }
+    if (targetNode.type === "sphere") {
+      const r = Math.max(0.001, targetNode.radius);
+      const r2 = sx * sx + sy * sy;
+      const z = r2 < r * r ? Math.sqrt(r * r - r2) : 0;
+      const len = Math.hypot(sx, sy, z) || 1;
+      return { z: z * targetTransform.scaleZ, normal: [sx / len, sy / len, z / len] };
+    }
+    if (targetMeshes && targetMeshes.length > 0) {
+      const hit = sampleMeshFrontZ(targetMeshes, sx, sy);
+      if (hit) return { z: hit.z * targetTransform.scaleZ, normal: hit.normal };
+    }
+    return { z: 0, normal: [0, 0, 1] };
+  };
+
+  for (let i = 0; i < vCount; i++) {
+    const i3 = i * 3;
+    const vx = positions[i3]!;
+    const vy = positions[i3 + 1]!;
+    const vz = positions[i3 + 2]!;
+    const surf = sampleSurface(vx + ox, vy + oy);
+    const [snx, sny, snz] = surf.normal;
+    const lift = vz + conformOffset;
+    positions[i3] = vx + snx * lift;
+    positions[i3 + 1] = vy + sny * lift;
+    positions[i3 + 2] = surf.z + snz * lift;
+
+    // Blend/align vertex normal with curved surface normal
+    const lnx = normals[i3]!;
+    const lny = normals[i3 + 1]!;
+    const lnz = normals[i3 + 2]!;
+    if (Math.abs(lnz) > 0.85) {
+      const sign = lnz >= 0 ? 1 : -1;
+      normals[i3] = snx * sign;
+      normals[i3 + 1] = sny * sign;
+      normals[i3 + 2] = snz * sign;
+    } else {
+      const bx = lnx + snx * 0.25;
+      const by = lny + sny * 0.25;
+      const bz = lnz + snz * 0.25;
+      const bl = Math.hypot(bx, by, bz) || 1;
+      normals[i3] = bx / bl;
+      normals[i3 + 1] = by / bl;
+      normals[i3 + 2] = bz / bl;
+    }
+  }
+  return { positions, normals, uvs: [...mesh.uvs], indices: [...mesh.indices], materialSlot: mesh.materialSlot };
+}
+
+/** Evaluates a node's dynamic/static local indexed meshes for a given pose (supports waveSphere, extrude.d morph, mesh/lathe morphTargets, conformTo). */
+export function evaluateScene3DNodeMeshes(
+  scene: Scene3D,
+  node: Scene3DNode,
+  pose: Scene3DEvaluatedPose,
+): Scene3DIndexedMesh[] {
+  const t = pose.nodes[node.name] ?? node.base;
+  let meshes: Scene3DIndexedMesh[] = [];
+
+  if (node.type === "waveSphere") {
+    meshes = [
+      evaluateWaveSphereMesh(
+        node.radiusXY,
+        node.radiusZ,
+        {
+          lobes: t.waveLobes,
+          amplitude: t.waveAmplitude,
+          phase: t.wavePhase,
+          secondaryLobes: t.waveSecondaryLobes,
+          secondaryAmplitude: t.waveSecondaryAmplitude,
+          secondaryPhase: t.waveSecondaryPhase,
+        },
+        node.segments,
+        node.latSegments,
+        node.flatShading,
+      ),
+    ];
+  } else if (node.type === "sphere") {
+    meshes = [
+      evaluateWaveSphereMesh(
+        node.radius,
+        node.radius,
+        { lobes: 0, amplitude: 0, phase: 0, secondaryLobes: 0, secondaryAmplitude: 0, secondaryPhase: 0 },
+        node.segments,
+        Math.max(6, Math.round(node.segments * 0.67)),
+        node.flatShading,
+      ),
+    ];
+  } else if (node.type === "plane") {
+    meshes = [
+      node.conformTo
+        ? evaluateSubdividedPlaneMesh(node.width, node.height, node.cols, node.rows)
+        : evaluateSubdividedPlaneMesh(node.width, node.height, 1, 1),
+    ];
+  } else if (node.type === "box" || node.type === "roundedBoard") {
+    const hw = node.width * 0.5, hh = node.height * 0.5, hd = node.depth * 0.5;
+    meshes = [
+      evaluateCustomMesh(
+        [
+          [-hw, -hh, hd], [hw, -hh, hd], [hw, hh, hd], [-hw, hh, hd],
+          [-hw, -hh, -hd], [hw, -hh, -hd], [hw, hh, -hd], [-hw, hh, -hd],
+        ],
+        [
+          [0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7],
+          [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0],
+        ],
+        true,
+      ),
+    ];
+  } else if (node.type === "cylinder") {
+    const r = node.radius, hh = node.height * 0.5;
+    meshes = [evaluateLatheMesh([[0, -hh], [r, -hh], [r, hh], [0, hh]], node.segments, node.flatShading)];
+  } else if (node.type === "torus") {
+    meshes = [evaluateTorusMesh(node.radius, node.tubeRadius, node.segments, node.tubeSegments, node.flatShading)];
+  } else if (node.type === "lathe") {
+    const m = evaluateMorphedLatheMesh(node.profile, node.morphTargets, t.morphWeights, node.segments, node.flatShading);
+    if (m.indices.length > 0) meshes = [m];
+  } else if (node.type === "extrude") {
+    let shapes = node.shapes;
+    if (typeof t.d === "string" && t.d.trim().length > 0 && t.d !== node.d) {
+      const contours = parseSvgPathContours(t.d, node.curveSegments);
+      shapes = classifyExtrudeContours(contours);
+    } else if (shapes.length === 0 && node.points.length >= 3) {
+      shapes = [{ outer: node.points, holes: node.holes }];
+    }
+    if (shapes.length > 0) {
+      meshes = evaluateExtrudeShapes(
+        shapes,
+        node.depth,
+        node.chamferRadius,
+        node.flatShading,
+        node.bevelSegments,
+        node.center,
+        node.flipY,
+      ).filter((m) => m.indices.length > 0);
+    }
+  } else if (node.type === "tube") {
+    const m = evaluateTubeMesh(node.path, node.tubeRadius, node.segments, node.tubeSegments, node.closed, node.flatShading);
+    if (m.indices.length > 0) meshes = [m];
+  } else if (node.type === "mesh") {
+    const m = evaluateMorphedCustomMesh(node.vertices, node.faces, node.morphTargets, t.morphWeights, node.flatShading);
+    if (m.indices.length > 0) meshes = [m];
+  } else if (node.type === "peelingSheet") {
+    const isActivePeel = pose.peel?.active && pose.peel.sheetNode === node.name;
+    const progress = isActivePeel ? pose.peel!.progress : t.peel;
+    const forward = isActivePeel ? pose.peel!.forward : (t.peelForward ?? true);
+    const data = evaluatePeelingSheetMesh(
+      {
+        width: node.width,
+        height: node.height,
+        outerRadius: node.outerRadius,
+        cols: node.cols,
+        rows: node.rows,
+        maxAngle: node.maxAngle,
+        curlBoost: node.curlBoost,
+        arch: t.arch,
+        curl: t.curl,
+        cornerCurl: t.cornerCurl,
+      },
+      progress,
+      forward,
+    );
+    meshes = [
+      { positions: data.positions, normals: data.normals, uvs: data.uvs, indices: data.frontIndices, materialSlot: 0 },
+      { positions: data.positions, normals: data.normals, uvs: data.uvs, indices: data.backIndices, materialSlot: 1 },
+    ];
+  }
+
+  if (node.conformTo && meshes.length > 0) {
+    const targetNode = scene.nodeMap[node.conformTo];
+    if (targetNode && targetNode.name !== node.name) {
+      const targetTransform = pose.nodes[targetNode.name] ?? targetNode.base;
+      const targetMeshes =
+        targetNode.type !== "waveSphere" && targetNode.type !== "sphere"
+          ? evaluateScene3DNodeMeshes(scene, targetNode, pose)
+          : undefined;
+      meshes = meshes.map((m) =>
+        evaluateConformedMesh(m, [t.translateX - targetTransform.translateX, t.translateY - targetTransform.translateY], targetNode, targetTransform, node.conformOffset, targetMeshes),
+      );
+    }
+  }
+
+  return meshes;
+}
+
+function rayTriangleIntersect(
+  orig: Vec3,
+  dir: Vec3,
+  v0: Vec3,
+  v1: Vec3,
+  v2: Vec3,
+): { t: number; normal: Vec3 } | null {
+  const e1x = v1[0] - v0[0], e1y = v1[1] - v0[1], e1z = v1[2] - v0[2];
+  const e2x = v2[0] - v0[0], e2y = v2[1] - v0[1], e2z = v2[2] - v0[2];
+  const hx = dir[1] * e2z - dir[2] * e2y;
+  const hy = dir[2] * e2x - dir[0] * e2z;
+  const hz = dir[0] * e2y - dir[1] * e2x;
+  const a = e1x * hx + e1y * hy + e1z * hz;
+  if (Math.abs(a) < 1e-8) return null;
+  const f = 1 / a;
+  const sx = orig[0] - v0[0], sy = orig[1] - v0[1], sz = orig[2] - v0[2];
+  const u = f * (sx * hx + sy * hy + sz * hz);
+  if (u < 0 || u > 1) return null;
+  const qx = sy * e1z - sz * e1y;
+  const qy = sz * e1x - sx * e1z;
+  const qz = sx * e1y - sy * e1x;
+  const v = f * (dir[0] * qx + dir[1] * qy + dir[2] * qz);
+  if (v < 0 || u + v > 1) return null;
+  const t = f * (e2x * qx + e2y * qy + e2z * qz);
+  if (t <= 1e-5) return null;
+  let nx = e1y * e2z - e1z * e2y;
+  let ny = e1z * e2x - e1x * e2z;
+  let nz = e1x * e2y - e1y * e2x;
+  const len = Math.hypot(nx, ny, nz) || 1;
+  return { t, normal: [nx / len, ny / len, nz / len] };
+}
+
+/**
+ * Casts a camera ray through normalized viewport coordinates `(normalizedX, normalizedY)` (`[0, 1]`, top-left origin)
+ * against all visible 3D nodes in `scene` at `pose`, returning the strictly closest hit node and its ancestor chain.
+ */
+export function raycastScene3D(
+  scene: Scene3D,
+  pose: Scene3DEvaluatedPose,
+  normalizedX: number,
+  normalizedY: number,
+  aspect = 1,
+): Scene3DRaycastHit | null {
+  const cam = pose.cameraPosition;
+  const look = pose.cameraLookAt;
+  const fovRad = (pose.cameraFov * Math.PI) / 180;
+  const tanHalf = Math.tan(fovRad * 0.5);
+
+  // Camera basis (right, up, forward = -Z)
+  let fx = look[0] - cam[0], fy = look[1] - cam[1], fz = look[2] - cam[2];
+  let len = Math.hypot(fx, fy, fz) || 1;
+  fx /= len; fy /= len; fz /= len;
+  // right = normalize(forward × worldUp(0,1,0))
+  let rx = -fz, ry = 0, rz = fx;
+  len = Math.hypot(rx, ry, rz);
+  if (len < 1e-6) { rx = 1; ry = 0; rz = 0; } else { rx /= len; ry /= len; rz /= len; }
+  // up = right × forward
+  const ux = ry * fz - rz * fy;
+  const uy = rz * fx - rx * fz;
+  const uz = rx * fy - ry * fx;
+
+  const ndcX = normalizedX * 2 - 1;
+  const ndcY = 1 - normalizedY * 2;
+  const dx0 = fx + rx * (ndcX * aspect * tanHalf) + ux * (ndcY * tanHalf);
+  const dy0 = fy + ry * (ndcX * aspect * tanHalf) + uy * (ndcY * tanHalf);
+  const dz0 = fz + rz * (ndcX * aspect * tanHalf) + uz * (ndcY * tanHalf);
+  const dLen = Math.hypot(dx0, dy0, dz0) || 1;
+  const rayOrig: Vec3 = [cam[0], cam[1], cam[2]];
+  const rayDir: Vec3 = [dx0 / dLen, dy0 / dLen, dz0 / dLen];
+
+  const identity = new Float64Array(16);
+  identity[0] = identity[5] = identity[10] = identity[15] = 1;
+
+  let bestHit: Scene3DRaycastHit | null = null;
+
+  const walk = (node: Scene3DNode, parentMat: Float64Array, chain: string[]) => {
+    const t = pose.nodes[node.name] ?? node.base;
+    if (!t.visible) return;
+    const world = mulMat4(parentMat, trsMat4(t));
+    const nextChain = [node.name, ...chain];
+
+    if (node.type !== "group" && node.type !== "sparkle") {
+      const meshes = evaluateScene3DNodeMeshes(scene, node, pose);
+      for (const m of meshes) {
+        const pos = m.positions;
+        const idx = m.indices;
+        const vCount = Math.floor(pos.length / 3);
+        if (vCount === 0 || idx.length < 3) continue;
+
+        // World-space bounding sphere quick rejection
+        let cx = 0, cy = 0, cz = 0;
+        const worldPts: Vec3[] = new Array(vCount);
+        for (let i = 0; i < vCount; i++) {
+          const p = xformPoint(world, pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!);
+          worldPts[i] = p;
+          cx += p[0]; cy += p[1]; cz += p[2];
+        }
+        cx /= vCount; cy /= vCount; cz /= vCount;
+        let maxR2 = 0;
+        for (let i = 0; i < vCount; i++) {
+          const p = worldPts[i]!;
+          const d2 = (p[0] - cx) ** 2 + (p[1] - cy) ** 2 + (p[2] - cz) ** 2;
+          if (d2 > maxR2) maxR2 = d2;
+        }
+        const ocx = cx - rayOrig[0], ocy = cy - rayOrig[1], ocz = cz - rayOrig[2];
+        const proj = ocx * rayDir[0] + ocy * rayDir[1] + ocz * rayDir[2];
+        const perpSq = ocx * ocx + ocy * ocy + ocz * ocz - proj * proj;
+        if (perpSq > maxR2 + 1e-4) continue;
+        if (bestHit && proj - Math.sqrt(maxR2) > bestHit.distance) continue;
+
+        for (let k = 0; k + 2 < idx.length; k += 3) {
+          const v0 = worldPts[idx[k]!];
+          const v1 = worldPts[idx[k + 1]!];
+          const v2 = worldPts[idx[k + 2]!];
+          if (!v0 || !v1 || !v2) continue;
+          const hit = rayTriangleIntersect(rayOrig, rayDir, v0, v1, v2);
+          if (hit && (!bestHit || hit.t < bestHit.distance)) {
+            bestHit = {
+              node: node.name,
+              ancestors: nextChain,
+              distance: hit.t,
+              point: [
+                rayOrig[0] + rayDir[0] * hit.t,
+                rayOrig[1] + rayDir[1] * hit.t,
+                rayOrig[2] + rayDir[2] * hit.t,
+              ],
+              normal: hit.normal,
+            };
+          }
+        }
+      }
+    }
+
+    for (const child of node.children) walk(child, world, nextChain);
+  };
+
+  for (const root of scene.nodes) walk(root, identity, []);
+  return bestHit;
+}
+
 // MARK: - Spatial & Lighting Diagnostics (for Agent Reasoning & Verification)
 
 export interface Scene3DBounds {
@@ -2398,7 +4555,7 @@ function mulMat4(a: Float64Array, b: Float64Array): Float64Array {
   return out;
 }
 
-function trsMat4(t: Scene3DNodeTransform): Float64Array {
+function trsMat4(t: Pick<Scene3DNodeTransform, "translateX" | "translateY" | "translateZ" | "rotateX" | "rotateY" | "rotateZ" | "scaleX" | "scaleY" | "scaleZ">): Float64Array {
   const cx = Math.cos(t.rotateX), sx = Math.sin(t.rotateX);
   const cy = Math.cos(t.rotateY), sy = Math.sin(t.rotateY);
   const cz = Math.cos(t.rotateZ), sz = Math.sin(t.rotateZ);
@@ -2476,7 +4633,6 @@ export function analyzeScene3DPose(scene: Scene3D, pose: Scene3DEvaluatedPose): 
         translateX: 0, translateY: 0, translateZ: 0,
         rotateX: light.rotation[0], rotateY: light.rotation[1], rotateZ: light.rotation[2],
         scaleX: 1, scaleY: 1, scaleZ: 1,
-        peel: 0, arch: 0, curl: 0, cornerCurl: 0, visible: true,
       });
       // Light travels along -Z in local space, so L (surface -> light) is +localZ = (rot[8], rot[9], rot[10])
       const lx = rot[8]!, ly = rot[9]!, lz = rot[10]!;
@@ -2554,14 +4710,17 @@ export function analyzeScene3DPose(scene: Scene3D, pose: Scene3DEvaluatedPose): 
           }
         }
         illuminationSamples.push(evalIrradiance(origin, xformNormal(world, 0, 1, 0)));
-      } else if (node.type === "sphere") {
+      } else if (node.type === "sphere" || node.type === "waveSphere") {
         const lon = Math.max(8, Math.round(node.segments || 48));
-        const lat = Math.max(6, Math.round(lon * 0.67));
+        const lat = Math.max(6, Math.round(node.type === "waveSphere" ? node.latSegments : lon * 0.67));
         triangles = lat * lon * 2;
-        const r = node.radius;
-        for (const sx of [-r, r]) {
-          for (const sy of [-r, r]) {
-            for (const sz of [-r, r]) pts.push(xformPoint(world, sx, sy, sz));
+        const rxy = node.type === "waveSphere"
+          ? node.radiusXY + Math.abs(t.waveAmplitude) + Math.abs(t.waveSecondaryAmplitude)
+          : node.radius;
+        const rz = node.type === "waveSphere" ? node.radiusZ : node.radius;
+        for (const sx of [-rxy, rxy]) {
+          for (const sy of [-rxy, rxy]) {
+            for (const sz of [-rz, rz]) pts.push(xformPoint(world, sx, sy, sz));
           }
         }
         illuminationSamples.push(evalIrradiance(origin, xformNormal(world, 0, 0, 1)));
@@ -2586,7 +4745,15 @@ export function analyzeScene3DPose(scene: Scene3D, pose: Scene3DEvaluatedPose): 
           node.type === "lathe"
             ? [evaluateLatheMesh(node.profile, node.segments, node.flatShading)]
             : node.type === "extrude"
-              ? evaluateExtrudeMesh(node.points, node.depth, node.chamferRadius, node.flatShading)
+              ? evaluateExtrudeShapes(
+                  node.shapes.length > 0 ? node.shapes : [{ outer: node.points, holes: node.holes }],
+                  node.depth,
+                  node.chamferRadius,
+                  node.flatShading,
+                  node.bevelSegments,
+                  node.center,
+                  node.flipY,
+                )
               : node.type === "tube"
                 ? [evaluateTubeMesh(node.path, node.tubeRadius, node.segments, node.tubeSegments, node.closed, node.flatShading)]
                 : [evaluateCustomMesh(node.vertices, node.faces, node.flatShading)];

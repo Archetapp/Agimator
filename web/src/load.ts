@@ -150,9 +150,27 @@ class Checker {
       this.fail(path, "Must be an object");
       return;
     }
-    this.allowOnly(raw, ["duration", "tracks", "cues", "doc"], path);
+    this.allowOnly(raw, ["duration", "tracks", "cues", "params", "doc"], path);
     this.docField(raw, path);
     if (!isNumberOrString(raw.duration)) this.fail(`${path}.duration`, "Needs a duration in frames");
+    if (raw.params !== undefined) {
+      if (!isObject(raw.params)) this.fail(`${path}.params`, "Must be an object");
+      else {
+        for (const [name, param] of Object.entries(raw.params)) {
+          const pPath = `${path}.params.${name}`;
+          if (!IDENTIFIER.test(name) || RESERVED_NAMES.has(name)) this.fail(pPath, `"${name}" can't be a param name`);
+          if (!isObject(param) || typeof param.default !== "number") {
+            this.fail(pPath, 'Needs a numeric "default"');
+            continue;
+          }
+          this.allowOnly(param, ["default", "min", "max", "doc"], pPath);
+          this.docField(param, pPath);
+          for (const bound of ["min", "max"] as const) {
+            if (param[bound] !== undefined && typeof param[bound] !== "number") this.fail(`${pPath}.${bound}`, "Must be a number");
+          }
+        }
+      }
+    }
     if (raw.tracks !== undefined && !Array.isArray(raw.tracks)) this.fail(`${path}.tracks`, "Must be a list");
     if (raw.cues !== undefined && !Array.isArray(raw.cues)) this.fail(`${path}.cues`, "Must be a list");
     (Array.isArray(raw.tracks) ? raw.tracks : []).forEach((track: unknown, index: number) => this.track(track, `${path}.tracks[${index}]`));
@@ -277,7 +295,27 @@ export function checkDocument(json: unknown): { doc?: Document; issues: Issue[] 
     ...(isComponent ? { component: json.component as RawComponent } : {}),
     ...(isScene3D ? { scene3d: json.scene3d as RawScene3D } : {}),
   };
-  for (const name of Object.keys(doc.timelines)) checker.issues.push(...tryPrepareTimeline(doc, name).issues);
+  for (const name of Object.keys(doc.timelines)) {
+    const extraParams: Record<string, number> = {};
+    if (doc.scene3d) {
+      for (const act of Object.values(doc.scene3d.actions ?? {})) {
+        if (act.timeline === name && act.params) {
+          for (const [pk, pv] of Object.entries(act.params)) {
+            if (typeof pv === "number") extraParams[pk] = pv;
+            else extraParams[pk] = 0;
+          }
+        }
+      }
+      for (const tap of doc.scene3d.interaction?.tap ?? []) {
+        if (tap.action && doc.scene3d.actions?.[tap.action]?.timeline === name && tap.params) {
+          for (const [pk, pv] of Object.entries(tap.params)) {
+            if (!(pk in extraParams)) extraParams[pk] = typeof pv === "number" ? pv : 0;
+          }
+        }
+      }
+    }
+    checker.issues.push(...tryPrepareTimeline(doc, name, Object.keys(extraParams).length > 0 ? { params: extraParams } : {}).issues);
+  }
   return checker.issues.length > 0 ? { issues: checker.issues } : { doc, issues: [] };
 }
 

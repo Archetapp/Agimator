@@ -53,27 +53,45 @@ A map of `name -> material`:
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `color` | color ref | `#FFFFFF` | Base/fallback albedo (`#RRGGBB`, `#RRGGBBAA`, `token:...`, or `slot:<name>`) |
-| `texture` | string | none | Optional texture binding: `slot:<name>` (host-supplied image/bitmap), `component:<name>` (a BrainblastAnimator `component` document rendered to a texture), or built-in procedural textures (`procedural:pageEdges`, `procedural:linenCloth`, `procedural:paperGrain`, `procedural:brushedMetal`) |
+| `color` | color ref | `#FFFFFF` | Base/fallback albedo (`#RRGGBB`, `#RRGGBBAA`, `token:...`, or `slot:<name>`, with optional HSB/alpha modifiers `saturation(x)`, `brightness(x)`, `alpha(x)`) |
+| `texture` | string | none | Optional texture binding: `slot:<name>` (host-supplied image/bitmap), `component:<name>` (a BrainblastAnimator `component` document rendered to a texture), or built-in procedural textures (`procedural:pageEdges`, `procedural:linenCloth`, `procedural:paperGrain`, `procedural:brushedMetal`, `procedural:radialMetal`, `procedural:knurledEdge`, `procedural:holoFoil`, `procedural:starfield`) |
+| `componentSync` | object | none | Live sync options for `component:<name>` textures: `{ syncState?: boolean \| Record<string, string>, syncProps?: boolean \| Record<string, string>, syncPointer?: boolean, syncTimeline?: boolean \| Record<string, string>, resolution?: number }` |
 | `roughness` | scalar/expr | `0.5` | PBR roughness in `[0, 1]` |
 | `metalness` | scalar/expr | `0.0` | PBR metalness in `[0, 1]` |
+| `emissive` | color ref | `#000000` | Optional self-illumination color |
+| `emissiveIntensity` | scalar/expr | `0.0` (or `1.0` when `emissive` is set) | Emissive strength |
+| `opacity` | scalar/expr | `1.0` | Surface opacity in `[0, 1]` (`< 1` renders in translucent pass) |
+| `clearcoat` | scalar/expr | `0.0` | Glossy clearcoat lacquer strength in `[0, 1]` |
+| `iridescence` | scalar/expr | `0.0` | View-angle thin-film iridescence sheen in `[0, 1]` |
+| `transmission` | scalar/expr | `0.0` | Physically-based optical transmission in `[0, 1]` (`> 0` refracts opaque scene nodes and any `scene3d.backdrop` through the mesh) |
+| `ior` | scalar/expr | `1.5` | Index of refraction in `[1.0, 2.5]` (`1.5` glass, `2.0` crystal/flint glass, `2.4` diamond) |
+| `thickness` | scalar/expr | `0.5` | Optical volume thickness (scene units) controlling refraction displacement and Beer–Lambert absorption |
+| `dispersion` | scalar/expr | `0.0` | Spectral chromatic dispersion strength (`>= 0`, splits R/G/B refracted rays at `ior ± (ior - 1) * 0.025 * dispersion` for prism rainbow caustics) |
+| `attenuationColor` | color ref | `#FFFFFF` | Beer–Lambert volume absorption tint for transmissive glass/crystal |
+| `attenuationDistance` | scalar/expr | `2.5` | Attenuation distance in scene units (`> 0`) |
 | `wrap` | `"clamp" \| "repeat"` | `"clamp"` | UV wrap mode |
 | `doubleSided` | boolean | `false` | Render both faces |
 
-Color slots (`slot:<name>`) and texture slots (`slot:<name>`) allow a host app to skin a single `.bba.json` scene dynamically (for example per-book cover artwork, spine title, page spreads, and cloth color) while keeping all 3D geometry, materials, lighting, and motion inside the `.bba.json` file.
+Optional top-level `scene3d.backdrop` (`slot:<name>`, `component:<name>`, or `procedural:starfield`) provides a background texture sampled **only during the optical transmission pass** (keeping the main canvas alpha-transparent so transmissive glass can refract a live host 2D canvas or constellation behind it).
+
+Color slots (`slot:<name>`) and texture slots (`slot:<name>`) allow a host app to skin a single `.bba.json` scene dynamically (for example per-book cover artwork, spine title, page spreads, cloth color, and live refraction backdrops) while keeping all 3D geometry, materials, lighting, and motion inside the `.bba.json` file.
 
 ## 5. Scene graph (`nodes`)
 
 `scene3d.nodes` is an ordered list of root 3D nodes. Each node has:
 
 - `name`: camelCase identifier, unique across the entire `scene3d` tree.
-- `type`: `"group" | "box" | "roundedBoard" | "plane" | "cylinder" | "sphere" | "torus" | "lathe" | "extrude" | "tube" | "sparkle" | "mesh" | "peelingSheet"`.
+- `type`: `"group" | "box" | "roundedBoard" | "plane" | "cylinder" | "sphere" | "waveSphere" | "torus" | "lathe" | "extrude" | "tube" | "sparkle" | "mesh" | "peelingSheet"`.
 - `position`: optional `[x, y, z]` (default `[0, 0, 0]`).
 - `rotation`: optional `[rx, ry, rz]` in radians (default `[0, 0, 0]`).
 - `scale`: optional `[sx, sy, sz]` (default `[1, 1, 1]`).
 - `visible`: optional boolean (default `true`).
 - `blendTrack`: optional `"x-..."` property name on the transition target that blends this node between live start pose and target state (default `"x-pose"`).
 - `liftTrack`: optional `"x-..."` property name added to this node's `position.y` during transitions.
+- `conformTo`: optional name of another node (e.g. a `waveSphere`, `sphere`, or `mesh`) whose front (`+Z`) curved surface this node conforms to (`extrude`, `plane`, `mesh`), preserving depth along the surface normal.
+- `conformOffset`: optional outward normal lift offset when `conformTo` is set (default `0.005`).
+- `tap`: optional shorthand action/event name invoked when this node is tapped directly via 3D raycasting.
+- `pressedState`: optional anticipation state entered on pointer-down when this node is hit.
 - `materials`: optional list of material names from `scene3d.materials`.
 - `children`: optional nested list of child nodes.
 
@@ -84,16 +102,36 @@ Color slots (`slot:<name>`) and texture slots (`slot:<name>`) allow a host app t
 | `group` | none | none |
 | `box` | `width`, `height`, `depth`, `chamferRadius`? | 1 or 6 (`[front, right, back, left, top, bottom]`) |
 | `roundedBoard` | `width`, `height`, `depth`, `spineRadius`, `outerRadius`, `chamferRadius`? | `[front, back, side]` (up to 5 for SceneKit chamfer caps) |
-| `plane` | `width`, `height` | `[front]` |
+| `plane` | `width`, `height`, `cols`?, `rows`? (subdivision grid for curved `conformTo` decals) | `[front]` |
 | `cylinder` | `radius`, `height`, `chamferRadius`?, `segments`? (default `72`), `flatShading`? | `[side, top, bottom]` or `[all]` |
 | `sphere` | `radius`, `segments`? (default `48`), `flatShading`? | `[all]` |
+| `waveSphere` | `radius`?, `radiusXY`?, `radiusZ`?, `segments`? (default `48`), `latSegments`?, `flatShading`?, `wave`: `{ lobes?, amplitude?, phase?, secondaryLobes?, secondaryAmplitude?, secondaryPhase? }` | `[all]` |
 | `torus` | `radius`, `tubeRadius`, `segments`? (default `64`), `tubeSegments`? (default `28`), `flatShading`? | `[all]` |
-| `lathe` | `profile` (`[[r, y], ...]`), `segments`? (default `64`), `flatShading`? | `[all]` |
-| `extrude` | `points` (`[[x, y], ...]`) or SVG path `d`, `depth`, `chamferRadius`?, `flatShading`? | `[front, back, side]` |
+| `lathe` | `profile` (`[[r, y], ...]`), `morphTargets`? (`Record<name, [[r, y], ...]>`), `morphWeights`?, `segments`? (default `64`), `flatShading`? | `[all]` |
+| `extrude` | `points` (`[[x, y], ...]`) + optional `holes` (`[[[x, y], ...], ...]`), or compound SVG path `d` (animatable/morphable across states & timelines; multi-subpath `evenodd` holes supported, including `A`/`a` arcs), `depth`, `chamferRadius`?, `bevelSegments`?, `curveSegments`?, `center`?, `flipY`?, `conformTo`?, `conformOffset`?, `flatShading`? | `[front, back, side]` |
 | `tube` | `path` (`[[x, y, z], ...]`), `tubeRadius`?, `segments`? (default `48`), `tubeSegments`? (default `20`), `closed`?, `flatShading`? | `[all]` |
 | `sparkle` | `size`?, `phase`?, `speed`? | `[colorMat]` |
-| `mesh` | `vertices` (`[[x, y, z], ...]`), `faces` (`[[i0, i1, i2, ...], ...]`), `flatShading`? (default `true`) | `[all]` |
+| `mesh` | `vertices` (`[[x, y, z], ...]`), `faces` (`[[i0, i1, i2, ...], ...]`), `morphTargets`? (`Record<name, [[x, y, z], ...]>`), `morphWeights`?, `conformTo`?, `conformOffset`?, `flatShading`? (default `true`) | `[all]` |
 | `peelingSheet` | `width`, `height`, `outerRadius`?, `cols`?, `rows`?, `maxAngle`?, `curlBoost`?, `peel`?, `arch`?, `curl`?, `cornerCurl`? | `[front, back]` |
+
+### 5.3 Procedural `waveSphere` deformation and `conformTo` projection
+
+A `waveSphere` is a Z-axis-aligned spheroid parameterized by latitude `θ = v · π` (`v ∈ [0, 1]`, `θ = 0` at `+Z`, `θ = π` at `-Z`) and XY silhouette azimuth `φ = u · 2π` (`u ∈ [0, 1]`):
+
+```
+waveOffset(φ) = amplitude * cos(lobes * φ + phase) + secondaryAmplitude * cos(secondaryLobes * φ + secondaryPhase)
+rXY(θ, φ)     = max(0.001, radiusXY + waveOffset(φ) * sin(θ)) * sin(θ)
+position(θ,φ) = (rXY * cos(φ), rXY * sin(φ), radiusZ * cos(θ))
+```
+
+All six `wave.*` channels (`wave.lobes`, `wave.amplitude`, `wave.phase`, `wave.secondaryLobes`, `wave.secondaryAmplitude`, `wave.secondaryPhase`) are animatable in `states`, `transitions`, `timelines`, `bindings`, and `constraints`.
+
+When a node (`extrude`, `plane`, `mesh`) sets `conformTo: "<targetNode>"`, every local vertex `(vx, vy, vz)` is projected along `-Z` onto the target node's `+Z` curved surface (using analytic `waveSphere`/`sphere` surface sampling or mesh raycasting), then offset along the unit outward surface normal by `vz + conformOffset`. Subdivided `plane` nodes (`cols` × `rows`) with `conformTo` and a live synced `component:` texture act as curved 2D vector decals that follow surface deformation every frame.
+
+### 5.4 Shape morphing (`extrude.d` and `morphTargets`)
+
+- **`extrude.d`**: States, transitions, action crossfades, and `timelines` (`prop: "d"`) may supply alternate SVG path strings for `extrude` nodes. Runtimes interpolate `d` via the canonical cubic Bézier path morpher (`spec/components.md` §3.9) and re-tessellate the extruded mesh dynamically.
+- **`morphTargets` / `morphWeights`**: `mesh` and `lathe` nodes may declare named `morphTargets` (matching base vertex/profile length) and animate `morph.<targetName>` weights across `states`, `transitions`, `timelines`, and `bindings`: `p_i = base_i + Σ weight_k * (target_k[i] - base_i)`.
 
 ### 5.2 Peeling and curved sheet deformation math
 
@@ -141,13 +179,19 @@ Front and back surfaces are offset along the unit vertex normal `n` by `halfThic
 
 ## 6. States, transitions, constraints, and actions
 
-### 6.1 `states` and `initialState`
+### 6.1 `states`, `initialState`, `props`, and `variants`
 
-`states` maps each state name (e.g. `"front"`, `"spine"`, `"opened"`, `"back"`) to:
-- `nodes`: map of `nodeName -> { translateX?, translateY?, translateZ?, rotateX?, rotateY?, rotateZ?, scaleX?, scaleY?, scaleZ?, peel?, arch?, curl?, cornerCurl?, visible? }` (scalars/expressions for channels, boolean for `visible`; rotations and `curl`/`cornerCurl` in radians, `deg` allowed).
+`states` maps each state name (e.g. `"front"`, `"spine"`, `"opened"`, `"back"`, `"idle"`, `"happy"`) to:
+- `nodes`: map of `nodeName -> { translateX?, translateY?, translateZ?, rotateX?, rotateY?, rotateZ?, scaleX?, scaleY?, scaleZ?, peel?, arch?, curl?, cornerCurl?, "wave.lobes"?, "wave.amplitude"?, "wave.phase"?, "wave.secondaryLobes"?, "wave.secondaryAmplitude"?, "wave.secondaryPhase"?, "morph.<name>"?, morphWeights?, d?, materials?, visible? }`.
+- `materials`: optional map of `materialName -> Partial<Material>` overriding material colors (with HSB/alpha modifiers) or PBR scalars in this state.
+- `timeline`: optional looping ambient timeline name bound to this state (overrides top-level `scene3d.idle` while in this state).
+- `speed`: optional playback speed multiplier for the state's looping `timeline` (default `1`).
+- `blendIn` / `blendOut`: optional crossfade duration in milliseconds or `"token:motion.*"` when entering/leaving the state's looping timeline.
 - `camera`: optional `{ position?: [x, y, z], lookAt?: [x, y, z], fov?: number }`.
 
-State node transforms and sheet deformation channels override the resting values for that state and interpolate smoothly during transitions via `blendTrack`. Missing channels default to the node's base value from `scene3d.nodes`.
+Orthogonal `props` (`enum`, `bool`, `number`, `string` with `default` and optional `values`) and `variants` (`propName -> propValue -> { nodes?, materials? }`) work identically to 2D components: active variant overrides apply cleanly underneath per-state overrides, controlling node visibility, transforms, `materials` assignments, and material colors/modifiers.
+
+State node transforms, wave channels, morph weights, path `d`, and sheet deformation channels override the resting values for that state and interpolate smoothly during transitions via `blendTrack`. Missing channels default to the node's base (post-variant) value.
 
 ### 6.2 `transitions`
 
@@ -179,28 +223,49 @@ Evaluated in order after pose interpolation and orbit offsets on every frame:
 
 ### 6.4 `actions`
 
-Named one-shot timelines (e.g. `turnPage`, `turnPageBack`) that animate a `peelingSheet` node and optional body rock on another node:
+Named one-shot timelines (e.g. `turnPage`, `celebrate`, `hurt`) that animate any 3D node channels (transforms, `wave.*`, `morph.*`, `d`, or `peelingSheet` peel/rock):
 
 ```json
 {
-  "timeline": "turnPage",
-  "sheetNode": "peelPage",
-  "target": "pageTurn",
-  "progressProp": "x-progress",
-  "forward": true,
-  "rockNode": "bookRoot",
-  "rockXProp": "x-bookRockX",
-  "rockYProp": "x-bookRockY",
-  "requireState": "opened"
+  "timeline": "celebrateSpin",
+  "params": { "dir": 1 },
+  "blendIn": 100,
+  "blendOut": 240,
+  "then": "resumeStateTimeline",
+  "requireState": "idle"
 }
 ```
+
+- `params`: optional map of runtime parameter values passed into the timeline (merged over document/timeline defaults and overridden by tap-rule or caller `params`).
+- `blendIn` / `blendOut`: optional pose crossfade duration (ms or `"token:motion.*"`) blending smoothly from the live pose at action start and back to the resting/state-timeline pose at action end.
+- `then`: `"resumeStateTimeline"` (smoothly resumes the current state's looping timeline), `"hold"`, or a target state name to transition to on completion.
+
+### 6.5 Reactive `bindings`
+
+Continuous hover/pointer reactive expressions with optional closed-form spring smoothing (same semantics as 2D `component.bindings`):
+
+```json
+[
+  { "when": { "hovered": true }, "target": "eyeGaze", "prop": "rotateY", "expr": "(pointerX - 0.5) * 0.45", "motion": "token:motion.fieldFocus" },
+  { "when": { "hovered": true }, "target": "blobBody", "prop": "wave.phase", "expr": "(pointerX - 0.5) * 0.8", "additive": true, "motion": "token:motion.fieldFocus" }
+]
+```
+
+- `target` (or `node`): target 3D node name.
+- `prop` (or `field`): any numeric node channel (`translateX/Y/Z`, `rotateX/Y/Z`, `scaleX/Y/Z`, `peel`, `arch`, `curl`, `cornerCurl`, `wave.*`, `morph.*`).
+- `expr`: scalar expression with `pointerX`, `pointerY` (normalized `[0, 1]`), `hovered`, `pressed`, `scene3d.let`, and active props/params in scope.
+- `when`: optional match map over `hovered`, `pressed`, `state`, and `props`.
+- `motion` (or `spring`): optional spring smoothing (`"token:motion.*"`, `"springResponse(r, d)"`, `"spring(d[, v])"`, or `{ response?, damping? }`).
+- `additive`: optional boolean overriding channel combine mode (defaults: additive for translates/rotates, multiplicative for scales, replace for wave/morph/peel).
 
 ## 7. Interaction and shared-element flight
 
 ### 7.1 `interaction`
 
 - `orbit`: `{ "target": nodeName, "yawSensitivity": number, "pitchSensitivity": number, "minPitch": scalar, "maxPitch": scalar, "maxOrbitPitch"?: scalar }`. Dragging horizontally/vertically adds orbit yaw/pitch offsets (in degrees per point, converted to radians) to `target`.
-- `tap`: ordered list of rules `{ "whenState"?: [state, ...], "minX"?: 0..1, "maxX"?: 0..1, "transitionTo"?: state, "action"?: actionName, "emit"?: eventName }`. First matching rule runs.
+- `tap`: ordered list of rules `{ "whenState"?: [state, ...], "node"?: nodeName, "minX"?: 0..1, "maxX"?: 0..1, "minY"?: 0..1, "maxY"?: 0..1, "pressedState"?: state, "transitionTo"?: state, "action"?: actionName, "params"?: Record<string, scalar>, "emit"?: eventName }`. Closest-hit 3D raycasting resolves `node` exclusively; first matching rule runs.
+- `press`: optional ordered list of pointer-down anticipation rules `{ "whenState"?: [state, ...], "node"?: nodeName, "minX"?: 0..1, "maxX"?: 0..1, "minY"?: 0..1, "maxY"?: 0..1, "state": state }` (or declare `pressedState` directly on `tap` rules or nodes).
+- `hover`: optional `{ "state"?: state }` transitioning to a hover state on pointer enter and returning on pointer leave (continuous hover `bindings` work independently without requiring a hover state).
 
 ### 7.2 `flight`
 

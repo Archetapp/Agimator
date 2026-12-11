@@ -1177,3 +1177,258 @@ export function createBookTextures(): {
     rightPage,
   };
 }
+
+/**
+ * Explore Showcase 3D Scene: Dispersive Prism Glass Mark
+ * Compound SVG extrude with cutout hole, smooth curved bevels, physically-based
+ * optical transmission + chromatic dispersion (ior 2.0, dispersion 24),
+ * procedural starfield transmission backdrop, parallaxing constellation orbs,
+ * drag orbit, spring states, and tap spin.
+ */
+export const PRISM_GLASS_MARK_RAW = {
+  agim: 0,
+  name: "prismGlassMark",
+  doc: "Beveled optical glass mark extruded from a compound SVG with circular cutout, physically-based transmission, chromatic prism dispersion, live starfield refraction backdrop, and interactive orbit.",
+  fps: 60,
+  targets: {
+    transition: { doc: "Spring pose blend between resting, profile, and showcase angles" },
+    markGroup: { doc: "One-shot spin and float target" },
+  },
+  scene3d: {
+    environment: "dramaticDark",
+    backdrop: "procedural:starfield",
+    camera: { fov: 28, near: 0.1, far: 40, position: [0, 0, 5.4], lookAt: [0, 0, 0] },
+    lights: [
+      { type: "ambient", intensity: 280, color: "#dce8ff" },
+      { type: "directional", intensity: 1450, color: "#ffffff", rotation: ["-28deg", "24deg", 0] },
+      { type: "directional", intensity: 780, color: "#b8d4ff", rotation: ["20deg", "-140deg", 0] },
+    ],
+    materials: {
+      prismGlass: {
+        color: "#ffffff",
+        roughness: 0.02,
+        metalness: 0,
+        clearcoat: 1,
+        iridescence: 0.22,
+        transmission: 1,
+        ior: 2.0,
+        thickness: 1.4,
+        dispersion: 24,
+        attenuationColor: "#f2f6ff",
+        attenuationDistance: 3.0,
+        opacity: 0.9,
+      },
+      orbitWire: {
+        color: "#8da2c7",
+        roughness: 0.65,
+        metalness: 0.2,
+        opacity: 0.28,
+      },
+      starCore: {
+        color: "#ffffff",
+        emissive: "#e6f0ff",
+        emissiveIntensity: 1.25,
+        roughness: 0.2,
+      },
+      starWarm: {
+        color: "#fff5e4",
+        emissive: "#ffe4be",
+        emissiveIntensity: 1.15,
+        roughness: 0.2,
+      },
+      sparkleTint: {
+        color: "#ffffff",
+        emissive: "#dce8ff",
+        emissiveIntensity: 1.0,
+      },
+    },
+    nodes: [
+      {
+        name: "markGroup",
+        type: "group",
+        rotation: ["6deg", "-12deg", "2deg"],
+        blendTrack: "x-pose",
+        children: [
+          {
+            name: "glassMark",
+            type: "extrude",
+            d: "M466.344 0C536.588 0 593.528 56.9427 593.528 127.185C593.528 197.427 536.588 254.369 466.344 254.369L592.498 380.525C608.523 396.549 597.174 423.949 574.514 423.949H211.974C94.9043 423.949 0 329.044 0 211.974C0 94.9043 94.9043 0 211.974 0H466.344ZM211.974 84.7898C141.732 84.7898 84.7897 141.732 84.7897 211.974C84.7897 282.216 141.732 339.159 211.974 339.159C282.216 339.159 339.159 282.216 339.159 211.974C339.159 141.732 282.216 84.7898 211.974 84.7898Z",
+            depth: 128,
+            chamferRadius: 26,
+            bevelSegments: 10,
+            curveSegments: 28,
+            center: true,
+            flipY: true,
+            scale: [0.00255, 0.00255, 0.00255],
+            materials: ["prismGlass", "prismGlass", "prismGlass"],
+          },
+          {
+            name: "constellationField",
+            type: "group",
+            position: [0, 0, -0.78],
+            children: [
+              {
+                name: "ringInner",
+                type: "torus",
+                radius: 0.92,
+                tubeRadius: 0.0045,
+                segments: 72,
+                tubeSegments: 10,
+                materials: ["orbitWire"],
+              },
+              {
+                name: "ringOuter",
+                type: "torus",
+                radius: 1.48,
+                tubeRadius: 0.004,
+                segments: 84,
+                tubeSegments: 10,
+                materials: ["orbitWire"],
+              },
+              { name: "nodeA", type: "sphere", position: [0.42, 0.28, 0.06], radius: 0.048, segments: 18, materials: ["starCore"] },
+              { name: "nodeB", type: "sphere", position: [0.68, 0.14, -0.04], radius: 0.036, segments: 16, materials: ["starWarm"] },
+              { name: "nodeC", type: "sphere", position: [0.18, 0.44, 0.02], radius: 0.032, segments: 16, materials: ["starCore"] },
+              { name: "nodeD", type: "sphere", position: [-0.34, 0.08, 0.05], radius: 0.042, segments: 18, materials: ["starCore"] },
+              { name: "nodeE", type: "sphere", position: [-0.14, -0.24, -0.02], radius: 0.034, segments: 16, materials: ["starWarm"] },
+              { name: "nodeF", type: "sphere", position: [0.46, -0.28, 0.04], radius: 0.044, segments: 18, materials: ["starCore"] },
+              { name: "nodeG", type: "sphere", position: [0.76, -0.44, -0.05], radius: 0.03, segments: 16, materials: ["starCore"] },
+              { name: "nodeH", type: "sphere", position: [-0.78, 0.46, -0.04], radius: 0.038, segments: 16, materials: ["starWarm"] },
+              { name: "nodeI", type: "sphere", position: [-0.94, -0.34, -0.06], radius: 0.034, segments: 16, materials: ["starCore"] },
+              { name: "nodeJ", type: "sphere", position: [1.08, 0.42, -0.08], radius: 0.04, segments: 16, materials: ["starCore"] },
+              { name: "nodeK", type: "sphere", position: [0.06, -0.58, 0.02], radius: 0.03, segments: 16, materials: ["starWarm"] },
+              { name: "nodeL", type: "sphere", position: [-0.52, -0.46, 0.04], radius: 0.038, segments: 16, materials: ["starCore"] },
+            ],
+          },
+          {
+            name: "glintTop",
+            type: "sparkle",
+            position: [0.64, 0.44, 0.24],
+            size: 0.22,
+            phase: 0.4,
+            speed: 1.2,
+            materials: ["sparkleTint"],
+          },
+          {
+            name: "glintBottom",
+            type: "sparkle",
+            position: [-0.72, -0.36, 0.22],
+            size: 0.18,
+            phase: 2.3,
+            speed: 1.0,
+            materials: ["sparkleTint"],
+          },
+        ],
+      },
+    ],
+    initialState: "resting",
+    states: {
+      resting: {
+        nodes: {
+          markGroup: { rotateX: "6deg", rotateY: "-12deg", rotateZ: "2deg", scaleX: 1, scaleY: 1, scaleZ: 1 },
+        },
+      },
+      profile: {
+        nodes: {
+          markGroup: { rotateX: "14deg", rotateY: "-44deg", rotateZ: "-4deg", scaleX: 1.04, scaleY: 1.04, scaleZ: 1.04 },
+        },
+      },
+      showcase: {
+        nodes: {
+          markGroup: { rotateX: "-10deg", rotateY: "32deg", rotateZ: "6deg", scaleX: 1.08, scaleY: 1.08, scaleZ: 1.08 },
+        },
+      },
+    },
+    transitions: [
+      { from: "*", to: "*", timeline: "poseSpring", target: "transition" },
+    ],
+    actions: {
+      spin: { timeline: "tapSpin" },
+    },
+    idle: {
+      timeline: "ambientFloat",
+      speed: 1,
+    },
+    interaction: {
+      orbit: {
+        target: "markGroup",
+        yawSensitivity: 0.55,
+        pitchSensitivity: 0.4,
+        minPitch: "-42deg",
+        maxPitch: "42deg",
+        maxOrbitPitch: "42deg",
+      },
+      tap: [
+        { whenState: ["resting", "profile", "showcase"], action: "spin", emit: "prismGlass.spun" },
+      ],
+    },
+  },
+  timelines: {
+    poseSpring: {
+      duration: 54,
+      tracks: [
+        {
+          target: "transition",
+          prop: "x-pose",
+          keys: [
+            [0, 0, "springResponse(0.55, 0.74)"],
+            [54, 1],
+          ],
+        },
+      ],
+    },
+    tapSpin: {
+      duration: 48,
+      tracks: [
+        {
+          target: "markGroup",
+          prop: "rotateY",
+          keys: [
+            [0, 0, "cubic(0.18, 0.9, 0.28, 1)"],
+            [48, "360deg"],
+          ],
+        },
+        {
+          target: "markGroup",
+          prop: "translateY",
+          keys: [
+            [0, 0, "easeOut"],
+            [16, 0.16, "springResponse(0.45, 0.68)"],
+            [48, 0],
+          ],
+        },
+      ],
+    },
+    ambientFloat: {
+      duration: 240,
+      tracks: [
+        {
+          target: "markGroup",
+          prop: "rotateY",
+          keys: [
+            [0, "-6deg", "easeInOut"],
+            [120, "8deg", "easeInOut"],
+            [240, "-6deg"],
+          ],
+        },
+        {
+          target: "markGroup",
+          prop: "rotateX",
+          keys: [
+            [0, "-3deg", "easeInOut"],
+            [120, "4deg", "easeInOut"],
+            [240, "-3deg"],
+          ],
+        },
+        {
+          target: "markGroup",
+          prop: "rotateZ",
+          keys: [
+            [0, "3deg", "easeInOut"],
+            [120, "-3deg", "easeInOut"],
+            [240, "3deg"],
+          ],
+        },
+      ],
+    },
+  },
+} as const;

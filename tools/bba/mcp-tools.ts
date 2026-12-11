@@ -123,7 +123,10 @@ const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Reference)
   - "procedural:radialMetal" — concentric spin-brushed metal rings + sunburst sheen (ideal for coin faces & discs; tints with color)
   - "procedural:knurledEdge" — fine reeded/milled grooves (ideal for coin edges; tints with color)
   - "procedural:holoFoil" — micro-prism foil grain (pair with iridescence: 0.7 for holographic cards/badges!)
-- PBR properties: roughness (0..1), metalness (0..1), emissive + emissiveIntensity (inner glow for gems/cores/screens), opacity (< 1 enables depth-sorted translucent crystal/glass pass!), clearcoat (0..1 glossy lacquer coat), iridescence (0..1 view-angle rainbow foil sheen), wrap, doubleSided
+  - "procedural:starfield" — dark obsidian galaxy constellation (ideal as scene3d.backdrop for dispersive glass!)
+- PBR properties: roughness (0..1), metalness (0..1), emissive + emissiveIntensity (inner glow for gems/cores/screens), opacity (< 1 enables depth-sorted translucent crystal/glass pass!), clearcoat (0..1 glossy lacquer coat), iridescence (0..1 view-angle rainbow foil sheen), transmission (0..1 optical glass refraction!), ior (1.0..2.5, e.g. 2.0 flint glass), thickness (volume thickness), dispersion (>= 0 chromatic prism rainbow caustics, e.g. 12..24), attenuationColor + attenuationDistance (Beer-Lambert absorption), wrap, doubleSided
+- Top-level scene3d.backdrop ("slot:<name>", "component:<name>", or "procedural:starfield") provides a transmission-only refraction backdrop while keeping the canvas alpha-transparent.
+- Extrude supports compound SVG d paths with evenodd holes, A/a arcs, holes, bevelSegments, curveSegments, center, and flipY.
 
 4. Scene3D States, Transitions, Actions, Idle & Constraints
 - states[name].nodes[nodeName]: { translateX?, translateY?, translateZ?, rotateX?, rotateY?, rotateZ?, scaleX?, scaleY?, scaleZ?, peel?, arch?, curl?, cornerCurl?, visible? }

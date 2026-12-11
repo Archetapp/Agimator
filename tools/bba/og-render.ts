@@ -7,6 +7,7 @@ import {
   componentState,
   evaluateCustomMesh,
   evaluateExtrudeMesh,
+  evaluateExtrudeShapes,
   evaluateLatheMesh,
   evaluatePeelingSheetMesh,
   evaluateScene3DState,
@@ -1008,7 +1009,15 @@ function buildNodeSubMeshes(node: Scene3DNode, pose: Scene3DEvaluatedPose): CpuS
     return m.indices.length > 0 ? [indexedToCpu(m)] : [];
   }
   if (node.type === "extrude") {
-    return evaluateExtrudeMesh(node.points, node.depth, node.chamferRadius, node.flatShading)
+    return evaluateExtrudeShapes(
+      node.shapes.length > 0 ? node.shapes : [{ outer: node.points, holes: node.holes }],
+      node.depth,
+      node.chamferRadius,
+      node.flatShading,
+      node.bevelSegments,
+      node.center,
+      node.flipY,
+    )
       .filter((m) => m.indices.length > 0)
       .map(indexedToCpu);
   }
@@ -1232,7 +1241,37 @@ function shadePbrCpu(
   }
 
   let outAlpha = clamp(baseRgba[3] * (mat?.opacity ?? 1), 0, 1);
-  if ((mat?.opacity ?? 1) < 0.99) {
+  const trans = clamp(mat?.transmission ?? 0, 0, 1);
+  if (trans > 0.001) {
+    const ior = clamp(mat?.ior ?? 1.5, 1.0, 2.5);
+    const thick = Math.max(mat?.thickness ?? 0.5, 0.05);
+    const disp = Math.max(mat?.dispersion ?? 0, 0);
+    const halfSpread = Math.min((ior - 1) * 0.025 * disp, (ior - 1) * 0.85);
+    const refractDir = (eta: number): Vec3 => {
+      const k = 1 - eta * eta * (1 - ndv * ndv);
+      if (k < 0) return R;
+      const sq = Math.sqrt(k);
+      return norm3([
+        -V[0] * eta + (eta * ndv - sq) * N[0],
+        -V[1] * eta + (eta * ndv - sq) * N[1],
+        -V[2] * eta + (eta * ndv - sq) * N[2],
+      ]);
+    };
+    const rEnv = sampleStudioEnvCpu(refractDir(1 / Math.max(1.001, ior - halfSpread)), r, envMode);
+    const gEnv = sampleStudioEnvCpu(refractDir(1 / ior), r, envMode);
+    const bEnv = sampleStudioEnvCpu(refractDir(1 / (ior + halfSpread)), r, envMode);
+    const attCol = mat?.attenuationColor ?? [1, 1, 1, 1];
+    const attDist = Math.max(mat?.attenuationDistance ?? 2.5, 0.01);
+    const attPow = thick / attDist;
+    const trR = rEnv[0] * Math.pow(Math.max(attCol[0], 0.01), attPow) * br;
+    const trG = gEnv[1] * Math.pow(Math.max(attCol[1], 0.01), attPow) * bg;
+    const trB = bEnv[2] * Math.pow(Math.max(attCol[2], 0.01), attPow) * bb;
+    const rim = Math.pow(clamp(1 - ndv, 0, 1), 2.2);
+    lit[0] = lit[0] * (1 - trans) + trR * (1 - fEnv[0]) * trans + envSpec[0] * fEnv[0] * trans + 0.88 * rim * 0.22;
+    lit[1] = lit[1] * (1 - trans) + trG * (1 - fEnv[1]) * trans + envSpec[1] * fEnv[1] * trans + 0.93 * rim * 0.22;
+    lit[2] = lit[2] * (1 - trans) + trB * (1 - fEnv[2]) * trans + envSpec[2] * fEnv[2] * trans + 1.00 * rim * 0.22;
+    outAlpha = clamp(outAlpha + rim * 0.25, 0.12, 1);
+  } else if ((mat?.opacity ?? 1) < 0.99) {
     const rim = Math.pow(clamp(1 - ndv, 0, 1), 2.5);
     const glow = (0.28 + 0.45 * (1 - r)) * (0.4 + 0.6 * ndv);
     lit[0] += br * glow; lit[1] += bg * glow; lit[2] += bb * glow;

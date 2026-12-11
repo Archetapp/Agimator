@@ -88,6 +88,14 @@ public enum BBAScene3DShapeFactory {
     emissiveIntensity: CGFloat = 0.0,
     opacity: CGFloat = 1.0,
     clearcoat: CGFloat = 0.0,
+    iridescence: CGFloat = 0.0,
+    transmission: CGFloat = 0.0,
+    ior: CGFloat = 1.5,
+    thickness: CGFloat = 0.5,
+    dispersion: CGFloat = 0.0,
+    attenuationColor: BBARGBA = (1, 1, 1, 1),
+    attenuationDistance: CGFloat = 2.5,
+    backdropImage: BBAPlatformImage? = nil,
     wrap: String = "clamp",
     doubleSided: Bool = false
   ) -> SCNMaterial {
@@ -119,12 +127,88 @@ public enum BBAScene3DShapeFactory {
         1
       ))
     }
-    if opacity < 0.999 {
+    if opacity < 0.999 && transmission <= 0.001 {
       mat.transparency = opacity
     }
     if clearcoat > 0.001 {
       mat.clearCoat.contents = clearcoat
-      mat.clearCoatRoughness.contents = CGFloat(0.06)
+      mat.clearCoatRoughness.contents = CGFloat(0.04)
+    }
+    if transmission > 0.001 {
+      mat.transparencyMode = .dualLayer
+      mat.fresnelExponent = max(1.0, ior)
+      mat.transparency = max(0.15, opacity)
+      if let backdropImage {
+        mat.setValue(SCNMaterialProperty(contents: backdropImage), forKey: "bbaBackdrop")
+      }
+      let hasBackdrop: Float = backdropImage != nil ? 1.0 : 0.0
+      mat.setValue(Float(transmission), forKey: "bbaTransmission")
+      mat.setValue(Float(ior), forKey: "bbaIor")
+      mat.setValue(Float(thickness), forKey: "bbaThickness")
+      mat.setValue(Float(dispersion), forKey: "bbaDispersion")
+      mat.setValue(Float(attenuationDistance), forKey: "bbaAttenDist")
+      mat.setValue(
+        SCNVector3(Float(attenuationColor.red), Float(attenuationColor.green), Float(attenuationColor.blue)),
+        forKey: "bbaAttenColor"
+      )
+      mat.setValue(hasBackdrop, forKey: "bbaHasBackdrop")
+      mat.setValue(Float(iridescence), forKey: "bbaIridescence")
+      mat.shaderModifiers = [
+        .fragment: """
+        uniform float bbaTransmission;
+        uniform float bbaIor;
+        uniform float bbaThickness;
+        uniform float bbaDispersion;
+        uniform float bbaAttenDist;
+        uniform float3 bbaAttenColor;
+        uniform float bbaHasBackdrop;
+        uniform float bbaIridescence;
+        uniform texture2d<float> bbaBackdrop;
+        #pragma body
+        if (bbaTransmission > 0.001) {
+          float3 N = normalize(_surface.normal);
+          float3 V = normalize(_surface.view);
+          float ndv = saturate(dot(N, V));
+          float ior = clamp(bbaIor, 1.0, 2.5);
+          float halfSpread = min((ior - 1.0) * 0.025 * max(bbaDispersion, 0.0), (ior - 1.0) * 0.85);
+          float f0 = pow((ior - 1.0) / (ior + 1.0), 2.0);
+          float fresnel = f0 + (1.0 - f0) * pow(1.0 - ndv, 5.0);
+          float3 refrR = refract(-V, N, 1.0 / max(1.001, ior - halfSpread));
+          float3 refrG = refract(-V, N, 1.0 / max(1.001, ior));
+          float3 refrB = refract(-V, N, 1.0 / max(1.001, ior + halfSpread));
+          if (dot(refrR, refrR) < 0.0001) refrR = reflect(-V, N);
+          if (dot(refrG, refrG) < 0.0001) refrG = reflect(-V, N);
+          if (dot(refrB, refrB) < 0.0001) refrB = reflect(-V, N);
+          float3 transmitted = float3(0.08, 0.10, 0.14);
+          if (bbaHasBackdrop > 0.5) {
+            constexpr sampler s(filter::linear, address::clamp_to_edge);
+            float2 baseUv = _surface.diffuseTexcoord;
+            float dispScale = max(bbaThickness, 0.05) * 0.14;
+            float2 uvR = clamp(baseUv + refrR.xy * dispScale, float2(0.002), float2(0.998));
+            float2 uvG = clamp(baseUv + refrG.xy * dispScale, float2(0.002), float2(0.998));
+            float2 uvB = clamp(baseUv + refrB.xy * dispScale, float2(0.002), float2(0.998));
+            transmitted = float3(
+              bbaBackdrop.sample(s, uvR).r,
+              bbaBackdrop.sample(s, uvG).g,
+              bbaBackdrop.sample(s, uvB).b
+            );
+          } else {
+            float3 prism = float3(
+              0.5 + 0.5 * refrR.y,
+              0.5 + 0.5 * refrG.y,
+              0.5 + 0.5 * refrB.y
+            );
+            transmitted = mix(float3(0.08, 0.10, 0.14), prism, 0.55);
+          }
+          float3 atten = pow(max(bbaAttenColor, float3(0.01)), float3(max(bbaThickness, 0.05) / max(bbaAttenDist, 0.01)));
+          transmitted *= atten;
+          float rim = pow(1.0 - ndv, 2.4);
+          float3 irid = (0.55 + 0.45 * cos((1.0 - ndv) * 6.2 + float3(0.0, 2.094, 4.188))) * rim * bbaIridescence * 0.35;
+          _output.color.rgb = mix(_output.color.rgb, transmitted * (1.0 - fresnel) + _output.color.rgb * fresnel + float3(0.88, 0.93, 1.0) * rim * 0.22 + irid, bbaTransmission);
+          _output.color.a = clamp(mix(_output.color.a, min(1.0, _output.color.a + rim * 0.25), bbaTransmission), 0.12, 1.0);
+        }
+        """
+      ]
     }
     mat.isDoubleSided = doubleSided
     return mat
@@ -308,6 +392,21 @@ public enum BBAScene3DShapeFactory {
       if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.55, 1]) {
         let center = CGPoint(x: CGFloat(width) * 0.5, y: CGFloat(height) * 0.5)
         ctx.drawRadialGradient(grad, startCenter: center, startRadius: 0, endCenter: center, endRadius: CGFloat(width) * 0.5, options: [])
+      }
+    case "starfield":
+      ctx.setFillColor(red: 0.043, green: 0.051, blue: 0.075, alpha: 1.0)
+      ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+      var seed: UInt32 = 1337
+      func rand() -> CGFloat {
+        seed = seed &* 1664525 &+ 1013904223
+        return CGFloat(seed) / 4294967296.0
+      }
+      for i in 0..<180 {
+        let px = rand() * CGFloat(width)
+        let py = rand() * CGFloat(height)
+        let r = 0.8 + rand() * 2.4
+        ctx.setFillColor(red: 0.92, green: 0.96, blue: 1.0, alpha: i % 5 == 0 ? 0.92 : 0.55)
+        ctx.fillEllipse(in: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2))
       }
     default:
       break
@@ -571,6 +670,7 @@ final class BBAScene3DGraph {
       scnScene.rootNode.addChildNode(node)
     }
 
+    let backdropImg = scene3d.backdropProcedural.flatMap { BBAScene3DShapeFactory.proceduralTexture(named: $0) }
     let tintableProcedurals: Set<String> = ["brushedMetal", "radialMetal", "knurledEdge", "holoFoil", "linenCloth", "paperGrain"]
     for (name, matSpec) in scene3d.materials {
       let proceduralImg = matSpec.proceduralTexture.flatMap { BBAScene3DShapeFactory.proceduralTexture(named: $0) }
@@ -585,6 +685,14 @@ final class BBAScene3DGraph {
         emissiveIntensity: CGFloat(matSpec.emissiveIntensity),
         opacity: CGFloat(matSpec.opacity),
         clearcoat: CGFloat(matSpec.clearcoat),
+        iridescence: CGFloat(matSpec.iridescence),
+        transmission: CGFloat(matSpec.transmission),
+        ior: CGFloat(matSpec.ior),
+        thickness: CGFloat(matSpec.thickness),
+        dispersion: CGFloat(matSpec.dispersion),
+        attenuationColor: matSpec.attenuationColor,
+        attenuationDistance: CGFloat(matSpec.attenuationDistance),
+        backdropImage: backdropImg,
         wrap: matSpec.wrap,
         doubleSided: matSpec.doubleSided
       )
@@ -784,11 +892,17 @@ final class BBAScene3DGraph {
       )
       node.geometry = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: [mesh], materials: mats)
     case .extrude:
-      let meshes = BBAScene3DEvaluator.evaluateExtrudeMesh(
-        points: spec.points,
+      let shapes = spec.shapes.isEmpty
+        ? [BBAScene3DExtrudeShape(outer: spec.points, holes: spec.holes)]
+        : spec.shapes
+      let meshes = BBAScene3DEvaluator.evaluateExtrudeShapes(
+        shapes: shapes,
         depth: spec.depth,
         chamferRadius: spec.chamferRadius,
-        flatShading: spec.flatShading
+        flatShading: spec.flatShading,
+        bevelSegments: spec.bevelSegments,
+        center: spec.center,
+        flipY: spec.flipY
       )
       node.geometry = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: meshes, materials: mats)
     case .tube:

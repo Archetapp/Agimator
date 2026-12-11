@@ -157,8 +157,18 @@ class Scene3DController(
 
     internal fun colorForMaterial(matName: String?): List<Double> {
         val mat = matName?.let { scene.materials[it] } ?: return listOf(0.95, 0.93, 0.88, 1.0)
-        val slotColor = mat.colorSlot?.let { colorSlots[it] }
-        return slotColor ?: mat.color
+        val base = mat.colorSlot?.let { colorSlots[it] } ?: mat.color
+        val alpha = (base.getOrElse(3) { 1.0 } * mat.opacity * (1.0 - mat.transmission * 0.45)).coerceIn(0.15, 1.0)
+        return if (mat.transmission > 0.001) {
+            listOf(
+                base[0] * mat.attenuationColor.getOrElse(0) { 1.0 },
+                base[1] * mat.attenuationColor.getOrElse(1) { 1.0 },
+                base[2] * mat.attenuationColor.getOrElse(2) { 1.0 },
+                alpha,
+            )
+        } else {
+            listOf(base[0], base[1], base[2], alpha)
+        }
     }
 }
 
@@ -387,23 +397,43 @@ fun AnimatorScene3D(
                     }
                 }
                 Scene3DNodeType.Extrude -> {
-                    val pts = node.points
-                    if (pts.size >= 3) {
+                    val shapes = if (node.shapes.isNotEmpty()) node.shapes else listOf(Scene3DExtrudeShape(node.points, node.holes))
+                    val nonEmpty = shapes.filter { it.outer.size >= 3 }
+                    if (nonEmpty.isNotEmpty()) {
                         val hd = max(node.depth, 0.002) * 0.5
                         val cFront = controller.colorForMaterial(node.materials.getOrNull(0))
                         val cBack = controller.colorForMaterial(node.materials.getOrNull(1) ?: node.materials.firstOrNull())
                         val cSide = controller.colorForMaterial(node.materials.getOrNull(2) ?: node.materials.firstOrNull())
-                        val n = pts.size
-                        for (i in 0 until n) {
-                            val a = pts[i]; val b = pts[(i + 1) % n]
-                            val dx = b.x - a.x; val dy = b.y - a.y
-                            val l = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-6)
-                            emitQuad(world, Vec3(a.x, a.y, hd), Vec3(a.x, a.y, -hd), Vec3(b.x, b.y, -hd), Vec3(b.x, b.y, hd), Vec3(dy / l, -dx / l, 0.0), cSide)
+                        fun mapPt(p: Vec2) = if (node.flipY) Vec2(p.x, -p.y) else p
+                        var minX = Double.POSITIVE_INFINITY; var maxX = Double.NEGATIVE_INFINITY
+                        var minY = Double.POSITIVE_INFINITY; var maxY = Double.NEGATIVE_INFINITY
+                        for (sh in nonEmpty) for (raw in sh.outer) {
+                            val p = mapPt(raw)
+                            minX = min(minX, p.x); maxX = max(maxX, p.x)
+                            minY = min(minY, p.y); maxY = max(maxY, p.y)
                         }
-                        for (i in 1 until n - 1) {
-                            val a = pts[0]; val b = pts[i]; val cPt = pts[i + 1]
-                            emitQuad(world, Vec3(a.x, a.y, hd), Vec3(b.x, b.y, hd), Vec3(cPt.x, cPt.y, hd), Vec3(a.x, a.y, hd), Vec3(0.0, 0.0, 1.0), cFront)
-                            emitQuad(world, Vec3(a.x, a.y, -hd), Vec3(cPt.x, cPt.y, -hd), Vec3(b.x, b.y, -hd), Vec3(a.x, a.y, -hd), Vec3(0.0, 0.0, -1.0), cBack)
+                        val cx = if (node.center) (minX + maxX) * 0.5 else 0.0
+                        val cy = if (node.center) (minY + maxY) * 0.5 else 0.0
+                        fun xform(p: Vec2): Vec2 { val m = mapPt(p); return Vec2(m.x - cx, m.y - cy) }
+                        fun emitRingWall(ring: List<Vec2>) {
+                            val n = ring.size
+                            for (i in 0 until n) {
+                                val a = ring[i]; val b = ring[(i + 1) % n]
+                                val dx = b.x - a.x; val dy = b.y - a.y
+                                val l = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-6)
+                                emitQuad(world, Vec3(a.x, a.y, hd), Vec3(a.x, a.y, -hd), Vec3(b.x, b.y, -hd), Vec3(b.x, b.y, hd), Vec3(dy / l, -dx / l, 0.0), cSide)
+                            }
+                        }
+                        for (sh in nonEmpty) {
+                            val outer = sh.outer.map(::xform)
+                            emitRingWall(outer)
+                            for (h in sh.holes) if (h.size >= 3) emitRingWall(h.map(::xform))
+                            val n = outer.size
+                            for (i in 1 until n - 1) {
+                                val a = outer[0]; val b = outer[i]; val cPt = outer[i + 1]
+                                emitQuad(world, Vec3(a.x, a.y, hd), Vec3(b.x, b.y, hd), Vec3(cPt.x, cPt.y, hd), Vec3(a.x, a.y, hd), Vec3(0.0, 0.0, 1.0), cFront)
+                                emitQuad(world, Vec3(a.x, a.y, -hd), Vec3(cPt.x, cPt.y, -hd), Vec3(b.x, b.y, -hd), Vec3(a.x, a.y, -hd), Vec3(0.0, 0.0, -1.0), cBack)
+                            }
                         }
                     }
                 }

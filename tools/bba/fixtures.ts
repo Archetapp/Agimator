@@ -131,7 +131,7 @@ export function buildExpected(doc: Document, header: FixtureHeader): ExpectedFil
       const values: Record<string, number | number[]> = {};
       for (const [target, props] of Object.entries(sampleTimeline(timeline, frame))) {
         for (const [prop, value] of Object.entries(props)) {
-          values[`${target}.${prop}`] = roundDeep(value) as number | number[];
+          values[`${target}.${prop}`] = (typeof value === "string" ? value : roundDeep(value)) as number | number[];
         }
       }
       return { frame, values };

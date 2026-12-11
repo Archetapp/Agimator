@@ -83,6 +83,12 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
   public let opacity: BBANumberOrString?
   public let clearcoat: BBANumberOrString?
   public let iridescence: BBANumberOrString?
+  public let transmission: BBANumberOrString?
+  public let ior: BBANumberOrString?
+  public let thickness: BBANumberOrString?
+  public let dispersion: BBANumberOrString?
+  public let attenuationColor: String?
+  public let attenuationDistance: BBANumberOrString?
   public let wrap: String
   public let doubleSided: Bool
 }
@@ -109,7 +115,12 @@ public struct BBARawScene3DNode: Sendable, Equatable {
   public let flatShading: Bool?
   public let profile: [BBARawVec2]?
   public let points: [BBARawVec2]?
+  public let holes: [[BBARawVec2]]?
   public let d: String?
+  public let bevelSegments: BBANumberOrString?
+  public let curveSegments: BBANumberOrString?
+  public let center: Bool?
+  public let flipY: Bool?
   public let path: [BBARawVec3]?
   public let closed: Bool?
   public let size: BBANumberOrString?
@@ -232,6 +243,7 @@ public struct BBAScene3DShadow: Sendable, Equatable {
 public struct BBARawScene3D: Sendable {
   public let lets: [(String, BBANumberOrString)]
   public let environment: BBAScene3DEnvironment
+  public let backdrop: String?
   public let camera: BBARawScene3DCamera?
   public let lights: [BBARawScene3DLight]
   public let materials: [String: BBARawScene3DMaterial]
@@ -281,6 +293,12 @@ public struct BBAScene3DMaterial: Sendable {
   public let opacity: Double
   public let clearcoat: Double
   public let iridescence: Double
+  public let transmission: Double
+  public let ior: Double
+  public let thickness: Double
+  public let dispersion: Double
+  public let attenuationColor: BBARGBA
+  public let attenuationDistance: Double
   public let wrap: String
   public let doubleSided: Bool
 }
@@ -340,6 +358,11 @@ public struct BBAScene3DNodeTransform: Sendable, Equatable {
   }
 }
 
+public struct BBAScene3DExtrudeShape: Sendable {
+  public let outer: [BBAVec2]
+  public let holes: [[BBAVec2]]
+}
+
 public struct BBAScene3DNode: Sendable {
   public let name: String
   public let type: BBAScene3DNodeType
@@ -359,6 +382,12 @@ public struct BBAScene3DNode: Sendable {
   public let flatShading: Bool
   public let profile: [BBAVec2]
   public let points: [BBAVec2]
+  public let holes: [[BBAVec2]]
+  public let shapes: [BBAScene3DExtrudeShape]
+  public let bevelSegments: Int
+  public let curveSegments: Int
+  public let center: Bool
+  public let flipY: Bool
   public let path: [BBAVec3]
   public let closed: Bool
   public let size: Double
@@ -433,6 +462,9 @@ public struct BBAPeelingSheetMeshData: Sendable {
 public struct BBAScene3D: Sendable {
   public let scope: [String: Double]
   public let environment: BBAScene3DEnvironment
+  public let backdropSlot: String?
+  public let backdropComponent: String?
+  public let backdropProcedural: String?
   public let camera: BBAScene3DCamera
   public let lights: [BBAScene3DLight]
   public let materials: [String: BBAScene3DMaterial]
@@ -464,7 +496,7 @@ extension BBARawScene3D {
       return nil
     }
     let allowedTop: Set<String> = [
-      "doc", "let", "environment", "camera", "lights", "materials", "nodes",
+      "doc", "let", "environment", "backdrop", "camera", "lights", "materials", "nodes",
       "initialState", "states", "transitions", "constraints", "actions", "idle", "interaction", "flight", "shadow",
     ]
     for key in root.keys.sorted() where !allowedTop.contains(key) {
@@ -568,6 +600,12 @@ extension BBARawScene3D {
             opacity: obj["opacity"]?.numberOrString,
             clearcoat: obj["clearcoat"]?.numberOrString,
             iridescence: obj["iridescence"]?.numberOrString,
+            transmission: obj["transmission"]?.numberOrString,
+            ior: obj["ior"]?.numberOrString,
+            thickness: obj["thickness"]?.numberOrString,
+            dispersion: obj["dispersion"]?.numberOrString,
+            attenuationColor: obj["attenuationColor"]?.string,
+            attenuationDistance: obj["attenuationDistance"]?.numberOrString,
             wrap: wrap,
             doubleSided: obj["doubleSided"]?.bool ?? false
           )
@@ -668,6 +706,20 @@ extension BBARawScene3D {
           }
           return out
         }
+        func parseHoles(_ rawVal: JSONValue?, _ fieldPath: String) -> [[BBARawVec2]]? {
+          guard let rawVal else { return nil }
+          guard let arr = rawVal.array else {
+            issues.append(BBAIssue(path: fieldPath, message: "Must be a list of hole polygons"))
+            return nil
+          }
+          var out: [[BBARawVec2]] = []
+          for (hi, hVal) in arr.enumerated() {
+            if let ring = parseVec2List(hVal, "\(fieldPath)[\(hi)]"), ring.count >= 3 {
+              out.append(ring)
+            }
+          }
+          return out
+        }
         let children = obj["children"] != nil ? parseNodes(obj["children"], path: "\(p).children") : []
         result.append(BBARawScene3DNode(
           name: name,
@@ -691,7 +743,12 @@ extension BBARawScene3D {
           flatShading: obj["flatShading"]?.bool,
           profile: parseVec2List(obj["profile"], "\(p).profile"),
           points: parseVec2List(obj["points"], "\(p).points"),
+          holes: parseHoles(obj["holes"], "\(p).holes"),
           d: obj["d"]?.string,
+          bevelSegments: obj["bevelSegments"]?.numberOrString,
+          curveSegments: obj["curveSegments"]?.numberOrString,
+          center: obj["center"]?.bool,
+          flipY: obj["flipY"]?.bool,
           path: parseVec3List(obj["path"], "\(p).path"),
           closed: obj["closed"]?.bool,
           size: obj["size"]?.numberOrString,
@@ -956,6 +1013,7 @@ extension BBARawScene3D {
     return BBARawScene3D(
       lets: lets,
       environment: environment,
+      backdrop: root["backdrop"]?.string,
       camera: camera,
       lights: lights,
       materials: materials,
@@ -1047,6 +1105,9 @@ public enum BBAScene3DEvaluator {
       let emissiveRes = m.emissive != nil
         ? resolveSceneColor(m.emissive, resolveColor: resolveColor, colorSlots: colorSlots).rgba
         : (0.0, 0.0, 0.0, 1.0)
+      let attenRes = m.attenuationColor != nil
+        ? resolveSceneColor(m.attenuationColor, resolveColor: resolveColor, colorSlots: colorSlots).rgba
+        : (1.0, 1.0, 1.0, 1.0)
       let textureSlot = m.texture?.hasPrefix("slot:") == true ? String(m.texture!.dropFirst(5)) : nil
       let componentTexture = m.texture?.hasPrefix("component:") == true ? String(m.texture!.dropFirst(10)) : nil
       let procedural = m.texture?.hasPrefix("procedural:") == true ? String(m.texture!.dropFirst(11)) : nil
@@ -1064,6 +1125,12 @@ public enum BBAScene3DEvaluator {
         opacity: min(1.0, max(0.0, try evalScalar(m.opacity, scope: scope, fallback: 1.0))),
         clearcoat: min(1.0, max(0.0, try evalScalar(m.clearcoat, scope: scope, fallback: 0.0))),
         iridescence: min(1.0, max(0.0, try evalScalar(m.iridescence, scope: scope, fallback: 0.0))),
+        transmission: min(1.0, max(0.0, try evalScalar(m.transmission, scope: scope, fallback: 0.0))),
+        ior: min(2.5, max(1.0, try evalScalar(m.ior, scope: scope, fallback: 1.5))),
+        thickness: max(0.0, try evalScalar(m.thickness, scope: scope, fallback: 0.5)),
+        dispersion: max(0.0, try evalScalar(m.dispersion, scope: scope, fallback: 0.0)),
+        attenuationColor: attenRes,
+        attenuationDistance: max(0.01, try evalScalar(m.attenuationDistance, scope: scope, fallback: 2.5)),
         wrap: m.wrap,
         doubleSided: m.doubleSided
       )
@@ -1075,6 +1142,25 @@ public enum BBAScene3DEvaluator {
       let rot = try evalVec3(n.rotation, scope: scope, fallback: (0, 0, 0))
       let scl = try evalVec3(n.scale, scope: scope, fallback: (1, 1, 1))
       let children = try n.children.map(resolveNode)
+      let curveSegs = max(4, min(96, Int((try evalScalar(n.curveSegments, scope: scope, fallback: 12)).rounded())))
+      let bevelSegs = max(1, min(24, Int((try evalScalar(n.bevelSegments, scope: scope, fallback: 6)).rounded())))
+      var resolvedPoints: [BBAVec2] = []
+      var resolvedHoles: [[BBAVec2]] = []
+      var resolvedShapes: [BBAScene3DExtrudeShape] = []
+      if let rawPts = n.points, rawPts.count >= 3 {
+        resolvedPoints = try rawPts.map { (try evalScalar($0.x, scope: scope, fallback: 0), try evalScalar($0.y, scope: scope, fallback: 0)) }
+        resolvedHoles = try (n.holes ?? []).map { ring in
+          try ring.map { (try evalScalar($0.x, scope: scope, fallback: 0), try evalScalar($0.y, scope: scope, fallback: 0)) }
+        }
+        resolvedShapes = [BBAScene3DExtrudeShape(outer: resolvedPoints, holes: resolvedHoles)]
+      } else if let dStr = n.d, !dStr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        let contours = parseSvgPathContours(dStr, curveSteps: curveSegs)
+        resolvedShapes = classifyExtrudeContours(contours)
+        if let first = resolvedShapes.first {
+          resolvedPoints = first.outer
+          resolvedHoles = first.holes
+        }
+      }
       let resolved = BBAScene3DNode(
         name: n.name,
         type: n.type,
@@ -1106,9 +1192,13 @@ public enum BBAScene3DEvaluator {
         tubeSegments: max(3, Int((try evalScalar(n.tubeSegments, scope: scope, fallback: 28)).rounded())),
         flatShading: n.flatShading ?? (n.type == .mesh),
         profile: try (n.profile ?? []).map { (try evalScalar($0.x, scope: scope, fallback: 0), try evalScalar($0.y, scope: scope, fallback: 0)) },
-        points: n.points != nil
-          ? try n.points!.map { (try evalScalar($0.x, scope: scope, fallback: 0), try evalScalar($0.y, scope: scope, fallback: 0)) }
-          : (n.d != nil ? parseSvgPathToPolygon(n.d!) : []),
+        points: resolvedPoints,
+        holes: resolvedHoles,
+        shapes: resolvedShapes,
+        bevelSegments: bevelSegs,
+        curveSegments: curveSegs,
+        center: n.center ?? false,
+        flipY: n.flipY ?? false,
         path: try (n.path ?? []).map { try evalVec3($0, scope: scope, fallback: (0, 0, 0)) },
         closed: n.closed ?? false,
         size: try evalScalar(n.size, scope: scope, fallback: 0.24),
@@ -1219,9 +1309,16 @@ public enum BBAScene3DEvaluator {
       )
     }
 
+    let backdropSlot = raw.backdrop?.hasPrefix("slot:") == true ? String(raw.backdrop!.dropFirst(5)) : nil
+    let backdropComponent = raw.backdrop?.hasPrefix("component:") == true ? String(raw.backdrop!.dropFirst(10)) : nil
+    let backdropProcedural = raw.backdrop?.hasPrefix("procedural:") == true ? String(raw.backdrop!.dropFirst(11)) : nil
+
     return BBAScene3D(
       scope: scope,
       environment: raw.environment,
+      backdropSlot: backdropSlot,
+      backdropComponent: backdropComponent,
+      backdropProcedural: backdropProcedural,
       camera: camera,
       lights: lights,
       materials: materials,
@@ -1928,7 +2025,13 @@ public enum BBAScene3DEvaluator {
         if cross(a, b, c) <= 1e-9 { continue }
         var hasInside = false
         for idx in active where idx != iPrev && idx != iCurr && idx != iNext {
-          if inTri(pts[idx], a, b, c) { hasInside = true; break }
+          let p = pts[idx]
+          if (abs(p.x - a.x) <= 1e-9 && abs(p.y - a.y) <= 1e-9)
+            || (abs(p.x - b.x) <= 1e-9 && abs(p.y - b.y) <= 1e-9)
+            || (abs(p.x - c.x) <= 1e-9 && abs(p.y - c.y) <= 1e-9) {
+            continue
+          }
+          if inTri(p, a, b, c) { hasInside = true; break }
         }
         if !hasInside {
           out.append(contentsOf: [iPrev, iCurr, iNext])
@@ -1946,12 +2049,16 @@ public enum BBAScene3DEvaluator {
     return out
   }
 
-  public static func evaluateExtrudeMesh(
-    points rawPoints: [BBAVec2],
-    depth: Double,
-    chamferRadius: Double = 0,
-    flatShading: Bool = false
-  ) -> [IndexedMesh] {
+  private static func signedArea2D(_ pts: [BBAVec2]) -> Double {
+    var area2 = 0.0
+    for i in 0..<pts.count {
+      let a = pts[i], b = pts[(i + 1) % pts.count]
+      area2 += a.x * b.y - b.x * a.y
+    }
+    return area2 * 0.5
+  }
+
+  private static func cleanPolygon2D(_ rawPoints: [BBAVec2]) -> [BBAVec2] {
     var cleaned: [BBAVec2] = []
     for pt in rawPoints {
       if let prev = cleaned.last, hypot(pt.x - prev.x, pt.y - prev.y) <= 1e-6 { continue }
@@ -1960,25 +2067,150 @@ public enum BBAScene3DEvaluator {
     if cleaned.count >= 2, let first = cleaned.first, let last = cleaned.last, hypot(first.x - last.x, first.y - last.y) <= 1e-6 {
       cleaned.removeLast()
     }
-    guard cleaned.count >= 3 else { return [] }
-    var area2 = 0.0
-    for i in 0..<cleaned.count {
-      let a = cleaned[i], b = cleaned[(i + 1) % cleaned.count]
-      area2 += a.x * b.y - b.x * a.y
+    return cleaned
+  }
+
+  private static func pointInPolygon2D(_ pt: BBAVec2, _ poly: [BBAVec2]) -> Bool {
+    var inside = false
+    var j = poly.count - 1
+    for i in 0..<poly.count {
+      let xi = poly[i].x, yi = poly[i].y
+      let xj = poly[j].x, yj = poly[j].y
+      let dy = (yj - yi)
+      let intersects = ((yi > pt.y) != (yj > pt.y)) && (pt.x < (xj - xi) * (pt.y - yi) / (abs(dy) > 1e-12 ? dy : 1e-12) + xi)
+      if intersects { inside.toggle() }
+      j = i
     }
-    let poly = area2 < 0 ? Array(cleaned.reversed()) : cleaned
+    return inside
+  }
+
+  public static func classifyExtrudeContours(_ contours: [[BBAVec2]]) -> [BBAScene3DExtrudeShape] {
+    let valid = contours.map(cleanPolygon2D).filter { $0.count >= 3 && abs(signedArea2D($0)) > 1e-9 }
+    guard !valid.isEmpty else { return [] }
+    if valid.count == 1 { return [BBAScene3DExtrudeShape(outer: valid[0], holes: [])] }
+    let areas = valid.map { abs(signedArea2D($0)) }
+    var parents = [Int](repeating: -1, count: valid.count)
+    var depths = [Int](repeating: 0, count: valid.count)
+    for i in 0..<valid.count {
+      let sample = valid[i][0]
+      var depth = 0, bestParent = -1, bestArea = Double.infinity
+      for j in 0..<valid.count where i != j && areas[j] > areas[i] {
+        if pointInPolygon2D(sample, valid[j]) {
+          depth += 1
+          if areas[j] < bestArea { bestArea = areas[j]; bestParent = j }
+        }
+      }
+      depths[i] = depth
+      parents[i] = bestParent
+    }
+    var outers: [(idx: Int, outer: [BBAVec2], holes: [[BBAVec2]])] = []
+    var outerLookup: [Int: Int] = [:]
+    for i in 0..<valid.count where (depths[i] & 1) == 0 {
+      outerLookup[i] = outers.count
+      outers.append((i, valid[i], []))
+    }
+    for i in 0..<valid.count where (depths[i] & 1) == 1 {
+      let target = outerLookup[parents[i]] ?? 0
+      if target < outers.count { outers[target].holes.append(valid[i]) }
+    }
+    return outers.map { BBAScene3DExtrudeShape(outer: $0.outer, holes: $0.holes) }
+  }
+
+  private static func triangulatePolygonWithHoles(
+    outerCCW: [BBAVec2],
+    holesCW: [[BBAVec2]]
+  ) -> (verts: [BBAVec2], tris: [Int]) {
+    var verts = outerCCW
+    if holesCW.isEmpty {
+      return (verts, triangulatePolygon2D(verts))
+    }
+    struct HoleInfo { let hole: [BBAVec2]; let base: Int; let maxIdx: Int; let maxX: Double }
+    var holeInfos: [HoleInfo] = []
+    for hole in holesCW {
+      let base = verts.count
+      var maxIdx = 0
+      for i in 0..<hole.count {
+        verts.append(hole[i])
+        if hole[i].x > hole[maxIdx].x || (hole[i].x == hole[maxIdx].x && hole[i].y < hole[maxIdx].y) {
+          maxIdx = i
+        }
+      }
+      holeInfos.append(HoleInfo(hole: hole, base: base, maxIdx: maxIdx, maxX: hole[maxIdx].x))
+    }
+    holeInfos.sort { $0.maxX > $1.maxX }
+    var ring = Array(0..<outerCCW.count)
+
+    func cross(_ a: BBAVec2, _ b: BBAVec2, _ c: BBAVec2) -> Double {
+      (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+    }
+    func inTri(_ p: BBAVec2, _ a: BBAVec2, _ b: BBAVec2, _ c: BBAVec2) -> Bool {
+      let c1 = cross(a, b, p), c2 = cross(b, c, p), c3 = cross(c, a, p)
+      let hasNeg = c1 < -1e-9 || c2 < -1e-9 || c3 < -1e-9
+      let hasPos = c1 > 1e-9 || c2 > 1e-9 || c3 > 1e-9
+      return !(hasNeg && hasPos)
+    }
+
+    for info in holeInfos {
+      let m = info.hole[info.maxIdx]
+      let rLen = ring.count
+      var bestHitX = Double.infinity, bestEdgePos = -1, exactVertexPos = -1
+      for i in 0..<rLen {
+        let a = verts[ring[i]], b = verts[ring[(i + 1) % rLen]]
+        if (a.y <= m.y && b.y > m.y) || (b.y <= m.y && a.y > m.y) {
+          let t = (m.y - a.y) / (b.y - a.y)
+          let ix = a.x + t * (b.x - a.x)
+          if ix >= m.x - 1e-9 && ix < bestHitX {
+            bestHitX = ix; bestEdgePos = i
+            exactVertexPos = abs(a.y - m.y) < 1e-9 && abs(a.x - ix) < 1e-9 ? i : -1
+          }
+        } else if abs(a.y - m.y) < 1e-9 && a.x >= m.x - 1e-9 && a.x < bestHitX {
+          bestHitX = a.x; bestEdgePos = i; exactVertexPos = i
+        }
+      }
+      var bridgePos = exactVertexPos
+      if bridgePos < 0 && bestEdgePos >= 0 {
+        let i0 = bestEdgePos, i1 = (bestEdgePos + 1) % rLen
+        bridgePos = verts[ring[i0]].x >= verts[ring[i1]].x ? i0 : i1
+        let hitPt: BBAVec2 = (bestHitX, m.y)
+        let pPt = verts[ring[bridgePos]]
+        var bestAngle = Double.infinity, bestDistSq = Double.infinity
+        for i in 0..<rLen where i != bridgePos {
+          let v = verts[ring[i]]
+          if v.x < m.x - 1e-9 { continue }
+          let prev = verts[ring[(i + rLen - 1) % rLen]]
+          let next = verts[ring[(i + 1) % rLen]]
+          if cross(prev, v, next) > 1e-9 { continue }
+          if inTri(v, m, hitPt, pPt) {
+            let dx = v.x - m.x, dy = abs(v.y - m.y)
+            let ang = atan2(dy, max(dx, 1e-9))
+            let d2 = dx * dx + dy * dy
+            if ang < bestAngle - 1e-9 || (abs(ang - bestAngle) <= 1e-9 && d2 < bestDistSq) {
+              bestAngle = ang; bestDistSq = d2; bridgePos = i
+            }
+          }
+        }
+      }
+      if bridgePos < 0 {
+        var bestD = Double.infinity
+        for i in 0..<rLen {
+          let v = verts[ring[i]]
+          let d = hypot(v.x - m.x, v.y - m.y)
+          if d < bestD { bestD = d; bridgePos = i }
+        }
+      }
+      let hLen = info.hole.count
+      var insert: [Int] = []
+      for k in 0...hLen { insert.append(info.base + ((info.maxIdx + k) % hLen)) }
+      insert.append(ring[bridgePos])
+      ring.insert(contentsOf: insert, at: bridgePos + 1)
+    }
+    let mergedPts = ring.map { verts[$0] }
+    let localTris = triangulatePolygon2D(mergedPts)
+    return (verts, localTris.map { ring[$0] })
+  }
+
+  private static func computeMiterVectors(_ poly: [BBAVec2]) -> [BBAVec2] {
     let n = poly.count
-    var minX = Double.infinity, maxX = -Double.infinity, minY = Double.infinity, maxY = -Double.infinity
-    var minEdge = Double.infinity
-    for i in 0..<n {
-      minX = min(minX, poly[i].x); maxX = max(maxX, poly[i].x)
-      minY = min(minY, poly[i].y); maxY = max(maxY, poly[i].y)
-      let next = poly[(i + 1) % n]
-      minEdge = min(minEdge, hypot(next.x - poly[i].x, next.y - poly[i].y))
-    }
-    let spanX = max(maxX - minX, 1e-5), spanY = max(maxY - minY, 1e-5)
-    let hd = max(depth, 0.002) * 0.5
-    let bevel = max(0, min(chamferRadius, min(hd * 0.85, minEdge * 0.35)))
     var miter: [BBAVec2] = []
     for i in 0..<n {
       let prev = poly[(i + n - 1) % n], curr = poly[i], next = poly[(i + 1) % n]
@@ -1995,70 +2227,168 @@ public enum BBAScene3DEvaluator {
         miter.append((mx * scale, my * scale))
       }
     }
-    func insetPoly(_ amount: Double) -> [BBAVec2] {
-      guard amount > 1e-7 else { return poly }
-      return (0..<n).map { (poly[$0].x + miter[$0].x * amount, poly[$0].y + miter[$0].y * amount) }
+    return miter
+  }
+
+  public static func evaluateExtrudeShapes(
+    shapes rawShapes: [BBAScene3DExtrudeShape],
+    depth: Double,
+    chamferRadius: Double = 0,
+    flatShading: Bool = false,
+    bevelSegments: Int? = nil,
+    center: Bool = false,
+    flipY: Bool = false
+  ) -> [IndexedMesh] {
+    var prepared: [(outer: [BBAVec2], holes: [[BBAVec2]])] = []
+    var minX = Double.infinity, maxX = -Double.infinity, minY = Double.infinity, maxY = -Double.infinity
+    for sh in rawShapes {
+      let cleaned = cleanPolygon2D(sh.outer)
+      guard cleaned.count >= 3 else { continue }
+      let mapped = flipY ? cleaned.map { ($0.x, -$0.y) } : cleaned
+      let outerCCW = signedArea2D(mapped) < 0 ? Array(mapped.reversed()) : mapped
+      var holesCW: [[BBAVec2]] = []
+      for h in sh.holes {
+        let ch = cleanPolygon2D(h)
+        guard ch.count >= 3 else { continue }
+        let mh = flipY ? ch.map { ($0.x, -$0.y) } : ch
+        holesCW.append(signedArea2D(mh) > 0 ? Array(mh.reversed()) : mh)
+      }
+      for p in outerCCW {
+        minX = min(minX, p.x); maxX = max(maxX, p.x)
+        minY = min(minY, p.y); maxY = max(maxY, p.y)
+      }
+      prepared.append((outerCCW, holesCW))
     }
-    let capPoly = insetPoly(bevel)
-    let capTris = triangulatePolygon2D(capPoly)
+    guard !prepared.isEmpty else { return [] }
+    if center {
+      let cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5
+      minX -= cx; maxX -= cx; minY -= cy; maxY -= cy
+      prepared = prepared.map { sh in
+        (sh.outer.map { ($0.x - cx, $0.y - cy) }, sh.holes.map { h in h.map { ($0.x - cx, $0.y - cy) } })
+      }
+    }
+    let spanX = max(maxX - minX, 1e-5), spanY = max(maxY - minY, 1e-5)
+    let hd = max(depth, 0.002) * 0.5
+    let bevel = max(0, min(chamferRadius, min(hd * 0.92, min(spanX, spanY) * 0.25)))
+    let bevelSteps = bevel > 1e-6 ? (flatShading ? 1 : max(2, min(24, bevelSegments ?? 6))) : 0
+
     var fPos: [Double] = [], fNorm: [Double] = [], fUv: [Double] = [], fIdx: [Int32] = []
     var bPos: [Double] = [], bNorm: [Double] = [], bUv: [Double] = [], bIdx: [Int32] = []
-    for i in 0..<n {
-      let x = capPoly[i].x, y = capPoly[i].y
-      let u = (x - minX) / spanX, v = 1.0 - (y - minY) / spanY
-      fPos.append(contentsOf: [x, y, hd]); fNorm.append(contentsOf: [0, 0, 1]); fUv.append(contentsOf: [u, v])
-      bPos.append(contentsOf: [x, y, -hd]); bNorm.append(contentsOf: [0, 0, -1]); bUv.append(contentsOf: [1 - u, v])
-    }
-    var k = 0
-    while k + 2 < capTris.count {
-      let a = Int32(capTris[k]), b = Int32(capTris[k + 1]), c = Int32(capTris[k + 2])
-      fIdx.append(contentsOf: [a, b, c])
-      bIdx.append(contentsOf: [a, c, b])
-      k += 3
-    }
-    let bevelSteps = bevel > 1e-6 ? (flatShading ? 1 : 3) : 0
-    var rings: [(pts: [BBAVec2], z: Double, nr: Double, nz: Double)] = []
-    if bevelSteps > 0 {
-      for s in 0...bevelSteps {
-        let a = (Double(s) / Double(bevelSteps)) * (.pi * 0.5)
-        rings.append((insetPoly(bevel * (1 - sin(a))), (hd - bevel) + bevel * cos(a), sin(a), cos(a)))
-      }
-      for s in 0...bevelSteps {
-        let a = (Double(s) / Double(bevelSteps)) * (.pi * 0.5)
-        rings.append((insetPoly(bevel * (1 - cos(a))), -(hd - bevel) - bevel * sin(a), cos(a), -sin(a)))
-      }
-    } else {
-      rings.append((poly, hd, 1, 0))
-      rings.append((poly, -hd, 1, 0))
-    }
     var sPos: [Double] = [], sNorm: [Double] = [], sUv: [Double] = [], sIdx: [Int32] = []
-    for r in 0..<(rings.count - 1) {
-      let r0 = rings[r], r1 = rings[r + 1]
-      let v0 = Double(r) / Double(rings.count - 1), v1 = Double(r + 1) / Double(rings.count - 1)
+    let creaseCos = cos(35.0 * .pi / 180.0)
+
+    func insetContour(_ pts: [BBAVec2], _ miter: [BBAVec2], _ amount: Double) -> [BBAVec2] {
+      guard amount > 1e-7 else { return pts }
+      return (0..<pts.count).map { (pts[$0].x + miter[$0].x * amount, pts[$0].y + miter[$0].y * amount) }
+    }
+
+    func appendSideWall(_ contour: [BBAVec2], _ miter: [BBAVec2]) {
+      let n = contour.count
+      var rings: [(pts: [BBAVec2], z: Double, nr: Double, nz: Double)] = []
+      if bevelSteps > 0 {
+        for s in 0...bevelSteps {
+          let a = (Double(s) / Double(bevelSteps)) * (.pi * 0.5)
+          rings.append((insetContour(contour, miter, bevel * (1 - sin(a))), (hd - bevel) + bevel * cos(a), sin(a), cos(a)))
+        }
+        for s in 0...bevelSteps {
+          let a = (Double(s) / Double(bevelSteps)) * (.pi * 0.5)
+          rings.append((insetContour(contour, miter, bevel * (1 - cos(a))), -(hd - bevel) - bevel * sin(a), cos(a), -sin(a)))
+        }
+      } else {
+        rings.append((contour, hd, 1, 0))
+        rings.append((contour, -hd, 1, 0))
+      }
+      var edgeN: [BBAVec2] = []
       for i in 0..<n {
-        let next = (i + 1) % n
-        let a0 = r0.pts[i], b0 = r0.pts[next], a1 = r1.pts[i], b1 = r1.pts[next]
-        let dx = b0.x - a0.x, dy = b0.y - a0.y, l = max(hypot(dx, dy), 1e-8)
-        let ox = dy / l, oy = -dx / l
-        let base = Int32(sPos.count / 3)
-        let u0 = Double(i) / Double(n), u1 = Double(i + 1) / Double(n)
-        sPos.append(contentsOf: [a0.x, a0.y, r0.z, b0.x, b0.y, r0.z, b1.x, b1.y, r1.z, a1.x, a1.y, r1.z])
-        sNorm.append(contentsOf: [
-          ox * r0.nr, oy * r0.nr, r0.nz,
-          ox * r0.nr, oy * r0.nr, r0.nz,
-          ox * r1.nr, oy * r1.nr, r1.nz,
-          ox * r1.nr, oy * r1.nr, r1.nz,
-        ])
-        sUv.append(contentsOf: [u0, v0, u1, v0, u1, v1, u0, v1])
-        sIdx.append(contentsOf: [base, base + 3, base + 2, base, base + 2, base + 1])
+        let a = contour[i], b = contour[(i + 1) % n]
+        let dx = b.x - a.x, dy = b.y - a.y, l = max(hypot(dx, dy), 1e-8)
+        edgeN.append((dy / l, -dx / l))
+      }
+      var vNormStart: [BBAVec2] = []
+      var vNormEnd: [BBAVec2] = []
+      for i in 0..<n {
+        let eCur = edgeN[i], ePrev = edgeN[(i + n - 1) % n], eNext = edgeN[(i + 1) % n]
+        if !flatShading && (ePrev.x * eCur.x + ePrev.y * eCur.y) >= creaseCos {
+          let sx = ePrev.x + eCur.x, sy = ePrev.y + eCur.y, l = max(hypot(sx, sy), 1e-8)
+          vNormStart.append((sx / l, sy / l))
+        } else { vNormStart.append(eCur) }
+        if !flatShading && (eCur.x * eNext.x + eCur.y * eNext.y) >= creaseCos {
+          let sx = eCur.x + eNext.x, sy = eCur.y + eNext.y, l = max(hypot(sx, sy), 1e-8)
+          vNormEnd.append((sx / l, sy / l))
+        } else { vNormEnd.append(eCur) }
+      }
+      for r in 0..<(rings.count - 1) {
+        let r0 = rings[r], r1 = rings[r + 1]
+        let v0 = Double(r) / Double(rings.count - 1), v1 = Double(r + 1) / Double(rings.count - 1)
+        for i in 0..<n {
+          let next = (i + 1) % n
+          let a0 = r0.pts[i], b0 = r0.pts[next], a1 = r1.pts[i], b1 = r1.pts[next]
+          let ns = vNormStart[i], ne = vNormEnd[i]
+          let base = Int32(sPos.count / 3)
+          let u0 = Double(i) / Double(n), u1 = Double(i + 1) / Double(n)
+          sPos.append(contentsOf: [a0.x, a0.y, r0.z, b0.x, b0.y, r0.z, b1.x, b1.y, r1.z, a1.x, a1.y, r1.z])
+          sNorm.append(contentsOf: [
+            ns.x * r0.nr, ns.y * r0.nr, r0.nz,
+            ne.x * r0.nr, ne.y * r0.nr, r0.nz,
+            ne.x * r1.nr, ne.y * r1.nr, r1.nz,
+            ns.x * r1.nr, ns.y * r1.nr, r1.nz,
+          ])
+          sUv.append(contentsOf: [u0, v0, u1, v0, u1, v1, u0, v1])
+          sIdx.append(contentsOf: [base, base + 3, base + 2, base, base + 2, base + 1])
+        }
       }
     }
+
+    for sh in prepared {
+      let outerMiter = computeMiterVectors(sh.outer)
+      let holeMiters = sh.holes.map(computeMiterVectors)
+      let outerCap = insetContour(sh.outer, outerMiter, bevel)
+      let holeCaps = zip(sh.holes, holeMiters).map { insetContour($0.0, $0.1, bevel) }
+      let (capVerts, capTris) = triangulatePolygonWithHoles(outerCCW: outerCap, holesCW: holeCaps)
+      let fBase = Int32(fPos.count / 3), bBase = Int32(bPos.count / 3)
+      for pt in capVerts {
+        let u = (pt.x - minX) / spanX, v = 1.0 - (pt.y - minY) / spanY
+        fPos.append(contentsOf: [pt.x, pt.y, hd]); fNorm.append(contentsOf: [0, 0, 1]); fUv.append(contentsOf: [u, v])
+        bPos.append(contentsOf: [pt.x, pt.y, -hd]); bNorm.append(contentsOf: [0, 0, -1]); bUv.append(contentsOf: [1 - u, v])
+      }
+      var k = 0
+      while k + 2 < capTris.count {
+        let a = Int32(capTris[k]), b = Int32(capTris[k + 1]), c = Int32(capTris[k + 2])
+        fIdx.append(contentsOf: [fBase + a, fBase + b, fBase + c])
+        bIdx.append(contentsOf: [bBase + a, bBase + c, bBase + b])
+        k += 3
+      }
+      appendSideWall(sh.outer, outerMiter)
+      for (h, hm) in zip(sh.holes, holeMiters) { appendSideWall(h, hm) }
+    }
+
     let side = IndexedMesh(positions: sPos, normals: sNorm, uvs: sUv, indices: sIdx, materialSlot: 2)
     return [
       IndexedMesh(positions: fPos, normals: fNorm, uvs: fUv, indices: fIdx, materialSlot: 0),
       IndexedMesh(positions: bPos, normals: bNorm, uvs: bUv, indices: bIdx, materialSlot: 1),
       flatShading ? expandFlatTriangles(side) : side,
     ]
+  }
+
+  public static func evaluateExtrudeMesh(
+    points rawPoints: [BBAVec2],
+    depth: Double,
+    chamferRadius: Double = 0,
+    flatShading: Bool = false,
+    holes rawHoles: [[BBAVec2]] = [],
+    bevelSegments: Int? = nil,
+    center: Bool = false,
+    flipY: Bool = false
+  ) -> [IndexedMesh] {
+    evaluateExtrudeShapes(
+      shapes: [BBAScene3DExtrudeShape(outer: rawPoints, holes: rawHoles)],
+      depth: depth,
+      chamferRadius: chamferRadius,
+      flatShading: flatShading,
+      bevelSegments: bevelSegments,
+      center: center,
+      flipY: flipY
+    )
   }
 
   public static func evaluateCustomMesh(
@@ -2134,8 +2464,8 @@ public enum BBAScene3DEvaluator {
     return IndexedMesh(positions: pos, normals: norm, uvs: uv, indices: idx, materialSlot: 0)
   }
 
-  /// Parse a subset of SVG path `d` commands (M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t, Z/z) into a 2D polygon.
-  public static func parseSvgPathToPolygon(_ d: String, curveSteps: Int = 12) -> [BBAVec2] {
+  /// Parse SVG path `d` commands (M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t, A/a, Z/z) into closed 2D contours (supports multi-subpath holes).
+  public static func parseSvgPathContours(_ d: String, curveSteps: Int = 12) -> [[BBAVec2]] {
     var tokens: [String] = []
     let chars = Array(d)
     var idx = 0
@@ -2168,6 +2498,7 @@ public enum BBAScene3DEvaluator {
       }
     }
 
+    var contours: [[BBAVec2]] = []
     var pts: [BBAVec2] = []
     var i = 0
     var cmd: Character = " "
@@ -2188,6 +2519,13 @@ public enum BBAScene3DEvaluator {
       if let prev = pts.last, hypot(prev.x - x, prev.y - y) < 1e-5 { return }
       pts.append((x, y))
     }
+    func flushContour() {
+      if pts.count >= 2, hypot(pts.first!.x - pts.last!.x, pts.first!.y - pts.last!.y) <= 1e-5 {
+        pts.removeLast()
+      }
+      if pts.count >= 3 { contours.append(pts) }
+      pts = []
+    }
 
     while i < tokens.count {
       if isCommand(tokens[i]) {
@@ -2199,6 +2537,7 @@ public enum BBAScene3DEvaluator {
 
       switch cmd {
       case "M", "m":
+        if !pts.isEmpty { flushContour() }
         let rel = cmd == "m"
         let x = nextNum() + (rel ? cx : 0), y = nextNum() + (rel ? cy : 0)
         cx = x; cy = y; sx = x; sy = y
@@ -2259,17 +2598,63 @@ public enum BBAScene3DEvaluator {
           pushPt(mt*mt*cx + 2*mt*t*x1 + t*t*x, mt*mt*cy + 2*mt*t*y1 + t*t*y)
         }
         lastCtrlX = x1; lastCtrlY = y1; cx = x; cy = y
+      case "A", "a":
+        let rel = cmd == "a"
+        var rx = abs(nextNum()), ry = abs(nextNum())
+        let phi = nextNum() * .pi / 180.0
+        let largeArc = nextNum() != 0
+        let sweep = nextNum() != 0
+        let x = nextNum() + (rel ? cx : 0), y = nextNum() + (rel ? cy : 0)
+        if rx < 1e-6 || ry < 1e-6 {
+          pushPt(x, y)
+        } else {
+          let cosPhi = cos(phi), sinPhi = sin(phi)
+          let dx2 = (cx - x) * 0.5, dy2 = (cy - y) * 0.5
+          let x1p = cosPhi * dx2 + sinPhi * dy2
+          let y1p = -sinPhi * dx2 + cosPhi * dy2
+          let lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry)
+          if lambda > 1 { let s = sqrt(lambda); rx *= s; ry *= s }
+          let rx2 = rx * rx, ry2 = ry * ry
+          let num = max(0, rx2 * ry2 - rx2 * y1p * y1p - ry2 * x1p * x1p)
+          let den = max(1e-12, rx2 * y1p * y1p + ry2 * x1p * x1p)
+          let coef = (largeArc == sweep ? -1.0 : 1.0) * sqrt(num / den)
+          let cxp = coef * ((rx * y1p) / ry)
+          let cyp = coef * (-(ry * x1p) / rx)
+          let arcCx = cosPhi * cxp - sinPhi * cyp + (cx + x) * 0.5
+          let arcCy = sinPhi * cxp + cosPhi * cyp + (cy + y) * 0.5
+          func vecAng(_ ux: Double, _ uy: Double, _ vx: Double, _ vy: Double) -> Double {
+            let dot = ux * vx + uy * vy
+            let mag = max(hypot(ux, uy) * hypot(vx, vy), 1e-8)
+            let a = acos(max(-1.0, min(1.0, dot / mag)))
+            return (ux * vy - uy * vx) < 0 ? -a : a
+          }
+          let t1 = vecAng(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry)
+          var dt = vecAng((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry)
+          if !sweep && dt > 0 { dt -= 2 * .pi }
+          if sweep && dt < 0 { dt += 2 * .pi }
+          let steps = max(curveSteps, Int(ceil((abs(dt) / (.pi * 0.5)) * Double(curveSteps))))
+          for s in 1...steps {
+            let ang = t1 + dt * Double(s) / Double(steps)
+            let ex = rx * cos(ang), ey = ry * sin(ang)
+            pushPt(cosPhi * ex - sinPhi * ey + arcCx, sinPhi * ex + cosPhi * ey + arcCy)
+          }
+        }
+        cx = x; cy = y
       case "Z", "z":
         cx = sx; cy = sy
+        flushContour()
+        cmd = " "
       default:
         break
       }
       prevCmd = cmd
     }
-    if pts.count > 2, hypot(pts.first!.x - pts.last!.x, pts.first!.y - pts.last!.y) < 1e-4 {
-      pts.removeLast()
-    }
-    return pts
+    if !pts.isEmpty { flushContour() }
+    return contours
+  }
+
+  public static func parseSvgPathToPolygon(_ d: String, curveSteps: Int = 12) -> [BBAVec2] {
+    parseSvgPathContours(d, curveSteps: curveSteps).first ?? []
   }
 
   /// Swept 3D Catmull-Rom tube mesh with twist-free parallel-transport framing.

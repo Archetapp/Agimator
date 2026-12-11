@@ -29,6 +29,8 @@ export interface RawTimeline {
   duration: number | string;
   tracks?: RawTrack[];
   cues?: RawCue[];
+  /** Optional timeline-local parameters (e.g. `dir`, `side`) with numeric defaults. */
+  params?: Record<string, RawParam>;
   doc?: string;
 }
 
@@ -130,10 +132,10 @@ export interface Document {
 }
 
 /** How a property's values are stored and interpolated. */
-export type ValueKind = "scalar" | "color" | "point" | "strokes";
+export type ValueKind = "scalar" | "color" | "point" | "strokes" | "path";
 
-/** A resolved value: a scalar, or the components of a color (RGBA, 0 to 1) or point. */
-export type Value = number | number[] | number[][];
+/** A resolved value: a scalar, path string, or the components of a color (RGBA, 0 to 1) or point. */
+export type Value = number | string | number[] | number[][];
 
 /** A straight-alpha sRGB color with components from 0 to 1. */
 export type RGBA = [number, number, number, number];

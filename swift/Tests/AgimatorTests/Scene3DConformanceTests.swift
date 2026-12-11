@@ -189,6 +189,80 @@ final class Scene3DConformanceTests: XCTestCase {
     XCTAssertGreaterThan(botRightZ, topRightZ + 0.04)
   }
 
+  func testOpticalDispersiveGlassAndCompoundSvgHoleExtrude() throws {
+    let markSvg = "M466.344 0C536.588 0 593.528 56.9427 593.528 127.185C593.528 197.427 536.588 254.369 466.344 254.369L592.498 380.525C608.523 396.549 597.174 423.949 574.514 423.949H211.974C94.9043 423.949 0 329.044 0 211.974C0 94.9043 94.9043 0 211.974 0H466.344ZM211.974 84.7898C141.732 84.7898 84.7897 141.732 84.7897 211.974C84.7897 282.216 141.732 339.159 211.974 339.159C282.216 339.159 339.159 282.216 339.159 211.974C339.159 141.732 282.216 84.7898 211.974 84.7898Z"
+    let contours = BBAScene3DEvaluator.parseSvgPathContours(markSvg, curveSteps: 20)
+    XCTAssertEqual(contours.count, 2)
+    let shapes = BBAScene3DEvaluator.classifyExtrudeContours(contours)
+    XCTAssertEqual(shapes.count, 1)
+    XCTAssertEqual(shapes[0].holes.count, 1)
+    let meshes = BBAScene3DEvaluator.evaluateExtrudeShapes(
+      shapes: shapes, depth: 127, chamferRadius: 25, flatShading: false,
+      bevelSegments: 8, center: true, flipY: true
+    )
+    XCTAssertEqual(meshes.count, 3)
+    XCTAssertGreaterThan(meshes[0].indices.count, 60)
+    XCTAssertGreaterThan(meshes[2].indices.count, 1000)
+
+    let json = """
+    {
+      "agim": 0,
+      "name": "prismGlassMark",
+      "fps": 60,
+      "timelines": { "idle": { "duration": 60, "tracks": [] } },
+      "scene3d": {
+        "environment": "dramaticDark",
+        "backdrop": "procedural:starfield",
+        "materials": {
+          "prismGlass": {
+            "color": "#ffffff",
+            "roughness": 0.02,
+            "clearcoat": 1.0,
+            "iridescence": 0.2,
+            "transmission": 1.0,
+            "ior": 2.0,
+            "thickness": 1.4,
+            "dispersion": 24.0,
+            "attenuationColor": "#f2f6ff",
+            "attenuationDistance": 3.0,
+            "opacity": 0.88
+          }
+        },
+        "nodes": [
+          {
+            "name": "mark",
+            "type": "extrude",
+            "d": "\(markSvg)",
+            "depth": 127,
+            "chamferRadius": 25,
+            "bevelSegments": 10,
+            "curveSegments": 24,
+            "center": true,
+            "flipY": true,
+            "materials": ["prismGlass", "prismGlass", "prismGlass"]
+          }
+        ],
+        "initialState": "rest",
+        "states": { "rest": { "nodes": {} } }
+      }
+    }
+    """
+    let doc = try BBADocument(json: json)
+    let scene = try BBAScene3DEvaluator.prepare(doc)
+    XCTAssertEqual(scene.backdropProcedural, "starfield")
+    let mat = try XCTUnwrap(scene.materials["prismGlass"])
+    XCTAssertEqual(mat.transmission, 1.0, accuracy: Self.tolerance)
+    XCTAssertEqual(mat.ior, 2.0, accuracy: Self.tolerance)
+    XCTAssertEqual(mat.thickness, 1.4, accuracy: Self.tolerance)
+    XCTAssertEqual(mat.dispersion, 24.0, accuracy: Self.tolerance)
+    XCTAssertEqual(mat.attenuationDistance, 3.0, accuracy: Self.tolerance)
+    let node = try XCTUnwrap(scene.nodeMap["mark"])
+    XCTAssertEqual(node.holes.count, 1)
+    XCTAssertEqual(node.bevelSegments, 10)
+    XCTAssertTrue(node.center)
+    XCTAssertTrue(node.flipY)
+  }
+
   private func assertPoseMatches(_ pose: BBAScene3DEvaluatedPose, _ expPose: [String: Any], label: String) throws {
     let expCam = try XCTUnwrap(expPose["cameraPosition"] as? [Double])
     XCTAssertEqual(pose.cameraPosition.x, expCam[0], accuracy: Self.tolerance, "\(label).cam.x")
