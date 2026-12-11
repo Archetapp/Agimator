@@ -15,6 +15,8 @@
   "rewrites": [
     { "source": "/studio", "destination": "/api/studio" },
     { "source": "/studio/", "destination": "/api/studio" },
+    { "source": "/explore", "destination": "/api/studio?area=explore" },
+    { "source": "/explore/", "destination": "/api/studio?area=explore" },
     { "source": "/s/:id", "destination": "/api/studio?id=:id" }
   ],
   "headers": [

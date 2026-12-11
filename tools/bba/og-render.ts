@@ -66,6 +66,8 @@ export interface RenderOgOptions {
   deflate?: (raw: Uint8Array) => Uint8Array;
   /** Render resolution scale for 3D software rasterization (default 1 = 1200x532; browser previews can pass 0.5). */
   rasterScale?: number;
+  /** When true, omits the bottom metadata footer bar and outputs a clean 1200x532 stage preview (used by Explore cards). */
+  stageOnly?: boolean;
 }
 
 function escapeXml(value: string): string {
@@ -1884,6 +1886,22 @@ export function renderShareOgSvg(payload: SharePayload, options?: RenderOgOption
   const footerBg = dark ? "#121620" : "#ffffff";
   const border = dark ? "#222836" : "#e4e4e7";
   const dot = dark ? "#262d3d" : "#d4d4d8";
+
+  if (options?.stageOnly) {
+    return (
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_W}" height="${STAGE_H}" viewBox="0 0 ${CARD_W} ${STAGE_H}">` +
+      `<defs>` +
+      `<pattern id="og-dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="14" cy="14" r="1.2" fill="${dot}" /></pattern>` +
+      `<clipPath id="og-stage-clip"><rect x="0" y="0" width="${CARD_W}" height="${STAGE_H}" /></clipPath>` +
+      stage.defs +
+      `</defs>` +
+      `<rect width="${CARD_W}" height="${STAGE_H}" fill="${bg}" />` +
+      `<rect x="0" y="0" width="${CARD_W}" height="${STAGE_H}" fill="url(#og-dots)" opacity="${dark ? "0.7" : "0.65"}" />` +
+      `<g clip-path="url(#og-stage-clip)">${stage.body}</g>` +
+      `</svg>`
+    );
+  }
+
   const ink = dark ? "#f4f4f5" : "#09090b";
   const muted = dark ? "#9ca3af" : "#71717a";
   const pillBg = dark ? "#1b2130" : "#f4f4f5";

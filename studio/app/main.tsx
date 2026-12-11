@@ -5,6 +5,7 @@ import { Bottom } from "./Bottom.js";
 import { Canvas } from "./Canvas.js";
 import { ContextMenu, NavRail, ShortcutsModal, Toolbar } from "./Chrome.js";
 import { Dock } from "./Dock.js";
+import { ExploreView } from "./ExploreView.js";
 import { Inspector } from "./Inspector.js";
 import { handleStudioKeyDown } from "./keyboard.js";
 import { Palette } from "./Palette.js";
@@ -14,7 +15,7 @@ import { current, load, toast, update, useStudio } from "./store.js";
 import { applyThemeVariables } from "./theme-css.js";
 
 function App(): ReactElement {
-  const { loaded, theme, appearance, toast: message, dock, rightTab } = useStudio();
+  const { loaded, theme, appearance, toast: message, dock, rightTab, area } = useStudio();
   useEffect(() => {
     load().catch((error: unknown) => toast(`Couldn't reach the editor server: ${String(error)}`, "error"));
     window.addEventListener("keydown", handleStudioKeyDown);
@@ -34,14 +35,20 @@ function App(): ReactElement {
   return (
     <div className="studio">
       <Toolbar />
-      <div className={`body${dock.open ? ` docked right-${rightTab}` : ""}`}>
+      <div className={`body${area === "explore" ? " explore-mode" : ""}${dock.open ? ` docked right-${rightTab}` : ""}`}>
         <NavRail />
-        <Sidebar />
-        <div className="center">
-          <Canvas />
-          <Bottom />
-        </div>
-        <Inspector />
+        {area === "explore" ? (
+          <ExploreView />
+        ) : (
+          <>
+            <Sidebar />
+            <div className="center">
+              <Canvas />
+              <Bottom />
+            </div>
+            <Inspector />
+          </>
+        )}
         <Dock />
       </div>
       <SourceDrawer />

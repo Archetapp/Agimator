@@ -58,7 +58,7 @@ export interface Status {
 }
 
 /** The editor's main areas, matching the nav rail. */
-export type Area = "components" | "animations" | "theme";
+export type Area = "components" | "animations" | "theme" | "explore";
 
 /** Filter pill in the Animations library sidebar. */
 export type AnimFilter = "all" | "standalone" | "3d" | "component";
@@ -277,7 +277,7 @@ const EMPTY_SELECTION: Selection = { doc: null, part: null, node: null, state: n
 const DEFAULT_SCENE3D_STAGE: StudioState["scene3dStage"] = { mode: "pose", fromState: null, toState: null, action: null };
 export const VIEW_STORAGE_KEY = "agimator.studio.view.v1";
 
-const VALID_AREAS = new Set<Area>(["components", "animations", "theme"]);
+const VALID_AREAS = new Set<Area>(["components", "animations", "theme", "explore"]);
 const VALID_THEME_SECTIONS = new Set<ThemeSection>(["colors", "fonts", "textStyles", "radii", "spacing", "shadows", "motion"]);
 
 export interface PersistedStudioView {
@@ -659,8 +659,12 @@ export function select(change: Partial<Selection>): void {
   });
 }
 
-/** Switches between Components, Animations, and Theme workspaces while preserving relevant context. */
+/** Switches between Components, Animations, Theme, and Explore workspaces while preserving relevant context. */
 export function switchArea(targetArea: Area): void {
+  if (targetArea === "explore") {
+    update({ area: "explore", playing: false, componentPreview: null, sidebarQuery: "" });
+    return;
+  }
   const { documents, selection } = state;
   const currentDoc = selection.doc ? documents[selection.doc] : undefined;
   const currentCompTimelines =
@@ -803,7 +807,7 @@ export function resolveRestoredView(
 ): Pick<StudioState, "area" | "selection" | "scene3dStage"> {
   const area = saved.area;
   let selection: Selection;
-  if (area === "theme") {
+  if (area === "theme" || area === "explore") {
     selection = saved.selection.doc && documents[saved.selection.doc] ? validSelection(saved.selection, documents) : EMPTY_SELECTION;
   } else if (saved.selection.doc && documents[saved.selection.doc]) {
     selection = validSelection(saved.selection, documents);
@@ -1090,6 +1094,15 @@ export async function load(): Promise<void> {
     }
   }
 
+  const requestedArea =
+    typeof window !== "undefined"
+      ? window.location.pathname === "/explore" ||
+        window.location.pathname === "/explore/" ||
+        new URLSearchParams(window.location.search).get("area") === "explore"
+        ? "explore"
+        : null
+      : null;
+
   const queryBridge = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("bridge") : null;
 
   // 1. If explicit ?bridge= was passed, try that first
@@ -1099,6 +1112,7 @@ export async function load(): Promise<void> {
     if (bridged) {
       apiBase = clean;
       applyLoadedSnapshot(bridged, { mode: "bridge", url: clean, connecting: false, error: null });
+      if (requestedArea) update({ area: requestedArea });
       void loadChat();
       attachEvents();
       return;
@@ -1110,6 +1124,7 @@ export async function load(): Promise<void> {
   if (sameOrigin) {
     apiBase = "";
     applyLoadedSnapshot(sameOrigin, { mode: "local-server", url: window.location.origin, connecting: false, error: null });
+    if (requestedArea) update({ area: requestedArea });
     void loadChat();
     attachEvents();
     return;
@@ -1120,6 +1135,7 @@ export async function load(): Promise<void> {
   if (loopback) {
     apiBase = bridgeUrl;
     applyLoadedSnapshot(loopback, { mode: "bridge", url: bridgeUrl, connecting: false, error: null });
+    if (requestedArea) update({ area: requestedArea });
     void loadChat();
     attachEvents();
     return;
@@ -1127,6 +1143,77 @@ export async function load(): Promise<void> {
 
   // 4. No local bridge running yet -> boot cleanly in Browser Sandbox mode!
   enterSandboxMode(bridgeUrl, null);
+  if (requestedArea) update({ area: requestedArea });
+}
+
+/**
+ * Imports a creation from Explore into the active workspace (Browser Sandbox or connected local Studio server)
+ * and opens it directly in Components or Animations for inspection and editing.
+ */
+export async function importExploreCreation(
+  payload: SharePayload,
+  opts?: { label?: string; asCopy?: boolean },
+): Promise<boolean> {
+  const targetArea: Area = payload.doc.kind === "component" ? "components" : "animations";
+  if (state.connection.mode === "sandbox") {
+    const { docName, reused, snapshot } = getSandbox().importSharedDocument(payload.doc, payload.theme, {
+      asCopy: opts?.asCopy,
+    });
+    applyLoadedSnapshot(snapshot, state.connection);
+    update({
+      area: targetArea,
+      ...(payload.appearance ? { appearance: payload.appearance } : {}),
+    });
+    select({
+      doc: docName,
+      ...(payload.state ? { state: payload.state } : {}),
+      ...(payload.timeline ? { timeline: payload.timeline } : {}),
+    });
+    toast(
+      reused
+        ? `Opened "${docName}" from your library`
+        : `Added "${docName}" to your library — ready to edit`,
+    );
+    return true;
+  }
+
+  try {
+    const { ok, json } = await post("/api/import", {
+      doc: payload.doc,
+      ...(payload.theme ? { theme: payload.theme } : {}),
+      ...(opts?.asCopy ? { asCopy: true } : {}),
+    });
+    if (!ok) {
+      toast(String(json.error ?? "Couldn't add creation to your library"), "error");
+      return false;
+    }
+    const docName = typeof json.name === "string" ? json.name : payload.doc.name;
+    const reused = Boolean(json.reused);
+    const docsPatch = (json.documents ?? {}) as Record<string, WorkspaceDocument | null>;
+    if (json.theme) {
+      const checked = checkTheme(json.theme);
+      update({ themeRaw: json.theme as JsonObject, ...(checked.theme ? { theme: checked.theme } : {}) });
+    }
+    applyDocuments(docsPatch, json as unknown as Status, "import");
+    update({
+      area: targetArea,
+      ...(payload.appearance ? { appearance: payload.appearance } : {}),
+    });
+    select({
+      doc: docName,
+      ...(payload.state ? { state: payload.state } : {}),
+      ...(payload.timeline ? { timeline: payload.timeline } : {}),
+    });
+    toast(
+      reused
+        ? `Opened "${docName}" from your library`
+        : `Added "${docName}" to your library — ready to edit (⌘S to save)`,
+    );
+    return true;
+  } catch (error) {
+    toast(`Couldn't add to library: ${(error as Error).message}`, "error");
+    return false;
+  }
 }
 
 /** Connects hosted Studio (e.g. agimator.com/studio) to a running local `npx agimator studio` bridge. */

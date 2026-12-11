@@ -54,7 +54,7 @@ export const STUDIO_SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: "Navigation",
     items: [
-      { keys: ["1", "2", "3"], label: "Switch Components / Animations / Theme" },
+      { keys: ["1", "2", "3", "4"], label: "Switch Components / Animations / Theme / Explore" },
       { keys: ["↑", "↓"], label: "Previous / next library item or token (also J / K)" },
       { keys: ["⇧↑", "⇧↓"], label: "Previous / next layer, outline item, or theme group" },
       { keys: ["[", "]"], label: "Cycle states, timelines, or theme sections" },
@@ -323,6 +323,7 @@ export function stepIndex(currentIndex: number, len: number, delta: number, wrap
 /** Steps through the active sidebar library (Components / Animations) or Theme tokens. */
 export function stepPrimaryList(delta: number): boolean {
   const st = current();
+  if (st.area === "explore") return false;
   if (st.area === "theme") {
     const items = getVisibleThemeItems(st.theme, st.themeSection, st.themeNamespace, st.themeQuery);
     if (items.length === 0) return false;
@@ -354,6 +355,7 @@ export function stepPrimaryList(delta: number): boolean {
 /** Steps through the secondary Outline list (Layers / Scene outline / Theme color groups or sections). */
 export function stepSecondaryList(delta: number): boolean {
   const st = current();
+  if (st.area === "explore") return false;
   if (st.area === "theme") {
     if (st.themeSection === "colors") {
       const groups = getThemeColorNamespaces(st.theme);
@@ -418,6 +420,7 @@ export function stepThemeSection(delta: number): boolean {
 /** Cycles states (Components), timelines/3D states (Animations), or sections (Theme) via `[` / `]`. */
 export function stepContextTab(delta: number): boolean {
   const st = current();
+  if (st.area === "explore") return false;
   if (st.area === "theme") return stepThemeSection(delta);
 
   const doc = st.selection.doc ? st.documents[st.selection.doc] : undefined;
@@ -509,7 +512,7 @@ export function stepGroupAxisValue(delta: number): boolean {
 
 export function isTimelineContext(st: StudioState): boolean {
   const doc = st.selection.doc ? st.documents[st.selection.doc] : undefined;
-  if (!doc || st.area === "theme") return false;
+  if (!doc || st.area === "theme" || st.area === "explore") return false;
   if (st.area === "animations") return true;
   if (st.area === "components" && doc.kind === "component") {
     const tls = Object.keys(docComponentTimelines(doc));
@@ -529,7 +532,7 @@ export function cycleAnimFilter(delta: number): void {
 
 export function stepZoom(delta: number): void {
   const st = current();
-  if (st.area === "theme") return;
+  if (st.area === "theme" || st.area === "explore") return;
   const doc = st.selection.doc ? st.documents[st.selection.doc] : undefined;
   if (doc?.kind === "component") {
     const cur = st.componentZoom ?? 1;
@@ -695,10 +698,10 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
     return;
   }
 
-  // Workspace switching (matches NavRail tooltips: 1 / 2 / 3)
-  if (key === "1" || key === "2" || key === "3") {
+  // Workspace switching (matches NavRail tooltips: 1 / 2 / 3 / 4)
+  if (key === "1" || key === "2" || key === "3" || key === "4") {
     event.preventDefault();
-    const areas: Record<string, Area> = { "1": "components", "2": "animations", "3": "theme" };
+    const areas: Record<string, Area> = { "1": "components", "2": "animations", "3": "theme", "4": "explore" };
     switchArea(areas[key]!);
     return;
   }

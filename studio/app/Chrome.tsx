@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { renderShareOgSvg } from "../../tools/bba/og-render.js";
 import { AgimatorLogo } from "./AgimatorLogo.js";
+import { getSavedExploreAuthor, publishToExplore, type ExploreFeedItem } from "./explore-client.js";
 import { StudioRailTab } from "./StudioRailTab.js";
 import { Icon } from "./icons.js";
 import { STUDIO_SHORTCUT_GROUPS } from "./keyboard.js";
 import { activeDuration, seekFrame, stepFrame, togglePlay } from "./playback.js";
+import type { SharePayload } from "./share-link.js";
 import { connectBridge, copyTextToClipboard, createShareLink, disconnectBridge, exportDocument, openPalette, redo, resetSandbox, save, select, switchArea, toast, undo, update, updateDock, useStudio, type Area, type MenuItem } from "./store.js";
 
 const AREAS: Array<{ area: Area; label: string; shortcut: string }> = [
   { area: "components", label: "Components", shortcut: "1" },
   { area: "animations", label: "Animations", shortcut: "2" },
   { area: "theme", label: "Theme", shortcut: "3" },
+  { area: "explore", label: "Explore", shortcut: "4" },
 ];
 
 /** Design and Agent tabs, shown when the dock is open on narrower viewports. */
@@ -227,12 +230,27 @@ function BridgeMenu(): ReactElement | null {
 }
 
 function ShareMenu({ docName }: { docName: string | null }): ReactElement {
+  const { documents } = useStudio();
+  const activeDoc = docName ? documents[docName] : undefined;
   const [open, setOpen] = useState(false);
   const [includeTheme, setIncludeTheme] = useState(true);
-  const [prepared, setPrepared] = useState<{ hostedUrl: string; hostedShort: boolean; localUrl: string; previewSrc: string | null } | null>(null);
+  const [prepared, setPrepared] = useState<{
+    hostedUrl: string;
+    hostedShort: boolean;
+    localUrl: string;
+    previewSrc: string | null;
+    payload: SharePayload;
+  } | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [copiedTarget, setCopiedTarget] = useState<"hosted" | "local" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [exploreFormOpen, setExploreFormOpen] = useState(false);
+  const [exploreTitle, setExploreTitle] = useState("");
+  const [exploreDesc, setExploreDesc] = useState("");
+  const [exploreAuthor, setExploreAuthor] = useState(() => getSavedExploreAuthor());
+  const [publishing, setPublishing] = useState(false);
+  const [publishedEntry, setPublishedEntry] = useState<ExploreFeedItem | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const copiedTimerRef = useRef<number>(0);
 
@@ -251,6 +269,23 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
       window.removeEventListener("keydown", onKey);
     };
   }, [open]);
+
+  // Reset Explore publish form defaults when opening or switching documents
+  useEffect(() => {
+    if (!open || !docName) {
+      setExploreFormOpen(false);
+      setPublishedEntry(null);
+      setPublishError(null);
+      setPublishing(false);
+      return;
+    }
+    setExploreTitle(docName);
+    const rawDocText = typeof activeDoc?.raw.doc === "string" ? activeDoc.raw.doc : "";
+    setExploreDesc(rawDocText);
+    setExploreAuthor(getSavedExploreAuthor());
+    setPublishedEntry(null);
+    setPublishError(null);
+  }, [open, docName]);
 
   // Pre-encode the share link when the popover opens or options change so clicking Copy runs
   // immediately within the user gesture (avoiding Safari/Chrome clipboard permission loss).
@@ -280,6 +315,7 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
         hostedShort: prev?.hostedShort ?? false,
         localUrl: localRes.url,
         previewSrc,
+        payload: localRes.payload,
       }));
       void createShareLink({ doc: docName, includeTheme, hosted: true, copy: false }).then((hostedRes) => {
         if (cancelled) return;
@@ -290,6 +326,7 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
             hostedShort: hostedRes.short,
             localUrl: localRes.url,
             previewSrc,
+            payload: hostedRes.payload,
           });
         } else {
           setError("Couldn't encode this document into a share link.");
@@ -318,6 +355,7 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
         hostedShort: hosted ? res.short : (prev?.hostedShort ?? false),
         localUrl: hosted ? (prev?.localUrl ?? res.url) : res.url,
         previewSrc: prev?.previewSrc ?? null,
+        payload: res.payload,
       }));
     }
     const ok = await copyTextToClipboard(url);
@@ -333,6 +371,42 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
     }
   };
 
+  const handlePublishToExplore = async () => {
+    if (!docName || publishing) return;
+    setPublishing(true);
+    setPublishError(null);
+    let payload = prepared?.payload;
+    if (!payload) {
+      const built = await createShareLink({ doc: docName, includeTheme, hosted: false, copy: false });
+      if (!built) {
+        setPublishing(false);
+        setPublishError("Couldn't package this document for Explore.");
+        return;
+      }
+      payload = built.payload;
+    }
+    const outcome = await publishToExplore({
+      payload,
+      title: exploreTitle || docName,
+      description: exploreDesc,
+      author: exploreAuthor,
+    });
+    setPublishing(false);
+    if (!outcome.ok) {
+      setPublishError(outcome.error);
+      toast(outcome.error, "error");
+      return;
+    }
+    setPublishedEntry(outcome.entry);
+    setExploreFormOpen(false);
+    setPrepared((prev) =>
+      prev
+        ? { ...prev, hostedUrl: outcome.entry.url, hostedShort: true }
+        : { hostedUrl: outcome.entry.url, hostedShort: true, localUrl: outcome.entry.url, previewSrc: null, payload },
+    );
+    toast(`Shared "${outcome.entry.title}" to Explore!`);
+  };
+
   const activeUrl = copiedTarget === "local" ? prepared?.localUrl : prepared?.hostedUrl;
 
   return (
@@ -341,14 +415,14 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
         type="button"
         className={`icon-button wide${open ? " on" : ""}`}
         disabled={!docName}
-        title="Create a shareable Studio playground link with this .agim component or 3D scene embedded"
+        title="Create a shareable Studio playground link or publish to Explore"
         onClick={() => setOpen((o) => !o)}
       >
         <Icon name={copiedTarget ? "check" : "link"} size={14} />
         <span>{copiedTarget ? "Copied" : "Share"}</span>
       </button>
       {open ? (
-        <div className="export-pop bridge-pop" role="dialog" aria-label="Share Studio playground link">
+        <div className="export-pop bridge-pop share-pop" role="dialog" aria-label="Share Studio playground link">
           <div className="export-section">Shareable Playground Link</div>
           <p className="bridge-copy">
             Shares <b>{docName}</b> with a live thumbnail preview and instant browser playground at <code>agimator.com</code>.
@@ -359,8 +433,8 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
                 margin: "2px 0 8px",
                 borderRadius: 8,
                 overflow: "hidden",
-                border: "1px solid var(--s-line)",
-                background: "var(--s-well)",
+                border: "1px solid var(--s-border)",
+                background: "var(--s-bg-subtle)",
                 aspectRatio: "1200 / 630",
               }}
             >
@@ -432,6 +506,111 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
               Creating short link…
             </span>
           ) : null}
+
+          <div className="share-explore-divider" />
+
+          {publishedEntry ? (
+            <div className="share-explore-done">
+              <div className="share-explore-done-row">
+                <span className="share-explore-done-badge">
+                  <Icon name="check" size={12} />
+                  Shared to Explore
+                </span>
+                <button
+                  type="button"
+                  className="bridge-mini"
+                  onClick={() => {
+                    setOpen(false);
+                    switchArea("explore");
+                  }}
+                >
+                  View in Explore →
+                </button>
+              </div>
+              <span className="note" style={{ fontSize: 10.5 }}>
+                <b>{publishedEntry.title}</b> is now live in the community gallery.
+              </span>
+            </div>
+          ) : !exploreFormOpen ? (
+            <button
+              type="button"
+              className="share-explore-trigger"
+              onClick={() => {
+                setExploreFormOpen(true);
+                setPublishError(null);
+              }}
+            >
+              <span className="share-explore-trigger-icon">
+                <Icon name="explore" size={15} />
+              </span>
+              <span className="share-explore-trigger-copy">
+                <strong>Share to Explore</strong>
+                <span>Publish to the community gallery so anyone can try &amp; remix it</span>
+              </span>
+              <Icon name="chevronRight" size={13} />
+            </button>
+          ) : (
+            <form
+              className="share-explore-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handlePublishToExplore();
+              }}
+            >
+              <div className="share-explore-form-head">
+                <span className="export-section" style={{ padding: 0 }}>Share to Explore</span>
+                <button
+                  type="button"
+                  className="share-explore-cancel"
+                  onClick={() => setExploreFormOpen(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+              <label className="share-explore-field">
+                <span>Title</span>
+                <input
+                  type="text"
+                  className="bridge-input"
+                  maxLength={64}
+                  value={exploreTitle}
+                  onChange={(e) => setExploreTitle(e.target.value)}
+                  placeholder={docName ?? "Creation title"}
+                />
+              </label>
+              <label className="share-explore-field">
+                <span>Description</span>
+                <textarea
+                  className="bridge-input share-explore-textarea"
+                  rows={2}
+                  maxLength={220}
+                  value={exploreDesc}
+                  onChange={(e) => setExploreDesc(e.target.value)}
+                  placeholder="What does this creation do?"
+                />
+              </label>
+              <label className="share-explore-field">
+                <span>Your name or @handle <span className="muted">(optional)</span></span>
+                <input
+                  type="text"
+                  className="bridge-input"
+                  maxLength={40}
+                  value={exploreAuthor}
+                  onChange={(e) => setExploreAuthor(e.target.value)}
+                  placeholder="@you"
+                />
+              </label>
+              {publishError ? <div className="bridge-error">{publishError}</div> : null}
+              <button
+                type="submit"
+                className="bridge-btn primary share-explore-submit"
+                disabled={publishing}
+              >
+                <Icon name="explore" size={13} />
+                <span>{publishing ? "Publishing to Explore…" : "Publish to Explore"}</span>
+              </button>
+            </form>
+          )}
         </div>
       ) : null}
     </div>
@@ -586,7 +765,14 @@ function ExportMenu({ docName }: { docName: string | null }): ReactElement {
 export function Toolbar(): ReactElement {
   const { area, selection, documents, status, appearance, frame, playing, loop, dock, sourceOpen, componentBottomTab, updateInfo } = useStudio();
   const document = selection.doc ? documents[selection.doc] : undefined;
-  const areaLabel = area === "components" ? "Components" : area === "animations" ? "Animations" : "Theme";
+  const areaLabel =
+    area === "components"
+      ? "Components"
+      : area === "animations"
+        ? "Animations"
+        : area === "theme"
+          ? "Theme"
+          : "Explore";
   const compTimelines =
     document?.kind === "component"
       ? Object.keys(((document.raw.component as { timelines?: object }).timelines) ?? {})
@@ -614,7 +800,7 @@ export function Toolbar(): ReactElement {
           >
             {areaLabel}
           </button>
-          {document && area !== "theme" ? (
+          {document && area !== "theme" && area !== "explore" ? (
             <>
               <span className="sep">/</span>
               <button

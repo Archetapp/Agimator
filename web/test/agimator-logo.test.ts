@@ -86,7 +86,7 @@ test("agimatorLogo samples all 5 named timelines cleanly", () => {
   }
 });
 
-test("components/studioRailTab.agim stays in sync, validates, and drives all 3 icons with real multi-frame transitions", () => {
+test("components/studioRailTab.agim stays in sync, validates, and drives all 4 icons with real multi-frame transitions", () => {
   const fileRaw = JSON.parse(readFileSync(join(ROOT, "components/studioRailTab.agim"), "utf8"));
   assert.deepEqual(fileRaw, STUDIO_RAIL_TAB_RAW);
 
@@ -101,14 +101,21 @@ test("components/studioRailTab.agim stays in sync, validates, and drives all 3 i
     const resolveStudio = themeColorResolver(STUDIO_RAIL_THEME, appearance);
     const resolveWorkspace = themeColorResolver(workspaceTheme, appearance);
 
-    for (const icon of ["components", "animations", "theme"] as const) {
+    for (const icon of ["components", "animations", "theme", "explore"] as const) {
       const props = resolveProps(component, { icon, label: icon, selected: true });
       const laid = layoutComponent(component, props, [64, 80], measure, STUDIO_RAIL_THEME);
       assert.equal(laid.size[0], 64);
       assert.ok(laid.size[1] > 30 && laid.size[1] < 60, `unexpected height ${laid.size[1]}`);
 
-      const expectedPresent = icon === "components" ? "compGroup" : icon === "animations" ? "animGroup" : "themeGroup";
-      for (const group of ["compGroup", "animGroup", "themeGroup"] as const) {
+      const expectedPresent =
+        icon === "components"
+          ? "compGroup"
+          : icon === "animations"
+            ? "animGroup"
+            : icon === "theme"
+              ? "themeGroup"
+              : "exploreGroup";
+      for (const group of ["compGroup", "animGroup", "themeGroup", "exploreGroup"] as const) {
         const [, , w, h] = laid.frames[group]!;
         if (group === expectedPresent) {
           assert.equal(w, 18);

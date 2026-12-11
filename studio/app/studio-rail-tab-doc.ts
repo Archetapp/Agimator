@@ -47,19 +47,19 @@ export const STUDIO_RAIL_THEME: Theme = (() => {
 
 /**
  * Canonical `.agim` component definition for Agimator Studio's left navigation rail tabs
- * (`Components`, `Animations`, `Theme`). Mirrors `components/studioRailTab.agim` 1:1.
+ * (`Components`, `Animations`, `Theme`, `Explore`). Mirrors `components/studioRailTab.agim` 1:1.
  */
 export const STUDIO_RAIL_TAB_RAW = {
   $schema: "../spec/bba.schema.json",
   bba: 0,
   name: "studioRailTab",
-  doc: "Dogfooded Agimator Studio left navigation rail tab button (Components, Animations, Theme) with Light/Dark tokens, Crisp Stacked Cards / rounded Playhead / Contrast icons, and silky settled spring state transitions.",
+  doc: "Dogfooded Agimator Studio left navigation rail tab button (Components, Animations, Theme, Explore) with Light/Dark tokens, Crisp Stacked Cards / rounded Playhead / Contrast / Compass icons, and silky settled spring state transitions.",
   fps: 60,
   component: {
     props: {
       icon: {
         type: "enum",
-        values: ["components", "animations", "theme"],
+        values: ["components", "animations", "theme", "explore"],
         default: "components",
         doc: "Which Studio workspace icon to display",
       },
@@ -181,6 +181,33 @@ export const STUDIO_RAIL_TAB_RAW = {
                   },
                 },
               },
+              exploreGroup: {
+                type: "group",
+                width: "fill",
+                height: "fill",
+                stack: "overlay",
+                present: 0,
+                doc: "Compass dial whose needle subtly settles into alignment on hover and selection",
+                children: {
+                  exploreRing: {
+                    type: "path",
+                    width: "fill",
+                    height: "fill",
+                    viewBox: [0, 0, 24, 24],
+                    d: "M12 3.8 A8.2 8.2 0 1 0 12 20.2 A8.2 8.2 0 1 0 12 3.8 Z",
+                    stroke: "token:studio.rail.muted",
+                    strokeWidth: 1.35,
+                  },
+                  exploreNeedle: {
+                    type: "path",
+                    width: "fill",
+                    height: "fill",
+                    viewBox: [0, 0, 24, 24],
+                    d: "M15.7 8.3 L13.8 13.8 L8.3 15.7 L10.2 10.2 Z",
+                    fill: "token:studio.rail.muted",
+                  },
+                },
+              },
             },
           },
           title: {
@@ -202,11 +229,19 @@ export const STUDIO_RAIL_TAB_RAW = {
           "compGroup.present": 0,
           "animGroup.present": 1,
           "themeGroup.present": 0,
+          "exploreGroup.present": 0,
         },
         theme: {
           "compGroup.present": 0,
           "animGroup.present": 0,
           "themeGroup.present": 1,
+          "exploreGroup.present": 0,
+        },
+        explore: {
+          "compGroup.present": 0,
+          "animGroup.present": 0,
+          "themeGroup.present": 0,
+          "exploreGroup.present": 1,
         },
       },
     },
@@ -230,6 +265,9 @@ export const STUDIO_RAIL_TAB_RAW = {
         "themeRing.stroke": "token:studio.rail.ink",
         "themeHalf.fill": "token:studio.rail.ink",
         "themeGroup.rotate": 0.31,
+        "exploreRing.stroke": "token:studio.rail.ink",
+        "exploreNeedle.fill": "token:studio.rail.ink",
+        "exploreNeedle.rotate": 0.28,
         "title.color": "token:studio.rail.ink",
       },
       pressed: {
@@ -251,6 +289,9 @@ export const STUDIO_RAIL_TAB_RAW = {
         "themeRing.stroke": "token:studio.rail.ink",
         "themeHalf.fill": "token:studio.rail.ink",
         "themeGroup.rotate": 0.42,
+        "exploreRing.stroke": "token:studio.rail.ink",
+        "exploreNeedle.fill": "token:studio.rail.ink",
+        "exploreNeedle.rotate": -0.14,
         "title.color": "token:studio.rail.ink",
       },
       selected: {
@@ -271,6 +312,9 @@ export const STUDIO_RAIL_TAB_RAW = {
         "themeRing.stroke": "token:studio.rail.accent",
         "themeHalf.fill": "token:studio.rail.accent",
         "themeGroup.rotate": 3.14159,
+        "exploreRing.stroke": "token:studio.rail.accent",
+        "exploreNeedle.fill": "token:studio.rail.accent",
+        "exploreNeedle.rotate": 0.52,
         "title.color": "token:studio.rail.accent",
       },
       selectedHovered: {
@@ -291,6 +335,9 @@ export const STUDIO_RAIL_TAB_RAW = {
         "themeRing.stroke": "token:studio.rail.accent",
         "themeHalf.fill": "token:studio.rail.accent",
         "themeGroup.rotate": 3.45,
+        "exploreRing.stroke": "token:studio.rail.accent",
+        "exploreNeedle.fill": "token:studio.rail.accent",
+        "exploreNeedle.rotate": 0.82,
         "title.color": "token:studio.rail.accent",
       },
       selectedPressed: {
@@ -312,6 +359,9 @@ export const STUDIO_RAIL_TAB_RAW = {
         "themeRing.stroke": "token:studio.rail.accent",
         "themeHalf.fill": "token:studio.rail.accent",
         "themeGroup.rotate": 3.56,
+        "exploreRing.stroke": "token:studio.rail.accent",
+        "exploreNeedle.fill": "token:studio.rail.accent",
+        "exploreNeedle.rotate": 0.36,
         "title.color": "token:studio.rail.accent",
       },
     },

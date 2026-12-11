@@ -595,6 +595,73 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     liveClients.broadcast("document", { name: document.name, text: formatDocumentText(JSON.stringify(document.raw)), saved: false });
     return send(response, 200, { listeners: liveClients.size });
   }
+  if (path === "/api/import" && method === "POST") {
+    let body: { doc?: WorkspaceDocument; theme?: JsonObject | null; asCopy?: boolean };
+    try {
+      body = JSON.parse(await readBody(request)) as typeof body;
+    } catch {
+      return send(response, 400, { error: "Not JSON" });
+    }
+    if (!body.doc || typeof body.doc.name !== "string" || !body.doc.raw || typeof body.doc.raw !== "object") {
+      return send(response, 400, { error: "Missing valid document" });
+    }
+    const docCheck = checkDocument(body.doc.raw);
+    if (docCheck.issues.length > 0) {
+      return send(response, 422, { error: docCheck.issues[0]!.message, issues: docCheck.issues });
+    }
+    if (body.theme && workspace.theme) {
+      const merged = JSON.parse(JSON.stringify(workspace.theme)) as JsonObject;
+      for (const section of ["colors", "fonts", "textStyles", "radii", "spacing", "shadows", "motion"] as const) {
+        const incoming = body.theme[section];
+        if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) continue;
+        const target = (merged[section] && typeof merged[section] === "object" && !Array.isArray(merged[section])
+          ? merged[section]
+          : {}) as JsonObject;
+        let changedTokens = false;
+        for (const [k, v] of Object.entries(incoming as JsonObject)) {
+          if (!(k in target)) {
+            target[k] = JSON.parse(JSON.stringify(v));
+            changedTokens = true;
+          }
+        }
+        if (changedTokens) merged[section] = target;
+      }
+      const themeIssues = workspace.setTheme(merged);
+      if (themeIssues.length === 0) {
+        event(editors, "theme", { theme: workspace.theme, ...status() });
+      }
+    }
+    const baseName = body.doc.name.replace(/[^a-zA-Z0-9_]/g, "") || "importedCreation";
+    const incomingJson = JSON.stringify(body.doc.raw);
+    let targetName = baseName;
+    const existing = workspace.get(targetName);
+    let reusedExisting = false;
+    if (existing && !body.asCopy && JSON.stringify(existing.raw) === incomingJson) {
+      reusedExisting = true;
+    } else if (existing) {
+      let suffix = 2;
+      while (workspace.get(`${baseName}${suffix}`)) suffix += 1;
+      targetName = `${baseName}${suffix}`;
+    }
+    const clonedRaw = JSON.parse(JSON.stringify(body.doc.raw)) as JsonObject;
+    clonedRaw.name = targetName;
+    const kind = body.doc.kind === "component" || body.doc.kind === "animation" ? body.doc.kind : (typeof clonedRaw.component === "object" && clonedRaw.component !== null ? "component" : "animation");
+    const nextDoc: WorkspaceDocument = { name: targetName, kind, raw: clonedRaw };
+    if (!reusedExisting) {
+      const before = workspace.snapshot([targetName]);
+      workspace.put(nextDoc);
+      const after = workspace.snapshot([targetName]);
+      history.record({
+        label: `Import ${targetName} from Explore`,
+        command: "explore.import",
+        args: { name: targetName },
+        before,
+        after,
+      });
+    }
+    const docsPatch = reusedExisting ? { [targetName]: existing! } : changed([targetName], "import");
+    return send(response, 200, { name: targetName, reused: reusedExisting, documents: docsPatch, theme: workspace.theme, ...status() });
+  }
   if (path === "/api/theme" && method === "POST") {
     let body: { theme?: JsonObject; label?: string };
     try {

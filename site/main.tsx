@@ -1016,6 +1016,7 @@ function App(): ReactElement {
           <nav className="nav-links" aria-label="Main">
             <a href="#why">Why</a>
             <a href="#studio">Studio &amp; MCP</a>
+            <a href="/explore">Explore</a>
             <a href="#start">Quickstart</a>
             <a href="#roadmap">Roadmap</a>
           </nav>

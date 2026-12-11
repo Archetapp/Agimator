@@ -221,6 +221,67 @@ export class BrowserSandbox {
     return this.snapshot();
   }
 
+  /**
+   * Imports a shared or Explore `.agim` document into the current sandbox workspace without
+   * discarding existing documents. Merges any missing theme tokens and picks a non-colliding
+   * camelCase name if a different document already uses the same name.
+   */
+  importSharedDocument(
+    doc: WorkspaceDocument,
+    theme?: JsonObject | null,
+    opts?: { asCopy?: boolean },
+  ): { docName: string; reused: boolean; snapshot: Status & { documents: WorkspaceDocument[]; theme: JsonObject | null; commands: CommandSpec[] } } {
+    if (theme && this.workspace.theme) {
+      const merged = JSON.parse(JSON.stringify(this.workspace.theme)) as JsonObject;
+      for (const section of ["colors", "fonts", "textStyles", "radii", "spacing", "shadows", "motion"] as const) {
+        const incoming = theme[section];
+        if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) continue;
+        const target = (merged[section] && typeof merged[section] === "object" && !Array.isArray(merged[section])
+          ? merged[section]
+          : {}) as JsonObject;
+        let changed = false;
+        for (const [k, v] of Object.entries(incoming as JsonObject)) {
+          if (!(k in target)) {
+            target[k] = JSON.parse(JSON.stringify(v));
+            changed = true;
+          }
+        }
+        if (changed) merged[section] = target;
+      }
+      this.workspace.setTheme(merged);
+    }
+
+    const baseName = doc.name.replace(/[^a-zA-Z0-9_]/g, "") || "importedCreation";
+    const incomingRawJson = JSON.stringify(doc.raw);
+    let targetName = baseName;
+    const existing = this.workspace.get(targetName);
+    let reused = false;
+    if (existing && !opts?.asCopy && JSON.stringify(existing.raw) === incomingRawJson) {
+      reused = true;
+    } else if (existing) {
+      let suffix = 2;
+      while (this.workspace.get(`${baseName}${suffix}`)) suffix += 1;
+      targetName = `${baseName}${suffix}`;
+    }
+
+    if (!reused) {
+      const clonedRaw = JSON.parse(JSON.stringify(doc.raw)) as JsonObject;
+      clonedRaw.name = targetName;
+      const before = this.workspace.snapshot([targetName]);
+      this.workspace.put({ name: targetName, kind: doc.kind, raw: clonedRaw });
+      const after = this.workspace.snapshot([targetName]);
+      this.history.record({
+        label: `Import ${targetName} from Explore`,
+        command: "explore.import",
+        args: { name: targetName },
+        before,
+        after,
+      });
+      this.persist();
+    }
+    return { docName: targetName, reused, snapshot: this.snapshot() };
+  }
+
   reset(): Status & { documents: WorkspaceDocument[]; theme: JsonObject | null; commands: CommandSpec[] } {
     try {
       if (typeof localStorage !== "undefined") localStorage.removeItem(SANDBOX_STORAGE_KEY);

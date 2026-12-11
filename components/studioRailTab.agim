@@ -2,13 +2,18 @@
   "$schema": "../spec/bba.schema.json",
   "bba": 0,
   "name": "studioRailTab",
-  "doc": "Dogfooded Agimator Studio left navigation rail tab button (Components, Animations, Theme) with Light/Dark tokens, Crisp Stacked Cards / rounded Playhead / Contrast icons, and silky settled spring state transitions.",
+  "doc": "Dogfooded Agimator Studio left navigation rail tab button (Components, Animations, Theme, Explore) with Light/Dark tokens, Crisp Stacked Cards / rounded Playhead / Contrast / Compass icons, and silky settled spring state transitions.",
   "fps": 60,
   "component": {
     "props": {
       "icon": {
         "type": "enum",
-        "values": ["components", "animations", "theme"],
+        "values": [
+          "components",
+          "animations",
+          "theme",
+          "explore"
+        ],
         "default": "components",
         "doc": "Which Studio workspace icon to display"
       },
@@ -30,7 +35,12 @@
         "type": "rect",
         "width": 64,
         "height": "hug",
-        "padding": [8, 1, 8, 1],
+        "padding": [
+          8,
+          1,
+          8,
+          1
+        ],
         "stack": "column",
         "gap": 4,
         "cornerRadius": 8,
@@ -57,7 +67,12 @@
                     "type": "path",
                     "width": "fill",
                     "height": "fill",
-                    "viewBox": [0, 0, 24, 24],
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
                     "d": "M11.1 3.5 H17.4 A2.6 2.6 0 0 1 20.0 6.1 V12.4 A2.6 2.6 0 0 1 17.4 15.0 H11.1 A2.6 2.6 0 0 1 8.5 12.4 V6.1 A2.6 2.6 0 0 1 11.1 3.5 Z",
                     "stroke": "token:studio.rail.muted",
                     "strokeWidth": 1.35,
@@ -67,7 +82,12 @@
                     "type": "path",
                     "width": "fill",
                     "height": "fill",
-                    "viewBox": [0, 0, 24, 24],
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
                     "d": "M6.6 8.5 H12.9 A2.6 2.6 0 0 1 15.5 11.1 V17.4 A2.6 2.6 0 0 1 12.9 20.0 H6.6 A2.6 2.6 0 0 1 4.0 17.4 V11.1 A2.6 2.6 0 0 1 6.6 8.5 Z",
                     "fill": "token:studio.rail.cardSurface",
                     "stroke": "token:studio.rail.muted",
@@ -87,7 +107,12 @@
                     "type": "path",
                     "width": "fill",
                     "height": "fill",
-                    "viewBox": [0, 0, 24, 24],
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
                     "d": "M8.5 5.4 C7.8 5.0 7.0 5.5 7.0 6.3 V17.7 C7.0 18.5 7.8 19.0 8.5 18.6 L18.1 12.9 C18.8 12.5 18.8 11.5 18.1 11.1 L8.5 5.4 Z",
                     "fill": "token:studio.rail.muted",
                     "translateX": 0,
@@ -97,7 +122,12 @@
                     "type": "path",
                     "width": "fill",
                     "height": "fill",
-                    "viewBox": [0, 0, 24, 24],
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
                     "d": "M8.5 5.4 C7.8 5.0 7.0 5.5 7.0 6.3 V17.7 C7.0 18.5 7.8 19.0 8.5 18.6 L18.1 12.9 C18.8 12.5 18.8 11.5 18.1 11.1 L8.5 5.4 Z",
                     "fill": "token:studio.rail.muted"
                   }
@@ -115,7 +145,12 @@
                     "type": "path",
                     "width": "fill",
                     "height": "fill",
-                    "viewBox": [0, 0, 24, 24],
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
                     "d": "M12 3.8 A8.2 8.2 0 1 0 12 20.2 A8.2 8.2 0 1 0 12 3.8 Z",
                     "stroke": "token:studio.rail.muted",
                     "strokeWidth": 1.35
@@ -124,8 +159,50 @@
                     "type": "path",
                     "width": "fill",
                     "height": "fill",
-                    "viewBox": [0, 0, 24, 24],
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
                     "d": "M12 3.8 A8.2 8.2 0 0 0 12 20.2 Z",
+                    "fill": "token:studio.rail.muted"
+                  }
+                }
+              },
+              "exploreGroup": {
+                "type": "group",
+                "width": "fill",
+                "height": "fill",
+                "stack": "overlay",
+                "present": 0,
+                "doc": "Compass dial whose needle subtly settles into alignment on hover and selection",
+                "children": {
+                  "exploreRing": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M12 3.8 A8.2 8.2 0 1 0 12 20.2 A8.2 8.2 0 1 0 12 3.8 Z",
+                    "stroke": "token:studio.rail.muted",
+                    "strokeWidth": 1.35
+                  },
+                  "exploreNeedle": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M15.7 8.3 L13.8 13.8 L8.3 15.7 L10.2 10.2 Z",
                     "fill": "token:studio.rail.muted"
                   }
                 }
@@ -150,12 +227,20 @@
         "animations": {
           "compGroup.present": 0,
           "animGroup.present": 1,
-          "themeGroup.present": 0
+          "themeGroup.present": 0,
+          "exploreGroup.present": 0
         },
         "theme": {
           "compGroup.present": 0,
           "animGroup.present": 0,
-          "themeGroup.present": 1
+          "themeGroup.present": 1,
+          "exploreGroup.present": 0
+        },
+        "explore": {
+          "compGroup.present": 0,
+          "animGroup.present": 0,
+          "themeGroup.present": 0,
+          "exploreGroup.present": 1
         }
       }
     },
@@ -179,6 +264,9 @@
         "themeRing.stroke": "token:studio.rail.ink",
         "themeHalf.fill": "token:studio.rail.ink",
         "themeGroup.rotate": 0.31,
+        "exploreRing.stroke": "token:studio.rail.ink",
+        "exploreNeedle.fill": "token:studio.rail.ink",
+        "exploreNeedle.rotate": 0.28,
         "title.color": "token:studio.rail.ink"
       },
       "pressed": {
@@ -200,6 +288,9 @@
         "themeRing.stroke": "token:studio.rail.ink",
         "themeHalf.fill": "token:studio.rail.ink",
         "themeGroup.rotate": 0.42,
+        "exploreRing.stroke": "token:studio.rail.ink",
+        "exploreNeedle.fill": "token:studio.rail.ink",
+        "exploreNeedle.rotate": -0.14,
         "title.color": "token:studio.rail.ink"
       },
       "selected": {
@@ -220,6 +311,9 @@
         "themeRing.stroke": "token:studio.rail.accent",
         "themeHalf.fill": "token:studio.rail.accent",
         "themeGroup.rotate": 3.14159,
+        "exploreRing.stroke": "token:studio.rail.accent",
+        "exploreNeedle.fill": "token:studio.rail.accent",
+        "exploreNeedle.rotate": 0.52,
         "title.color": "token:studio.rail.accent"
       },
       "selectedHovered": {
@@ -240,6 +334,9 @@
         "themeRing.stroke": "token:studio.rail.accent",
         "themeHalf.fill": "token:studio.rail.accent",
         "themeGroup.rotate": 3.45,
+        "exploreRing.stroke": "token:studio.rail.accent",
+        "exploreNeedle.fill": "token:studio.rail.accent",
+        "exploreNeedle.rotate": 0.82,
         "title.color": "token:studio.rail.accent"
       },
       "selectedPressed": {
@@ -261,23 +358,74 @@
         "themeRing.stroke": "token:studio.rail.accent",
         "themeHalf.fill": "token:studio.rail.accent",
         "themeGroup.rotate": 3.56,
+        "exploreRing.stroke": "token:studio.rail.accent",
+        "exploreNeedle.fill": "token:studio.rail.accent",
+        "exploreNeedle.rotate": 0.36,
         "title.color": "token:studio.rail.accent"
       }
     },
     "machine": [
-      { "when": { "selected": true, "pressed": true }, "state": "selectedPressed" },
-      { "when": { "selected": true, "hovered": true }, "state": "selectedHovered" },
-      { "when": { "selected": true }, "state": "selected" },
-      { "when": { "pressed": true }, "state": "pressed" },
-      { "when": { "hovered": true }, "state": "hovered" },
-      { "state": "idle" }
+      {
+        "when": {
+          "selected": true,
+          "pressed": true
+        },
+        "state": "selectedPressed"
+      },
+      {
+        "when": {
+          "selected": true,
+          "hovered": true
+        },
+        "state": "selectedHovered"
+      },
+      {
+        "when": {
+          "selected": true
+        },
+        "state": "selected"
+      },
+      {
+        "when": {
+          "pressed": true
+        },
+        "state": "pressed"
+      },
+      {
+        "when": {
+          "hovered": true
+        },
+        "state": "hovered"
+      },
+      {
+        "state": "idle"
+      }
     ],
     "transitions": [
-      { "to": "pressed", "duration": "0.1 * fps", "easing": "cubic(0.2, 0, 0, 1)" },
-      { "to": "selectedPressed", "duration": "0.1 * fps", "easing": "cubic(0.2, 0, 0, 1)" },
-      { "from": "pressed", "duration": "0.52 * fps", "easing": "springResponse(0.28, 0.84)" },
-      { "from": "selectedPressed", "duration": "0.52 * fps", "easing": "springResponse(0.28, 0.84)" },
-      { "duration": "0.54 * fps", "easing": "springResponse(0.32, 0.86)" }
+      {
+        "to": "pressed",
+        "duration": "0.1 * fps",
+        "easing": "cubic(0.2, 0, 0, 1)"
+      },
+      {
+        "to": "selectedPressed",
+        "duration": "0.1 * fps",
+        "easing": "cubic(0.2, 0, 0, 1)"
+      },
+      {
+        "from": "pressed",
+        "duration": "0.52 * fps",
+        "easing": "springResponse(0.28, 0.84)"
+      },
+      {
+        "from": "selectedPressed",
+        "duration": "0.52 * fps",
+        "easing": "springResponse(0.28, 0.84)"
+      },
+      {
+        "duration": "0.54 * fps",
+        "easing": "springResponse(0.32, 0.86)"
+      }
     ],
     "events": {
       "tap": {}
@@ -296,27 +444,60 @@
             "part": "animPlay",
             "field": "translateX",
             "keys": [
-              [0, 0, "easeInOut"],
-              [30, 0.9, "easeInOut"],
-              [72, 0]
+              [
+                0,
+                0,
+                "easeInOut"
+              ],
+              [
+                30,
+                0.9,
+                "easeInOut"
+              ],
+              [
+                72,
+                0
+              ]
             ]
           },
           {
             "part": "animEcho",
             "field": "translateX",
             "keys": [
-              [0, 0, "easeInOut"],
-              [34, -0.9, "easeInOut"],
-              [72, 0]
+              [
+                0,
+                0,
+                "easeInOut"
+              ],
+              [
+                34,
+                -0.9,
+                "easeInOut"
+              ],
+              [
+                72,
+                0
+              ]
             ]
           },
           {
             "part": "animEcho",
             "field": "opacity",
             "keys": [
-              [0, 0.24, "easeInOut"],
-              [32, 0.48, "easeInOut"],
-              [72, 0.24]
+              [
+                0,
+                0.24,
+                "easeInOut"
+              ],
+              [
+                32,
+                0.48,
+                "easeInOut"
+              ],
+              [
+                72,
+                0.24
+              ]
             ]
           }
         ]

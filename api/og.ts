@@ -31,10 +31,10 @@ function resolveFontFiles(): string[] {
   return cachedFontFiles;
 }
 
-export function rasterizeOgSvg(svg: string): Uint8Array {
+export function rasterizeOgSvg(svg: string, width = 1200): Uint8Array {
   const fontFiles = resolveFontFiles();
   const resvg = new Resvg(svg, {
-    fitTo: { mode: "width", value: 1200 },
+    fitTo: { mode: "width", value: width },
     font: {
       fontFiles,
       loadSystemFonts: fontFiles.length === 0,
@@ -51,6 +51,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const id = url.searchParams.get("id")?.trim() ?? "";
   const token = url.searchParams.get("share")?.trim() ?? "";
   const format = url.searchParams.get("format");
+  const stageOnly = url.searchParams.get("view") === "stage";
 
   let payload: SharePayload | null = null;
   if (id && SHARE_ID_RE.test(id)) {
@@ -71,7 +72,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   let hasValidShare = false;
   if (payload) {
     try {
-      svg = renderShareOgSvg(payload, { deflate: deflateSync });
+      svg = renderShareOgSvg(payload, {
+        deflate: deflateSync,
+        stageOnly,
+        ...(stageOnly ? { rasterScale: 0.75 } : {}),
+      });
       hasValidShare = true;
     } catch {
       svg = renderDefaultOgSvg();
@@ -92,7 +97,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return;
   }
 
-  const png = rasterizeOgSvg(svg);
+  const png = rasterizeOgSvg(svg, stageOnly ? 840 : 1200);
   res.statusCode = 200;
   res.setHeader("Content-Type", "image/png");
   res.setHeader("Content-Length", String(png.byteLength));

@@ -14,6 +14,18 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none" />
     </>
   ),
+  explore: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9" fill="currentColor" stroke="none" />
+    </>
+  ),
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18" />
+    </>
+  ),
   settings: (
     <>
       <circle cx="12" cy="12" r="3" />

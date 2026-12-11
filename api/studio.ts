@@ -97,6 +97,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const reqUrl = new URL(req.url ?? "/studio", origin);
   const id = reqUrl.searchParams.get("id")?.trim() ?? "";
   const token = reqUrl.searchParams.get("share")?.trim() ?? "";
+  const requestedArea = reqUrl.searchParams.get("area")?.trim() ?? "";
 
   let title = "Agimator Studio — Browser 2D, 2.5D & 3D Editor";
   let description = "Inspect, play, and edit declarative .agim components, animations, and 3D scenes right in the browser.";
@@ -105,6 +106,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   let imageAlt = "Agimator Studio";
   let isShared = false;
   let bootstrapPayload: SharePayload | null = null;
+
+  if (requestedArea === "explore" && !id && !token) {
+    title = "Explore — Agimator Studio";
+    description = "Browse, test live, and remix interactive 2D, 2.5D & 3D .agim creations shared by the Agimator community.";
+    pageUrl = `${origin}/explore`;
+    imageAlt = "Agimator Explore — Community Creations";
+  }
 
   if (id && SHARE_ID_RE.test(id)) {
     try {
