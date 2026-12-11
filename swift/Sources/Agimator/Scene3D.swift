@@ -199,6 +199,24 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
   public let fur: BBANumberOrString?
   /// Fur strands per scene unit along the surface (default 160).
   public let furDensity: BBANumberOrString?
+  /// In [0, 1]: gathers fur strands into tufts (default 0.4).
+  public let furClump: BBANumberOrString?
+  /// In [0, 1]: how fur resists bending under gravity, wind and motion (default 0.5).
+  public let furStiffness: BBANumberOrString?
+  /// In [0, 1]: damping of the fur's swing after the object moves (default 0.35).
+  public let furDamping: BBANumberOrString?
+  /// In [0, 1]: combs the fur along the surface (default 0).
+  public let furFlow: BBANumberOrString?
+  /// Comb direction around the normal in radians (0 = along the mesh's UV u axis).
+  public let furFlowRotation: BBANumberOrString?
+  /// In [0, 1]: combs the fur downhill in the scene's starting pose, so it lies flat (default 0).
+  public let furComb: BBANumberOrString?
+  /// Pile lengths over which fur shortens where another piece cuts into the surface (default 1; 0 = off).
+  public let furSeam: BBANumberOrString?
+  /// In [0, 1]: winds each strand around its path (default 0.25).
+  public let furCurl: BBANumberOrString?
+  /// In [0, 1]: soft outline strands around the coat (default 0.5; 0 = none).
+  public let furStrands: BBANumberOrString?
   /// Specular stretch along the surface tangent in [0, 1] (brushed metal, satin, hair).
   public let anisotropy: BBANumberOrString?
   /// Anisotropy direction rotation around the normal, radians (0 = along UV u).
@@ -233,6 +251,15 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
       sheenRoughness: obj["sheenRoughness"]?.numberOrString,
       fur: obj["fur"]?.numberOrString,
       furDensity: obj["furDensity"]?.numberOrString,
+      furClump: obj["furClump"]?.numberOrString,
+      furStiffness: obj["furStiffness"]?.numberOrString,
+      furDamping: obj["furDamping"]?.numberOrString,
+      furFlow: obj["furFlow"]?.numberOrString,
+      furFlowRotation: obj["furFlowRotation"]?.numberOrString,
+      furComb: obj["furComb"]?.numberOrString,
+      furSeam: obj["furSeam"]?.numberOrString,
+      furCurl: obj["furCurl"]?.numberOrString,
+      furStrands: obj["furStrands"]?.numberOrString,
       anisotropy: obj["anisotropy"]?.numberOrString,
       anisotropyRotation: obj["anisotropyRotation"]?.numberOrString,
       transmission: obj["transmission"]?.numberOrString,
@@ -265,6 +292,15 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
       sheenRoughness: sheenRoughness ?? base.sheenRoughness,
       fur: fur ?? base.fur,
       furDensity: furDensity ?? base.furDensity,
+      furClump: furClump ?? base.furClump,
+      furStiffness: furStiffness ?? base.furStiffness,
+      furDamping: furDamping ?? base.furDamping,
+      furFlow: furFlow ?? base.furFlow,
+      furFlowRotation: furFlowRotation ?? base.furFlowRotation,
+      furComb: furComb ?? base.furComb,
+      furSeam: furSeam ?? base.furSeam,
+      furCurl: furCurl ?? base.furCurl,
+      furStrands: furStrands ?? base.furStrands,
       anisotropy: anisotropy ?? base.anisotropy,
       anisotropyRotation: anisotropyRotation ?? base.anisotropyRotation,
       transmission: transmission ?? base.transmission,
@@ -525,6 +561,8 @@ public struct BBARawScene3D: Sendable {
   public var toneMapping: BBAToneMapping? = nil
   public var dither = true
   public var edrHeadroomMax = 1.0
+  /// Wind that bends fur and sends gust ripples across it (spec/scene3d.md §4.1, Fur motion); nil when unset.
+  public var wind: BBAScene3DWind? = nil
   public let backdrop: String?
   public let camera: BBARawScene3DCamera?
   public let lights: [BBARawScene3DLight]
@@ -588,6 +626,15 @@ public struct BBAScene3DMaterial: Sendable {
   public let sheenRoughness: Double
   public let fur: Double
   public let furDensity: Double
+  public let furClump: Double
+  public let furStiffness: Double
+  public let furDamping: Double
+  public let furFlow: Double
+  public let furFlowRotation: Double
+  public let furComb: Double
+  public let furSeam: Double
+  public let furCurl: Double
+  public let furStrands: Double
   public let anisotropy: Double
   public let anisotropyRotation: Double
   public let transmission: Double
@@ -881,6 +928,8 @@ public struct BBAScene3D: Sendable {
   public var dither = true
   /// The most EDR headroom (× SDR white) highlights may use; 1 keeps SDR.
   public var edrHeadroomMax = 1.0
+  /// The scene's wind (fur motion); nil when it sets none.
+  public var wind: BBAScene3DWind? = nil
   public let backdropSlot: String?
   public let backdropComponent: String?
   public let backdropProcedural: String?
@@ -931,7 +980,7 @@ extension BBARawScene3D {
       return nil
     }
     let allowedTop: Set<String> = [
-      "doc", "let", "environment", "toneMapping", "dither", "edrHeadroomMax", "backdrop", "camera", "lights", "materials", "props", "variants", "nodes",
+      "doc", "let", "environment", "toneMapping", "dither", "edrHeadroomMax", "wind", "backdrop", "camera", "lights", "materials", "props", "variants", "nodes",
       "initialState", "states", "transitions", "constraints", "layers", "bindings", "actions", "idle", "interaction", "flight", "shadow",
     ]
     for key in root.keys.sorted() where !allowedTop.contains(key) {
@@ -947,6 +996,7 @@ extension BBARawScene3D {
       }
     }
     let view = Self.loadViewTransform(root, issues: &issues)
+    let wind = Self.loadWind(root, issues: &issues)
 
     var lets: [(String, BBANumberOrString)] = []
     if let rawLet = root["let"] {
@@ -1891,6 +1941,7 @@ extension BBARawScene3D {
       toneMapping: view.toneMapping,
       dither: view.dither,
       edrHeadroomMax: view.edrHeadroomMax,
+      wind: wind,
       backdrop: root["backdrop"]?.string,
       camera: camera,
       lights: lights,
@@ -2159,6 +2210,15 @@ public enum BBAScene3DEvaluator {
       sheenRoughness: min(1.0, max(0.0, try evalScalar(m.sheenRoughness, scope: scope, fallback: base?.sheenRoughness ?? 0.5))),
       fur: max(0.0, try evalScalar(m.fur, scope: scope, fallback: base?.fur ?? 0.0)),
       furDensity: max(1.0, try evalScalar(m.furDensity, scope: scope, fallback: base?.furDensity ?? 160.0)),
+      furClump: min(1.0, max(0.0, try evalScalar(m.furClump, scope: scope, fallback: base?.furClump ?? 0.4))),
+      furStiffness: min(1.0, max(0.0, try evalScalar(m.furStiffness, scope: scope, fallback: base?.furStiffness ?? 0.5))),
+      furDamping: min(1.0, max(0.0, try evalScalar(m.furDamping, scope: scope, fallback: base?.furDamping ?? 0.35))),
+      furFlow: min(1.0, max(0.0, try evalScalar(m.furFlow, scope: scope, fallback: base?.furFlow ?? 0.0))),
+      furFlowRotation: try evalScalar(m.furFlowRotation, scope: scope, fallback: base?.furFlowRotation ?? 0.0),
+      furComb: min(1.0, max(0.0, try evalScalar(m.furComb, scope: scope, fallback: base?.furComb ?? 0.0))),
+      furSeam: max(0.0, try evalScalar(m.furSeam, scope: scope, fallback: base?.furSeam ?? 1.0)),
+      furCurl: min(1.0, max(0.0, try evalScalar(m.furCurl, scope: scope, fallback: base?.furCurl ?? 0.25))),
+      furStrands: min(1.0, max(0.0, try evalScalar(m.furStrands, scope: scope, fallback: base?.furStrands ?? 0.5))),
       anisotropy: min(1.0, max(0.0, try evalScalar(m.anisotropy, scope: scope, fallback: base?.anisotropy ?? 0.0))),
       anisotropyRotation: try evalScalar(m.anisotropyRotation, scope: scope, fallback: base?.anisotropyRotation ?? 0.0),
       transmission: min(1.0, max(0.0, try evalScalar(m.transmission, scope: scope, fallback: base?.transmission ?? 0.0))),
@@ -2579,6 +2639,7 @@ public enum BBAScene3DEvaluator {
       toneMapping: raw.toneMapping,
       dither: raw.dither,
       edrHeadroomMax: raw.edrHeadroomMax,
+      wind: raw.wind,
       backdropSlot: backdropSlot,
       backdropComponent: backdropComponent,
       backdropProcedural: backdropProcedural,
