@@ -91,8 +91,13 @@ constant float BBA_SPECULAR_AA_MAX = 0.2;
 constant float BBA_FUR_ROOT = 0.3;
 // Opaque dielectric reflectance at normal incidence (4%, the common value for plastics, paint and skin).
 constant float BBA_DIELECTRIC_F0 = 0.04;
-// Brightens the refracted backdrop seen through glass.
-constant float BBA_REFRACTION_GAIN = 7.5;
+// Scales the refracted backdrop seen through glass. The backdrop holds displayed (exposed, view-transformed) linear
+// color, so 1 / BBA_EXPOSURE shows it at its own brightness: clear glass dims what is behind it only by its Fresnel
+// reflectance, absorption and tint.
+constant float BBA_REFRACTION_GAIN = 0.6667;
+// Transmission thickness at and above which a material is a full volume; below it the material blends toward
+// thin-walled (glTF KHR_materials_volume thickness 0: a film like a soap bubble, with no interior).
+constant float BBA_THIN_WALL = 0.05;
 
 struct BbaMaterial {
   float4 base;
@@ -581,10 +586,14 @@ static BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBa
     aDir = bbaAnisotropyDirection(N, s.T, mat.anisotropyRotation);
   }
 
+  // 1 for a thin-walled film (thickness 0), 0 for a volume (thickness >= BBA_THIN_WALL).
+  float thin = 1.0 - clamp(mat.thickness / BBA_THIN_WALL, 0.0, 1.0);
   float dielF0 = trans > 0.001 ? pow((ior - 1.0) / (ior + 1.0), 2.0) : BBA_DIELECTRIC_F0;
   float3 F0 = mix(float3(dielF0), base.rgb, m);
   if (irid > 0.01) {
-    F0 = mix(F0, bbaIridescence(ndv, s.worldPos), irid * (trans > 0.001 ? 0.45 : 0.65));
+    // A transparent thin film's interference colors stay a few times its own few-percent reflectance, so a
+    // bubble's colors are faint at its face and grow toward the rim with Fresnel.
+    F0 = mix(F0, bbaIridescence(ndv, s.worldPos), irid * (trans > 0.001 ? mix(0.45, 0.1, thin) : 0.65));
   }
   float3 Fenv = bbaFresnelSchlick(ndv, F0);
 
@@ -599,7 +608,8 @@ static BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBa
   float refractedCoverage = 0.0;
   float unbentCoverage = 0.0;
   if (trans > 0.001) {
-    float thick = max(mat.thickness, 0.05);
+    // A thin wall does not bend what is behind it.
+    float thick = max(mat.thickness, BBA_THIN_WALL) * (1.0 - thin);
     float halfSpread = min((ior - 1.0) * 0.025 * max(mat.dispersion, 0.0), (ior - 1.0) * 0.85);
     if (bd.available > 0.5) {
       unbentCoverage = bbaTexLod(backdrop, clamp(bd.screenUv, float2(0.002), float2(0.998)), 0.0).a;
@@ -631,6 +641,15 @@ static BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBa
     }
     // Beer–Lambert volume absorption tint
     float3 atten = pow(max(mat.attenuationColor, float3(0.0001)), float3(thick / max(mat.attenuationDistance, 0.01)));
+    // Through a thin wall the backdrop shows as it is: unbent, at its own brightness (the backdrop holds displayed
+    // linear color, which BBA_EXPOSURE brings back to) and with no dark glass body where nothing is behind.
+    if (thin > 0.0) {
+      float4 behind = float4(0.0);
+      if (bd.available > 0.5) {
+        behind = bbaTexLod(backdrop, clamp(bd.screenUv, float2(0.002), float2(0.998)), clamp(rRaw * 4.2, 0.0, 3.2));
+      }
+      transmitted = mix(transmitted, behind.rgb * (1.0 / BBA_EXPOSURE), thin);
+    }
     lit += transmitted * atten * base.rgb * (float3(1.0) - Fenv) * trans;
   }
 
@@ -703,6 +722,20 @@ static BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBa
   BbaShaded outShaded;
   outShaded.color = lit * BBA_EXPOSURE;
   outShaded.alpha = outAlpha;
+  // A thin wall has no body to hide what is behind it. Where the backdrop holds nothing, the canvas shows through
+  // dimmed only by the film's reflectance, and the reflections add on top: premultiplied, the film writes all of
+  // its light with alpha 1 - (1 - coverage)(1 - F), raised under highlights brighter than that. The entry point
+  // multiplies color by alpha, so the color is divided by it here.
+  float film = thin * trans;
+  if (film > 0.0) {
+    float cover = max(clamp(refractedCoverage * 1.15, 0.0, 1.0), smoothstep(0.02, 0.12, unbentCoverage));
+    float reflectance = max(Fenv.r, max(Fenv.g, Fenv.b));
+    float peak = max(outShaded.color.r, max(outShaded.color.g, outShaded.color.b));
+    float filmAlpha = max(1.0 - (1.0 - cover) * (1.0 - reflectance), clamp(peak, 0.0, 1.0)) * clamp(mat.opacity, 0.0, 1.0);
+    float3 premultiplied = mix(outShaded.color * outAlpha, outShaded.color * clamp(mat.opacity, 0.0, 1.0), film);
+    outShaded.alpha = mix(outAlpha, filmAlpha, film);
+    outShaded.color = premultiplied / max(outShaded.alpha, 0.001);
+  }
   return outShaded;
 }
 // ---- end spec/shaders/scene3d-shading.glsl ----

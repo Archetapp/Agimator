@@ -55,7 +55,7 @@ export const MATERIAL_FIELDS: readonly MaterialFieldInfo[] = [
   { name: "iridescence", kind: "scalar", group: "thinFilm", default: 0, min: 0, max: 1, doc: "View-angle thin-film rainbow sheen (soap bubble, pearl, holo foil)" },
   { name: "transmission", kind: "scalar", group: "transmission", default: 0, min: 0, max: 1, doc: "Light passing through the surface with refraction (glass, water, crystal)" },
   { name: "ior", kind: "scalar", group: "transmission", default: 1.5, min: 1, max: 2.5, doc: "Index of refraction: 1.33 water, 1.5 glass, 1.77 sapphire, 2.42 diamond" },
-  { name: "thickness", kind: "scalar", group: "transmission", default: 0.5, min: 0, uiMax: 3, doc: "Optical volume thickness in scene units (refraction bend and absorption depth)" },
+  { name: "thickness", kind: "scalar", group: "transmission", default: 0.5, min: 0, uiMax: 3, doc: "Optical volume thickness in scene units (refraction bend and absorption depth); 0 = thin-walled film (soap bubble): no bend, body or absorption" },
   { name: "dispersion", kind: "scalar", group: "transmission", default: 0, min: 0, uiMax: 30, doc: "Prism rainbow split of refracted light" },
   { name: "attenuationColor", kind: "color", group: "transmission", default: "#FFFFFF", doc: "Color light takes on as it travels through the volume" },
   { name: "attenuationDistance", kind: "scalar", group: "transmission", default: 2.5, min: 0.01, uiMax: 10, doc: "Distance at which light is tinted to attenuationColor, in scene units" },

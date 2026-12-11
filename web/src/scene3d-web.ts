@@ -1158,6 +1158,12 @@ export interface Scene3DProbeResult {
   backdrop: { width: number; height: number; data: number[] } | null;
 }
 
+/** Disables every vertex attribute array of `gl` except location `keep`. */
+function disableVertexAttribArrays(gl: WebGL2RenderingContext, keep: number): void {
+  const count = gl.getParameter(gl.MAX_VERTEX_ATTRIBS) as number;
+  for (let i = 0; i < count; i++) if (i !== keep) gl.disableVertexAttribArray(i);
+}
+
 export class Scene3DWebRenderer {
   private readonly gl: WebGL2RenderingContext | null;
   /** Backdrop render target format: half-float when EXT_color_buffer_float is available, else sRGB8_ALPHA8. */
@@ -1773,6 +1779,8 @@ export class Scene3DWebRenderer {
   dispose(): void {
     const gl = this.gl;
     if (!gl) return;
+    // The next renderer on this context inherits vertex-array state; leave no array pointing at a deleted buffer.
+    disableVertexAttribArrays(gl, -1);
     const freeSub = (s: GLSubMesh) => {
       gl.deleteBuffer(s.posBuf);
       gl.deleteBuffer(s.normBuf);
@@ -1873,6 +1881,10 @@ export class Scene3DWebRenderer {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.uniform1i(gl.getUniformLocation(this.backdropProgram, "uTex"), 0);
     const aPos = gl.getAttribLocation(this.backdropProgram, "aPos");
+    // WebGL refuses a draw while any enabled attribute array lacks a live buffer, and this pass runs first in a
+    // frame, before the mesh draws rebind theirs: arrays a previous renderer on the shared context left enabled
+    // (their buffers since deleted) would silently drop the backdrop. Only aPos feeds this quad.
+    disableVertexAttribArrays(gl, aPos);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.backdropQuadBuf);
     gl.enableVertexAttribArray(aPos);
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);

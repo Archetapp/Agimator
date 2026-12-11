@@ -90,7 +90,7 @@ A map of `name -> material`:
 | `anisotropyRotation` | scalar/expr | `0.0` | Rotation of the anisotropy direction around the normal, in radians. `0` runs along the mesh's UV `u` axis (§4.1 Tangents); meshes without usable UVs fall back to the world up axis crossed with the normal |
 | `transmission` | scalar/expr | `0.0` | Physically-based optical transmission in `[0, 1]` (`> 0` refracts opaque scene nodes and any `scene3d.backdrop` through the mesh) |
 | `ior` | scalar/expr | `1.5` | Index of refraction in `[1.0, 2.5]` (`1.5` glass, `2.0` crystal/flint glass, `2.4` diamond) |
-| `thickness` | scalar/expr | `0.5` | Optical volume thickness (scene units) controlling refraction displacement and Beer–Lambert absorption |
+| `thickness` | scalar/expr | `0.5` | Optical volume thickness (scene units) controlling refraction displacement and Beer–Lambert absorption. `0` is thin-walled, as in glTF `KHR_materials_volume`: a film with no interior (a soap bubble) that shows what is behind it unbent, at its own brightness, with no glass body and no absorption; below `BBA_THIN_WALL` the material blends between the two |
 | `dispersion` | scalar/expr | `0.0` | Spectral chromatic dispersion strength (`>= 0`, splits R/G/B refracted rays at `ior ± (ior - 1) * 0.025 * dispersion` for prism rainbow caustics) |
 | `attenuationColor` | color ref | `#FFFFFF` | Beer–Lambert volume absorption tint for transmissive glass/crystal |
 | `attenuationDistance` | scalar/expr | `2.5` | Attenuation distance in scene units (`> 0`) |
@@ -128,7 +128,8 @@ The model's single source is `spec/shaders/`:
   | `BBA_ENV_STRENGTH` | `0.4` | Studio environment reflections (base and clearcoat) |
   | `BBA_SPECULAR_GAIN` | `1.5` | Directional-light highlights |
   | `BBA_DIELECTRIC_F0` | `0.04` | Non-metal reflectance at normal incidence |
-  | `BBA_REFRACTION_GAIN` | `7.5` | Brightness of the backdrop seen through glass |
+  | `BBA_REFRACTION_GAIN` | `0.6667` | Brightness of the backdrop seen through glass: `1 / BBA_EXPOSURE`, so the backdrop shows at its own brightness |
+  | `BBA_THIN_WALL` | `0.05` | Transmission thickness at and above which a material is a full volume; `0` is thin-walled |
   | `BBA_SPECULAR_AA_VARIANCE`, `BBA_SPECULAR_AA_MAX` | `0.15`, `0.2` | Specular antialiasing (below) |
 
 - **Lights.** The last `ambient` light sets the ambient color. The first **4** `directional` lights in document order fill the light slots; later ones are ignored.

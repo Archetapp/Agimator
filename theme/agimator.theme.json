@@ -1795,7 +1795,7 @@
       "metalness": 0,
       "transmission": 1,
       "ior": 1.33,
-      "thickness": 0.02,
+      "thickness": 0,
       "iridescence": 1,
       "doubleSided": true,
       "doc": "Soap bubble: transparent thin film"

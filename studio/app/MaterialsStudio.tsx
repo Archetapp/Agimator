@@ -1,6 +1,6 @@
 // Theme ▸ Materials: a gallery of theme material tokens rendered on a sample shape, and an inspector that edits a
 // token's fields, showing values it inherits through `use`. See spec/bundle.md §1.1.
-import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
   MATERIAL_FIELDS,
   materialUseToken,
@@ -41,19 +41,21 @@ const GROUP_ORDER: MaterialFieldGroup[] = ["base", "specular", "coat", "sheen", 
 
 /* ---------- Progressive preview rendering (one WebGL draw per frame) ---------- */
 
-const queue: Array<() => void> = [];
+/** A queued preview render; returns false when it was cancelled before it drew, so the queue moves on at once. */
+type PreviewJob = () => boolean;
+const queue: PreviewJob[] = [];
 let pumping = false;
-function schedule(job: () => void): void {
+function schedule(job: PreviewJob): void {
   queue.push(job);
   if (pumping) return;
   pumping = true;
   const pump = () => {
-    const next = queue.shift();
-    if (!next) {
+    // Skip cancelled jobs (superseded while a slider moves) without spending a frame on each.
+    for (let job = queue.shift(); job && !job(); job = queue.shift());
+    if (queue.length === 0) {
       pumping = false;
       return;
     }
-    next();
     requestAnimationFrame(pump);
   };
   requestAnimationFrame(pump);
@@ -79,7 +81,9 @@ export function MaterialThumb({
   useEffect(() => {
     let cancelled = false;
     schedule(() => {
-      if (!cancelled) setUrl(renderMaterialPreview(theme, token, shape, appearance, size));
+      if (cancelled) return false;
+      setUrl(renderMaterialPreview(theme, token, shape, appearance, size));
+      return true;
     });
     return () => {
       cancelled = true;
@@ -192,22 +196,106 @@ function hexOf(value: unknown, theme: Theme, appearance: Appearance): string {
   return "#ffffff";
 }
 
+/** Field edits not yet in the theme, for one material; `undefined` removes the field. */
+interface PendingEdits {
+  token: string;
+  fields: Record<string, unknown>;
+}
+
+/** How long a slider (by keyboard), number or color input rests before its edit reaches the theme. */
+const SETTLE_MS = 350;
+
 export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; token: string; usedBy: Array<{ name: string; kind: string }> }): ReactElement {
   const { appearance } = useStudio();
   const [shape, setShape] = useState<MaterialPreviewShape>("sphere");
+
+  // Edits show in this inspector and its preview at once, and reach the theme (one request, one undo step) when a
+  // drag ends or an input rests. Committing every slider tick sent the whole theme to the server, added an undo
+  // step per tick, and the late echoes of earlier ticks pulled the slider and preview back to older values.
+  const [pending, setPending] = useState<PendingEdits>({ token, fields: {} });
+  const pendingRef = useRef(pending);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const dragging = useRef(false);
+  const live = pending.token === token ? pending.fields : {};
+
   const entry = theme.materials![token]!;
-  const own = entry as Record<string, unknown>;
-  const baseToken = materialUseToken(entry.use);
+  const own: Record<string, unknown> = { ...(entry as Record<string, unknown>) };
+  for (const [field, value] of Object.entries(live)) {
+    if (value === undefined) delete own[field];
+    else own[field] = value;
+  }
+  const baseToken = materialUseToken(own.use as string | undefined);
   const inherited = (baseToken ? themeMaterial(theme, baseToken) : undefined) as Record<string, unknown> | undefined;
   const dependents = useMemo(() => dependentsOf(theme, token), [theme, token]);
   const baseChoices = Object.keys(theme.materials ?? {}).filter((name) => name !== token && !dependents.includes(name));
+  const previewTheme = useMemo<Theme>(
+    () => (Object.keys(live).length === 0 ? theme : { ...theme, materials: { ...theme.materials, [token]: own as NonNullable<Theme["materials"]>[string] } }),
+    // `own` is derived from exactly these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [theme, token, live],
+  );
 
-  const setField = (field: string, value: unknown) =>
+  /** Sends the pending edits to the theme as one change. Reads only refs, so any render's copy will do. */
+  const flush = (): void => {
+    clearTimeout(settleTimer.current);
+    settleTimer.current = undefined;
+    const { token: target, fields } = pendingRef.current;
+    const names = Object.keys(fields);
+    if (names.length === 0) return;
+    const batch = { ...fields };
+    const only = names.length === 1 ? names[0]! : null;
+    const label = only ? `${batch[only] === undefined ? "Reset" : "Set"} ${target}.${only}` : `Edit ${target}`;
     void updateTheme((draft) => {
-      const obj = (draft.materials as JsonObject)[token] as JsonObject;
-      if (value === undefined) delete obj[field];
-      else obj[field] = value as JsonObject[string];
-    }, value === undefined ? `Reset ${token}.${field}` : `Set ${token}.${field}`);
+      const obj = (draft.materials as JsonObject | undefined)?.[target];
+      if (!isObject(obj)) return;
+      for (const name of names) {
+        if (batch[name] === undefined) delete obj[name];
+        else obj[name] = batch[name] as JsonObject[string];
+      }
+    }, label).finally(() => {
+      // The theme has these values now (or refused them); keep only edits made since.
+      const current = pendingRef.current;
+      if (current.token !== target) return;
+      const rest = { ...current.fields };
+      for (const name of names) if (name in rest && Object.is(rest[name], batch[name])) delete rest[name];
+      pendingRef.current = { token: target, fields: rest };
+      setPending(pendingRef.current);
+    });
+  };
+
+  // Commit what is pending when the selection moves to another material or the inspector closes.
+  useEffect(() => {
+    pendingRef.current = { token, fields: {} };
+    setPending(pendingRef.current);
+    return () => {
+      dragging.current = false;
+      flush();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  /** Edits `field`: "now" commits at once, "settle" once the input rests (or, mid-drag, when the drag ends). */
+  const setField = (field: string, value: unknown, when: "now" | "settle" = "now"): void => {
+    pendingRef.current = { token, fields: { ...(pendingRef.current.token === token ? pendingRef.current.fields : {}), [field]: value } };
+    setPending(pendingRef.current);
+    clearTimeout(settleTimer.current);
+    if (when === "now") flush();
+    else if (!dragging.current) settleTimer.current = setTimeout(flush, SETTLE_MS);
+  };
+
+  /** A slider drag commits once, when the pointer is released anywhere. */
+  const beginDrag = (): void => {
+    dragging.current = true;
+    clearTimeout(settleTimer.current);
+    const done = new AbortController();
+    const end = () => {
+      done.abort();
+      dragging.current = false;
+      flush();
+    };
+    window.addEventListener("pointerup", end, { signal: done.signal });
+    window.addEventListener("pointercancel", end, { signal: done.signal });
+  };
 
   const renderField = (field: MaterialFieldInfo): ReactElement => {
     const isOwn = own[field.name] !== undefined;
@@ -226,7 +314,16 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
       const step = max - min > 5 ? 0.1 : 0.01;
       control = (
         <span className="field-input-wrap" style={{ gap: 8, opacity: isOwn ? 1 : 0.6 }}>
-          <input type="range" min={min} max={max} step={step} value={Math.min(max, Math.max(min, value))} style={{ flex: 1 }} onChange={(e) => setField(field.name, Number(e.target.value))} />
+          <input
+            type="range"
+            min={min}
+            max={max}
+            step={step}
+            value={Math.min(max, Math.max(min, value))}
+            style={{ flex: 1 }}
+            onPointerDown={beginDrag}
+            onChange={(e) => setField(field.name, Number(e.target.value), "settle")}
+          />
           <input
             type="number"
             value={value}
@@ -236,8 +333,9 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
             style={{ width: 62 }}
             onChange={(e) => {
               const n = Number(e.target.value);
-              if (Number.isFinite(n)) setField(field.name, Math.min(field.max ?? Infinity, Math.max(field.min ?? -Infinity, n)));
+              if (Number.isFinite(n)) setField(field.name, Math.min(field.max ?? Infinity, Math.max(field.min ?? -Infinity, n)), "settle");
             }}
+            onBlur={flush}
             onKeyDown={(e) => e.stopPropagation()}
           />
           {reset}
@@ -247,7 +345,7 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
       const text = typeof effective === "string" ? effective : String(field.default);
       control = (
         <span className="field-input-wrap" style={{ gap: 6, opacity: isOwn ? 1 : 0.6 }}>
-          <input type="color" value={hexOf(text, theme, appearance)} onChange={(e) => setField(field.name, e.target.value.toUpperCase())} />
+          <input type="color" value={hexOf(text, theme, appearance)} onChange={(e) => setField(field.name, e.target.value.toUpperCase(), "settle")} onBlur={flush} />
           <input
             key={`${token}.${field.name}.${text}`}
             defaultValue={text}
@@ -321,7 +419,7 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
       </div>
 
       <div className="inspector-card" style={{ alignItems: "stretch", padding: 10, gap: 8 }}>
-        <MaterialThumb theme={theme} token={token} shape={shape} appearance={appearance} size={360} className="large" />
+        <MaterialThumb theme={previewTheme} token={token} shape={shape} appearance={appearance} size={360} className="large" />
         <div className="chips" style={{ justifyContent: "center" }}>
           {MATERIAL_PREVIEW_SHAPES.map((s) => (
             <button key={s.id} className={`chip${shape === s.id ? " on" : ""}`} onClick={() => setShape(s.id)}>
