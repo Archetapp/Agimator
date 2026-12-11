@@ -1342,6 +1342,10 @@
         "conformOffset": {
           "$ref": "#/$defs/scalar"
         },
+        "attachTo": {
+          "$ref": "#/$defs/identifier",
+          "description": "Node (or subtree) this part must keep touching; diagnostics report detached_feature when it leaves that surface."
+        },
         "tap": {
           "type": "string"
         },

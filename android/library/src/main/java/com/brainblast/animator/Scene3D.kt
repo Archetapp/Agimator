@@ -342,6 +342,8 @@ data class RawScene3DNode(
     val morphWeights: Map<String, Json> = emptyMap(),
     val conformTo: String? = null,
     val conformOffset: Json? = null,
+    /** Node this part must stay touching (web `attachTo`): an authoring hint for diagnostics; rendering ignores it. */
+    val attachTo: String? = null,
     val cols: Json?,
     val rows: Json?,
     val maxAngle: Json?,
@@ -647,6 +649,7 @@ data class RawScene3D(
             /** Parent of every parsed node, for rig checks (chains, skins). */
             val parentOf = HashMap<String, String>()
             val deferredSkinJoints = mutableListOf<Triple<String, String, String>>() // path, joint, owner
+            val deferredAttachTargets = mutableListOf<Triple<String, String, String>>() // path, target, owner
             fun parseNodes(value: Json?, path: String): List<RawScene3DNode> {
                 val arr = value?.arr ?: run {
                     issues += Issue(path, "Must be a list of nodes")
@@ -752,6 +755,23 @@ data class RawScene3D(
                         )
                         else -> null
                     }
+                    if (nType == Scene3DNodeType.Tube) obj["morphTargets"]?.let { rawMts ->
+                        val cLen = obj["path"]?.arr?.size ?: 0
+                        val mtObj = rawMts.obj
+                        if (mtObj == null) issues += Issue("$p.morphTargets", "Must be an object")
+                        else for ((mtName, mtPts) in mtObj.map) {
+                            if (!identifier.matches(mtName)) issues += Issue("$p.morphTargets.$mtName", "\"$mtName\" must be camelCase")
+                            val pts = mtPts.arr
+                            if (pts == null || pts.size != cLen || !pts.all { pt -> pt.arr?.let { it.size == 3 && it.all { c -> c.isScalar } } == true }) {
+                                issues += Issue("$p.morphTargets.$mtName", "Must have $cLen [x, y, z] points matching path")
+                            }
+                        }
+                    }
+                    obj["attachTo"]?.let { rawAttach ->
+                        val target = rawAttach.str
+                        if (target == null || !identifier.matches(target)) issues += Issue("$p.attachTo", "Must be a node name")
+                        else if (name.isNotEmpty()) deferredAttachTargets += Triple("$p.attachTo", target, name)
+                    }
                     val rawLength = obj["length"]
                     if (rawLength != null) {
                         if (nType != Scene3DNodeType.Joint) issues += Issue("$p.length", "length is only for joint nodes")
@@ -809,6 +829,7 @@ data class RawScene3D(
                         morphWeights = rawMorphWeights,
                         conformTo = obj["conformTo"]?.str,
                         conformOffset = obj["conformOffset"],
+                        attachTo = obj["attachTo"]?.str?.takeIf { identifier.matches(it) },
                         cols = obj["cols"],
                         rows = obj["rows"],
                         maxAngle = obj["maxAngle"],
@@ -835,6 +856,12 @@ data class RawScene3D(
                     cur = parentOf[cur]
                 }
                 return false
+            }
+            for ((path, target, owner) in deferredAttachTargets) {
+                if (target !in nodeNames) issues += Issue(path, "No node named \"$target\"")
+                else if (target == owner || isAncestor(owner, target)) {
+                    issues += Issue(path, "\"$owner\" can't attach to \"$target\", which it contains")
+                }
             }
             for ((path, joint, owner) in deferredSkinJoints) {
                 if (joint !in nodeNames) issues += Issue(path, "No node named \"$joint\"")
@@ -1619,6 +1646,8 @@ data class Scene3DNode(
     val morphTargets: Map<String, Scene3DMorphTarget> = emptyMap(),
     val conformTo: String? = null,
     val conformOffset: Double = 0.0,
+    /** Node whose geometry this one must stay touching (diagnostics only; spec/scene3d.md §5.6). */
+    val attachTo: String? = null,
     val cols: Int,
     val rows: Int,
     val maxAngle: Double,
@@ -2117,7 +2146,8 @@ object Scene3DEvaluator {
                 faces = n.faces.orEmpty(),
                 morphTargets = resolvedMorphTargets,
                 conformTo = n.conformTo,
-                conformOffset = evalScalar(n.conformOffset, scope, 0.0),
+                conformOffset = evalScalar(n.conformOffset, scope, 0.005),
+                attachTo = n.attachTo,
                 cols = max(1, evalScalar(n.cols, scope, defaultCols).roundToInt()),
                 rows = max(1, evalScalar(n.rows, scope, defaultRows).roundToInt()),
                 maxAngle = evalScalar(n.maxAngle, scope, 140.0 * PI / 180.0),
@@ -3816,7 +3846,9 @@ object Scene3DEvaluator {
                 listOf(evaluateMorphedCustomMesh(node.vertices, node.faces, node.morphTargets, t.morphWeights, node.flatShading))
             }
             Scene3DNodeType.Tube -> {
-                val m = evaluateTubeMesh(node.path, node.tubeRadius, node.segments, node.tubeSegments, node.closed, node.flatShading)
+                val m = evaluateMorphedTubeMesh(
+                    node.path, node.morphTargets, t.morphWeights, node.tubeRadius, node.segments, node.tubeSegments, node.closed, node.flatShading,
+                )
                 if (m.indices.isNotEmpty()) listOf(m) else emptyList()
             }
             Scene3DNodeType.Extrude -> {
@@ -3904,8 +3936,11 @@ object Scene3DEvaluator {
                 }
                 if (m.indices.isNotEmpty()) listOf(m) else emptyList()
             }
-            Scene3DNodeType.Tube ->
-                listOf(evaluateTubeMesh(node.path, node.tubeRadius, node.segments, node.tubeSegments, node.closed, node.flatShading))
+            Scene3DNodeType.Tube -> listOf(
+                evaluateMorphedTubeMesh(
+                    node.path, node.morphTargets, t.morphWeights, node.tubeRadius, node.segments, node.tubeSegments, node.closed, node.flatShading,
+                ),
+            )
             Scene3DNodeType.Lathe -> listOf(evaluateMorphedLatheMesh(node.profile, node.morphTargets, t.morphWeights, node.segments))
             Scene3DNodeType.Extrude -> evaluateUnconformedNodeMeshesFor(scene, node, pose)
             else -> emptyList()
@@ -4010,6 +4045,51 @@ object Scene3DEvaluator {
             indices += base; indices += base + 1; indices += base + 2
         }
         return Scene3DMeshData(positions.toDoubleArray(), normals.toDoubleArray(), uvs.toDoubleArray(), indices.toIntArray(), mesh.materialSlot)
+    }
+
+    /**
+     * Web `evaluateMorphedTubeMesh`: a `tube` with active blendshape [morphWeights]. Each `path` control point moves by
+     * the weighted sum of its target deltas before the spline and its frames are built (spec/scene3d.md §5.4).
+     */
+    fun evaluateMorphedTubeMesh(
+        controlPoints: List<Vec3>,
+        morphTargets: Map<String, Scene3DMorphTarget> = emptyMap(),
+        morphWeights: Map<String, Double> = emptyMap(),
+        tubeRadius: Double = 0.06,
+        segments: Int = 48,
+        tubeSegments: Int = 20,
+        closed: Boolean = false,
+        flatShading: Boolean = false,
+    ): Scene3DMeshData = evaluateTubeMesh(
+        morphTubePath(controlPoints, morphTargets, morphWeights), tubeRadius, segments, tubeSegments, closed, flatShading,
+    )
+
+    /**
+     * Web `morphScene3DTubePath`: a tube's control points with active [morphWeights] applied (the base path when none
+     * are). Weights that are non-finite or below 1e-6 are skipped, as is a target whose length differs from the path's.
+     */
+    fun morphTubePath(
+        controlPoints: List<Vec3>,
+        morphTargets: Map<String, Scene3DMorphTarget>,
+        morphWeights: Map<String, Double>,
+    ): List<Vec3> {
+        val active = ArrayList<Pair<List<Vec3>, Double>>()
+        for ((name, w) in morphWeights) {
+            if (!w.isFinite() || abs(w) < 1e-6) continue
+            val target = morphTargets[name]?.vertices ?: continue
+            if (target.size == controlPoints.size) active += target to w
+        }
+        if (active.isEmpty()) return controlPoints
+        return controlPoints.mapIndexed { i, v ->
+            var x = v.x; var y = v.y; var z = v.z
+            for ((target, w) in active) {
+                val tv = target[i]
+                x += (tv.x - v.x) * w
+                y += (tv.y - v.y) * w
+                z += (tv.z - v.z) * w
+            }
+            Vec3(x, y, z)
+        }
     }
 
     /**

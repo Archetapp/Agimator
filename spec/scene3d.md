@@ -202,8 +202,9 @@ The model's single source is `spec/shaders/`:
 - `visible`: optional boolean (default `true`).
 - `blendTrack`: optional `"x-..."` property name on the transition target that blends this node between live start pose and target state (default `"x-pose"`).
 - `liftTrack`: optional `"x-..."` property name added to this node's `position.y` during transitions.
-- `conformTo`: optional name of another node (e.g. a `waveSphere`, `sphere`, or `mesh`) whose front (`+Z`) curved surface this node conforms to (`extrude`, `plane`, `mesh`), preserving depth along the surface normal.
+- `conformTo`: optional name of another node (e.g. a `waveSphere`, `sphere`, or `mesh`) whose front (`+Z`) curved surface this node conforms to (`extrude`, `plane`, `mesh`, `tube`), preserving depth along the surface normal.
 - `conformOffset`: optional outward normal lift offset when `conformTo` is set (default `0.005`).
+- `attachTo`: optional name of the node (or `group`/`joint` subtree) this part must keep touching, such as a mouth opening on its lip line. Runtimes ignore it; diagnostics report `detached_feature` when the part leaves that surface (§5.6).
 - `tap`: optional shorthand action/event name invoked when this node is tapped directly via 3D raycasting.
 - `pressedState`: optional anticipation state entered on pointer-down when this node is hit.
 - `materials`: optional list of material names from `scene3d.materials`.
@@ -224,7 +225,7 @@ The model's single source is `spec/shaders/`:
 | `torus` | `radius`, `tubeRadius`, `segments`? (default `64`), `tubeSegments`? (default `28`), `flatShading`? | `[all]` |
 | `lathe` | `profile` (`[[r, y], ...]`), `morphTargets`? (`Record<name, [[r, y], ...]>`), `morphWeights`?, `segments`? (default `64`), `flatShading`? | `[all]` |
 | `extrude` | `points` (`[[x, y], ...]`) + optional `holes` (`[[[x, y], ...], ...]`), or compound SVG path `d` (animatable/morphable across states & timelines; multi-subpath `evenodd` holes supported, including `A`/`a` arcs), `depth`, `chamferRadius`? (per-vertex local clearance clamping prevents self-intersection on thin concave tips), `bevelSegments`? (default `8`), `curveSegments`? (default `24`), `center`?, `flipY`?, `conformTo`?, `conformOffset`?, `flatShading`? | `[front, back, side]` |
-| `tube` | `path` (`[[x, y, z], ...]`), `tubeRadius`?, `segments`? (default `48`), `tubeSegments`? (default `20`), `closed`?, `flatShading`? | `[all]` |
+| `tube` | `path` (`[[x, y, z], ...]`), `morphTargets`? (`Record<name, [[x, y, z], ...]>`, one point per `path` point), `morphWeights`?, `tubeRadius`?, `segments`? (default `48`), `tubeSegments`? (default `20`), `closed`?, `conformTo`?, `conformOffset`?, `flatShading`? | `[all]` |
 | `sparkle` | `size`?, `phase`?, `speed`? | `[colorMat]` |
 | `mesh` | `vertices` (`[[x, y, z], ...]`), `faces` (`[[i0, i1, i2, ...], ...]`), `morphTargets`? (`Record<name, [[x, y, z], ...]>`), `morphWeights`?, `conformTo`?, `conformOffset`?, `flatShading`? (default `true`) | `[all]` |
 | `peelingSheet` | `width`, `height`, `outerRadius`?, `cols`?, `rows`?, `maxAngle`?, `curlBoost`?, `peel`?, `arch`?, `curl`?, `cornerCurl`? | `[front, back]` |
@@ -241,12 +242,12 @@ position(θ,φ) = (rXY * cos(φ), rXY * sin(φ), radiusZ * cos(θ))
 
 All six `wave.*` channels (`wave.lobes`, `wave.amplitude`, `wave.phase`, `wave.secondaryLobes`, `wave.secondaryAmplitude`, `wave.secondaryPhase`) are animatable in `states`, `transitions`, `timelines`, `bindings`, and `constraints`. During pose crossfades (`blendIn`/`blendOut` and state transitions), periodic `wave.phase` and `wave.secondaryPhase` interpolate along the shortest arc modulo `2π`, and one-shot `actions` layer additively on top of any active continuous state/idle timeline (preserving its phase clock across brief press/action interruptions so organic wave undulation never freezes or snaps).
 
-When a node (`extrude`, `plane`, `mesh`) sets `conformTo: "<targetNode>"`, every local vertex `(vx, vy, vz)` is projected along `-Z` onto the target node's `+Z` curved surface (using analytic `waveSphere`/`sphere` surface sampling or mesh raycasting), then offset along the unit outward surface normal by `vz + conformOffset`. Subdivided `plane` nodes (`cols` × `rows`) with `conformTo` and a live synced `component:` texture act as curved 2D vector decals that follow surface deformation every frame.
+When a node (`extrude`, `plane`, `mesh`, `tube`) sets `conformTo: "<targetNode>"`, every local vertex `(vx, vy, vz)` is projected along `-Z` onto the target node's `+Z` curved surface (using analytic `waveSphere`/`sphere` surface sampling or mesh raycasting), then offset along the unit outward surface normal by `vz + conformOffset`. Subdivided `plane` nodes (`cols` × `rows`) with `conformTo` and a live synced `component:` texture act as curved 2D vector decals that follow surface deformation every frame.
 
 ### 5.4 Shape morphing (`extrude.d` and `morphTargets`)
 
 - **`extrude.d`**: States, transitions, action crossfades, and `timelines` (`prop: "d"`) may supply alternate SVG path strings for `extrude` nodes. Runtimes interpolate `d` via the canonical cubic Bézier path morpher (`spec/components.md` §3.9) and re-tessellate the extruded mesh dynamically.
-- **`morphTargets` / `morphWeights`**: `mesh` and `lathe` nodes may declare named `morphTargets` (matching base vertex/profile length) and animate `morph.<targetName>` weights across `states`, `transitions`, `timelines`, and `bindings`: `p_i = base_i + Σ weight_k * (target_k[i] - base_i)`.
+- **`morphTargets` / `morphWeights`**: `mesh`, `tube` and `lathe` nodes may declare named `morphTargets` (matching base vertex, `path` or profile length) and animate `morph.<targetName>` weights across `states`, `transitions`, `timelines`, and `bindings`: `p_i = base_i + Σ weight_k * (target_k[i] - base_i)`. A tube morphs its `path` control points, then builds its spline, frames and rings from the result (a lathe clamps `r ≥ 0`).
 
 ### 5.5 Joints, pivots, and skinning
 
@@ -280,6 +281,26 @@ so the surface follows its joints whatever the node's own transform (glTF semant
 ```
 
 `box`, `roundedBoard`, `plane` and `cylinder` have no interior rings to bend and can't take a skin; use a `lathe` with several profile points or a `tube` for a limb.
+
+### 5.6 Face rigs
+
+A face feature that changes shape, such as a mouth that opens, must be **one** shape that morphs while it stays on the face. A second part that appears or grows beside the first reads as a second mouth.
+
+- **Lip line.** A `tube` whose `path` traces the closed mouth and whose `morphTargets` move the same control points to the open shape. Weights drive it from `morph.<name>` in states, timelines, layers and `bindings`, such as a viseme or `audioLevel`. A `closed` tube makes a lip ring.
+- **Opening.** An `extrude` whose `d` changes from a sliver to the open outline (§5.4), dark-colored, drawn just under the lip line, in the lip line's coordinates (same `position`, no `center`, which would re-center it on its own bounds as it opens). Its cap has vertices only on its outline, so once conformed its flat triangles bow under a curved surface by about `w² / 8r` (width `w`, surface radius `r`): give it a `conformOffset` at least that big, and let the lip line hide the raised edge.
+- **Staying on the surface.** Both parts take `conformTo` on the muzzle or head, so every vertex is projected onto it each frame (§5.3). A tube path at `z = 0` sinks half its thickness into the surface; put it at `z = tubeRadius` to sit on top. Conform follows the host's waves and morphs but not its skin (§5.5).
+- **`attachTo`.** Mark each part with the node it must keep touching (`"attachTo": "lipLine"` on the opening, `"attachTo": "muzzle"` on the lip line). `analyzeScene3DMotion` (`inspect_scene3d`) measures every sample and reports `detached_feature` when the closest approach of the part's vertices (its whole subtree) to the target's triangles (the target subtree, less the part's own nodes) is more than `max(0.005, 0.05 × the part's largest extent)`. Hidden or collapsed samples (extent under `1e-4`) are skipped.
+
+```json
+{ "name": "lipLine", "type": "tube", "closed": true, "tubeRadius": 0.012, "conformTo": "muzzle", "attachTo": "muzzle",
+  "path": [[-0.1, 0, 0.012], [0, -0.02, 0.012], [0.1, 0, 0.012], [0, 0.01, 0.012]],
+  "morphTargets": { "open": [[-0.08, 0, 0.012], [0, -0.1, 0.012], [0.08, 0, 0.012], [0, 0.02, 0.012]] },
+  "materials": ["lip"] },
+{ "name": "mouthHole", "type": "extrude", "depth": 0.004, "conformTo": "muzzle", "conformOffset": 0.012, "attachTo": "lipLine",
+  "d": "M -0.1 0 Q 0 -0.02 0.1 0 Q 0 0.01 -0.1 0 Z", "materials": ["mouthDark"] }
+```
+
+with a timeline that opens both together: `{ "target": "lipLine", "prop": "morph.open", "keys": [[0, 0], [6, 1]] }` and `{ "target": "mouthHole", "prop": "d", "keys": [[0, "M -0.1 0 Q 0 -0.02 0.1 0 Q 0 0.01 -0.1 0 Z"], [6, "M -0.08 0 Q 0 -0.2 0.08 0 Q 0 0.04 -0.08 0 Z"]] }`.
 
 ### 5.2 Peeling and curved sheet deformation math
 
@@ -401,6 +422,7 @@ Named one-shot timelines (e.g. `turnPage`, `celebrate`, `hurt`) that animate any
 }
 ```
 
+- Track values combine with the node's resting value: `translate*`, `rotate*`, `peel`, `arch`, `curl` and `cornerCurl` **add** to it, `scale*` **multiplies** it (a key of `0.5` halves the node; `1` leaves it alone), and `wave.*`, `morph.*` and `d` replace it. The same rule holds for state timelines and layers (§6.7).
 - `params`: optional map of runtime parameter values passed into the timeline (merged over document/timeline defaults and overridden by tap-rule or caller `params`).
 - `blendIn` / `blendOut`: optional pose crossfade duration (ms or `"token:motion.*"`) blending smoothly from the live pose at action start and back to the resting/state-timeline pose at action end.
 - `then`: `"resumeStateTimeline"` (smoothly resumes the current state's looping timeline), `"hold"`, or a target state name to transition to on completion.
@@ -497,5 +519,6 @@ Optional soft ground contact shadow that responds to object lift:
 5. Packed light uniforms (`lightPacking.expected.json`) and counter-clockwise winding of every mesh builder (§4.1).
 6. Rendered pixels against the web goldens, on runtimes that can render headlessly (§4.1).
 7. Rigging (`characterRig.expected.json`): bind-pose joint heads, auto-weights (joint order and weight), rig-solved node transforms, heads and world origins, skinned vertex positions and normals, override and additive layer blends, and a fixed-step `springFollow` sequence (§5.5, §6.3.1, §6.7).
+8. Face rigs (`faceRig.expected.json`): morphed tube control points and tube vertex positions and normals at sampled `morph.*` weights, before and after `conformTo` (§5.4, §5.6).
 
 Every runtime must match all numeric values within **1e-4** and visibility booleans exactly.

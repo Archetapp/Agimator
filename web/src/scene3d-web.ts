@@ -35,7 +35,7 @@ import {
   evaluateScene3DTransitionToPose,
   evaluateSubdividedPlaneMesh,
   evaluateTorusMesh,
-  evaluateTubeMesh,
+  evaluateMorphedTubeMesh,
   evaluateWaveSphereMesh,
   findScene3DTransition,
   matchScene3DPress,
@@ -1974,7 +1974,7 @@ export class Scene3DWebRenderer {
           .filter((m) => m.indices.length > 0)
           .map(indexedToSubMesh);
       } else if (node.type === "tube") {
-        const m = evaluateTubeMesh(node.path, node.tubeRadius, node.segments, node.tubeSegments, node.closed, node.flatShading);
+        const m = evaluateMorphedTubeMesh(node.path, node.morphTargets, node.base.morphWeights, node.tubeRadius, node.segments, node.tubeSegments, node.closed, node.flatShading);
         if (m.indices.length > 0) subs = [indexedToSubMesh(m)];
       } else if (node.type === "mesh") {
         const m = evaluateMorphedCustomMesh(node.vertices, node.faces, node.morphTargets, node.base.morphWeights, node.flatShading);
@@ -2095,13 +2095,15 @@ export class Scene3DWebRenderer {
             if (subs.length > 0) this.replaceNodeMeshes(node.name, subs);
           }
         }
-      } else if ((node.type === "mesh" || node.type === "lathe") && node.morphTargets) {
+      } else if ((node.type === "mesh" || node.type === "lathe" || node.type === "tube") && node.morphTargets) {
         const key = `morph:${morphKeyOf(t)}`;
         if (this.lastDynamicKeys.get(node.name) !== key) {
           this.lastDynamicKeys.set(node.name, key);
           const m = node.type === "mesh"
             ? evaluateMorphedCustomMesh(node.vertices, node.faces, node.morphTargets, t.morphWeights, node.flatShading)
-            : evaluateMorphedLatheMesh(node.profile, node.morphTargets, t.morphWeights, node.segments, node.flatShading);
+            : node.type === "tube"
+              ? evaluateMorphedTubeMesh(node.path, node.morphTargets, t.morphWeights, node.tubeRadius, node.segments, node.tubeSegments, node.closed, node.flatShading)
+              : evaluateMorphedLatheMesh(node.profile, node.morphTargets, t.morphWeights, node.segments, node.flatShading);
           if (m.indices.length > 0) this.replaceNodeMeshes(node.name, [indexedToSubMesh(m)]);
         }
       }

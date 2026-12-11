@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { buildCharacterRigExpected } from "./scene3d-rig-fixture.js";
+import { buildFaceRigExpected } from "./scene3d-face-fixture.js";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -179,6 +180,14 @@ function characterRigFixture(check: boolean): number {
   return syncFile(path, printJson(buildCharacterRigExpected(doc, header)), check);
 }
 
+function faceRigFixture(check: boolean): number {
+  const source = join(ROOT, "fixtures/scene3d/faceRig.bba.json");
+  const path = join(ROOT, "fixtures/scene3d/faceRig.expected.json");
+  const header = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as { doc?: string }) : {};
+  const doc = loadDocument(readFileSync(source, "utf8"));
+  return syncFile(path, printJson(buildFaceRigExpected(doc, header)), check);
+}
+
 /** Writes `text` to `path` unless it is already there; reports it. Returns 1 when it was out of date. */
 function syncFile(path: string, text: string, check: boolean): number {
   if (existsSync(path) && text === readFileSync(path, "utf8")) return 0;
@@ -294,6 +303,7 @@ function fixtures(args: string[]): number {
   stale += trimFixtures(check);
   stale += colorFixtures(check);
   stale += characterRigFixture(check);
+  stale += faceRigFixture(check);
   if (stale === 0) console.log("Expected values are up to date.");
   return check && stale > 0 ? 1 : 0;
 }

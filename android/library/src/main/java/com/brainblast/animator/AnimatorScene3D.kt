@@ -709,7 +709,7 @@ fun AnimatorScene3D(
             val world = mulMat4(parentMat, Scene3DRig.localMatrix(node, t))
             val nodeMats = t.materials ?: node.materials
 
-            if (node.skin != null || node.type == Scene3DNodeType.WaveSphere || node.conformTo != null || (t.morphWeights.isNotEmpty() && (node.type == Scene3DNodeType.Mesh || node.type == Scene3DNodeType.Lathe))) {
+            if (node.skin != null || node.type == Scene3DNodeType.WaveSphere || node.conformTo != null || (t.morphWeights.isNotEmpty() && (node.type == Scene3DNodeType.Mesh || node.type == Scene3DNodeType.Lathe || node.type == Scene3DNodeType.Tube))) {
                 val meshes = Scene3DEvaluator.evaluateNodeMeshes(scene, pose, node.name)
                 val c = controller.colorForMaterial(nodeMats.firstOrNull())
                 for (mesh in meshes) {

@@ -321,6 +321,10 @@ public enum BBAScene3DShapeFactory {
   _geometry.position = float4(ap.x + surfN.x * lift, ap.y + surfN.y * lift, surfZ + surfN.z * lift, 1.0);
   if (abs(an.z) > 0.85) {
     _geometry.normal = surfN * (an.z >= 0.0 ? 1.0 : -1.0);
+  } else {
+    float3 bn = an + surfN * 0.25;
+    float bl = length(bn);
+    _geometry.normal = bl > 0.0 ? bn / bl : bn;
   }
   """
 
@@ -1095,7 +1099,7 @@ final class BBAScene3DGraph {
           if let geometry = node.geometry {
             updateWaveConformDeform(geometry, name: name, spec: spec, t: t, host: host, hostT: pose.nodes[hostName] ?? host.base)
           }
-        } else if t.visible && (spec.type == .waveSphere || spec.conformTo != nil || (spec.type == .extrude && t.d != nil) || ((spec.type == .mesh || spec.type == .lathe) && (!spec.morphTargetsVec3.isEmpty || !spec.morphTargetsVec2.isEmpty))) {
+        } else if t.visible && (spec.type == .waveSphere || spec.conformTo != nil || (spec.type == .extrude && t.d != nil) || ((spec.type == .mesh || spec.type == .lathe || spec.type == .tube) && (!spec.morphTargetsVec3.isEmpty || !spec.morphTargetsVec2.isEmpty))) {
           let morphKey = t.morphWeights.sorted(by: { $0.key < $1.key }).map { "\($0.key)=\(Int(($0.value * 1000).rounded()))" }.joined(separator: ",")
           let targetKey: String
           if let ct = spec.conformTo, let targetNode = model.nodeMap[ct] {
@@ -1509,8 +1513,11 @@ final class BBAScene3DGraph {
       )
       node.geometry = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: meshes, materials: mats)
     case .tube:
-      let mesh = BBAScene3DEvaluator.evaluateTubeMesh(
+      // Built from the morphed path at the base `morphWeights` (web `buildSceneMeshes`).
+      let mesh = BBAScene3DEvaluator.evaluateMorphedTubeMesh(
         path: spec.path,
+        morphTargets: spec.morphTargetsVec3,
+        morphWeights: spec.base.morphWeights,
         radius: spec.tubeRadius,
         segments: spec.segments,
         tubeSegments: spec.tubeSegments,
