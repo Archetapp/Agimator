@@ -3,8 +3,19 @@ import { applyPatch } from "./patch.js";
 import { clone, type JsonObject } from "./json.js";
 import type { DocumentKind } from "./workspace.js";
 
+function defaultFillForTheme(theme: JsonObject | null | undefined): string {
+  const colors = theme && typeof theme.colors === "object" && theme.colors !== null && !Array.isArray(theme.colors)
+    ? (theme.colors as Record<string, unknown>)
+    : null;
+  if (!colors) return "#3b82f6";
+  if ("shared.button.primaryBackground" in colors) return "token:shared.button.primaryBackground";
+  if ("accent.primary" in colors) return "token:accent.primary";
+  const first = Object.keys(colors)[0];
+  return first ? `token:${first}` : "#3b82f6";
+}
+
 /** A small valid component to start from: one rounded rect with an idle state. */
-export function blankComponent(name: string, doc = ""): JsonObject {
+export function blankComponent(name: string, doc = "", fill = "token:shared.button.primaryBackground"): JsonObject {
   return {
     $schema: "../spec/bba.schema.json",
     agim: 0,
@@ -15,7 +26,7 @@ export function blankComponent(name: string, doc = ""): JsonObject {
       props: {},
       width: "hug",
       height: "hug",
-      parts: { box: { type: "rect", width: 120, height: 48, cornerRadius: 12, fill: "token:shared.button.primaryBackground" } },
+      parts: { box: { type: "rect", width: 120, height: 48, cornerRadius: 12, fill } },
       states: { idle: {} },
       machine: [{ state: "idle" }],
     },
@@ -23,7 +34,7 @@ export function blankComponent(name: string, doc = ""): JsonObject {
 }
 
 /** A small valid animation to start from: one shape that springs in. */
-export function blankAnimation(name: string, doc = ""): JsonObject {
+export function blankAnimation(name: string, doc = "", fill = "token:shared.button.primaryBackground"): JsonObject {
   return {
     $schema: "../spec/bba.schema.json",
     agim: 0,
@@ -31,7 +42,7 @@ export function blankAnimation(name: string, doc = ""): JsonObject {
     doc,
     fps: 60,
     params: { unit: { default: 1, doc: "Screen points per design point" } },
-    nodes: { badge: { type: "ellipse", x: 0, y: 0, width: "60u", height: "60u", fill: "token:shared.button.primaryBackground" } },
+    nodes: { badge: { type: "ellipse", x: 0, y: 0, width: "60u", height: "60u", fill } },
     timelines: {
       main: { duration: 45, tracks: [{ target: "badge", prop: "scale", keys: [[0, 0, "spring(0.6)"], [30, 1]] }], cues: [{ at: 0, emit: "started" }] },
     },
@@ -57,7 +68,8 @@ export const documentCommands: Command[] = [
     run(context, args) {
       const name = requireName(args.name, "name");
       const kind = args.kind as DocumentKind;
-      const raw = kind === "component" ? blankComponent(name, String(args.about ?? "")) : blankAnimation(name, String(args.about ?? ""));
+      const fill = defaultFillForTheme(context.workspace.theme);
+      const raw = kind === "component" ? blankComponent(name, String(args.about ?? ""), fill) : blankAnimation(name, String(args.about ?? ""), fill);
       context.create({ name, kind, raw });
     },
   },

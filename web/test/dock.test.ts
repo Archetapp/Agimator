@@ -21,6 +21,8 @@ import {
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { isProseCodeLang, MarkdownView, parseMarkdownBlocks } from "../../studio/app/markdown.js";
+import { BrowserAgentSession, BrowserAuthStore, executeBrowserTool, maskApiKey } from "../../studio/app/browser-agent.js";
+import { BrowserSandbox } from "../../studio/app/browser-sandbox.js";
 import { agentBriefForDocument } from "../../tools/bba/agent-export.js";
 import { AgentChat, formatDesignSystemSnapshot, formatUserTurnPrompt, sanitizeAttachments } from "../../tools/bba/agent-chat.js";
 import { checkTheme } from "../src/index.js";
@@ -903,4 +905,198 @@ test("submit_feature_request auto-presents a feedback widget to Studio and /api/
     server.kill();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+function createMemoryStorage(): Pick<Storage, "getItem" | "setItem"> {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => {
+      map.set(key, value);
+    },
+  };
+}
+
+test("BrowserAuthStore persists BYOK keys, masks them, switches models, and falls back on removal", () => {
+  const storage = createMemoryStorage();
+  const auth = new BrowserAuthStore(storage);
+
+  // Initially disconnected
+  const empty = auth.snapshot();
+  assert.equal(empty.available, false);
+  assert.equal(empty.provider, null);
+  assert.equal(empty.providers.providers.length, 3);
+  assert.equal(maskApiKey("sk-ant-api03-1234567890abcd"), "sk-ant-…abcd");
+  assert.equal(maskApiKey("short"), "••••••");
+
+  // Save Claude key
+  const afterClaude = auth.saveKey("claude", "sk-ant-api03-secret-key-9999");
+  assert.equal(afterClaude.available, true);
+  assert.equal(afterClaude.provider, "claude");
+  assert.equal(afterClaude.method, "api_key");
+  assert.equal(afterClaude.model, "claude-sonnet-4-6");
+  const claudeStatus = afterClaude.providers.providers.find((p) => p.id === "claude")!;
+  assert.equal(claudeStatus.connected, true);
+  assert.equal(claudeStatus.apiKey.masked, "sk-ant-…9999");
+
+  // Save Gemini key and switch model
+  const afterGoogle = auth.saveKey("google", "AIzaSyExampleKey1234567890", "gemini-2.5-pro");
+  assert.equal(afterGoogle.provider, "google");
+  assert.equal(afterGoogle.model, "gemini-2.5-pro");
+
+  // Reloading from the same storage restores both keys & active provider
+  const reloaded = new BrowserAuthStore(storage);
+  assert.equal(reloaded.activeCredentials()?.provider, "google");
+  assert.equal(reloaded.activeCredentials()?.model, "gemini-2.5-pro");
+  assert.equal(reloaded.activeCredentials()?.apiKey, "AIzaSyExampleKey1234567890");
+
+  // Switching back to Claude works and persists
+  const switched = reloaded.select("claude", { model: "claude-opus-4-6" });
+  assert.equal(switched.provider, "claude");
+  assert.equal(switched.model, "claude-opus-4-6");
+
+  // Removing Claude falls back cleanly to Google (still configured)
+  const afterRemoveClaude = reloaded.removeKey("claude");
+  assert.equal(afterRemoveClaude.available, true);
+  assert.equal(afterRemoveClaude.provider, "google");
+
+  // Removing Google leaves no active provider
+  const afterRemoveAll = reloaded.removeKey("google");
+  assert.equal(afterRemoveAll.available, false);
+  assert.equal(afterRemoveAll.provider, null);
+});
+
+test("BrowserSandbox applyPatch and runBatch validate, record undo history, and roll back atomically", () => {
+  const sandbox = new BrowserSandbox();
+  const initialDocs = sandbox.listDocuments();
+  assert.ok(initialDocs.length > 0);
+  const firstDoc = initialDocs[0]!;
+
+  // Valid atomic batch updates doc and can be undone cleanly
+  const batchOk = sandbox.runBatch([
+    { command: "document.create", args: { name: "byokDemo", kind: "component", about: "Created in batch" } },
+    { command: "component.addState", args: { doc: "byokDemo", state: "hovered" } },
+  ]);
+  assert.equal(batchOk.ok, true);
+  if (batchOk.ok) {
+    assert.ok(batchOk.documents.byokDemo);
+    assert.equal(batchOk.status.canUndo, true);
+  }
+  assert.ok(sandbox.getDocument("byokDemo"));
+
+  // Failing batch rolls back every earlier step in the batch
+  const batchFail = sandbox.runBatch([
+    { command: "document.create", args: { name: "shouldRollBack", kind: "component" } },
+    { command: "nonexistent.command", args: {} },
+  ]);
+  assert.equal(batchFail.ok, false);
+  assert.equal(sandbox.getDocument("shouldRollBack"), undefined);
+
+  // applyPatch validates and updates document with undo support
+  const patchedRaw = JSON.parse(JSON.stringify(firstDoc.raw)) as JsonObject;
+  patchedRaw.doc = "Updated via BYOK patch";
+  const patchRes = sandbox.applyPatch(firstDoc.name, patchedRaw, "BYOK patch");
+  assert.equal(patchRes.ok, true);
+  assert.equal(sandbox.getDocument(firstDoc.name)?.raw.doc, "Updated via BYOK patch");
+
+  // Invalid patch is rejected without corrupting workspace
+  const badPatch = sandbox.applyPatch(firstDoc.name, { bba: 999 } as JsonObject);
+  assert.equal(badPatch.ok, false);
+  assert.equal(sandbox.getDocument(firstDoc.name)?.raw.doc, "Updated via BYOK patch");
+});
+
+test("executeBrowserTool runs workspace inspection, editing, theme, and widget tools against BrowserSandbox", () => {
+  const sandbox = new BrowserSandbox();
+  let workspaceChanges = 0;
+  let themeChanges = 0;
+  const presentedWidgets: AgentWidget[] = [];
+  const hooks = {
+    onWorkspaceChange: () => {
+      workspaceChanges += 1;
+    },
+    onThemeChange: () => {
+      themeChanges += 1;
+    },
+    onWidget: (_id: string, widget: AgentWidget) => {
+      presentedWidgets.push(widget);
+    },
+  };
+
+  const listed = executeBrowserTool("list_documents", {}, sandbox, hooks);
+  assert.equal(listed.ok, true);
+  assert.ok(listed.text.length > 0);
+
+  const firstDoc = sandbox.listDocuments()[0]!;
+  const described = executeBrowserTool("describe", { doc: firstDoc.name }, sandbox, hooks);
+  assert.equal(described.ok, true);
+  assert.match(described.text, new RegExp(firstDoc.name));
+
+  const validated = executeBrowserTool("validate", { doc: firstDoc.name }, sandbox, hooks);
+  assert.equal(validated.ok, true);
+
+  const created = executeBrowserTool(
+    "run_command",
+    { command: "document.create", args: { name: "browserCard", kind: "component" } },
+    sandbox,
+    hooks,
+  );
+  assert.equal(created.ok, true);
+  assert.equal(workspaceChanges, 1);
+
+  const themeRes = executeBrowserTool(
+    "set_theme_token",
+    { section: "radii", token: "radius.byokPill", value: { value: 24 } },
+    sandbox,
+    hooks,
+  );
+  assert.equal(themeRes.ok, true);
+  assert.equal(themeChanges, 1);
+
+  const widgetRes = executeBrowserTool(
+    "present_widget",
+    {
+      widget: {
+        type: "suggestions",
+        title: "Polish browserCard",
+        items: [{ label: "Add hover state", prompt: "Add a hover state" }],
+      },
+    },
+    sandbox,
+    hooks,
+  );
+  assert.equal(widgetRes.ok, true);
+  assert.equal(presentedWidgets.length, 1);
+  assert.equal(presentedWidgets[0]?.type, "suggestions");
+});
+
+test("BrowserAgentSession manages persisted threads and requires an API key before sending", async () => {
+  const storage = createMemoryStorage();
+  const session = new BrowserAgentSession(storage);
+  const sandbox = new BrowserSandbox();
+
+  // Sending without a key fails gracefully
+  const noKeyRes = await session.send(
+    { text: "Make it bounce", context: "component depthButton", clientId: "c1" },
+    sandbox,
+    { onWorkspaceChange: () => {}, onThemeChange: () => {}, onWidget: () => {} },
+    () => {},
+  );
+  assert.equal(noKeyRes.ok, false);
+
+  // Create, select, reset, and delete threads
+  const firstId = session.snapshot().activeThreadId;
+  const second = session.createThread({ title: "Button polish", scope: "workspace" });
+  assert.equal(second.threads.length, 2);
+  assert.equal(second.scope, "workspace");
+  assert.notEqual(second.activeThreadId, firstId);
+
+  const backToFirst = session.selectThread(firstId);
+  assert.equal(backToFirst.activeThreadId, firstId);
+
+  const afterDelete = session.deleteThread(second.activeThreadId);
+  assert.equal(afterDelete.threads.length, 1);
+
+  // Reloading from storage restores the active thread
+  const reloaded = new BrowserAgentSession(storage);
+  assert.equal(reloaded.snapshot().activeThreadId, firstId);
 });

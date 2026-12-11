@@ -7,6 +7,7 @@ import { reactWrapperSource } from "../../tools/bba/codegen-react.js";
 import { vueWrapperSource } from "../../tools/bba/codegen-vue.js";
 import { swiftUIWrapperSource } from "../../tools/bba/codegen-swiftui.js";
 import { formatDocumentText } from "../../tools/bba/format.js";
+import { BrowserAgentSession } from "./browser-agent.js";
 import { BrowserSandbox } from "./browser-sandbox.js";
 import { propDrivesMachineState, revealPartProps } from "./component-preview.js";
 import {
@@ -493,6 +494,7 @@ let apiBase = "";
 let activeEvents: EventSource | null = null;
 let lastBootId: string | null = null;
 let sandbox: BrowserSandbox | null = null;
+let browserAgent: BrowserAgentSession | null = null;
 
 function isNewerSemver(latest: string, current: string): boolean {
   if (!latest || !current || latest.includes("-")) return false;
@@ -523,6 +525,24 @@ function hotSwapStylesheet(filename: string): void {
 function getSandbox(): BrowserSandbox {
   sandbox ??= new BrowserSandbox();
   return sandbox;
+}
+
+function getBrowserAgent(): BrowserAgentSession {
+  browserAgent ??= new BrowserAgentSession();
+  return browserAgent;
+}
+
+function applyBrowserAgentSnapshot(): void {
+  const snap = getBrowserAgent().snapshot();
+  const items = snap.transcript.reduce<ChatItem[]>((list, event) => chatItems(list, event), []);
+  applyProviderPayload(snap);
+  updateDock({
+    busy: snap.busy,
+    items,
+    activeThreadId: snap.activeThreadId,
+    scope: snap.scope,
+    threads: snap.threads,
+  });
 }
 
 /** Resolves an `/api/...` path against either same-origin Studio or a connected local bridge. */
@@ -1198,11 +1218,7 @@ function enterSandboxMode(bridgeUrl: string, error: string | null = null): void 
   apiBase = "";
   const snap = getSandbox().snapshot();
   applyLoadedSnapshot(snap, { mode: "sandbox", url: bridgeUrl, connecting: false, error });
-  updateDock({
-    available: false,
-    reason: 'Running in Browser Sandbox. Run `npx -y agimator@latest studio` and connect the local bridge to sync your repo & MCP agents.',
-    providersLoading: false,
-  });
+  applyBrowserAgentSnapshot();
 }
 
 /** Forces a fresh npm update check against the connected local bridge. */
@@ -1321,11 +1337,7 @@ export async function load(): Promise<void> {
           ...(shared.state ? { state: shared.state } : {}),
           ...(shared.timeline ? { timeline: shared.timeline } : {}),
         });
-        updateDock({
-          available: false,
-          reason: "Viewing a shared Studio playground link. Edit live in the sandbox or connect a local bridge.",
-          providersLoading: false,
-        });
+        applyBrowserAgentSnapshot();
         toast(`Opened shared playground "${shared.doc.name}"`);
         return;
       } catch (error) {
@@ -1699,6 +1711,10 @@ export async function runSteps(steps: Array<{ command: string; args?: Record<str
 export async function presentLocalWidget(widget: AgentWidget): Promise<void> {
   updateDock({ open: true });
   update({ rightTab: "agent" });
+  if (state.connection.mode === "sandbox") {
+    chatEvent({ type: "widget", id: `local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, widget });
+    return;
+  }
   try {
     const { ok, json } = await post("/api/agent/widget", { widget });
     if (ok) return;
@@ -1712,7 +1728,11 @@ export async function presentLocalWidget(widget: AgentWidget): Promise<void> {
 export async function dismissWidget(id: string): Promise<void> {
   if (!id) return;
   chatEvent({ type: "widget-removed", id });
-  if (state.connection.mode === "sandbox" || id.startsWith("local_")) return;
+  if (state.connection.mode === "sandbox") {
+    getBrowserAgent().removeWidget(id);
+    return;
+  }
+  if (id.startsWith("local_")) return;
   try {
     await post("/api/agent/widget/remove", { id });
   } catch {
@@ -2137,7 +2157,10 @@ function applyProviderPayload(payload: ProviderPayload): void {
 
 /** Loads active provider auth status, threads, and the active conversation so far. */
 export async function loadChat(): Promise<void> {
-  if (state.connection.mode === "sandbox") return;
+  if (state.connection.mode === "sandbox") {
+    applyBrowserAgentSnapshot();
+    return;
+  }
   const json = (await (await fetch(apiUrl("/api/agent/chat"), { cache: "no-store" })).json()) as ProviderPayload & {
     busy: boolean;
     transcript: Array<{ type: string } & Record<string, unknown>>;
@@ -2160,6 +2183,11 @@ export async function loadChat(): Promise<void> {
 }
 
 export async function createChatThread(opts?: { title?: string; scope?: ChatScope }): Promise<void> {
+  if (state.connection.mode === "sandbox") {
+    getBrowserAgent().createThread(opts);
+    applyBrowserAgentSnapshot();
+    return;
+  }
   const { ok, json } = await post("/api/agent/threads", {
     ...(opts?.title ? { title: opts.title } : {}),
     ...(opts?.scope ? { scope: opts.scope } : {}),
@@ -2182,6 +2210,11 @@ export async function createChatThread(opts?: { title?: string; scope?: ChatScop
 }
 
 export async function selectChatThread(id: string): Promise<void> {
+  if (state.connection.mode === "sandbox") {
+    getBrowserAgent().selectThread(id);
+    applyBrowserAgentSnapshot();
+    return;
+  }
   const { ok, json } = await post("/api/agent/threads/select", { id });
   if (!ok) {
     toast(String(json.error ?? "Couldn't open chat thread"), "error");
@@ -2201,6 +2234,11 @@ export async function selectChatThread(id: string): Promise<void> {
 }
 
 export async function deleteChatThread(id: string): Promise<void> {
+  if (state.connection.mode === "sandbox") {
+    getBrowserAgent().deleteThread(id);
+    applyBrowserAgentSnapshot();
+    return;
+  }
   const { ok, json } = await post("/api/agent/threads/delete", { id });
   if (!ok) {
     toast(String(json.error ?? "Couldn't delete chat thread"), "error");
@@ -2221,7 +2259,7 @@ export async function deleteChatThread(id: string): Promise<void> {
 
 export async function refreshProviders(force = false): Promise<void> {
   if (state.connection.mode === "sandbox") {
-    updateDock({ providersLoading: false });
+    applyProviderPayload(getBrowserAgent().auth.snapshot());
     return;
   }
   updateDock({ providersLoading: true });
@@ -2248,6 +2286,10 @@ export async function selectProvider(
   provider: ProviderId,
   options: { model?: string; preferredMethod?: AuthMethod; googleCloudProject?: string } = {},
 ): Promise<boolean> {
+  if (state.connection.mode === "sandbox") {
+    applyProviderPayload(getBrowserAgent().auth.select(provider, options));
+    return true;
+  }
   const { ok, json } = await post("/api/agent/providers/select", { provider, ...options });
   if (!ok) {
     toast(String(json.error ?? "Couldn't switch provider"), "error");
@@ -2258,6 +2300,12 @@ export async function selectProvider(
 }
 
 export async function saveProviderKey(provider: ProviderId, apiKey: string, model?: string): Promise<boolean> {
+  if (state.connection.mode === "sandbox") {
+    applyProviderPayload(getBrowserAgent().auth.saveKey(provider, apiKey, model));
+    const label = state.dock.providers.find((p) => p.id === provider)?.label ?? provider;
+    toast(`Connected ${label} (saved in this browser only)`);
+    return true;
+  }
   const { ok, json } = await post("/api/agent/providers/key", { provider, apiKey, ...(model ? { model } : {}) });
   if (!ok) {
     toast(String(json.error ?? "Couldn't save API key"), "error");
@@ -2270,6 +2318,11 @@ export async function saveProviderKey(provider: ProviderId, apiKey: string, mode
 }
 
 export async function removeProviderKey(provider: ProviderId): Promise<void> {
+  if (state.connection.mode === "sandbox") {
+    applyProviderPayload(getBrowserAgent().auth.removeKey(provider));
+    toast("Removed saved API key");
+    return;
+  }
   const { ok, json } = await post("/api/agent/providers/key/remove", { provider });
   if (!ok) return toast(String(json.error ?? "Couldn't remove API key"), "error");
   applyProviderPayload(json as unknown as ProviderPayload);
@@ -2383,6 +2436,41 @@ export async function sendChat(
     });
   };
 
+  if (state.connection.mode === "sandbox") {
+    const agent = getBrowserAgent();
+    const outcome = await agent.send(
+      {
+        text: messageText,
+        context,
+        clientId,
+        ...(sentAttachments.length > 0 ? { attachments: sentAttachments } : {}),
+      },
+      getSandbox(),
+      {
+        onWorkspaceChange: (documents, status) => {
+          applyDocuments(documents, status, "agent");
+        },
+        onThemeChange: (themeRaw, status) => {
+          const nextTheme = themeRaw ? (checkTheme(themeRaw).theme ?? null) : null;
+          update({ theme: nextTheme, themeRaw, status });
+        },
+        onWidget: () => {
+          // Widget event is already emitted into chatEvent via onEvent.
+        },
+      },
+      (event) => {
+        chatEvent(event);
+      },
+    );
+    if (!outcome.ok) {
+      rollback();
+      toast(outcome.error, "error");
+      return;
+    }
+    updateDock({ threads: agent.summaries() });
+    return;
+  }
+
   let ok = false;
   let json: Record<string, unknown> = {};
   try {
@@ -2418,11 +2506,21 @@ export async function sendChat(
 }
 
 export async function stopChat(): Promise<void> {
+  if (state.connection.mode === "sandbox") {
+    getBrowserAgent().stop();
+    updateDock({ busy: false });
+    return;
+  }
   await post("/api/agent/chat/stop");
   updateDock({ busy: false });
 }
 
 export async function resetChat(opts?: { scope?: ChatScope }): Promise<void> {
+  if (state.connection.mode === "sandbox") {
+    getBrowserAgent().reset(opts?.scope);
+    applyBrowserAgentSnapshot();
+    return;
+  }
   await post("/api/agent/chat/reset");
   updateDock({ items: [], busy: false, ...(opts?.scope ? { scope: opts.scope } : {}) });
 }

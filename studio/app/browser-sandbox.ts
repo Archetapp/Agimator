@@ -1,4 +1,4 @@
-import { checkTheme } from "../../web/src/index.js";
+import { checkDocument, checkTheme } from "../../web/src/index.js";
 import {
   CommandError,
   History,
@@ -137,6 +137,67 @@ export class BrowserSandbox {
       theme: this.workspace.theme,
       commands: this.commands(),
     };
+  }
+
+  getDocument(name: string): WorkspaceDocument | undefined {
+    return this.workspace.get(name);
+  }
+
+  listDocuments(): WorkspaceDocument[] {
+    return this.allDocuments();
+  }
+
+  theme(): JsonObject | null {
+    return this.workspace.theme;
+  }
+
+  /** Replaces a document's raw JSON after validation, recording one undoable history step. */
+  applyPatch(
+    name: string,
+    raw: JsonObject,
+    label = `Update ${name}`,
+  ): { ok: true; documents: Record<string, WorkspaceDocument | null>; status: Status } | { ok: false; error: string } {
+    const cloned = JSON.parse(JSON.stringify(raw)) as JsonObject;
+    cloned.name = name;
+    const checked = checkDocument(cloned);
+    if (checked.issues.length > 0) {
+      return { ok: false, error: checked.issues.slice(0, 6).map((i) => `${i.path || "(doc)"}: ${i.message}`).join("; ") };
+    }
+    const kind: WorkspaceDocument["kind"] =
+      typeof cloned.component === "object" && cloned.component !== null ? "component" : "animation";
+    const before = this.workspace.snapshot([name]);
+    this.workspace.put({ name, kind, raw: cloned });
+    const after = this.workspace.snapshot([name]);
+    this.history.record({ label, command: "document.patch", args: { doc: name }, before, after });
+    this.persist();
+    return { ok: true, documents: this.changedMap([name]), status: this.status() };
+  }
+
+  /** Runs an ordered batch of commands atomically (rolling back on failure). */
+  runBatch(
+    steps: Array<{ command: string; args?: Record<string, Json> }>,
+  ): { ok: true; documents: Record<string, WorkspaceDocument | null>; results: Array<Json | undefined>; status: Status } | { ok: false; error: string } {
+    const completed: number[] = [];
+    const changed = new Set<string>();
+    const results: Array<Json | undefined> = [];
+    try {
+      for (let i = 0; i < steps.length; i += 1) {
+        const step = steps[i]!;
+        const outcome = this.registry.run(this.workspace, this.history, step.command, step.args ?? {});
+        completed.push(i);
+        for (const name of outcome.changed) changed.add(name);
+        results.push(outcome.result);
+      }
+      this.persist();
+      return { ok: true, documents: this.changedMap([...changed]), results, status: this.status() };
+    } catch (error) {
+      // Roll back completed steps in reverse order
+      for (let i = 0; i < completed.length; i += 1) {
+        this.history.undo(this.workspace);
+      }
+      const msg = error instanceof CommandError ? error.message : (error as Error).message;
+      return { ok: false, error: `Step ${completed.length} failed: ${msg}` };
+    }
   }
 
   private changedMap(names: string[]): Record<string, WorkspaceDocument | null> {

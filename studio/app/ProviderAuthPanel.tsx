@@ -75,13 +75,13 @@ function SandboxBridgeCard({ onClose }: { onClose?: () => void }): ReactElement 
       </div>
 
       <div className="bridge-cmd" style={{ marginTop: 8 }}>
-        <code>npx agimator studio</code>
+        <code>npx -y agimator@latest studio</code>
         <button
           type="button"
           className="bridge-mini"
           onClick={() => {
-            void navigator.clipboard?.writeText("npx agimator studio");
-            toast("Copied npx agimator studio");
+            void navigator.clipboard?.writeText("npx -y agimator@latest studio");
+            toast("Copied npx -y agimator@latest studio");
           }}
         >
           Copy
@@ -130,29 +130,21 @@ function SandboxBridgeCard({ onClose }: { onClose?: () => void }): ReactElement 
 export function ProviderTrigger({ compact = false }: { compact?: boolean }): ReactElement {
   const { dock, connection } = useStudio();
   const isSandbox = connection.mode === "sandbox";
-  const active = dock.provider ? dock.providers.find((p) => p.id === dock.provider) : undefined;
+  const active = dock.provider ? dock.providers.find((p) => p.id === dock.provider && p.connected) : undefined;
   return (
     <button
       type="button"
       className={`provider-trigger${compact ? " compact" : ""}${dock.authOpen ? " on" : ""}${active ? " connected" : ""}`}
       title={
-        isSandbox
-          ? "Connect local Agimator bridge (`npx agimator studio`) to sign in with Claude, ChatGPT, or Google"
-          : active
-            ? `${active.label} · ${active.model} — click to switch provider or model`
+        active
+          ? `${active.label} · ${active.model} — click to switch provider or model`
+          : isSandbox
+            ? "Add a Claude, ChatGPT, or Google API key (stored in this browser only)"
             : "Switch AI provider or manage sign-in (Claude, ChatGPT, Google)"
       }
       onClick={() => updateDock({ authOpen: !dock.authOpen })}
     >
-      {isSandbox ? (
-        <>
-          <span className="bridge-dot" />
-          <span className="provider-trigger-text">
-            <b>Connect bridge</b>
-            {!compact ? <span className="muted">Local AI &amp; MCP</span> : null}
-          </span>
-        </>
-      ) : active ? (
+      {active ? (
         <>
           <ProviderBrandDot provider={active.id} size={compact ? 13 : 15} />
           <span className="provider-trigger-text">
@@ -164,7 +156,7 @@ export function ProviderTrigger({ compact = false }: { compact?: boolean }): Rea
         <>
           <span className="provider-status-dot off" />
           <span className="provider-trigger-text">
-            <b>{dock.providersLoading ? "Checking…" : "Sign in"}</b>
+            <b>{dock.providersLoading ? "Checking…" : isSandbox ? "Add API key" : "Sign in"}</b>
             {!compact ? <span className="muted">Claude · ChatGPT · Google</span> : null}
           </span>
         </>
@@ -179,21 +171,24 @@ export function ProviderTrigger({ compact = false }: { compact?: boolean }): Rea
 /** Inline quick-connect footer shown when no provider is signed in yet. */
 export function ProviderQuickConnect({ onPick }: { onPick: (provider: ProviderId) => void }): ReactElement {
   const { dock, connection } = useStudio();
-  if (connection.mode === "sandbox") {
-    return <SandboxBridgeCard />;
-  }
+  const isSandbox = connection.mode === "sandbox";
+  const [showBridge, setShowBridge] = useState(false);
   const providers: ProviderId[] = ["claude", "chatgpt", "google"];
   return (
     <div className="provider-quick-card">
       <div className="provider-quick-head">
-        <b>Sign in to an AI provider</b>
-        <span className="note">Connect Claude, ChatGPT, or Google in one click — no restart needed.</span>
+        <b>{isSandbox ? "Use AI in your browser (BYOK)" : "Sign in to an AI provider"}</b>
+        <span className="note">
+          {isSandbox
+            ? "Paste your own Claude, ChatGPT, or Gemini API key — saved only in this browser, called directly."
+            : "Connect Claude, ChatGPT, or Google in one click — no restart needed."}
+        </span>
       </div>
       <div className="provider-quick-grid">
         {providers.map((id) => {
           const info = dock.providers.find((p) => p.id === id);
           const label = info?.label ?? (id === "claude" ? "Claude" : id === "chatgpt" ? "ChatGPT" : "Google");
-          const canBrowserLogin = info?.account.cliInstalled ?? false;
+          const canBrowserLogin = !isSandbox && (info?.account.cliInstalled ?? false);
           return (
             <button
               key={id}
@@ -213,6 +208,24 @@ export function ProviderQuickConnect({ onPick }: { onPick: (provider: ProviderId
           );
         })}
       </div>
+      {isSandbox ? (
+        <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
+          <button
+            type="button"
+            className="provider-mini-btn"
+            style={{ width: "100%", justifyContent: "space-between" }}
+            onClick={() => setShowBridge((v) => !v)}
+          >
+            <span>Have a local project? Connect local bridge (files &amp; MCP)</span>
+            <Icon name={showBridge ? "chevronUp" : "chevronDown"} size={11} />
+          </button>
+          {showBridge ? (
+            <div style={{ marginTop: 8 }}>
+              <SandboxBridgeCard />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -226,30 +239,23 @@ export function ProviderAuthPanel({
   onClose: () => void;
 }): ReactElement {
   const { dock, connection } = useStudio();
+  const isSandbox = connection.mode === "sandbox";
   const [selectedId, setSelectedId] = useState<ProviderId>(initialProvider ?? dock.provider ?? "claude");
   const [keyInput, setKeyInput] = useState("");
   const [gcpInput, setGcpInput] = useState("");
   const [savingKey, setSavingKey] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [showBridge, setShowBridge] = useState(false);
 
   useEffect(() => {
     if (initialProvider) setSelectedId(initialProvider);
   }, [initialProvider]);
 
   useEffect(() => {
-    if (connection.mode === "sandbox") return;
     if (dock.providers.length === 0 && !dock.providersLoading) {
       void refreshProviders(false);
     }
   }, [connection.mode, dock.providers.length, dock.providersLoading]);
-
-  if (connection.mode === "sandbox") {
-    return (
-      <div className="provider-panel">
-        <SandboxBridgeCard onClose={onClose} />
-      </div>
-    );
-  }
 
   const selected: ProviderStatus | undefined =
     dock.providers.find((p) => p.id === selectedId) ?? dock.providers[0];
@@ -320,17 +326,19 @@ export function ProviderAuthPanel({
       {dock.providers.length > 0 ? (
         <>
           <div className="provider-strip-head">
-            <span className="note">Pick a provider to use or sign in</span>
+            <span className="note">{isSandbox ? "Pick a provider & paste your API key" : "Pick a provider to use or sign in"}</span>
             <span className="spacer" />
-            <button
-              type="button"
-              className="provider-mini-btn"
-              title="Re-check Claude, ChatGPT, and Google sign-in status"
-              disabled={refreshing}
-              onClick={() => void handleRefresh()}
-            >
-              <Icon name="refresh" size={11} /> {refreshing ? "Checking…" : "Refresh"}
-            </button>
+            {!isSandbox ? (
+              <button
+                type="button"
+                className="provider-mini-btn"
+                title="Re-check Claude, ChatGPT, and Google sign-in status"
+                disabled={refreshing}
+                onClick={() => void handleRefresh()}
+              >
+                <Icon name="refresh" size={11} /> {refreshing ? "Checking…" : "Refresh"}
+              </button>
+            ) : null}
             <button type="button" className="provider-mini-btn" onClick={onClose}>
               Done
             </button>
@@ -352,7 +360,7 @@ export function ProviderAuthPanel({
                   </div>
                   <b className="provider-card-name">{provider.label}</b>
                   <span className="provider-card-meta">
-                    {isActive ? "Active" : provider.connected ? "Ready" : "Sign in"}
+                    {isActive ? "Active" : provider.connected ? "Ready" : isSandbox ? "Add key" : "Sign in"}
                   </span>
                 </button>
               );
@@ -387,121 +395,123 @@ export function ProviderAuthPanel({
             </div>
           ) : null}
 
-          {/* Option 1: Account Sign-In (OAuth via CLI) */}
-          <div className="provider-section">
-            <div className="provider-section-head">
-              <b>Account sign-in</b>
-              {selected.account.loggedIn ? (
-                <span className="provider-badge ok">Signed in</span>
-              ) : selected.account.cliInstalled ? (
-                <span className="provider-badge">Browser OAuth</span>
-              ) : (
-                <span className="provider-badge">CLI optional</span>
-              )}
-            </div>
+          {/* Option 1: Account Sign-In (OAuth via CLI — local bridge/server only) */}
+          {!isSandbox ? (
+            <div className="provider-section">
+              <div className="provider-section-head">
+                <b>Account sign-in</b>
+                {selected.account.loggedIn ? (
+                  <span className="provider-badge ok">Signed in</span>
+                ) : selected.account.cliInstalled ? (
+                  <span className="provider-badge">Browser OAuth</span>
+                ) : (
+                  <span className="provider-badge">CLI optional</span>
+                )}
+              </div>
 
-            {selected.account.loggedIn ? (
-              <div className="provider-connected-box">
-                <div className="provider-connected-info">
-                  <span className="provider-account-detail">{selected.account.detail ?? `${selected.label} account`}</span>
-                  <span className="note">Uses your {selected.label} subscription directly</span>
-                </div>
-                <div className="provider-btn-row">
-                  {!(dock.provider === selected.id && selected.activeMethod === "account") ? (
+              {selected.account.loggedIn ? (
+                <div className="provider-connected-box">
+                  <div className="provider-connected-info">
+                    <span className="provider-account-detail">{selected.account.detail ?? `${selected.label} account`}</span>
+                    <span className="note">Uses your {selected.label} subscription directly</span>
+                  </div>
+                  <div className="provider-btn-row">
+                    {!(dock.provider === selected.id && selected.activeMethod === "account") ? (
+                      <button
+                        type="button"
+                        className="button agent-apply sm"
+                        onClick={() => void selectProvider(selected.id, { preferredMethod: "account" })}
+                      >
+                        Use account
+                      </button>
+                    ) : (
+                      <span className="provider-in-use">
+                        <Icon name="check" size={11} /> In use
+                      </span>
+                    )}
                     <button
                       type="button"
-                      className="button agent-apply sm"
-                      onClick={() => void selectProvider(selected.id, { preferredMethod: "account" })}
+                      className="button quiet sm"
+                      disabled={isPending}
+                      onClick={() => void startProviderLogin(selected.id, true)}
                     >
-                      Use account
+                      Switch
                     </button>
-                  ) : (
-                    <span className="provider-in-use">
-                      <Icon name="check" size={11} /> In use
-                    </span>
-                  )}
+                    <button
+                      type="button"
+                      className="button quiet sm"
+                      onClick={() => void logoutProviderAccount(selected.id)}
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                </div>
+              ) : selected.account.cliInstalled ? (
+                <div className="provider-action-stack">
                   <button
                     type="button"
-                    className="button quiet sm"
+                    className="button agent-apply provider-oauth-btn"
                     disabled={isPending}
-                    onClick={() => void startProviderLogin(selected.id, true)}
+                    onClick={() => void startProviderLogin(selected.id)}
                   >
-                    Switch
+                    <ProviderBrandDot provider={selected.id} size={15} />
+                    {isPending && dock.login?.provider === selected.id
+                      ? `Waiting for ${selected.label} sign-in…`
+                      : `Sign in with ${selected.label}`}
                   </button>
+                  <span className="note">Opens {selected.label} in your browser. No API key required.</span>
+                </div>
+              ) : (
+                <div className="provider-cli-missing">
+                  <span className="note">
+                    Install the {selected.label} CLI to sign in with your browser account, or paste an API key below:
+                  </span>
                   <button
                     type="button"
-                    className="button quiet sm"
-                    onClick={() => void logoutProviderAccount(selected.id)}
-                  >
-                    Sign out
-                  </button>
-                </div>
-              </div>
-            ) : selected.account.cliInstalled ? (
-              <div className="provider-action-stack">
-                <button
-                  type="button"
-                  className="button agent-apply provider-oauth-btn"
-                  disabled={isPending}
-                  onClick={() => void startProviderLogin(selected.id)}
-                >
-                  <ProviderBrandDot provider={selected.id} size={15} />
-                  {isPending && dock.login?.provider === selected.id
-                    ? `Waiting for ${selected.label} sign-in…`
-                    : `Sign in with ${selected.label}`}
-                </button>
-                <span className="note">Opens {selected.label} in your browser. No API key required.</span>
-              </div>
-            ) : (
-              <div className="provider-cli-missing">
-                <span className="note">
-                  Install the {selected.label} CLI to sign in with your browser account, or paste an API key below:
-                </span>
-                <button
-                  type="button"
-                  className="provider-copy-cmd"
-                  title="Copy install command"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(selected.account.installHint);
-                    toast(`Copied: ${selected.account.installHint}`);
-                  }}
-                >
-                  <code>{selected.account.installHint}</code>
-                  <Icon name="copy" size={11} />
-                </button>
-              </div>
-            )}
-
-            {/* Optional Google Cloud Project field for Gemini CLI Workspace accounts */}
-            {selected.id === "google" && selected.account.cliInstalled && selected.vendor !== "Antigravity" ? (
-              <div className="provider-extra-row">
-                <label className="note" htmlFor="agimator-gcp-project">
-                  Google Cloud Project ID (required by some Google / Workspace accounts)
-                </label>
-                <div className="provider-input-row">
-                  <input
-                    id="agimator-gcp-project"
-                    type="text"
-                    value={gcpInput}
-                    placeholder="my-gcp-project-id"
-                    onChange={(event) => setGcpInput(event.target.value)}
-                    onKeyDown={(event) => {
-                      event.stopPropagation();
-                      if (event.key === "Enter") void handleSaveGcp();
+                    className="provider-copy-cmd"
+                    title="Copy install command"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(selected.account.installHint);
+                      toast(`Copied: ${selected.account.installHint}`);
                     }}
-                  />
-                  <button type="button" className="button quiet sm" onClick={() => void handleSaveGcp()}>
-                    Save
+                  >
+                    <code>{selected.account.installHint}</code>
+                    <Icon name="copy" size={11} />
                   </button>
                 </div>
-              </div>
-            ) : null}
-          </div>
+              )}
+
+              {/* Optional Google Cloud Project field for Gemini CLI Workspace accounts */}
+              {selected.id === "google" && selected.account.cliInstalled && selected.vendor !== "Antigravity" ? (
+                <div className="provider-extra-row">
+                  <label className="note" htmlFor="agimator-gcp-project">
+                    Google Cloud Project ID (required by some Google / Workspace accounts)
+                  </label>
+                  <div className="provider-input-row">
+                    <input
+                      id="agimator-gcp-project"
+                      type="text"
+                      value={gcpInput}
+                      placeholder="my-gcp-project-id"
+                      onChange={(event) => setGcpInput(event.target.value)}
+                      onKeyDown={(event) => {
+                        event.stopPropagation();
+                        if (event.key === "Enter") void handleSaveGcp();
+                      }}
+                    />
+                    <button type="button" className="button quiet sm" onClick={() => void handleSaveGcp()}>
+                      Save
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* Option 2: API Key */}
           <div className="provider-section">
             <div className="provider-section-head">
-              <b>API key</b>
+              <b>{selected.label} API key</b>
               <a className="provider-link" href={selected.apiKey.keyUrl} target="_blank" rel="noreferrer">
                 Get key <Icon name="external" size={10} />
               </a>
@@ -512,7 +522,11 @@ export function ProviderAuthPanel({
                 <div className="provider-connected-info">
                   <code>{selected.apiKey.masked}</code>
                   <span className="note">
-                    {selected.apiKey.source === "stored" ? "Saved locally (~/.config/agimator/auth.json)" : "Loaded from environment"}
+                    {isSandbox
+                      ? "Saved in this browser only (localStorage) — calls provider directly"
+                      : selected.apiKey.source === "stored"
+                        ? "Saved locally (~/.config/agimator/auth.json)"
+                        : "Loaded from environment"}
                   </span>
                 </div>
                 <div className="provider-btn-row">
@@ -540,6 +554,10 @@ export function ProviderAuthPanel({
                   ) : null}
                 </div>
               </div>
+            ) : isSandbox ? (
+              <span className="note">
+                Stored only in your browser. Requests go straight to {selected.vendor} from this tab.
+              </span>
             ) : null}
 
             <div className="provider-input-row">
@@ -586,6 +604,25 @@ export function ProviderAuthPanel({
               ) : null}
             </select>
           </div>
+
+          {isSandbox ? (
+            <div className="provider-section" style={{ paddingTop: 6 }}>
+              <button
+                type="button"
+                className="provider-mini-btn"
+                style={{ width: "100%", justifyContent: "space-between" }}
+                onClick={() => setShowBridge((v) => !v)}
+              >
+                <span>Need local repo sync, MCP, or account sign-in?</span>
+                <Icon name={showBridge ? "chevronUp" : "chevronDown"} size={11} />
+              </button>
+              {showBridge ? (
+                <div style={{ marginTop: 8 }}>
+                  <SandboxBridgeCard />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
