@@ -153,13 +153,15 @@
 
     /// A path part's drawing fitted into its box (spec §3.1, §3.8).
     static func pathDrawing(_ look: BBALook, bounds: CGRect) -> CGPath {
+      if let wavePath = BBAWaveContour.cgPath(for: look, bounds: bounds) {
+        return wavePath
+      }
       let viewBox = look["viewBox"]?.vector ?? [0, 0, 0, 0]
-      let data = BBAWaveContour.resolvedPathData(look)
+      let data = look["d"]?.text ?? ""
       let key = "\(data)|\(viewBox)|\(bounds.width)x\(bounds.height)"
       if let cached = pathDrawings[key] { return cached }
       let path = Self.parsePathDrawing(data, viewBox: viewBox, bounds: bounds)
-      if pathDrawings.count > 256 { pathDrawings.removeAll() }
-      if pathDrawings.count > 512 { pathDrawings.removeAll() }
+      if pathDrawings.count > 256 { pathDrawings.removeAll(keepingCapacity: true) }
       pathDrawings[key] = path
       return path
     }
@@ -216,13 +218,18 @@
         values["lineCap"] = CAShapeLayerLineCap.round.rawValue
         values["lineJoin"] = CAShapeLayerLineJoin.round.rawValue
         guard let gradient = pathGradients[part.name] else { return [(layer, values)] }
+        let gradVector = look["gradient"]?.vector ?? []
+        let hasGradient = gradVector.count >= 15
+        var gradValues = Self.gradientValues(gradVector, bounds: bounds)
+        gradValues["hidden"] = NSNumber(value: !hasGradient)
         let mask: [String: Any] = [
           "bounds": NSValue(cgRect: CGRect(origin: .zero, size: bounds.size)),
-          "position": NSValue(cgPoint: CGPoint(x: bounds.midX, y: bounds.midY)), "path": drawing,
+          "position": NSValue(cgPoint: CGPoint(x: bounds.midX, y: bounds.midY)),
+          "path": hasGradient ? drawing : CGMutablePath(),
         ]
         return [
           (layer, values),
-          (gradient.gradient, Self.gradientValues(look["gradient"]?.vector ?? [], bounds: bounds)),
+          (gradient.gradient, gradValues),
           (gradient.mask, mask),
         ]
       case .rect, .ellipse:

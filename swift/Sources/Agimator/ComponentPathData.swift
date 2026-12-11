@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// A path part's drawing (spec §3.1): SVG path data in absolute moves, lines,
 /// cubic curves and closes, in view box units. Quadratic curves and arcs
@@ -481,11 +482,29 @@ public struct BBAPathData: Equatable, Sendable {
   }
 
   private static func formatNumber(_ value: Double) -> String {
-    let rounded = floor(value * 10000.0 + 0.5) / 10000.0
-    let normalized = rounded == 0 ? 0.0 : rounded
-    if normalized.rounded() == normalized && abs(normalized) < 1e15 {
-      return String(Int64(normalized))
+    let scaled = floor(value * 10000.0 + 0.5)
+    if scaled == 0 { return "0" }
+    let negative = scaled < 0
+    let mag = abs(scaled)
+    if mag < 1e15 {
+      let total = Int64(mag)
+      let whole = total / 10000
+      var frac = Int(total % 10000)
+      if frac == 0 {
+        return negative ? "-\(whole)" : "\(whole)"
+      }
+      var digits = 4
+      while frac % 10 == 0 {
+        frac /= 10
+        digits -= 1
+      }
+      var fracStr = String(frac)
+      if fracStr.count < digits {
+        fracStr = String(repeating: "0", count: digits - fracStr.count) + fracStr
+      }
+      return negative ? "-\(whole).\(fracStr)" : "\(whole).\(fracStr)"
     }
+    let normalized = scaled / 10000.0
     var s = String(format: "%.4f", normalized)
     while s.last == "0" { s.removeLast() }
     if s.last == "." { s.removeLast() }
@@ -505,20 +524,25 @@ public struct BBAPathData: Equatable, Sendable {
     }.joined(separator: " ")
   }
 
-  /// Smoothly morphs between two SVG path `d` strings at normalized `progress` (matching `web/src/component-path.ts`).
-  public static func interpolate(_ fromD: String, _ toD: String, progress: Double) -> String {
-    if fromD == toD { return toD }
-    if progress == 0 { return fromD }
-    if progress == 1 { return toD }
-    if fromD.isEmpty || toD.isEmpty { return progress < 0.5 ? fromD : toD }
+  private struct MorphPairKey: Hashable, Sendable {
+    let from: String
+    let to: String
+  }
 
+  private static let morphPairCache = OSAllocatedUnfairLock<[MorphPairKey: [(CubicSubpath, CubicSubpath)]]>(
+    initialState: [:])
+
+  private static func alignedPairs(_ fromD: String, _ toD: String) -> [(CubicSubpath, CubicSubpath)]? {
+    let key = MorphPairKey(from: fromD, to: toD)
+    if let cached = morphPairCache.withLock({ $0[key] }) {
+      return cached
+    }
     let rawFrom = parseCubicSubpaths(fromD)
     let rawTo = parseCubicSubpaths(toD)
-    guard !rawFrom.isEmpty, !rawTo.isEmpty else { return progress < 0.5 ? fromD : toD }
-
+    guard !rawFrom.isEmpty, !rawTo.isEmpty else { return nil }
     let count = max(rawFrom.count, rawTo.count)
-    var out: [CubicSubpath] = []
-    out.reserveCapacity(count)
+    var pairs: [(CubicSubpath, CubicSubpath)] = []
+    pairs.reserveCapacity(count)
     for i in 0..<count {
       let aRaw = i < rawFrom.count ? rawFrom[i] : collapsedSubpath(for: rawTo[i])
       let bRaw = i < rawTo.count ? rawTo[i] : collapsedSubpath(for: rawFrom[i])
@@ -528,6 +552,29 @@ public struct BBAPathData: Equatable, Sendable {
       if a.closed && b.closed {
         b = alignClosed(a, b)
       }
+      pairs.append((a, b))
+    }
+    let aligned = pairs
+    morphPairCache.withLock { cache in
+      if cache.count >= 64 { cache.removeAll(keepingCapacity: true) }
+      cache[key] = aligned
+    }
+    return aligned
+  }
+
+  /// Smoothly morphs between two SVG path `d` strings at normalized `progress` (matching `web/src/component-path.ts`).
+  public static func interpolate(_ fromD: String, _ toD: String, progress: Double) -> String {
+    if fromD == toD { return toD }
+    if progress == 0 { return fromD }
+    if progress == 1 { return toD }
+    if fromD.isEmpty || toD.isEmpty { return progress < 0.5 ? fromD : toD }
+
+    guard let pairs = alignedPairs(fromD, toD) else { return progress < 0.5 ? fromD : toD }
+
+    var out: [CubicSubpath] = []
+    out.reserveCapacity(pairs.count)
+    for (a, b) in pairs {
+      let segCount = a.segments.count
       var segments: [CubicSegment] = []
       segments.reserveCapacity(segCount)
       for j in 0..<segCount {

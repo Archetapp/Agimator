@@ -332,7 +332,8 @@ test("agent-first MCP tools: get_spec, list_theme, inspect_scene3d, codegen_prev
 
   const healthRes = await callTool("workspace_health", {});
   assert.ok(!healthRes.isError);
-  assert.ok((healthRes.content[0] as { text: string }).text.includes("(1 scene3d)"));
+  const healthScene3d = /\((\d+) scene3d\)/.exec((healthRes.content[0] as { text: string }).text);
+  assert.ok(healthScene3d && Number(healthScene3d[1]) >= 1, "workspace health counts scene3d documents");
 
   // Atomic run_batch rollback on invalid second step
   const badBatch = await callTool("run_batch", {

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+  import CoreGraphics
+#endif
 
 /// Procedural harmonic radial wave contour on a `path` part (spec §3.8).
 /// Matches `web/src/component-wave.ts`.
@@ -142,4 +145,70 @@ public enum BBAWaveContour {
       samples: samples
     )
   }
+
+  #if canImport(CoreGraphics)
+    /// Synthesizes a wave contour directly as a fitted `CGPath` without SVG string serialization or re-parsing.
+    public static func cgPath(for look: BBALook, bounds: CGRect) -> CGPath? {
+      guard isWaveLook(look), let baseRadius = look["wave.baseRadius"]?.number else { return nil }
+      let viewBox = look["viewBox"]?.vector ?? [0, 0, 0, 0]
+      let vx = viewBox.count >= 4 ? viewBox[0] : 0
+      let vy = viewBox.count >= 4 ? viewBox[1] : 0
+      let vw = viewBox.count >= 4 ? viewBox[2] : 0
+      let vh = viewBox.count >= 4 ? viewBox[3] : 0
+      let lobes = look["wave.lobes"]?.number ?? 6
+      let amplitude = look["wave.amplitude"]?.number ?? 0
+      let phase = look["wave.phase"]?.number ?? 0
+      let secondaryLobes = look["wave.secondaryLobes"]?.number ?? 0
+      let secondaryAmplitude = look["wave.secondaryAmplitude"]?.number ?? 0
+      let secondaryPhase = look["wave.secondaryPhase"]?.number ?? 0
+      let centerX = look["wave.centerX"]?.number ?? (vx + vw / 2)
+      let centerY = look["wave.centerY"]?.number ?? (vy + vh / 2)
+      let samples = look["wave.samples"]?.number.map { Int($0.rounded()) }
+        ?? defaultSamples(lobes: lobes, secondaryLobes: secondaryLobes)
+
+      let n = max(8, min(256, samples > 0 ? samples : defaultSamples(lobes: lobes, secondaryLobes: secondaryLobes)))
+      let dt = (2.0 * Double.pi) / Double(n)
+      let handleScale = dt / 3.0
+      let fit = BBAPathData.fit(viewBox: viewBox, width: bounds.width, height: bounds.height)
+
+      var pts: [(x: Double, y: Double, dx: Double, dy: Double)] = []
+      pts.reserveCapacity(n)
+      for i in 0..<n {
+        let theta = Double(i) * dt
+        let rawR = baseRadius + amplitude * cos(lobes * theta + phase)
+          + secondaryAmplitude * cos(secondaryLobes * theta + secondaryPhase)
+        let r = max(0.001, rawR)
+        let dr = rawR > 0.001
+          ? -amplitude * lobes * sin(lobes * theta + phase)
+            - secondaryAmplitude * secondaryLobes * sin(secondaryLobes * theta + secondaryPhase)
+          : 0.0
+        let c = cos(theta)
+        let s = sin(theta)
+        pts.append((
+          x: centerX + r * c,
+          y: centerY + r * s,
+          dx: dr * c - r * s,
+          dy: dr * s + r * c
+        ))
+      }
+
+      @inline(__always)
+      func pt(_ x: Double, _ y: Double) -> CGPoint {
+        CGPoint(x: fit.tx + x * fit.scale, y: fit.ty + y * fit.scale)
+      }
+
+      let path = CGMutablePath()
+      path.move(to: pt(pts[0].x, pts[0].y))
+      for i in 0..<n {
+        let a = pts[i]
+        let b = pts[(i + 1) % n]
+        path.addCurve(
+          to: pt(b.x, b.y),
+          control1: pt(a.x + a.dx * handleScale, a.y + a.dy * handleScale),
+          control2: pt(b.x - b.dx * handleScale, b.y - b.dy * handleScale))
+      }
+      path.closeSubpath()
+      return path
+    }
+  #endif
 }

@@ -14,17 +14,24 @@ public protocol BBAClock: AnyObject {
   /// Ticks once per display refresh with `CADisplayLink`.
   @MainActor
   public final class BBADisplayLinkClock: BBAClock {
-    private var link: CADisplayLink?
+    nonisolated(unsafe) private var link: CADisplayLink?
     private var tick: (@MainActor () -> Void)?
 
     public init() {}
+
+    deinit {
+      link?.invalidate()
+    }
+
+    public var isRunning: Bool { link != nil }
 
     public var now: TimeInterval { CACurrentMediaTime() }
 
     public func start(_ tick: @escaping @MainActor () -> Void) {
       stop()
       self.tick = tick
-      let link = CADisplayLink(target: Proxy(clock: self), selector: #selector(Proxy.step))
+      let link = CADisplayLink(target: Proxy(clock: self), selector: #selector(Proxy.step(_:)))
+      link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
       link.add(to: .main, forMode: .common)
       self.link = link
     }
@@ -41,13 +48,17 @@ public protocol BBAClock: AnyObject {
 
     @MainActor
     private final class Proxy: NSObject {
-      let clock: BBADisplayLinkClock
+      weak var clock: BBADisplayLinkClock?
 
       init(clock: BBADisplayLinkClock) {
         self.clock = clock
       }
 
-      @objc func step() {
+      @objc func step(_ link: CADisplayLink) {
+        guard let clock else {
+          link.invalidate()
+          return
+        }
         clock.step()
       }
     }
@@ -56,18 +67,24 @@ public protocol BBAClock: AnyObject {
   /// Ticks 120 times a second with a run-loop timer.
   @MainActor
   public final class BBADisplayLinkClock: BBAClock {
-    private var timer: Timer?
+    nonisolated(unsafe) private var timer: Timer?
     private var tick: (@MainActor () -> Void)?
 
     public init() {}
+
+    deinit {
+      timer?.invalidate()
+    }
+
+    public var isRunning: Bool { timer != nil }
 
     public var now: TimeInterval { CACurrentMediaTime() }
 
     public func start(_ tick: @escaping @MainActor () -> Void) {
       stop()
       self.tick = tick
-      let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [self] _ in
-        MainActor.assumeIsolated { self.tick?() }
+      let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
+        MainActor.assumeIsolated { self?.tick?() }
       }
       RunLoop.main.add(timer, forMode: .common)
       self.timer = timer
