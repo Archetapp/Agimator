@@ -1,0 +1,158 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "characterRig",
+  "doc": "Cross-platform parity for character rigging (spec/scene3d.md §5.5, §6.3.1, §6.7): joints with pivots, a skinned body and skinned legs, two-bone IK with poles, a world pin, a springFollow ear, and an upper-body layer over a dance loop. Web writes characterRig.expected.json; iOS and Android must match it.",
+  "fps": 60,
+  "params": {},
+  "targets": {
+    "transition": { "doc": "Pose blend curve between states" }
+  },
+  "timelines": {
+    "toCrouch": {
+      "duration": 20,
+      "tracks": [{ "target": "transition", "prop": "x-pose", "keys": [[0, 0, "easeInOut"], [20, 1]] }]
+    },
+    "dance": {
+      "duration": 60,
+      "tracks": [
+        { "target": "bodyCtrl", "prop": "translateX", "keys": [[0, 0, "easeInOut"], [15, 0.12, "easeInOut"], [45, -0.12, "easeInOut"], [60, 0]] },
+        { "target": "bodyCtrl", "prop": "translateY", "keys": [[0, 0, "easeInOut"], [30, -0.08, "easeInOut"], [60, 0]] },
+        { "target": "spine", "prop": "rotateZ", "keys": [[0, 0, "easeInOut"], [15, 0.2, "easeInOut"], [45, -0.2, "easeInOut"], [60, 0]] },
+        { "target": "neck", "prop": "rotateX", "keys": [[0, 0, "easeInOut"], [30, 0.15, "easeInOut"], [60, 0]] }
+      ]
+    },
+    "talk": {
+      "duration": 30,
+      "tracks": [
+        { "target": "neck", "prop": "rotateY", "keys": [[0, 0, "easeInOut"], [10, 0.3, "easeInOut"], [20, -0.3, "easeInOut"], [30, 0]] },
+        { "target": "spine", "prop": "rotateX", "keys": [[0, 0, "easeInOut"], [15, -0.1, "easeInOut"], [30, 0]] }
+      ]
+    }
+  },
+  "scene3d": {
+    "camera": { "fov": 30, "position": [0, 1.1, 6], "lookAt": [0, 0.9, 0] },
+    "lights": [
+      { "type": "ambient", "color": "#ffffff", "intensity": 380 },
+      { "type": "directional", "color": "#ffffff", "intensity": 1100, "rotation": [-0.6, 0.5, 0] }
+    ],
+    "materials": {
+      "fur": { "color": "#b07a4a", "roughness": 0.8, "metalness": 0 },
+      "pad": { "color": "#5a3a22", "roughness": 0.6, "metalness": 0 }
+    },
+    "nodes": [
+      {
+        "name": "rig",
+        "type": "group",
+        "children": [
+          {
+            "name": "bodyCtrl",
+            "type": "group",
+            "children": [
+              {
+                "name": "hips",
+                "type": "joint",
+                "position": [0, 1.0, 0],
+                "children": [
+                  {
+                    "name": "spine",
+                    "type": "joint",
+                    "position": [0, 0.3, 0],
+                    "children": [
+                      {
+                        "name": "neck",
+                        "type": "joint",
+                        "position": [0, 0.4, 0],
+                        "length": 0.3,
+                        "children": [
+                          {
+                            "name": "earL",
+                            "type": "joint",
+                            "position": [-0.2, 0.25, 0],
+                            "rotation": [0, 0, 0.3],
+                            "length": 0.2,
+                            "children": [
+                              { "name": "earLShape", "type": "sphere", "radius": 0.09, "position": [0, 0.12, 0], "segments": 12, "materials": ["fur"] }
+                            ]
+                          },
+                          { "name": "head", "type": "sphere", "radius": 0.28, "position": [0, 0.12, 0], "pivot": [0, -0.2, 0], "segments": 16, "materials": ["fur"] }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "thighL",
+                    "type": "joint",
+                    "position": [-0.18, -0.05, 0],
+                    "children": [
+                      { "name": "shinL", "type": "joint", "position": [0, -0.45, 0], "children": [{ "name": "footL", "type": "joint", "position": [0, -0.45, 0] }] }
+                    ]
+                  },
+                  {
+                    "name": "thighR",
+                    "type": "joint",
+                    "position": [0.18, -0.05, 0],
+                    "children": [
+                      { "name": "shinR", "type": "joint", "position": [0, -0.45, 0], "children": [{ "name": "footR", "type": "joint", "position": [0, -0.45, 0] }] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "footRCtrl", "type": "group", "position": [0.18, 0.05, 0] },
+              { "name": "kneeRPole", "type": "group", "position": [0.18, 0.5, 1.2] }
+            ]
+          },
+          { "name": "footLCtrl", "type": "group", "position": [-0.18, 0.05, 0] },
+          { "name": "kneeLPole", "type": "group", "position": [-0.18, 0.5, 1.2] },
+          {
+            "name": "body",
+            "type": "waveSphere",
+            "position": [0, 1.35, 0],
+            "rotation": [1.5707963267948966, 0, 0],
+            "radiusXY": 0.34,
+            "radiusZ": 0.42,
+            "segments": 24,
+            "latSegments": 12,
+            "skin": { "joints": ["hips", "spine", "neck"] },
+            "materials": ["fur"]
+          },
+          {
+            "name": "legL",
+            "type": "tube",
+            "path": [[-0.18, 0.95, 0], [-0.18, 0.5, 0], [-0.18, 0.05, 0]],
+            "tubeRadius": 0.08,
+            "segments": 12,
+            "tubeSegments": 8,
+            "skin": { "joints": ["thighL", "shinL"], "influences": 2 },
+            "materials": ["fur"]
+          },
+          {
+            "name": "legR",
+            "type": "tube",
+            "path": [[0.18, 0.95, 0], [0.18, 0.5, 0], [0.18, 0.05, 0]],
+            "tubeRadius": 0.08,
+            "segments": 12,
+            "tubeSegments": 8,
+            "skin": { "joints": ["thighR", "shinR"], "influences": 2 },
+            "materials": ["fur"]
+          }
+        ]
+      }
+    ],
+    "initialState": "stand",
+    "states": {
+      "stand": { "timeline": "dance" },
+      "crouch": { "nodes": { "bodyCtrl": { "translateY": -0.25, "translateX": 0.05 } } }
+    },
+    "transitions": [{ "from": "*", "to": "*", "timeline": "toCrouch" }],
+    "constraints": [
+      { "type": "ik", "chain": ["thighL", "shinL"], "target": "footLCtrl", "pole": "kneeLPole" },
+      { "type": "pin", "node": "footRCtrl" },
+      { "type": "ik", "chain": ["thighR", "shinR"], "target": "footRCtrl", "pole": "kneeRPole" },
+      { "type": "springFollow", "node": "earL", "stiffness": 120, "damping": 8, "maxAngle": 0.8 }
+    ],
+    "layers": [
+      { "name": "upper", "mask": ["spine", "neck"], "timeline": "talk", "weight": 0.75 }
+    ]
+  }
+}

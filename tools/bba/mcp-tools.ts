@@ -4,7 +4,17 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { auditProjectComponents, formatAuditReport } from "./component-audit.js";
 import {
+  analyzeScene3DMotion,
   analyzeScene3DPose,
+  applyScene3DLayer,
+  evaluateScene3DIdleFrame,
+  scene3DLayerActive,
+  scene3DNodeHead,
+  scene3DWorldMatrices,
+  solveScene3DRig,
+  type Scene3D,
+  type Scene3DMotionSample,
+  type ColorResolver,
   checkDocument,
   checkTheme,
   evaluateScene3DActionFrame,
@@ -26,6 +36,82 @@ import {
   type Theme,
 } from "../../web/src/index.js";
 import { materialPreviewDocument, type MaterialPreviewShape } from "../../studio/core/material-preview.js";
+
+/**
+ * Poses `inspect_scene3d` runs its rig/motion checks on: every state's rest pose, then ~24 frames of `stateName`'s
+ * looping timeline (its own `timeline`, else `scene3d.idle` when it applies), with that state's timeline layers.
+ */
+function scene3DMotionSamples(
+  scene: Scene3D,
+  doc: Parameters<typeof prepareTimeline>[0],
+  stateName: string,
+  params: Record<string, number>,
+  resolveColor: ColorResolver | undefined,
+): Scene3DMotionSample[] {
+  const samples: Scene3DMotionSample[] = [];
+  const rest = evaluateScene3DState(scene, stateName);
+  samples.push({ label: `state "${stateName}"`, pose: rest });
+  for (const name of Object.keys(scene.states)) {
+    if (name !== stateName) samples.push({ label: `state "${name}"`, pose: evaluateScene3DState(scene, name) });
+  }
+  const st = scene.states[stateName];
+  const idle = scene.idle && (!scene.idle.whenState || scene.idle.whenState.includes(stateName)) ? scene.idle.timeline : undefined;
+  const loopName = st?.timeline && doc.timelines[st.timeline] ? st.timeline : idle && doc.timelines[idle] ? idle : undefined;
+  const prepare = (name: string) => {
+    try {
+      return prepareTimeline(doc, name, { params, ...(resolveColor ? { resolveColor } : {}) });
+    } catch {
+      return null;
+    }
+  };
+  const loop = loopName ? prepare(loopName) : null;
+  const layers = scene.layers
+    .filter((l) => l.timeline && scene3DLayerActive(l, stateName))
+    .map((l) => ({ layer: l, tl: prepare(l.timeline!) }))
+    .filter((l): l is { layer: typeof l.layer; tl: NonNullable<typeof l.tl> } => l.tl !== null && l.tl.duration > 0);
+  if ((!loop || loop.duration <= 0) && layers.length === 0) return samples;
+  const span = loop && loop.duration > 0 ? loop.duration : Math.max(...layers.map((l) => l.tl.duration));
+  const fps = loop?.fps ?? layers[0]!.tl.fps;
+  const count = 24;
+  for (let i = 0; i <= count; i++) {
+    const frame = (span * i) / count;
+    let pose = loop && loop.duration > 0 ? evaluateScene3DIdleFrame(scene, rest, sampleTimeline(loop, frame)) : rest;
+    for (const { layer, tl } of layers) {
+      const f = ((frame / fps) * tl.fps * layer.speed) % tl.duration;
+      pose = applyScene3DLayer(scene, rest, pose, layer, sampleTimeline(tl, f), layer.weight);
+    }
+    samples.push({ label: `${loopName ?? "layers"} frame ${Math.round(frame)}`, pose, sequence: loopName ?? "layers" });
+  }
+  return samples;
+}
+
+/** The `rig` block of `inspect_scene3d`, when the scene has joints, skins, rig constraints or layers. */
+function scene3DRigSummary(
+  scene: Scene3D,
+  pose: Parameters<typeof solveScene3DRig>[1],
+  round: (n: number) => number,
+): { rig: Record<string, unknown> } | null {
+  const nodes = Object.values(scene.nodeMap);
+  const joints = nodes.filter((n) => n.type === "joint");
+  const skins = nodes.filter((n) => n.skin);
+  if (joints.length === 0 && skins.length === 0 && scene.rigConstraints.length === 0 && scene.layers.length === 0) return null;
+  const solved = solveScene3DRig(scene, pose);
+  const worlds = scene3DWorldMatrices(scene, solved.nodes);
+  return {
+    rig: {
+      joints: Object.fromEntries(joints.map((j) => [j.name, { head: scene3DNodeHead(j, worlds.get(j.name)!).map(round), ...(j.length ? { length: j.length } : {}) }])),
+      skins: Object.fromEntries(skins.map((n) => [n.name, { joints: n.skin!.joints, weights: n.skin!.weights ? "explicit" : "auto", influences: n.skin!.influences }])),
+      constraints: scene.rigConstraints.map((c) =>
+        c.type === "ik"
+          ? { type: "ik", chain: c.chain, target: c.target, ...(c.pole ? { pole: c.pole } : {}), ...(c.end ? { end: c.end } : {}) }
+          : c.type === "pin"
+            ? { type: "pin", node: c.node, axes: c.axes, ...(c.position ? { position: c.position } : {}) }
+            : { type: "springFollow", node: c.node, mode: c.mode, stiffness: c.stiffness, damping: c.damping },
+      ),
+      layers: scene.layers.map((l) => ({ name: l.name, mask: l.mask, mode: l.mode, weight: l.weight, ...(l.timeline ? { timeline: l.timeline } : {}), ...(l.whenState ? { whenState: l.whenState } : {}) })),
+    },
+  };
+}
 import {
   createRegistry,
   describeDocument,
@@ -94,6 +180,8 @@ const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Reference)
 
 2. Scene3D Geometry, Sculpted Shapes & Deformers (scene3d.nodes[].type)
 - group: transform container with children
+- joint: a bone (draws nothing) for character rigs — place it at the anatomical pivot (hip, knee, neck); \`length?\` gives a bone with no child joint its extent along +Y. Animate it with ordinary transform channels.
+- Any node: \`pivot: [x, y, z]\` is the local point it rotates/scales about (a head turning at the neck, not its middle); \`skin: { joints, weights?: "auto", influences?: 1–4, falloff? }\` bends a \`sphere\`/\`waveSphere\`/\`lathe\`/\`tube\`/\`mesh\`/\`torus\`/\`extrude\` with its joints (linear-blend skinning, auto bone-proximity weights; fur follows). Not on \`box\`/\`cylinder\`/\`plane\` — no rings to bend.
 - box: width, height, depth, chamferRadius? (renders smooth rounded bevel edges); materials [front, right, back, left, top, bottom] (or 1 material for all faces)
 - roundedBoard: width, height, depth, spineRadius, outerRadius, chamferRadius?; materials [front, back, side]
 - plane: width, height, cols?, rows? (subdivided grid for curved \`conformTo\` decals); materials [front] (NEVER chain rigid flat planes/boxes to approximate a curved page — use \`peelingSheet\`!)
@@ -153,11 +241,11 @@ const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Reference)
 - Inertial blending: \`blendMode: "inertial"\` on component transitions preserves velocity smoothly across rapid mid-flight interruptions in O(1) time.
 
 7. Roadmap Status (Know What's Planned vs Shipped)
-- **Shipped (use freely now)**: Core 2D/2.5D components & timelines, \`scene3d\` PBR + dispersive glass, **Scene3D 1:1 character parity (#18)** (\`waveSphere\`, \`morphTargets\`, \`extrude.d\` morphing, \`conformTo\`, node raycast, \`press\`/\`hover\`/\`bindings\`, parameterized actions, orthogonal \`props\`/\`variants\`, \`componentSync\`), **RFC-01 (#19)** (\`springBounce\`, \`steps\`, O(1) inertial blending), **trim paths & liquid goo (#20)** (\`trimStart\`/\`trimEnd\`/\`trimOffset\` on rects, ellipses and paths; \`blendRadius\` on groups and rects), and **RFC-11 color science (#21)** (\`colorSpace: "oklab" | "oklch" | "linearSrgb"\` + \`hueMode\` on color tracks and component transitions; \`scene3d.toneMapping: "pbrNeutral" | "agx" | "aces2" | "none"\`, \`dither\`, \`edrHeadroomMax\`). **Fur motion (#34)**: fur responds to node motion automatically (inertia, gravity sag, spin swirl); add \`scene3d.wind: { direction: [x, y, z], strength, gust }\` for a breeze with travelling gust ripples. Reduced motion freezes it at rest.
+- **Shipped (use freely now)**: Core 2D/2.5D components & timelines, \`scene3d\` PBR + dispersive glass, **Scene3D 1:1 character parity (#18)** (\`waveSphere\`, \`morphTargets\`, \`extrude.d\` morphing, \`conformTo\`, node raycast, \`press\`/\`hover\`/\`bindings\`, parameterized actions, orthogonal \`props\`/\`variants\`, \`componentSync\`), **RFC-01 (#19)** (\`springBounce\`, \`steps\`, O(1) inertial blending), **trim paths & liquid goo (#20)** (\`trimStart\`/\`trimEnd\`/\`trimOffset\` on rects, ellipses and paths; \`blendRadius\` on groups and rects), and **RFC-11 color science (#21)** (\`colorSpace: "oklab" | "oklch" | "linearSrgb"\` + \`hueMode\` on color tracks and component transitions; \`scene3d.toneMapping: "pbrNeutral" | "agx" | "aces2" | "none"\`, \`dither\`, \`edrHeadroomMax\`). **Fur motion (#34)**: fur responds to node motion automatically (inertia, gravity sag, spin swirl); add \`scene3d.wind: { direction: [x, y, z], strength, gust }\` for a breeze with travelling gust ripples. Reduced motion freezes it at rest. **Character rigging (#37)** (\`joint\` nodes, \`pivot\`, linear-blend \`skin\`, two-bone \`ik\` with poles, \`pin\`, \`springFollow\`, animation \`layers\` with masks).
 - **Planned / Not Yet Shipped** (be transparent & offer \`submit_feature_request\` with \`priority: p0..p3\` if needed):
   - P0: Apple Metal/RealityKit \`scene3d\` backend (true EDR output on Apple displays arrives with it).
-  - P1: Continuous drag/scroll bindings + \`rubberBand()\`, \`scene3d\` NPR shaders (cel/MatCap/outline/halftone) + quaternion SLERP + Gerstner water + \`springFollow\`, structured haptics (AHAP) & procedural Web Audio, kinetic typography (variable font axes / rolling counters), perceptual visual regression CI (FLIP / 120 Hz).
-  - P2/P3: Data-viz chart marks, game-feel action phases / hitstop, virtual camera grammar & FFT audio, 2D/3D skeletal rigging + glTF 2.0, WebGPU compute tier.`;
+  - P1: Continuous drag/scroll bindings + \`rubberBand()\`, \`scene3d\` NPR shaders (cel/MatCap/outline/halftone) + quaternion SLERP + Gerstner water, structured haptics (AHAP) & procedural Web Audio, kinetic typography (variable font axes / rolling counters), perceptual visual regression CI (FLIP / 120 Hz).
+  - P2/P3: Data-viz chart marks, game-feel action phases / hitstop, virtual camera grammar & FFT audio, glTF 2.0 skins/animations import-export + retargeting, 2D skeletal rigging, WebGPU compute tier.`;
 
 const readTools: Tool[] = [
   {
@@ -331,7 +419,7 @@ const readTools: Tool[] = [
   },
   {
     name: "inspect_scene3d",
-    description: "Evaluates a scene3d document with the real 3D math engine and returns exact computed node transforms, sheet deformation channels (peel/arch/curl/cornerCurl), world-space bounding boxes, camera framing coverage, per-node camera-facing illumination, and actionable 3D geometry/lighting diagnostics (catching backlit dark faces, chained flat strip curve hacks, low tessellation, and frustum clipping).",
+    description: "Evaluates a scene3d document with the real 3D math engine and returns exact computed node transforms (rig-solved: IK, pins), sheet deformation channels (peel/arch/curl/cornerCurl), world-space bounding boxes (skinned surfaces included), camera framing coverage, per-node camera-facing illumination, a `rig` summary (joints with world heads, skins, rig constraints, layers), and actionable diagnostics: backlit dark faces, chained flat strip curve hacks, low tessellation, frustum clipping, and rig/motion checks sampled over every state and the state's looping timeline with its layers (foot_sliding, pivot_at_center, floating_feature).",
     inputSchema: schema({
       doc: docProperty,
       state: { type: "string", description: "State name (default: initialState)" },
@@ -394,6 +482,8 @@ const readTools: Tool[] = [
         pose = evaluateScene3DActionFrame(scene, pose, action, sampleTimeline(prepared, Number(args.frame ?? 0)));
       }
       const analysis = analyzeScene3DPose(scene, pose);
+      const motionSamples = scene3DMotionSamples(scene, checked.doc, stateName, declaredParams, resolveColor);
+      const motionDiagnostics = analyzeScene3DMotion(scene, motionSamples);
       const round = (n: number) => Number(n.toFixed(4));
       const summary = {
         doc: document!.name,
@@ -416,7 +506,8 @@ const readTools: Tool[] = [
         },
         sceneBounds: analysis.sceneBounds,
         cameraFraming: analysis.cameraFraming,
-        diagnostics: analysis.diagnostics,
+        diagnostics: [...analysis.diagnostics, ...motionDiagnostics],
+        ...(scene3DRigSummary(scene, pose, round) ?? {}),
         peel: pose.peel ?? null,
         nodes: Object.fromEntries(
           Object.entries(pose.nodes).map(([name, t]) => {
@@ -1421,9 +1512,10 @@ Authoring guidelines:
 - 3D Spatial, Organic Character & Curvature Rules (CRITICAL):
   1. For ANY curved, arched, curled, flexed, or turning sheet/page/ribbon, ALWAYS use \`peelingSheet\` with its continuous deformation channels (\`peel\`, \`arch\`, \`curl\`, \`cornerCurl\`, \`cols >= 20\`, \`rows >= 12\`). NEVER approximate a curve by chaining 3–5 rigid flat \`box\` or \`plane\` strips — that creates ugly faceted creases and dark backlit panels!
   2. For organic wavy/plush 3D mascot bodies and interactive characters, ALWAYS use \`waveSphere\` (with animated \`wave.*\` channels) + \`conformTo\` / \`conformOffset\` for facial features or subdivided \`plane\` decals (with \`component:\` + \`componentSync\`), \`morphTargets\` or animatable \`extrude.d\` for expressions, raycast \`node\` tap/press rules, continuous \`bindings\` for hover/pointer look-at, and orthogonal \`props\`/\`variants\` — never hand-bake hundreds of static \`mesh\` vertices when \`waveSphere\` fits!
-  3. Remember the coordinate frame: +X right, +Y up, +Z toward viewer. A \`peelingSheet\` is anchored along its spine at local \`x = 0\` and extends to \`+width\`. Positive \`arch\` bows toward +Z; positive \`curl\` rolls the outer edge toward +Z; positive \`cornerCurl\` lifts the bottom-right corner. On a left-hand open-book page swept via \`peel: 1\` (with \`maxAngle ≈ 140deg\`), positive \`arch\` bows toward the viewer and negative \`curl\` curls the outer tip toward the viewer.
-  4. Always verify 3D changes BEFORE replying: run \`inspect_scene3d\` (with \`props\` / \`actionParams\` when relevant) and fix every \`diagnostics\` warning (backlit dark surfaces, faceted strip chains, low tessellation, frustum clipping), then call \`render_frame\` with \`views: ["default", "threeQuarter", "top"]\` (with \`appearance: "light"\` for fast multi-angle inspection) to inspect curvature, seam alignment, and lighting from above and 3/4 angles.
-  5. Check \`get_spec\` (topic="capabilities") before claiming a capability is missing! If a requested 3D/component feature genuinely isn't shipped yet (e.g. trim paths, 2D SDF goo, NPR cel/outline shaders, drag/scroll bindings, skeletal rigs, procedural audio/haptics), be honest, offer the closest shipped primitive instead of a broken hack, and offer to file it with \`submit_feature_request\` (including \`priority: "p0"|"p1"|"p2"|"p3"\` and confirming with the user before submitting). Calling \`submit_feature_request\` automatically displays a \`feedback\` report confirmation widget in the Studio Agent Dock.
+  3. For characters that bend (dance, walk, talk), build a rig instead of a puppet of rigid parts: a \`joint\` hierarchy with joints at the anatomical pivots, the body and limbs as skinned \`waveSphere\`/\`lathe\`/\`tube\` surfaces (\`skin.joints\`), feet planted by IK — a foot control parented outside the swaying body (or \`{ "type": "pin" }\`) plus \`{ "type": "ik", "chain": [thigh, shin], "target": footCtrl, "pole": kneePole }\` — \`springFollow\` on ears, tails and bellies for follow-through, and \`layers\` with masks to stack an upper-body \`talk\` over a full-body \`dance\` (spec/scene3d.md §5.5, §6.3.1, §6.7).
+  4. Remember the coordinate frame: +X right, +Y up, +Z toward viewer. A \`peelingSheet\` is anchored along its spine at local \`x = 0\` and extends to \`+width\`. Positive \`arch\` bows toward +Z; positive \`curl\` rolls the outer edge toward +Z; positive \`cornerCurl\` lifts the bottom-right corner. On a left-hand open-book page swept via \`peel: 1\` (with \`maxAngle ≈ 140deg\`), positive \`arch\` bows toward the viewer and negative \`curl\` curls the outer tip toward the viewer.
+  5. Always verify 3D changes BEFORE replying: run \`inspect_scene3d\` (with \`props\` / \`actionParams\` when relevant, and \`state\` set to each animated state) and fix every \`diagnostics\` warning (backlit dark surfaces, faceted strip chains, low tessellation, frustum clipping, and rig checks: \`foot_sliding\`, \`pivot_at_center\`, \`floating_feature\`), then call \`render_frame\` with \`views: ["default", "threeQuarter", "top"]\` (with \`appearance: "light"\` for fast multi-angle inspection) to inspect curvature, seam alignment, and lighting from above and 3/4 angles.
+  6. Check \`get_spec\` (topic="capabilities") before claiming a capability is missing! If a requested 3D/component feature genuinely isn't shipped yet (e.g. NPR cel/outline shaders, drag/scroll bindings, glTF import, procedural audio/haptics), be honest, offer the closest shipped primitive instead of a broken hack, and offer to file it with \`submit_feature_request\` (including \`priority: "p0"|"p1"|"p2"|"p3"\` and confirming with the user before submitting). Calling \`submit_feature_request\` automatically displays a \`feedback\` report confirmation widget in the Studio Agent Dock.
 - While Agimator Studio (\`npm run studio\`) is open, edits are staged for review (Apply/Discard); call \`present_widget\` so the user immediately sees and interacts with what you created or changed, plus a \`suggestions\` or \`tweak\` widget to iterate effortlessly.
 - Live App Vision (CRITICAL): You CAN see the user's live running app! Whenever the user asks about their live app, simulator, device, or why a component/animation looks or behaves a certain way live (e.g. "why does it show loading?", "check the live app", "look at what's on screen"), IMMEDIATELY call \`inspect_live_app\` (and \`list_live_apps\` if you need to switch between multiple connected apps/simulators). Do NOT say you can't see the live app — look first, inspect the screenshot plus any reported live \`BBAComponentView\` props/state/timeline details, and diagnose from what's actually on screen!`;
 

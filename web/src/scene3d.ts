@@ -11,6 +11,7 @@ import { interpolatePathData, isValidPathData } from "./component-path.js";
 import type { PropValue } from "./component.js";
 import { evaluateExpression, RESERVED_NAMES } from "./expr.js";
 import { applyMaterialUse, materialUseToken } from "./material.js";
+import { scene3DLocalMatrix, scene3DNodeHead, scene3DParents, scene3DWorldMatrices, skinScene3DMeshes, solveScene3DRig, type RigMat4 } from "./scene3d-rig.js";
 import type { Scene3DWind } from "./scene3d-fur.js";
 import { parseHexColor, type Theme } from "./theme.js";
 import type { ColorResolver, Frame, Issue, RGBA, Timeline } from "./types.js";
@@ -34,7 +35,8 @@ export type Scene3DNodeType =
   | "tube"
   | "sparkle"
   | "mesh"
-  | "peelingSheet";
+  | "peelingSheet"
+  | "joint";
 
 export type Scene3DEnvironment = "studio" | "warmJewelry" | "dramaticDark" | "softPastel";
 
@@ -155,6 +157,18 @@ export interface RawScene3DMaterial {
   doc?: string;
 }
 
+/** Linear-blend skin binding (spec/scene3d.md §5.5). */
+export interface RawScene3DSkin {
+  /** Joint (or any node) names whose motion deforms this surface. */
+  joints: string[];
+  /** `"auto"` (default): weights from joint-bone proximity. `mesh` nodes may list one row per vertex, one column per joint. */
+  weights?: "auto" | number[][];
+  /** Most joints that may move one vertex (1–4, default 4). */
+  influences?: number;
+  /** Auto-weight distance falloff exponent (default 4): higher gives sharper bends at joints. */
+  falloff?: number;
+}
+
 export interface RawScene3DNode {
   name: string;
   type: Scene3DNodeType;
@@ -162,6 +176,12 @@ export interface RawScene3DNode {
   position?: Vec3Expr;
   rotation?: Vec3Expr;
   scale?: Vec3Expr;
+  /** Local point that rotation and scale turn about (default `[0, 0, 0]`), separate from `position`. */
+  pivot?: Vec3Expr;
+  /** Bone length along local `+Y` from the pivot for a `joint` with no child joint (auto-weights, spring tips). */
+  length?: ScalarExpr;
+  /** Linear-blend skinning: bends this surface with the listed joints. */
+  skin?: RawScene3DSkin;
   visible?: boolean;
   blendTrack?: string;
   liftTrack?: string;
@@ -367,7 +387,49 @@ export type RawScene3DConstraint =
       inputAbsMax: ScalarExpr;
       fromPosition: Vec3Expr;
       toPosition: Vec3Expr;
+    }
+  | {
+      /** Two-bone analytic IK (spec/scene3d.md §6.3.1): bends `chain` so its end reaches `target`. */
+      type: "ik";
+      chain: [string, string];
+      target: string;
+      pole?: string;
+      end?: string;
+      weight?: ScalarExpr;
+    }
+  | {
+      /** Holds a node at a world-space position while its parents move (feet planted while the body sways). */
+      type: "pin";
+      node: string;
+      position?: Vec3Expr;
+      axes?: string;
+      weight?: ScalarExpr;
+    }
+  | {
+      /** Damped-spring secondary motion: the node lags and overshoots its parent's motion (ears, belly, tails). */
+      type: "springFollow";
+      node: string;
+      stiffness?: ScalarExpr;
+      damping?: ScalarExpr;
+      mass?: ScalarExpr;
+      mode?: "rotate" | "translate";
+      tip?: Vec3Expr;
+      maxAngle?: ScalarExpr;
+      maxDistance?: ScalarExpr;
+      weight?: ScalarExpr;
     };
+
+/** An animation layer (spec/scene3d.md §6.7): a timeline that drives only the masked nodes, with a weight. */
+export interface RawScene3DLayer {
+  name: string;
+  mask: string[];
+  timeline?: string;
+  weight?: ScalarExpr;
+  speed?: ScalarExpr;
+  mode?: "override" | "additive";
+  whenState?: string[];
+  doc?: string;
+}
 
 export type Scene3DNodeChannel =
   | "translateX"
@@ -511,6 +573,8 @@ export interface RawScene3D {
   states?: Record<string, RawScene3DState>;
   transitions?: RawScene3DTransition[];
   constraints?: RawScene3DConstraint[];
+  /** Animation layers: per-body-part timelines with masks and weights (spec/scene3d.md §6.7). */
+  layers?: RawScene3DLayer[];
   bindings?: RawScene3DBinding[];
   actions?: Record<string, RawScene3DAction>;
   /** Optional looping ambient idle timeline layered on top of resting poses. */
@@ -616,10 +680,23 @@ export interface Scene3DExtrudeShape {
   holes: Vec2[][];
 }
 
+export interface Scene3DSkin {
+  joints: string[];
+  /** Explicit per-source-vertex weights (`mesh` only), one row per vertex, one column per joint; rows sum to 1. */
+  weights?: number[][];
+  influences: number;
+  falloff: number;
+}
+
 export interface Scene3DNode {
   name: string;
   type: Scene3DNodeType;
   base: Scene3DNodeTransform;
+  /** Local rotation/scale center (default `[0, 0, 0]`). */
+  pivot: Vec3;
+  /** Joint bone length along local `+Y` (0 when unset). */
+  length: number;
+  skin?: Scene3DSkin;
   blendTrack: string;
   liftTrack?: string;
   width: number;
@@ -678,8 +755,10 @@ export interface Scene3DStatePose {
   materials?: Record<string, Scene3DMaterial>;
 }
 
+export type Scene3DRigConstraintType = "ik" | "pin" | "springFollow";
+
 export interface Scene3DConstraint {
-  type: "clamp" | "followMin" | "visibility" | "drive" | "driveCamera";
+  type: "clamp" | "followMin" | "visibility" | "drive" | "driveCamera" | Scene3DRigConstraintType;
   node: string;
   prop?: Scene3DNodeChannel;
   sourceNode?: string;
@@ -694,6 +773,33 @@ export interface Scene3DConstraint {
   to?: number;
   fromPosition?: Vec3;
   toPosition?: Vec3;
+  // Rig constraints (`ik`, `pin`, `springFollow`), solved once per rendered frame (spec/scene3d.md §6.3.1).
+  chain?: [string, string];
+  target?: string;
+  pole?: string;
+  end?: string;
+  /** World position a `pin` holds (default: the node's bind-pose world pivot). */
+  position?: Vec3;
+  /** World axes a `pin` holds, any of `x`, `y`, `z` (default `"xyz"`). */
+  axes?: string;
+  weight?: number;
+  stiffness?: number;
+  damping?: number;
+  mass?: number;
+  mode?: "rotate" | "translate";
+  tip?: Vec3;
+  maxAngle?: number;
+  maxDistance?: number;
+}
+
+export interface Scene3DLayer {
+  name: string;
+  mask: string[];
+  timeline?: string;
+  weight: number;
+  speed: number;
+  mode: "override" | "additive";
+  whenState?: string[];
 }
 
 export interface Scene3DAction {
@@ -751,7 +857,11 @@ export interface Scene3D {
   initialState: string;
   states: Record<string, Scene3DStatePose>;
   transitions: RawScene3DTransition[];
+  /** Channel constraints, re-applied after every pose stage. */
   constraints: Scene3DConstraint[];
+  /** Rig constraints (`ik`, `pin`, `springFollow`) in document order, solved once per rendered frame. */
+  rigConstraints: Scene3DConstraint[];
+  layers: Scene3DLayer[];
   bindings: Scene3DBinding[];
   actions: Record<string, Scene3DAction>;
   idle?: Scene3DIdle;
@@ -772,6 +882,8 @@ export interface Scene3DPeelState {
 
 export interface Scene3DEvaluatedPose {
   nodes: Record<string, Scene3DNodeTransform>;
+  /** Set by `solveScene3DRig`: rig constraints already ran on this pose, so another solve leaves it as is. */
+  rigSolved?: boolean;
   cameraPosition: Vec3;
   cameraLookAt: Vec3;
   cameraFov: number;
@@ -811,8 +923,13 @@ export interface Scene3DIndexedMesh {
 const IDENTIFIER = /^[a-z][A-Za-z0-9]*$/;
 const NODE_TYPES = new Set<string>([
   "group", "box", "roundedBoard", "plane", "cylinder", "sphere", "waveSphere",
-  "torus", "lathe", "extrude", "tube", "sparkle", "mesh", "peelingSheet",
+  "torus", "lathe", "extrude", "tube", "sparkle", "mesh", "peelingSheet", "joint",
 ]);
+/**
+ * Node types whose surface may carry a `skin`: the ones tessellated finely enough along their length to bend.
+ * (`box`, `roundedBoard`, `plane` and `cylinder` have no interior rings; use a `lathe` or `tube` for a limb.)
+ */
+const SKINNABLE_TYPES = new Set<string>(["sphere", "waveSphere", "lathe", "tube", "mesh", "torus", "extrude"]);
 const ENVIRONMENTS = new Set<string>(["studio", "warmJewelry", "dramaticDark", "softPastel"]);
 const CHANNELS = new Set<string>([
   "translateX", "translateY", "translateZ",
@@ -824,7 +941,8 @@ const CHANNELS = new Set<string>([
 ]);
 const MORPH_CHANNEL = /^morph\.([a-z][A-Za-z0-9]*)$/;
 const isValidChannel = (ch: string): boolean => CHANNELS.has(ch) || MORPH_CHANNEL.test(ch);
-const CONSTRAINT_TYPES = new Set<string>(["clamp", "followMin", "visibility", "drive", "driveCamera"]);
+const CONSTRAINT_TYPES = new Set<string>(["clamp", "followMin", "visibility", "drive", "driveCamera", "ik", "pin", "springFollow"]);
+const RIG_CONSTRAINT_TYPES = new Set<string>(["ik", "pin", "springFollow"]);
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -871,6 +989,72 @@ function checkNodePoseObject(
   }
 }
 
+function checkRigConstraint(
+  c: Json,
+  p: string,
+  nodeNames: Set<string>,
+  isAncestor: (anc: string, node: string) => boolean,
+  issues: Issue[],
+): void {
+  const allowed: Record<string, string[]> = {
+    ik: ["type", "chain", "target", "pole", "end", "weight", "doc"],
+    pin: ["type", "node", "position", "axes", "weight", "doc"],
+    springFollow: ["type", "node", "stiffness", "damping", "mass", "mode", "tip", "maxAngle", "maxDistance", "weight", "doc"],
+  };
+  for (const k of Object.keys(c)) {
+    if (!allowed[c.type as string]!.includes(k)) issues.push({ path: `${p}.${k}`, message: `Unknown field "${k}" for ${String(c.type)}` });
+  }
+  const needNode = (field: string, optional = false): string | undefined => {
+    const v = c[field];
+    if (v === undefined && optional) return undefined;
+    if (typeof v !== "string" || !nodeNames.has(v)) {
+      issues.push({ path: `${p}.${field}`, message: `No node named ${JSON.stringify(v)}` });
+      return undefined;
+    }
+    return v;
+  };
+  if (c.weight !== undefined && !isScalar(c.weight)) issues.push({ path: `${p}.weight`, message: "Must be a number or expression" });
+  if (c.type === "ik") {
+    const chain = c.chain;
+    if (!Array.isArray(chain) || chain.length !== 2 || !chain.every((n) => typeof n === "string")) {
+      issues.push({ path: `${p}.chain`, message: "Needs exactly two node names: [upper, lower] (e.g. thigh, shin)" });
+    } else {
+      const [upper, lower] = chain as [string, string];
+      for (const n of chain as string[]) if (!nodeNames.has(n)) issues.push({ path: `${p}.chain`, message: `No node named "${n}"` });
+      if (nodeNames.has(upper) && nodeNames.has(lower) && !isAncestor(upper, lower)) {
+        issues.push({ path: `${p}.chain`, message: `"${lower}" must be a descendant of "${upper}"` });
+      }
+      const end = needNode("end", true);
+      if (end && nodeNames.has(lower) && !isAncestor(lower, end)) {
+        issues.push({ path: `${p}.end`, message: `"${end}" must be a descendant of "${lower}"` });
+      }
+      const target = needNode("target");
+      if (target && nodeNames.has(upper) && (target === upper || isAncestor(upper, target))) {
+        issues.push({ path: `${p}.target`, message: `The IK target "${target}" can't sit inside the chain it moves; parent it outside "${upper}"` });
+      }
+      const pole = needNode("pole", true);
+      if (pole && nodeNames.has(upper) && (pole === upper || isAncestor(upper, pole))) {
+        issues.push({ path: `${p}.pole`, message: `The pole "${pole}" can't sit inside the chain it aims` });
+      }
+    }
+  } else if (c.type === "pin") {
+    needNode("node");
+    if (c.position !== undefined && !isVec3(c.position)) issues.push({ path: `${p}.position`, message: "Must be a 3-element vector" });
+    if (c.axes !== undefined && (typeof c.axes !== "string" || !/^[xyz]{1,3}$/.test(c.axes))) {
+      issues.push({ path: `${p}.axes`, message: 'Must name world axes, e.g. "xyz" or "xz"' });
+    }
+  } else if (c.type === "springFollow") {
+    needNode("node");
+    for (const f of ["stiffness", "damping", "mass", "maxAngle", "maxDistance"] as const) {
+      if (c[f] !== undefined && !isScalar(c[f])) issues.push({ path: `${p}.${f}`, message: "Must be a number or expression" });
+    }
+    if (c.mode !== undefined && c.mode !== "rotate" && c.mode !== "translate") {
+      issues.push({ path: `${p}.mode`, message: 'Must be "rotate" or "translate"' });
+    }
+    if (c.tip !== undefined && !isVec3(c.tip)) issues.push({ path: `${p}.tip`, message: "Must be a 3-element vector" });
+  }
+}
+
 export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, issues: Issue[]): void {
   if (!isObject(raw)) {
     issues.push({ path: "scene3d", message: "Must be an object" });
@@ -878,7 +1062,7 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
   }
   const allowedTop = new Set([
     "doc", "let", "environment", "toneMapping", "dither", "edrHeadroomMax", "wind", "backdrop", "camera", "lights", "materials", "props", "variants", "nodes",
-    "initialState", "states", "transitions", "constraints", "bindings", "actions", "idle", "interaction", "flight", "shadow",
+    "initialState", "states", "transitions", "constraints", "layers", "bindings", "actions", "idle", "interaction", "flight", "shadow",
   ]);
   for (const k of Object.keys(raw)) {
     if (!allowedTop.has(k)) issues.push({ path: `scene3d.${k}`, message: `Unknown field "${k}"` });
@@ -1013,6 +1197,9 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
 
   const nodeNames = new Set<string>();
   const deferredConformTargets: Array<{ path: string; target: string }> = [];
+  const deferredSkinJoints: Array<{ path: string; target: string; owner: string }> = [];
+  /** Parent of every checked node, for rig checks (chains, masks). */
+  const parentOf = new Map<string, string | null>();
   const checkNodes = (list: unknown, path: string): void => {
     if (!Array.isArray(list)) {
       issues.push({ path, message: "Must be a list of nodes" });
@@ -1031,9 +1218,56 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
       if (typeof node.type !== "string" || !NODE_TYPES.has(node.type)) {
         issues.push({ path: `${p}.type`, message: `Unknown 3D node type ${JSON.stringify(node.type)}` });
       }
-      for (const f of ["position", "rotation", "scale"] as const) {
+      for (const f of ["position", "rotation", "scale", "pivot"] as const) {
         if (node[f] !== undefined && !isVec3(node[f])) {
           issues.push({ path: `${p}.${f}`, message: "Must be a 3-element vector" });
+        }
+      }
+      if (node.length !== undefined) {
+        if (node.type !== "joint") issues.push({ path: `${p}.length`, message: "length is only for joint nodes" });
+        else if (!isScalar(node.length)) issues.push({ path: `${p}.length`, message: "Must be a number or expression" });
+      }
+      if (node.type === "joint" && Array.isArray(node.materials) && node.materials.length > 0) {
+        issues.push({ path: `${p}.materials`, message: "A joint has no surface; put materials on the nodes it moves" });
+      }
+      if (node.skin !== undefined) {
+        const sp = `${p}.skin`;
+        if (typeof node.type !== "string" || !SKINNABLE_TYPES.has(node.type)) {
+          issues.push({ path: sp, message: `skin needs a surface that bends: one of ${[...SKINNABLE_TYPES].join(", ")}` });
+        }
+        if (!isObject(node.skin)) issues.push({ path: sp, message: "Must be an object" });
+        else {
+          for (const k of Object.keys(node.skin)) {
+            if (!["joints", "weights", "influences", "falloff"].includes(k)) issues.push({ path: `${sp}.${k}`, message: `Unknown field "${k}"` });
+          }
+          const joints = node.skin.joints;
+          if (!Array.isArray(joints) || joints.length === 0 || !joints.every((j) => typeof j === "string")) {
+            issues.push({ path: `${sp}.joints`, message: "Needs a non-empty list of joint names" });
+          } else {
+            if (new Set(joints).size !== joints.length) issues.push({ path: `${sp}.joints`, message: "Lists a joint twice" });
+            for (const j of joints as string[]) deferredSkinJoints.push({ path: `${sp}.joints`, target: j, owner: String(node.name) });
+          }
+          const w = node.skin.weights;
+          if (w !== undefined && w !== "auto") {
+            const vCount = Array.isArray(node.vertices) ? node.vertices.length : -1;
+            const jCount = Array.isArray(joints) ? joints.length : 0;
+            if (node.type !== "mesh") {
+              issues.push({ path: `${sp}.weights`, message: 'Only a mesh can list weights; use "auto" for generated surfaces' });
+            } else if (
+              !Array.isArray(w) || w.length !== vCount ||
+              !w.every((row) => Array.isArray(row) && row.length === jCount && row.every((x) => typeof x === "number" && x >= 0))
+            ) {
+              issues.push({ path: `${sp}.weights`, message: `Must have ${vCount} rows (one per vertex) of ${jCount} non-negative numbers (one per joint)` });
+            }
+          }
+          const inf = node.skin.influences;
+          if (inf !== undefined && !(typeof inf === "number" && Number.isInteger(inf) && inf >= 1 && inf <= 4)) {
+            issues.push({ path: `${sp}.influences`, message: "Must be a whole number from 1 to 4" });
+          }
+          const fo = node.skin.falloff;
+          if (fo !== undefined && !(typeof fo === "number" && fo > 0 && fo <= 16)) {
+            issues.push({ path: `${sp}.falloff`, message: "Must be a number above 0 and at most 16" });
+          }
         }
       }
       if (node.type === "waveSphere") {
@@ -1139,7 +1373,14 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
           }
         }
       }
-      if (node.children !== undefined) checkNodes(node.children, `${p}.children`);
+      if (node.children !== undefined) {
+        if (Array.isArray(node.children)) {
+          for (const ch of node.children) {
+            if (isObject(ch) && typeof ch.name === "string" && typeof node.name === "string") parentOf.set(ch.name, node.name);
+          }
+        }
+        checkNodes(node.children, `${p}.children`);
+      }
     });
   };
   if (!Array.isArray(raw.nodes) || raw.nodes.length === 0) {
@@ -1150,6 +1391,16 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
   for (const ref of deferredConformTargets) {
     if (!nodeNames.has(ref.target)) {
       issues.push({ path: ref.path, message: `No node named "${ref.target}"` });
+    }
+  }
+  const isAncestor = (anc: string, node: string): boolean => {
+    for (let p = parentOf.get(node); p; p = parentOf.get(p)) if (p === anc) return true;
+    return false;
+  };
+  for (const ref of deferredSkinJoints) {
+    if (!nodeNames.has(ref.target)) issues.push({ path: ref.path, message: `No node named "${ref.target}"` });
+    else if (ref.target === ref.owner || isAncestor(ref.owner, ref.target)) {
+      issues.push({ path: ref.path, message: `"${ref.target}" can't drive the skin of "${ref.owner}", which contains it` });
     }
   }
 
@@ -1268,6 +1519,45 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
         const p = `scene3d.constraints[${i}]`;
         if (!isObject(c) || typeof c.type !== "string" || !CONSTRAINT_TYPES.has(c.type)) {
           issues.push({ path: `${p}.type`, message: "Unknown constraint type" });
+          return;
+        }
+        if (RIG_CONSTRAINT_TYPES.has(c.type)) checkRigConstraint(c, p, nodeNames, isAncestor, issues);
+      });
+    }
+  }
+  if (raw.layers !== undefined) {
+    if (!Array.isArray(raw.layers)) issues.push({ path: "scene3d.layers", message: "Must be a list" });
+    else {
+      const layerNames = new Set<string>();
+      raw.layers.forEach((layer, i) => {
+        const p = `scene3d.layers[${i}]`;
+        if (!isObject(layer)) { issues.push({ path: p, message: "Must be an object" }); return; }
+        for (const k of Object.keys(layer)) {
+          if (!["name", "mask", "timeline", "weight", "speed", "mode", "whenState", "doc"].includes(k)) {
+            issues.push({ path: `${p}.${k}`, message: `Unknown field "${k}"` });
+          }
+        }
+        if (typeof layer.name !== "string" || !IDENTIFIER.test(layer.name)) issues.push({ path: `${p}.name`, message: "Needs a camelCase name" });
+        else if (layerNames.has(layer.name)) issues.push({ path: `${p}.name`, message: `Duplicate layer name "${layer.name}"` });
+        else layerNames.add(layer.name);
+        if (!Array.isArray(layer.mask) || layer.mask.length === 0) {
+          issues.push({ path: `${p}.mask`, message: "Needs a non-empty list of node names" });
+        } else {
+          for (const m of layer.mask) {
+            if (typeof m !== "string" || !nodeNames.has(m)) issues.push({ path: `${p}.mask`, message: `No node named ${JSON.stringify(m)}` });
+          }
+        }
+        if (layer.timeline !== undefined && (typeof layer.timeline !== "string" || !(layer.timeline in timelines))) {
+          issues.push({ path: `${p}.timeline`, message: `No timeline named ${JSON.stringify(layer.timeline)}` });
+        }
+        for (const f of ["weight", "speed"] as const) {
+          if (layer[f] !== undefined && !isScalar(layer[f])) issues.push({ path: `${p}.${f}`, message: "Must be a number or expression" });
+        }
+        if (layer.mode !== undefined && layer.mode !== "override" && layer.mode !== "additive") {
+          issues.push({ path: `${p}.mode`, message: 'Must be "override" or "additive"' });
+        }
+        if (layer.whenState !== undefined && (!Array.isArray(layer.whenState) || !layer.whenState.every((st) => typeof st === "string"))) {
+          issues.push({ path: `${p}.whenState`, message: "Must be a list of state names" });
         }
       });
     }
@@ -1740,6 +2030,18 @@ export function prepareScene3D(
       name: n.name,
       type: n.type,
       base,
+      pivot: evalVec3(n.pivot, scope, [0, 0, 0]),
+      length: Math.max(0, evalScalar(n.length, scope, 0)),
+      ...(n.skin && Array.isArray(n.skin.joints) && n.skin.joints.length > 0
+        ? {
+            skin: {
+              joints: [...n.skin.joints],
+              ...(Array.isArray(n.skin.weights) ? { weights: n.skin.weights.map((row) => [...row]) } : {}),
+              influences: Math.max(1, Math.min(4, Math.round(n.skin.influences ?? 4))),
+              falloff: n.skin.falloff ?? 4,
+            },
+          }
+        : {}),
       blendTrack: n.blendTrack ?? "x-pose",
       ...(n.liftTrack ? { liftTrack: n.liftTrack } : {}),
       width: evalScalar(n.width, scope, 1),
@@ -1857,8 +2159,39 @@ export function prepareScene3D(
   }
   const initialState = raw.initialState ?? Object.keys(states)[0] ?? "";
 
-  const constraints: Scene3DConstraint[] = (raw.constraints ?? []).map((c) => {
+  const allConstraints: Scene3DConstraint[] = (raw.constraints ?? []).map((c): Scene3DConstraint => {
     switch (c.type) {
+      case "ik":
+        return {
+          type: "ik",
+          node: c.chain[1],
+          chain: [c.chain[0], c.chain[1]],
+          target: c.target,
+          ...(c.pole ? { pole: c.pole } : {}),
+          ...(c.end ? { end: c.end } : {}),
+          weight: Math.max(0, Math.min(1, evalScalar(c.weight, scope, 1))),
+        };
+      case "pin":
+        return {
+          type: "pin",
+          node: c.node,
+          ...(c.position ? { position: evalVec3(c.position, scope, [0, 0, 0]) } : {}),
+          axes: c.axes ?? "xyz",
+          weight: Math.max(0, Math.min(1, evalScalar(c.weight, scope, 1))),
+        };
+      case "springFollow":
+        return {
+          type: "springFollow",
+          node: c.node,
+          stiffness: Math.max(0, evalScalar(c.stiffness, scope, 180)),
+          damping: Math.max(0, evalScalar(c.damping, scope, 12)),
+          mass: Math.max(1e-3, evalScalar(c.mass, scope, 1)),
+          mode: c.mode === "translate" ? "translate" : "rotate",
+          ...(c.tip ? { tip: evalVec3(c.tip, scope, [0, 0, 0]) } : {}),
+          maxAngle: Math.max(0, evalScalar(c.maxAngle, scope, 1)),
+          maxDistance: Math.max(0, evalScalar(c.maxDistance, scope, 0.25)),
+          weight: Math.max(0, Math.min(1, evalScalar(c.weight, scope, 1))),
+        };
       case "clamp":
         return {
           type: "clamp",
@@ -1909,6 +2242,17 @@ export function prepareScene3D(
         };
     }
   });
+  const constraints = allConstraints.filter((c) => !RIG_CONSTRAINT_TYPES.has(c.type));
+  const rigConstraints = allConstraints.filter((c) => RIG_CONSTRAINT_TYPES.has(c.type));
+  const layers: Scene3DLayer[] = (raw.layers ?? []).map((l) => ({
+    name: l.name,
+    mask: [...l.mask],
+    ...(l.timeline ? { timeline: l.timeline } : {}),
+    weight: Math.max(0, Math.min(1, evalScalar(l.weight, scope, 1))),
+    speed: evalScalar(l.speed, scope, 1),
+    mode: l.mode === "additive" ? "additive" : "override",
+    ...(l.whenState ? { whenState: [...l.whenState] } : {}),
+  }));
 
   const bindings: Scene3DBinding[] = (raw.bindings ?? [])
     .map((b) => {
@@ -2028,6 +2372,8 @@ export function prepareScene3D(
     states,
     transitions: raw.transitions ?? [],
     constraints,
+    rigConstraints,
+    layers,
     bindings,
     actions,
     ...(idle ? { idle } : {}),
@@ -2432,6 +2778,59 @@ export function applyScene3DTimelineFrame(
       }
     }
   }
+}
+
+/**
+ * Applies one animation layer's sampled timeline `frame` to the masked nodes of `pose` (spec/scene3d.md §6.7).
+ * `override` replaces what lower layers did to a masked node: it blends from the node's value in `pose` toward its
+ * value in `restPose` with the layer's tracks applied, by `weight`. `additive` applies the layer's tracks on top of
+ * `pose`, scaled by `weight` (deltas scale, multipliers blend from 1, absolute channels blend toward the track value).
+ * Nodes outside the mask are untouched.
+ */
+export function applyScene3DLayer(
+  scene: Scene3D,
+  restPose: Scene3DEvaluatedPose,
+  pose: Scene3DEvaluatedPose,
+  layer: Scene3DLayer,
+  frame: Frame,
+  weight = layer.weight,
+): Scene3DEvaluatedPose {
+  const w = Math.max(0, Math.min(1, weight));
+  if (w <= 0) return pose;
+  const nodes = { ...pose.nodes };
+  for (const name of layer.mask) {
+    const node = scene.nodeMap[name];
+    if (!node) continue;
+    const current = pose.nodes[name] ?? node.base;
+    const masked: Frame = frame[name] ? { [name]: frame[name]! } : {};
+    if (layer.mode === "override") {
+      const layered: Record<string, Scene3DNodeTransform> = { [name]: cloneNodeTransform(restPose.nodes[name] ?? node.base) };
+      applyScene3DTimelineFrame(layered, masked);
+      const blended = interpolateNodeTransform(current, layered[name]!, w);
+      blended.visible = current.visible;
+      blended.peelForward = current.peelForward ?? true;
+      nodes[name] = blended;
+    } else {
+      const scaled: Record<string, number | string> = {};
+      for (const [prop, v] of Object.entries(frame[name] ?? {})) {
+        if (typeof v !== "number") continue;
+        if (/^(x-)?scale[XYZ]?$/.test(prop)) scaled[prop] = 1 + (v - 1) * w;
+        else if (prop.startsWith("morph.")) scaled[prop] = (current.morphWeights?.[prop.slice(6)] ?? 0) * (1 - w) + v * w;
+        else if (/^wave\.(lobes|amplitude|phase|secondaryLobes|secondaryAmplitude|secondaryPhase)$/.test(prop)) {
+          scaled[prop] = readScene3DNodeChannel(current, prop) * (1 - w) + v * w;
+        } else scaled[prop] = v * w;
+      }
+      const layered: Record<string, Scene3DNodeTransform> = { [name]: cloneNodeTransform(current) };
+      applyScene3DTimelineFrame(layered, { [name]: scaled });
+      nodes[name] = layered[name]!;
+    }
+  }
+  return applyScene3DConstraints(scene, { ...pose, nodes: cloneNodes(nodes) });
+}
+
+/** Whether a layer plays in `state` (`whenState` unset means every state). */
+export function scene3DLayerActive(layer: Scene3DLayer, state: string): boolean {
+  return !layer.whenState || layer.whenState.includes(state);
 }
 
 /** Evaluates a looping `idle` or per-state timeline frame layered on top of a resting pose. */
@@ -4695,6 +5094,12 @@ export function evaluateScene3DNodeMeshes(
     ];
   }
 
+  if (node.skin && meshes.length > 0) {
+    const restPose: Scene3DEvaluatedPose = { ...pose, nodes: {} };
+    const { skin: _skin, ...bare } = node;
+    return skinScene3DMeshes(scene, node, pose, meshes, () => evaluateScene3DNodeMeshes(scene, bare, restPose, false));
+  }
+
   if (conform && node.conformTo && meshes.length > 0) {
     const targetNode = scene.nodeMap[node.conformTo];
     if (targetNode && targetNode.name !== node.name) {
@@ -4784,16 +5189,17 @@ export function raycastScene3D(
 
   const identity = new Float64Array(16);
   identity[0] = identity[5] = identity[10] = identity[15] = 1;
+  pose = solveScene3DRig(scene, pose);
 
   let bestHit: Scene3DRaycastHit | null = null;
 
   const walk = (node: Scene3DNode, parentMat: Float64Array, chain: string[]) => {
     const t = pose.nodes[node.name] ?? node.base;
     if (!t.visible) return;
-    const world = mulMat4(parentMat, trsMat4(t));
+    const world = mulMat4(parentMat, scene3DLocalMatrix(node, t));
     const nextChain = [node.name, ...chain];
 
-    if (node.type !== "group" && node.type !== "sparkle") {
+    if (node.type !== "group" && node.type !== "sparkle" && node.type !== "joint") {
       const meshes = evaluateScene3DNodeMeshes(scene, node, pose);
       for (const m of meshes) {
         const pos = m.positions;
@@ -4984,6 +5390,7 @@ function boundsFromPoints(pts: Vec3[]): Scene3DBounds | undefined {
  * and actionable 3D geometry/lighting diagnostics for an evaluated pose.
  */
 export function analyzeScene3DPose(scene: Scene3D, pose: Scene3DEvaluatedPose): Scene3DPoseAnalysis {
+  pose = solveScene3DRig(scene, pose);
   const r4 = (n: number) => Number(n.toFixed(4));
 
   // Extract active ambient + up to 2 directional light vectors (matching Scene3DWebRenderer)
@@ -5037,7 +5444,7 @@ export function analyzeScene3DPose(scene: Scene3D, pose: Scene3DEvaluatedPose): 
   const walk = (node: Scene3DNode, parentMat: Float64Array, parentVisible: boolean, chainRoot: string | null, chainDepth: number) => {
     const t = pose.nodes[node.name] ?? node.base;
     const visible = parentVisible && t.visible;
-    const world = mulMat4(parentMat, trsMat4(t));
+    const world = mulMat4(parentMat, scene3DLocalMatrix(node, t));
     const origin = xformPoint(world, 0, 0, 0);
 
     let triangles = 0;
@@ -5045,7 +5452,20 @@ export function analyzeScene3DPose(scene: Scene3D, pose: Scene3DEvaluatedPose): 
     let illuminationSamples: number[] = [];
 
     if (visible) {
-      if (node.type === "box" || node.type === "roundedBoard") {
+      if (node.skin) {
+        // Skinned: sample the deformed surface itself, so bounds and lighting follow the bent pose.
+        for (const m of evaluateScene3DNodeMeshes(scene, node, pose, false)) {
+          triangles += Math.floor(m.indices.length / 3);
+          const vCount = Math.floor(m.positions.length / 3);
+          const step = Math.max(1, Math.floor(vCount / 96));
+          for (let idx = 0; idx < vCount; idx += step) {
+            const i3 = idx * 3;
+            const wp = xformPoint(world, m.positions[i3]!, m.positions[i3 + 1]!, m.positions[i3 + 2]!);
+            pts.push(wp);
+            illuminationSamples.push(evalIrradiance(wp, xformNormal(world, m.normals[i3]!, m.normals[i3 + 1]!, m.normals[i3 + 2]!)));
+          }
+        }
+      } else if (node.type === "box" || node.type === "roundedBoard") {
         triangles = node.type === "box" ? 12 : 112;
         const hw = node.width * 0.5, hh = node.height * 0.5, hd = node.depth * 0.5;
         for (const sx of [-hw, hw]) {
@@ -5309,4 +5729,261 @@ export function analyzeScene3DPose(scene: Scene3D, pose: Scene3DEvaluatedPose): 
   }
 
   return { nodes: nodeAnalyses, sceneBounds, cameraFraming, diagnostics };
+}
+
+// MARK: - Motion and rig diagnostics (spec/scene3d.md §5.5, §6.3.1)
+
+/** A node counts as touching the ground when its lowest point is within this of the sample's lowest geometry. */
+export const SCENE3D_GROUND_CONTACT_EPS = 0.02;
+/** Contact-point drift (scene units, in XZ) above this while a node stays on the ground is reported as foot sliding. */
+export const SCENE3D_FOOT_SLIDE_TOLERANCE = 0.02;
+/** A rotation channel varying by more than this (radians) across samples means the node is animated to turn. */
+export const SCENE3D_ROTATION_VARIES = 0.02;
+/** A rotation center within this share of its subtree's largest extent from the subtree's center is "at the center". */
+export const SCENE3D_PIVOT_CENTER_SHARE = 0.15;
+/** Bounds closer than this share of the larger extent count as touching (pivot check). */
+export const SCENE3D_TOUCH_SHARE = 0.02;
+/** A geometry node separated from all others in its root by more than this share of the root's size floats. */
+export const SCENE3D_FLOATING_SHARE = 0.02;
+/** Most vertices sampled per mesh when measuring bounds. */
+const MOTION_BOUNDS_SAMPLES = 160;
+
+/** One pose to measure, labeled for messages. Samples with the same `sequence` are consecutive frames of one clip. */
+export interface Scene3DMotionSample {
+  label: string;
+  pose: Scene3DEvaluatedPose;
+  sequence?: string;
+}
+
+interface MotionBox {
+  min: Vec3;
+  max: Vec3;
+}
+
+const boxUnion = (a: MotionBox | undefined, b: MotionBox): MotionBox =>
+  a
+    ? {
+        min: [Math.min(a.min[0], b.min[0]), Math.min(a.min[1], b.min[1]), Math.min(a.min[2], b.min[2])],
+        max: [Math.max(a.max[0], b.max[0]), Math.max(a.max[1], b.max[1]), Math.max(a.max[2], b.max[2])],
+      }
+    : { min: [...b.min], max: [...b.max] };
+const boxCenter = (b: MotionBox): Vec3 => [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+const boxExtent = (b: MotionBox): number => Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+/** Euclidean gap between two boxes (0 when they overlap or touch). */
+const boxGap = (a: MotionBox, b: MotionBox): number => {
+  let sq = 0;
+  for (let i = 0; i < 3; i++) {
+    const d = Math.max(0, a.min[i]! - b.max[i]!, b.min[i]! - a.max[i]!);
+    sq += d * d;
+  }
+  return Math.sqrt(sq);
+};
+const clampToBox = (p: Vec3, b: MotionBox): Vec3 => [
+  Math.min(b.max[0], Math.max(b.min[0], p[0])),
+  Math.min(b.max[1], Math.max(b.min[1], p[1])),
+  Math.min(b.max[2], Math.max(b.min[2], p[2])),
+];
+const isGeometryNode = (n: Scene3DNode): boolean => n.type !== "group" && n.type !== "joint" && n.type !== "sparkle";
+const rnd = (n: number, d = 3) => Number(n.toFixed(d)) || 0;
+const fmtVec = (v: Vec3) => `[${v.map((x) => rnd(x)).join(", ")}]`;
+
+/** Local point of an affine world matrix that lands on world point `p`. */
+function affineInversePoint(m: RigMat4, p: Vec3): Vec3 {
+  const a = m[0]!, b = m[4]!, c = m[8]!, d = m[1]!, e = m[5]!, f = m[9]!, g = m[2]!, h = m[6]!, i = m[10]!;
+  const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+  if (Math.abs(det) < 1e-12) return [0, 0, 0];
+  const x = p[0] - m[12]!, y = p[1] - m[13]!, z = p[2] - m[14]!;
+  return [
+    ((e * i - f * h) * x + (c * h - b * i) * y + (b * f - c * e) * z) / det,
+    ((f * g - d * i) * x + (a * i - c * g) * y + (c * d - a * f) * z) / det,
+    ((d * h - e * g) * x + (b * g - a * h) * y + (a * e - b * d) * z) / det,
+  ];
+}
+
+/** World bounds of every visible geometry node at a (rig-solved) pose, with skinning, waves and morphs applied. */
+function motionBounds(
+  scene: Scene3D,
+  pose: Scene3DEvaluatedPose,
+): { boxes: Map<string, MotionBox>; points: Map<string, Vec3[]>; worlds: Map<string, RigMat4> } {
+  const worlds = scene3DWorldMatrices(scene, pose.nodes);
+  const boxes = new Map<string, MotionBox>();
+  // The sampled world vertices of each node, in the same order at every pose of a fixed topology.
+  const pointsByNode = new Map<string, Vec3[]>();
+  const walk = (list: Scene3DNode[], parentVisible: boolean) => {
+    for (const node of list) {
+      const t = pose.nodes[node.name] ?? node.base;
+      const visible = parentVisible && t.visible;
+      if (visible && isGeometryNode(node)) {
+        const w = worlds.get(node.name)!;
+        let box: MotionBox | undefined;
+        const points: Vec3[] = [];
+        for (const m of evaluateScene3DNodeMeshes(scene, node, pose, false)) {
+          const count = Math.floor(m.positions.length / 3);
+          const step = Math.max(1, Math.floor(count / MOTION_BOUNDS_SAMPLES));
+          for (let v = 0; v < count; v += step) {
+            const q = xformPoint(w, m.positions[v * 3]!, m.positions[v * 3 + 1]!, m.positions[v * 3 + 2]!);
+            points.push(q);
+            box = boxUnion(box, { min: q, max: q });
+          }
+        }
+        if (box) {
+          boxes.set(node.name, box);
+          pointsByNode.set(node.name, points);
+        }
+      }
+      walk(node.children, visible);
+    }
+  };
+  walk(scene.nodes, true);
+  return { boxes, points: pointsByNode, worlds };
+}
+
+function subtreeNames(node: Scene3DNode, out: string[] = []): string[] {
+  out.push(node.name);
+  for (const c of node.children) subtreeNames(c, out);
+  return out;
+}
+
+/**
+ * Rig and motion diagnostics over a set of poses (states' rest poses, frames of a looping clip): each sample is
+ * rig-solved without spring state and skinned before it is measured.
+ *
+ * - `foot_sliding`: a node on the ground whose sole (its vertices within the contact epsilon of its lowest point when it
+ *   lands) drifts in XZ while it stays in contact over consecutive samples of a clip.
+ * - `pivot_at_center`: a node animated to turn about the middle of its own geometry while that geometry touches its
+ *   parent's, e.g. a head turning about its center instead of the neck.
+ * - `floating_feature`: a geometry node detached from every other geometry node under the same root.
+ */
+export function analyzeScene3DMotion(scene: Scene3D, samples: readonly Scene3DMotionSample[]): Scene3DDiagnostic[] {
+  const diagnostics: Scene3DDiagnostic[] = [];
+  if (samples.length === 0) return diagnostics;
+  const measured = samples.map((s) => {
+    const pose = solveScene3DRig(scene, s.pose);
+    return { ...s, pose, ...motionBounds(scene, pose) };
+  });
+
+  // foot_sliding: when a node first touches the ground, its sole is the sampled vertices within the contact epsilon of
+  // its lowest point. While it stays down, the drift is how far the centroid of those same vertices moves in XZ, so a
+  // foot that rolls about a planted joint isn't a slide but one carried along by the body is.
+  const slide = new Map<string, { drift: number; label: string }>();
+  const streaks = new Map<string, { sequence: string; sole: number[]; count: number; start: [number, number]; index: number }>();
+  const centroid = (pts: Vec3[], idx: number[]): [number, number] => {
+    let x = 0, z = 0;
+    for (const i of idx) {
+      x += pts[i]![0];
+      z += pts[i]![2];
+    }
+    return [x / idx.length, z / idx.length];
+  };
+  measured.forEach((m, index) => {
+    let ground = Infinity;
+    for (const b of m.boxes.values()) ground = Math.min(ground, b.min[1]);
+    for (const [name, b] of m.boxes) {
+      const seq = m.sequence ?? `#${index}`;
+      const prev = streaks.get(name);
+      if (b.min[1] - ground > SCENE3D_GROUND_CONTACT_EPS) {
+        streaks.delete(name);
+        continue;
+      }
+      const pts = m.points.get(name)!;
+      if (!prev || prev.sequence !== seq || prev.index !== index - 1 || prev.count !== pts.length) {
+        const sole: number[] = [];
+        pts.forEach((q, i) => {
+          if (q[1] - b.min[1] <= SCENE3D_GROUND_CONTACT_EPS) sole.push(i);
+        });
+        streaks.set(name, { sequence: seq, sole, count: pts.length, start: centroid(pts, sole), index });
+        continue;
+      }
+      prev.index = index;
+      const xz = centroid(pts, prev.sole);
+      const drift = Math.hypot(xz[0] - prev.start[0], xz[1] - prev.start[1]);
+      if (drift > (slide.get(name)?.drift ?? 0)) slide.set(name, { drift, label: m.label });
+    }
+  });
+  for (const [name, { drift, label }] of slide) {
+    if (drift <= SCENE3D_FOOT_SLIDE_TOLERANCE) continue;
+    diagnostics.push({
+      severity: "warning",
+      code: "foot_sliding",
+      node: name,
+      message: `"${name}" touches the ground but slides ${rnd(drift)} units in XZ (by ${label}). Plant it: give it a foot control parented outside the moving body (or \`pin\` the control), and aim a two-bone \`ik\` with a pole at it (spec/scene3d.md §6.3.1).`,
+    });
+  }
+
+  // pivot_at_center
+  const parents = scene3DParents(scene);
+  const ref = measured[0]!;
+  for (const node of Object.values(scene.nodeMap)) {
+    const parent = parents.get(node.name);
+    if (!parent) continue;
+    let varies = false;
+    for (const ch of ["rotateX", "rotateY", "rotateZ"] as const) {
+      let lo = Infinity, hi = -Infinity;
+      for (const m of measured) {
+        const v = (m.pose.nodes[node.name] ?? node.base)[ch];
+        lo = Math.min(lo, v);
+        hi = Math.max(hi, v);
+      }
+      if (hi - lo > SCENE3D_ROTATION_VARIES) varies = true;
+    }
+    if (!varies) continue;
+    const own = new Set(subtreeNames(node));
+    let sub: MotionBox | undefined;
+    for (const n of own) {
+      const b = ref.boxes.get(n);
+      if (b) sub = boxUnion(sub, b);
+    }
+    if (!sub) continue;
+    // Geometry the subtree hangs from: the nearest ancestor subtree with geometry outside this node's subtree.
+    let host: MotionBox | undefined;
+    for (let anc: string | null | undefined = parent; anc && !host; anc = parents.get(anc)) {
+      for (const n of subtreeNames(scene.nodeMap[anc]!)) {
+        if (own.has(n)) continue;
+        const b = ref.boxes.get(n);
+        if (b) host = boxUnion(host, b);
+      }
+    }
+    if (!host) continue;
+    const extent = boxExtent(sub);
+    if (extent <= 1e-6) continue;
+    if (boxGap(sub, host) > SCENE3D_TOUCH_SHARE * Math.max(extent, boxExtent(host))) continue;
+    const world = ref.worlds.get(node.name)!;
+    const head = scene3DNodeHead(node, world);
+    const center = boxCenter(sub);
+    const off = Math.hypot(head[0] - center[0], head[1] - center[1], head[2] - center[2]);
+    if (off > SCENE3D_PIVOT_CENTER_SHARE * extent) continue;
+    const suggestWorld = clampToBox(boxCenter(host), sub);
+    const suggestLocal = affineInversePoint(world, suggestWorld);
+    diagnostics.push({
+      severity: "warning",
+      code: "pivot_at_center",
+      node: node.name,
+      message: `"${node.name}" turns about the middle of its geometry (${fmtVec(head)}) instead of where it joins its parent, so it swivels in place. Set \`pivot\` to ${fmtVec(suggestLocal)} (world ${fmtVec(suggestWorld)}), or move the motion to a \`joint\` at that point (spec/scene3d.md §5.5).`,
+    });
+  }
+
+  // floating_feature
+  for (const root of scene.nodes) {
+    const names = subtreeNames(root).filter((n) => {
+      const node = scene.nodeMap[n]!;
+      return ref.boxes.has(n) && !node.conformTo;
+    });
+    if (names.length < 2) continue;
+    let all: MotionBox | undefined;
+    for (const n of names) all = boxUnion(all, ref.boxes.get(n)!);
+    const limit = SCENE3D_FLOATING_SHARE * boxExtent(all!);
+    for (const n of names) {
+      const b = ref.boxes.get(n)!;
+      let nearest = Infinity;
+      for (const o of names) if (o !== n) nearest = Math.min(nearest, boxGap(b, ref.boxes.get(o)!));
+      if (nearest <= limit) continue;
+      diagnostics.push({
+        severity: "warning",
+        code: "floating_feature",
+        node: n,
+        message: `"${n}" floats ${rnd(nearest)} units from every other part under "${root.name}" (in ${ref.label}). Move it onto the surface it belongs to (or \`conformTo\` that surface), or parent it to the joint that carries it.`,
+      });
+    }
+  }
+  return diagnostics;
 }

@@ -43,6 +43,8 @@ public enum BBAScene3DNodeType: String, Sendable, Equatable {
   case sparkle
   case mesh
   case peelingSheet
+  /// Draws nothing; marks a bone for skinning, IK and springs (spec/scene3d.md §5.5).
+  case joint
 }
 
 public enum BBAScene3DEnvironment: String, Sendable, Equatable {
@@ -320,12 +322,29 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
   }
 }
 
+/// Linear-blend skin binding (spec/scene3d.md §5.5).
+public struct BBARawScene3DSkin: Sendable, Equatable {
+  /// Joint (or any node) names whose motion deforms this surface.
+  public let joints: [String]
+  /// Explicit per-source-vertex weights (`mesh` only); nil means `"auto"`.
+  public let weights: [[Double]]?
+  /// Most joints that may move one vertex (1–4, default 4).
+  public let influences: Double?
+  /// Auto-weight distance falloff exponent (default 4).
+  public let falloff: Double?
+}
+
 public struct BBARawScene3DNode: Sendable, Equatable {
   public let name: String
   public let type: BBAScene3DNodeType
   public let position: BBARawVec3?
   public let rotation: BBARawVec3?
   public let scale: BBARawVec3?
+  /// Local point that rotation and scale turn about (default `[0, 0, 0]`).
+  public let pivot: BBARawVec3?
+  /// Bone length along local `+Y` from the pivot for a `joint` with no child joint.
+  public let length: BBANumberOrString?
+  public let skin: BBARawScene3DSkin?
   public let visible: Bool?
   public let blendTrack: String?
   public let liftTrack: String?
@@ -415,6 +434,44 @@ public enum BBARawScene3DConstraint: Sendable, Equatable {
   case driveCamera(
     sourceNode: String, sourceProp: BBAScene3DChannel, inputAbsMax: BBANumberOrString,
     fromPosition: BBARawVec3, toPosition: BBARawVec3)
+  /// `ik`, `pin` or `springFollow`, solved once per rendered frame (spec/scene3d.md §6.3.1).
+  case rig(BBARawScene3DRigConstraint)
+}
+
+public enum BBAScene3DRigConstraintType: String, Sendable, Equatable {
+  case ik, pin, springFollow
+}
+
+/// A rig constraint as written (spec/scene3d.md §6.3.1).
+public struct BBARawScene3DRigConstraint: Sendable, Equatable {
+  public let type: BBAScene3DRigConstraintType
+  /// `pin` / `springFollow` node; for `ik` the chain's lower node.
+  public let node: String
+  public let chain: [String]?
+  public let target: String?
+  public let pole: String?
+  public let end: String?
+  public let position: BBARawVec3?
+  public let axes: String?
+  public let weight: BBANumberOrString?
+  public let stiffness: BBANumberOrString?
+  public let damping: BBANumberOrString?
+  public let mass: BBANumberOrString?
+  public let mode: String?
+  public let tip: BBARawVec3?
+  public let maxAngle: BBANumberOrString?
+  public let maxDistance: BBANumberOrString?
+}
+
+/// An animation layer as written (spec/scene3d.md §6.7).
+public struct BBARawScene3DLayer: Sendable, Equatable {
+  public let name: String
+  public let mask: [String]
+  public let timeline: String?
+  public let weight: BBANumberOrString?
+  public let speed: BBANumberOrString?
+  public let mode: String?
+  public let whenState: [String]?
 }
 
 public struct BBARawScene3DAction: Sendable, Equatable {
@@ -516,6 +573,8 @@ public struct BBARawScene3D: Sendable {
   public let stateOrder: [String]
   public let transitions: [BBARawScene3DTransition]
   public let constraints: [BBARawScene3DConstraint]
+  /// Animation layers (spec/scene3d.md §6.7).
+  public var layers: [BBARawScene3DLayer] = []
   public let bindings: [BBARawScene3DBinding]
   public let actions: [String: BBARawScene3DAction]
   public let idle: BBARawScene3DIdle?
@@ -681,10 +740,25 @@ public struct BBAScene3DExtrudeShape: Sendable {
   public let holes: [[BBAVec2]]
 }
 
+/// A resolved skin binding (spec/scene3d.md §5.5).
+public struct BBAScene3DSkin: Sendable {
+  public let joints: [String]
+  /// Explicit per-source-vertex weights (`mesh` only), one row per vertex, one column per joint.
+  public let weights: [[Double]]?
+  public let influences: Int
+  public let falloff: Double
+}
+
 public struct BBAScene3DNode: Sendable {
   public let name: String
   public let type: BBAScene3DNodeType
   public let base: BBAScene3DNodeTransform
+  /// Local rotation/scale center (default `[0, 0, 0]`).
+  public let pivot: BBAVec3
+  /// Joint bone length along local `+Y` (0 when unset).
+  public let length: Double
+  /// Linear-blend skin binding; nil for an unskinned node.
+  public var skin: BBAScene3DSkin?
   public let blendTrack: String
   public let liftTrack: String?
   public let width: Double
@@ -752,6 +826,51 @@ public enum BBAScene3DConstraint: Sendable {
   case driveCamera(sourceNode: String, sourceProp: BBAScene3DChannel, inputAbsMax: Double, fromPosition: BBAVec3, toPosition: BBAVec3)
 }
 
+/// A resolved rig constraint (`ik`, `pin`, `springFollow`), solved once per rendered frame (spec/scene3d.md §6.3.1).
+public struct BBAScene3DRigConstraint: Sendable {
+  public let type: BBAScene3DRigConstraintType
+  public let node: String
+  public var chain: (String, String)? = nil
+  public var target: String? = nil
+  public var pole: String? = nil
+  public var end: String? = nil
+  /// World position a `pin` holds (default: the node's bind-pose world pivot).
+  public var position: BBAVec3? = nil
+  /// World axes a `pin` holds, any of `x`, `y`, `z`.
+  public var axes: String = "xyz"
+  public var weight: Double = 1
+  public var stiffness: Double = 180
+  public var damping: Double = 12
+  public var mass: Double = 1
+  /// `"rotate"` or `"translate"`.
+  public var mode: String = "rotate"
+  public var tip: BBAVec3? = nil
+  public var maxAngle: Double = 1
+  public var maxDistance: Double = 0.25
+}
+
+/// A resolved animation layer (spec/scene3d.md §6.7).
+public struct BBAScene3DLayer: Sendable {
+  public let name: String
+  public let mask: [String]
+  public let timeline: String?
+  public var weight: Double
+  public let speed: Double
+  /// `"override"` or `"additive"`.
+  public var mode: String
+  public let whenState: [String]?
+
+  public init(name: String, mask: [String], timeline: String?, weight: Double, speed: Double, mode: String, whenState: [String]?) {
+    self.name = name
+    self.mask = mask
+    self.timeline = timeline
+    self.weight = weight
+    self.speed = speed
+    self.mode = mode
+    self.whenState = whenState
+  }
+}
+
 public struct BBAScene3DOrbitConfig: Sendable {
   public let target: String
   public let yawSensitivity: Double
@@ -782,6 +901,8 @@ public struct BBAScene3DEvaluatedPose: Sendable {
   public var cameraFov: Double
   public var peel: BBAScene3DPeelState?
   public var materials: [String: BBAScene3DMaterial]?
+  /// Set by `BBAScene3DRig.solve`: rig constraints already ran on this pose, so another solve leaves it as is.
+  public var rigSolved: Bool = false
 }
 
 public struct BBAPeelingSheetMeshData: Sendable {
@@ -819,7 +940,18 @@ public struct BBAScene3D: Sendable {
   public let states: [String: BBAScene3DStatePose]
   public let stateOrder: [String]
   public let transitions: [BBARawScene3DTransition]
+  /// Channel constraints, re-applied after every pose stage.
   public let constraints: [BBAScene3DConstraint]
+  /// Rig constraints (`ik`, `pin`, `springFollow`) in document order, solved once per rendered frame.
+  public var rigConstraints: [BBAScene3DRigConstraint] = []
+  /// Animation layers (spec/scene3d.md §6.7).
+  public var layers: [BBAScene3DLayer] = []
+  /// Bind-pose (rest) world matrix of every node, column-major (spec/scene3d.md §5.5).
+  public var rigBindMatrices: [String: [Double]] = [:]
+  /// Parent name of every node (absent for roots).
+  public var rigParents: [String: String] = [:]
+  /// Lazily computed skin weights, shared by copies of this scene.
+  public let rigCache = BBAScene3DRigCache()
   public let bindings: [BBARawScene3DBinding]
   public let actions: [String: BBARawScene3DAction]
   public let idle: BBAScene3DIdle?
@@ -845,7 +977,7 @@ extension BBARawScene3D {
     }
     let allowedTop: Set<String> = [
       "doc", "let", "environment", "toneMapping", "dither", "edrHeadroomMax", "wind", "backdrop", "camera", "lights", "materials", "props", "variants", "nodes",
-      "initialState", "states", "transitions", "constraints", "bindings", "actions", "idle", "interaction", "flight", "shadow",
+      "initialState", "states", "transitions", "constraints", "layers", "bindings", "actions", "idle", "interaction", "flight", "shadow",
     ]
     for key in root.keys.sorted() where !allowedTop.contains(key) {
       issues.append(BBAIssue(path: "scene3d.\(key)", message: "Unknown field \"\(key)\""))
@@ -985,6 +1117,11 @@ extension BBARawScene3D {
     }
 
     var nodeNames: Set<String> = []
+    /// Skin joint references, checked once every node name is known.
+    var deferredSkinJoints: [(path: String, target: String, owner: String)] = []
+    /// Parent of every parsed node, for rig checks (chains, skins).
+    var parentOf: [String: String] = [:]
+    let skinnableTypes: [BBAScene3DNodeType] = [.sphere, .waveSphere, .lathe, .tube, .mesh, .torus, .extrude]
     func parseNodes(_ value: JSONValue?, path: String) -> [BBARawScene3DNode] {
       guard let arr = value?.array else {
         issues.append(BBAIssue(path: path, message: "Must be a list of nodes"))
@@ -1125,6 +1262,75 @@ extension BBARawScene3D {
           }
           rawMorphWeights = map
         }
+        // Joints, pivots and skins (spec/scene3d.md §5.5).
+        var rawLength: BBANumberOrString? = nil
+        if let lenVal = obj["length"] {
+          if nodeType != .joint {
+            issues.append(BBAIssue(path: "\(p).length", message: "length is only for joint nodes"))
+          } else if let l = lenVal.numberOrString {
+            rawLength = l
+          } else {
+            issues.append(BBAIssue(path: "\(p).length", message: "Must be a number or expression"))
+          }
+        }
+        if nodeType == .joint, let arrM = obj["materials"]?.array, !arrM.isEmpty {
+          issues.append(BBAIssue(path: "\(p).materials", message: "A joint has no surface; put materials on the nodes it moves"))
+        }
+        var rawSkin: BBARawScene3DSkin? = nil
+        if let skinVal = obj["skin"] {
+          let sp = "\(p).skin"
+          if !skinnableTypes.contains(nodeType) {
+            issues.append(BBAIssue(path: sp, message: "skin needs a surface that bends: one of \(skinnableTypes.map(\.rawValue).joined(separator: ", "))"))
+          }
+          if let skinObj = skinVal.object {
+            for k in skinObj.keys.sorted() where !["joints", "weights", "influences", "falloff"].contains(k) {
+              issues.append(BBAIssue(path: "\(sp).\(k)", message: "Unknown field \"\(k)\""))
+            }
+            var joints: [String] = []
+            if let arrJ = skinObj["joints"]?.array, !arrJ.isEmpty, arrJ.allSatisfy({ $0.string != nil }) {
+              joints = arrJ.compactMap(\.string)
+              if Set(joints).count != joints.count { issues.append(BBAIssue(path: "\(sp).joints", message: "Lists a joint twice")) }
+              for j in joints { deferredSkinJoints.append((path: "\(sp).joints", target: j, owner: name)) }
+            } else {
+              issues.append(BBAIssue(path: "\(sp).joints", message: "Needs a non-empty list of joint names"))
+            }
+            var weights: [[Double]]? = nil
+            if let w = skinObj["weights"], w.string != "auto" {
+              let vCount = obj["vertices"]?.array?.count ?? -1
+              let jCount = joints.count
+              let rows = w.array?.map { row -> [Double]? in
+                guard let cols = row.array else { return nil }
+                let nums = cols.compactMap(\.number)
+                return nums.count == cols.count && nums.allSatisfy({ $0 >= 0 }) ? nums : nil
+              }
+              if nodeType != .mesh {
+                issues.append(BBAIssue(path: "\(sp).weights", message: "Only a mesh can list weights; use \"auto\" for generated surfaces"))
+              } else if let rows, rows.count == vCount, rows.allSatisfy({ $0 != nil && $0!.count == jCount }) {
+                weights = rows.compactMap { $0 }
+              } else {
+                issues.append(BBAIssue(path: "\(sp).weights", message: "Must have \(vCount) rows (one per vertex) of \(jCount) non-negative numbers (one per joint)"))
+              }
+            }
+            let inf = skinObj["influences"]
+            if let inf, !(inf.number.map { $0 == $0.rounded() && $0 >= 1 && $0 <= 4 } ?? false) {
+              issues.append(BBAIssue(path: "\(sp).influences", message: "Must be a whole number from 1 to 4"))
+            }
+            let fo = skinObj["falloff"]
+            if let fo, !(fo.number.map { $0 > 0 && $0 <= 16 } ?? false) {
+              issues.append(BBAIssue(path: "\(sp).falloff", message: "Must be a number above 0 and at most 16"))
+            }
+            if !joints.isEmpty {
+              rawSkin = BBARawScene3DSkin(joints: joints, weights: weights, influences: inf?.number, falloff: fo?.number)
+            }
+          } else {
+            issues.append(BBAIssue(path: sp, message: "Must be an object"))
+          }
+        }
+        if let childArr = obj["children"]?.array {
+          for ch in childArr {
+            if let chName = ch.object?["name"]?.string { parentOf[chName] = name }
+          }
+        }
         let children = obj["children"] != nil ? parseNodes(obj["children"], path: "\(p).children") : []
         result.append(BBARawScene3DNode(
           name: name,
@@ -1132,6 +1338,9 @@ extension BBARawScene3D {
           position: parseVec3(obj["position"], path: "\(p).position", issues: &issues),
           rotation: parseVec3(obj["rotation"], path: "\(p).rotation", issues: &issues),
           scale: parseVec3(obj["scale"], path: "\(p).scale", issues: &issues),
+          pivot: parseVec3(obj["pivot"], path: "\(p).pivot", issues: &issues),
+          length: rawLength,
+          skin: rawSkin,
           visible: obj["visible"]?.bool,
           blendTrack: obj["blendTrack"]?.string,
           liftTrack: obj["liftTrack"]?.string,
@@ -1190,6 +1399,21 @@ extension BBARawScene3D {
     let nodes = parseNodes(root["nodes"], path: "scene3d.nodes")
     if nodes.isEmpty {
       issues.append(BBAIssue(path: "scene3d.nodes", message: "Needs at least one 3D node"))
+    }
+    func isAncestor(_ anc: String, _ node: String) -> Bool {
+      var p = parentOf[node]
+      while let cur = p {
+        if cur == anc { return true }
+        p = parentOf[cur]
+      }
+      return false
+    }
+    for ref in deferredSkinJoints {
+      if !nodeNames.contains(ref.target) {
+        issues.append(BBAIssue(path: ref.path, message: "No node named \"\(ref.target)\""))
+      } else if ref.target == ref.owner || isAncestor(ref.owner, ref.target) {
+        issues.append(BBAIssue(path: ref.path, message: "\"\(ref.target)\" can't drive the skin of \"\(ref.owner)\", which contains it"))
+      }
     }
 
     func parseNodeOverride(_ nObj: [(String, JSONValue)], path np: String) -> BBARawScene3DNodeOverride {
@@ -1411,9 +1635,80 @@ extension BBARawScene3D {
              let toPos = parseVec3(obj["toPosition"], path: "\(p).toPosition", issues: &issues) {
             constraints.append(.driveCamera(sourceNode: src, sourceProp: srcProp, inputAbsMax: inMax, fromPosition: fromPos, toPosition: toPos))
           }
+        case "ik", "pin", "springFollow":
+          if let rc = parseRigConstraint(obj, type: cType, path: p, nodeNames: nodeNames, isAncestor: isAncestor, issues: &issues) {
+            constraints.append(.rig(rc))
+          }
         default:
           issues.append(BBAIssue(path: "\(p).type", message: "Unknown constraint type \"\(cType)\""))
         }
+      }
+    }
+
+    var layers: [BBARawScene3DLayer] = []
+    if let rawLayers = root["layers"] {
+      if let arr = rawLayers.array {
+        var layerNames: Set<String> = []
+        for (i, item) in arr.enumerated() {
+          let p = "scene3d.layers[\(i)]"
+          guard let obj = item.object else {
+            issues.append(BBAIssue(path: p, message: "Must be an object"))
+            continue
+          }
+          for k in obj.keys.sorted() where !["name", "mask", "timeline", "weight", "speed", "mode", "whenState", "doc"].contains(k) {
+            issues.append(BBAIssue(path: "\(p).\(k)", message: "Unknown field \"\(k)\""))
+          }
+          let name = obj["name"]?.string ?? ""
+          if !BBALoader.isIdentifier(name) {
+            issues.append(BBAIssue(path: "\(p).name", message: "Needs a camelCase name"))
+          } else if layerNames.contains(name) {
+            issues.append(BBAIssue(path: "\(p).name", message: "Duplicate layer name \"\(name)\""))
+          } else {
+            layerNames.insert(name)
+          }
+          var mask: [String] = []
+          if let arrM = obj["mask"]?.array, !arrM.isEmpty {
+            for m in arrM {
+              if let s = m.string, nodeNames.contains(s) {
+                mask.append(s)
+              } else {
+                issues.append(BBAIssue(path: "\(p).mask", message: "No node named \(m.string.map { "\"\($0)\"" } ?? "?")"))
+              }
+            }
+          } else {
+            issues.append(BBAIssue(path: "\(p).mask", message: "Needs a non-empty list of node names"))
+          }
+          let tl = obj["timeline"]?.string
+          if obj["timeline"] != nil && (tl == nil || !timelines.contains(tl!)) {
+            issues.append(BBAIssue(path: "\(p).timeline", message: "No timeline named \(tl.map { "\"\($0)\"" } ?? "?")"))
+          }
+          for f in ["weight", "speed"] where obj[f] != nil && obj[f]?.numberOrString == nil {
+            issues.append(BBAIssue(path: "\(p).\(f)", message: "Must be a number or expression"))
+          }
+          let mode = obj["mode"]?.string
+          if obj["mode"] != nil && mode != "override" && mode != "additive" {
+            issues.append(BBAIssue(path: "\(p).mode", message: "Must be \"override\" or \"additive\""))
+          }
+          var whenState: [String]? = nil
+          if let ws = obj["whenState"] {
+            if let arrW = ws.array, arrW.allSatisfy({ $0.string != nil }) {
+              whenState = arrW.compactMap(\.string)
+            } else {
+              issues.append(BBAIssue(path: "\(p).whenState", message: "Must be a list of state names"))
+            }
+          }
+          layers.append(BBARawScene3DLayer(
+            name: name,
+            mask: mask,
+            timeline: tl,
+            weight: obj["weight"]?.numberOrString,
+            speed: obj["speed"]?.numberOrString,
+            mode: mode,
+            whenState: whenState
+          ))
+        }
+      } else {
+        issues.append(BBAIssue(path: "scene3d.layers", message: "Must be a list"))
       }
     }
 
@@ -1618,6 +1913,7 @@ extension BBARawScene3D {
       stateOrder: stateOrder,
       transitions: transitions,
       constraints: constraints,
+      layers: layers,
       bindings: bindings,
       actions: actions,
       idle: idle,
@@ -1628,6 +1924,131 @@ extension BBARawScene3D {
       flight: flight,
       shadow: shadow
     )
+  }
+
+  /// Parses and checks one `ik`, `pin` or `springFollow` constraint (spec/scene3d.md §6.3.1).
+  private static func parseRigConstraint(
+    _ c: [String: JSONValue],
+    type: String,
+    path p: String,
+    nodeNames: Set<String>,
+    isAncestor: (String, String) -> Bool,
+    issues: inout [BBAIssue]
+  ) -> BBARawScene3DRigConstraint? {
+    guard let rigType = BBAScene3DRigConstraintType(rawValue: type) else { return nil }
+    let allowed: [String]
+    switch rigType {
+    case .ik: allowed = ["type", "chain", "target", "pole", "end", "weight", "doc"]
+    case .pin: allowed = ["type", "node", "position", "axes", "weight", "doc"]
+    case .springFollow: allowed = ["type", "node", "stiffness", "damping", "mass", "mode", "tip", "maxAngle", "maxDistance", "weight", "doc"]
+    }
+    for k in c.keys.sorted() where !allowed.contains(k) {
+      issues.append(BBAIssue(path: "\(p).\(k)", message: "Unknown field \"\(k)\" for \(type)"))
+    }
+    var ok = true
+    func needNode(_ field: String, optional: Bool = false) -> String? {
+      let v = c[field]
+      if v == nil && optional { return nil }
+      guard let s = v?.string, nodeNames.contains(s) else {
+        issues.append(BBAIssue(path: "\(p).\(field)", message: "No node named \(v?.string.map { "\"\($0)\"" } ?? "undefined")"))
+        ok = false
+        return nil
+      }
+      return s
+    }
+    func scalar(_ field: String) -> BBANumberOrString? {
+      guard let v = c[field] else { return nil }
+      if let s = v.numberOrString { return s }
+      issues.append(BBAIssue(path: "\(p).\(field)", message: "Must be a number or expression"))
+      return nil
+    }
+    let weight = scalar("weight")
+    var node = ""
+    var chain: [String]? = nil
+    var target: String? = nil
+    var pole: String? = nil
+    var end: String? = nil
+    var position: BBARawVec3? = nil
+    var axes: String? = nil
+    var mode: String? = nil
+    var tip: BBARawVec3? = nil
+    switch rigType {
+    case .ik:
+      guard let arr = c["chain"]?.array, arr.count == 2, arr.allSatisfy({ $0.string != nil }) else {
+        issues.append(BBAIssue(path: "\(p).chain", message: "Needs exactly two node names: [upper, lower] (e.g. thigh, shin)"))
+        return nil
+      }
+      let names = arr.compactMap(\.string)
+      let upper = names[0], lower = names[1]
+      for n in names where !nodeNames.contains(n) {
+        issues.append(BBAIssue(path: "\(p).chain", message: "No node named \"\(n)\""))
+        ok = false
+      }
+      if nodeNames.contains(upper) && nodeNames.contains(lower) && !isAncestor(upper, lower) {
+        issues.append(BBAIssue(path: "\(p).chain", message: "\"\(lower)\" must be a descendant of \"\(upper)\""))
+        ok = false
+      }
+      end = needNode("end", optional: true)
+      if let e = end, nodeNames.contains(lower), !isAncestor(lower, e) {
+        issues.append(BBAIssue(path: "\(p).end", message: "\"\(e)\" must be a descendant of \"\(lower)\""))
+        ok = false
+      }
+      target = needNode("target")
+      if let t = target, nodeNames.contains(upper), t == upper || isAncestor(upper, t) {
+        issues.append(BBAIssue(path: "\(p).target", message: "The IK target \"\(t)\" can't sit inside the chain it moves; parent it outside \"\(upper)\""))
+        ok = false
+      }
+      pole = needNode("pole", optional: true)
+      if let pl = pole, nodeNames.contains(upper), pl == upper || isAncestor(upper, pl) {
+        issues.append(BBAIssue(path: "\(p).pole", message: "The pole \"\(pl)\" can't sit inside the chain it aims"))
+        ok = false
+      }
+      chain = names
+      node = lower
+    case .pin:
+      node = needNode("node") ?? ""
+      if let pv = c["position"] {
+        position = parseVec3(pv, path: "\(p).position", issues: &issues)
+      }
+      if let ax = c["axes"] {
+        if let s = ax.string, !s.isEmpty, s.count <= 3, s.allSatisfy({ "xyz".contains($0) }) {
+          axes = s
+        } else {
+          issues.append(BBAIssue(path: "\(p).axes", message: "Must name world axes, e.g. \"xyz\" or \"xz\""))
+        }
+      }
+    case .springFollow:
+      node = needNode("node") ?? ""
+      if let m = c["mode"] {
+        if let s = m.string, s == "rotate" || s == "translate" {
+          mode = s
+        } else {
+          issues.append(BBAIssue(path: "\(p).mode", message: "Must be \"rotate\" or \"translate\""))
+        }
+      }
+      if let tv = c["tip"] {
+        tip = parseVec3(tv, path: "\(p).tip", issues: &issues)
+      }
+    }
+    let raw = BBARawScene3DRigConstraint(
+      type: rigType,
+      node: node,
+      chain: chain,
+      target: target,
+      pole: pole,
+      end: end,
+      position: position,
+      axes: axes,
+      weight: weight,
+      stiffness: scalar("stiffness"),
+      damping: scalar("damping"),
+      mass: scalar("mass"),
+      mode: mode,
+      tip: tip,
+      maxAngle: scalar("maxAngle"),
+      maxDistance: scalar("maxDistance")
+    )
+    return ok ? raw : nil
   }
 
   private static func parseVec3(_ value: JSONValue?, path: String, issues: inout [BBAIssue]) -> BBARawVec3? {
@@ -1942,10 +2363,21 @@ public enum BBAScene3DEvaluator {
           )
         : wave
 
+      let skin: BBAScene3DSkin? = n.skin.flatMap { sk in
+        sk.joints.isEmpty ? nil : BBAScene3DSkin(
+          joints: sk.joints,
+          weights: sk.weights,
+          influences: max(1, min(4, Int((sk.influences ?? 4).rounded()))),
+          falloff: sk.falloff ?? 4
+        )
+      }
       let resolved = BBAScene3DNode(
         name: n.name,
         type: n.type,
         base: baseTransform,
+        pivot: try evalVec3(n.pivot, scope: scope, fallback: (0, 0, 0)),
+        length: max(0, try evalScalar(n.length, scope: scope, fallback: 0)),
+        skin: skin,
         blendTrack: n.blendTrack ?? "x-pose",
         liftTrack: n.liftTrack,
         width: try evalScalar(n.width, scope: scope, fallback: 1),
@@ -2038,8 +2470,57 @@ public enum BBAScene3DEvaluator {
       )
     }
 
-    let constraints: [BBAScene3DConstraint] = try raw.constraints.map { c in
+    var rigConstraints: [BBAScene3DRigConstraint] = []
+    for c in raw.constraints {
+      guard case .rig(let r) = c else { continue }
+      func clamp01(_ v: Double) -> Double { max(0, min(1, v)) }
+      var rc = BBAScene3DRigConstraint(type: r.type, node: r.node)
+      rc.weight = clamp01(try evalScalar(r.weight, scope: scope, fallback: 1))
+      switch r.type {
+      case .ik:
+        guard let ch = r.chain, ch.count == 2, let target = r.target else { continue }
+        rc.chain = (ch[0], ch[1])
+        rc.target = target
+        rc.pole = r.pole
+        rc.end = r.end
+      case .pin:
+        rc.position = try r.position.map { try evalVec3($0, scope: scope, fallback: (0, 0, 0)) }
+        rc.axes = r.axes ?? "xyz"
+      case .springFollow:
+        rc.stiffness = max(0, try evalScalar(r.stiffness, scope: scope, fallback: 180))
+        rc.damping = max(0, try evalScalar(r.damping, scope: scope, fallback: 12))
+        rc.mass = max(1e-3, try evalScalar(r.mass, scope: scope, fallback: 1))
+        rc.mode = r.mode == "translate" ? "translate" : "rotate"
+        rc.tip = try r.tip.map { try evalVec3($0, scope: scope, fallback: (0, 0, 0)) }
+        rc.maxAngle = max(0, try evalScalar(r.maxAngle, scope: scope, fallback: 1))
+        rc.maxDistance = max(0, try evalScalar(r.maxDistance, scope: scope, fallback: 0.25))
+      }
+      rigConstraints.append(rc)
+    }
+    let layers: [BBAScene3DLayer] = try raw.layers.map { l in
+      BBAScene3DLayer(
+        name: l.name,
+        mask: l.mask,
+        timeline: l.timeline,
+        weight: max(0, min(1, try evalScalar(l.weight, scope: scope, fallback: 1))),
+        speed: try evalScalar(l.speed, scope: scope, fallback: 1),
+        mode: l.mode == "additive" ? "additive" : "override",
+        whenState: l.whenState
+      )
+    }
+    var rigParents: [String: String] = [:]
+    func collectParents(_ list: [BBAScene3DNode], _ parent: String?) {
+      for n in list {
+        if let parent { rigParents[n.name] = parent }
+        collectParents(n.children, n.name)
+      }
+    }
+    collectParents(nodes, nil)
+
+    let constraints: [BBAScene3DConstraint] = try raw.constraints.compactMap { c in
       switch c {
+      case .rig:
+        return nil
       case .clamp(let node, let prop, let minE, let maxE):
         return .clamp(
           node: node, prop: prop,
@@ -2132,6 +2613,10 @@ public enum BBAScene3DEvaluator {
       stateOrder: raw.stateOrder,
       transitions: raw.transitions,
       constraints: constraints,
+      rigConstraints: rigConstraints,
+      layers: layers,
+      rigBindMatrices: BBAScene3DRig.worldMatrices(roots: nodes, nodes: nil),
+      rigParents: rigParents,
       bindings: raw.bindings,
       actions: raw.actions,
       idle: idle,
@@ -2596,6 +3081,64 @@ public enum BBAScene3DEvaluator {
       materials: basePose.materials
     )
     return applyConstraints(scene, pose: pose)
+  }
+
+  /// Applies one animation layer's sampled timeline `frame` to the masked nodes of `pose` (spec/scene3d.md §6.7).
+  /// `override` blends each masked node from its value in `pose` toward its value in `restPose` with the layer's tracks
+  /// applied, by `weight`. `additive` applies the layer's tracks on top of `pose`, scaled by `weight` (deltas scale,
+  /// multipliers blend from 1, absolute channels blend toward the track value). Nodes outside the mask are untouched.
+  public static func applyLayer(
+    _ scene: BBAScene3D,
+    restPose: BBAScene3DEvaluatedPose,
+    pose: BBAScene3DEvaluatedPose,
+    layer: BBAScene3DLayer,
+    frame: BBAFrame,
+    weight: Double? = nil
+  ) -> BBAScene3DEvaluatedPose {
+    let w = max(0, min(1, weight ?? layer.weight))
+    if w <= 0 { return pose }
+    var nodes = pose.nodes
+    let waveAbsolute: Set<String> = [
+      "wave.lobes", "wave.amplitude", "wave.phase", "wave.secondaryLobes", "wave.secondaryAmplitude", "wave.secondaryPhase",
+    ]
+    let scaleProps: Set<String> = ["scale", "scaleX", "scaleY", "scaleZ", "x-scale", "x-scaleX", "x-scaleY", "x-scaleZ"]
+    for name in layer.mask {
+      guard let node = scene.nodeMap[name] else { continue }
+      let current = pose.nodes[name] ?? node.base
+      if layer.mode == "override" {
+        var layered: [String: BBAScene3DNodeTransform] = [name: restPose.nodes[name] ?? node.base]
+        if let props = frame[name] { applyTimelineFrame(scene, nodes: &layered, frame: [name: props]) }
+        var blended = interpolateTransform(current, layered[name]!, w)
+        blended.visible = current.visible
+        blended.peelForward = current.peelForward
+        nodes[name] = blended
+      } else {
+        var scaled: [String: BBAValue] = [:]
+        for (prop, value) in frame[name] ?? [:] {
+          guard let v = value.scalar else { continue }
+          if scaleProps.contains(prop) {
+            scaled[prop] = .scalar(1 + (v - 1) * w)
+          } else if prop.hasPrefix("morph.") {
+            scaled[prop] = .scalar((current.morphWeights[String(prop.dropFirst(6))] ?? 0) * (1 - w) + v * w)
+          } else if waveAbsolute.contains(prop) {
+            scaled[prop] = .scalar(current.readChannel(prop) * (1 - w) + v * w)
+          } else {
+            scaled[prop] = .scalar(v * w)
+          }
+        }
+        var layered: [String: BBAScene3DNodeTransform] = [name: current]
+        applyTimelineFrame(scene, nodes: &layered, frame: [name: scaled])
+        nodes[name] = layered[name]!
+      }
+    }
+    var out = pose
+    out.nodes = nodes
+    return applyConstraints(scene, pose: out)
+  }
+
+  /// Whether a layer plays in `state` (`whenState` unset means every state).
+  public static func layerActive(_ layer: BBAScene3DLayer, state: String) -> Bool {
+    layer.whenState == nil || layer.whenState!.contains(state)
   }
 
   public static func applyConstraints(
@@ -3917,139 +4460,140 @@ public enum BBAScene3DEvaluator {
   }
 
   /// Swept 3D Catmull-Rom tube mesh with twist-free parallel-transport framing.
+  /// Mirrors web `evaluateTubeMesh` exactly (frames, UVs, single-centre caps that reuse the end rings).
   public static func evaluateTubeMesh(
     path: [BBAVec3],
-    radius: Double = 0.08,
+    radius: Double = 0.06,
     segments: Int = 48,
-    tubeSegments: Int = 18,
-    closed: Bool = false
+    tubeSegments: Int = 20,
+    closed: Bool = false,
+    flatShading: Bool = false
   ) -> IndexedMesh {
     guard path.count >= 2 else {
       return IndexedMesh(positions: [], normals: [], uvs: [], indices: [], materialSlot: 0)
     }
-    let steps = max(4, segments)
-    let radial = max(3, tubeSegments)
-    let r = max(0.001, radius)
+    let segs = max(4, segments)
+    let tSegs = max(3, tubeSegments)
+    let n = path.count
 
-    func catmull(_ p0: BBAVec3, _ p1: BBAVec3, _ p2: BBAVec3, _ p3: BBAVec3, _ t: Double) -> BBAVec3 {
+    func getPt(_ k: Int) -> BBAVec3 {
+      if closed { return path[((k % n) + n) % n] }
+      return path[max(0, min(n - 1, k))]
+    }
+    let spanCount = Double(closed ? n : n - 1)
+    func sampleSpline(_ u: Double) -> BBAVec3 {
+      let scaled = max(0, min(0.999999, u)) * spanCount
+      let seg = Int(floor(scaled))
+      let t = scaled - Double(seg)
+      let p0 = getPt(seg - 1), p1 = getPt(seg), p2 = getPt(seg + 1), p3 = getPt(seg + 2)
       let t2 = t * t, t3 = t2 * t
-      func c(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Double {
-        0.5 * ((2*b) + (-a + c)*t + (2*a - 5*b + 4*c - d)*t2 + (-a + 3*b - 3*c + d)*t3)
+      func cr(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Double {
+        0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3)
       }
-      return (c(p0.x, p1.x, p2.x, p3.x), c(p0.y, p1.y, p2.y, p3.y), c(p0.z, p1.z, p2.z, p3.z))
+      return (cr(p0.x, p1.x, p2.x, p3.x), cr(p0.y, p1.y, p2.y, p3.y), cr(p0.z, p1.z, p2.z, p3.z))
     }
 
-    let n = path.count
-    var samples: [BBAVec3] = []
-    for s in 0...steps {
-      let u = Double(s) / Double(steps)
-      let segCount = closed ? Double(n) : Double(n - 1)
-      let f = min(u * segCount, segCount - 1e-7)
-      let idx = Int(floor(f))
-      let lt = f - Double(idx)
-      func get(_ k: Int) -> BBAVec3 {
-        if closed { return path[((k % n) + n) % n] }
-        return path[max(0, min(n - 1, k))]
-      }
-      samples.append(catmull(get(idx - 1), get(idx), get(idx + 1), get(idx + 2), lt))
+    var centers: [BBAVec3] = []
+    centers.reserveCapacity(segs + 1)
+    for i in 0...segs {
+      centers.append(closed && i == segs ? centers[0] : sampleSpline(Double(i) / Double(segs)))
     }
 
     func norm3(_ v: BBAVec3) -> BBAVec3 {
-      let l = max(sqrt(v.x*v.x + v.y*v.y + v.z*v.z), 1e-8)
-      return (v.x/l, v.y/l, v.z/l)
+      var l = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+      if l == 0 { l = 1 }
+      return (v.x / l, v.y / l, v.z / l)
     }
     func cross3(_ a: BBAVec3, _ b: BBAVec3) -> BBAVec3 {
-      (a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x)
+      (a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
     }
     func dot3(_ a: BBAVec3, _ b: BBAVec3) -> Double {
-      a.x*b.x + a.y*b.y + a.z*b.z
+      a.x * b.x + a.y * b.y + a.z * b.z
     }
 
     var tangents: [BBAVec3] = []
-    for i in 0...steps {
-      let prev = samples[max(0, i - 1)]
-      let next = samples[min(steps, i + 1)]
+    tangents.reserveCapacity(segs + 1)
+    for i in 0...segs {
+      let prev = centers[i == 0 ? (closed ? segs - 1 : 0) : i - 1]
+      let next = centers[i == segs ? (closed ? 1 : segs) : i + 1]
       tangents.append(norm3((next.x - prev.x, next.y - prev.y, next.z - prev.z)))
     }
 
-    var normals: [BBAVec3] = []
-    var binormals: [BBAVec3] = []
     let t0 = tangents[0]
-    let ref: BBAVec3 = abs(t0.y) < 0.9 ? (0, 1, 0) : (1, 0, 0)
-    var nrm = norm3(cross3(t0, ref))
+    let upRef: BBAVec3 = abs(t0.y) < 0.9 ? (0, 1, 0) : (1, 0, 0)
+    var nrm = norm3(cross3(upRef, t0))
     var bnm = norm3(cross3(t0, nrm))
-    normals.append(nrm); binormals.append(bnm)
-
-    for i in 1...steps {
-      let prevT = tangents[i - 1], curT = tangents[i]
-      let axis = cross3(prevT, curT)
-      let axisLen = sqrt(axis.x*axis.x + axis.y*axis.y + axis.z*axis.z)
+    var framesN: [BBAVec3] = [nrm]
+    var framesB: [BBAVec3] = [bnm]
+    for i in 1...segs {
+      let tPrev = tangents[i - 1], tCurr = tangents[i]
+      let axis = cross3(tPrev, tCurr)
+      let axisLen = sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z)
       if axisLen > 1e-6 {
-        let k: BBAVec3 = (axis.x/axisLen, axis.y/axisLen, axis.z/axisLen)
-        let angle = acos(max(-1.0, min(1.0, dot3(prevT, curT))))
-        let ca = cos(angle), sa = sin(angle)
-        let kxn = cross3(k, nrm)
-        let kdn = dot3(k, nrm)
+        let k: BBAVec3 = (axis.x / axisLen, axis.y / axisLen, axis.z / axisLen)
+        let angle = acos(max(-1.0, min(1.0, dot3(tPrev, tCurr))))
+        let c = cos(angle), s = sin(angle)
+        let kv = cross3(k, nrm)
+        let dk = dot3(k, nrm)
         nrm = norm3((
-          nrm.x*ca + kxn.x*sa + k.x*kdn*(1 - ca),
-          nrm.y*ca + kxn.y*sa + k.y*kdn*(1 - ca),
-          nrm.z*ca + kxn.z*sa + k.z*kdn*(1 - ca)
+          nrm.x * c + kv.x * s + k.x * dk * (1 - c),
+          nrm.y * c + kv.y * s + k.y * dk * (1 - c),
+          nrm.z * c + kv.z * s + k.z * dk * (1 - c)
         ))
       }
-      bnm = norm3(cross3(curT, nrm))
-      normals.append(nrm); binormals.append(bnm)
+      bnm = norm3(cross3(tCurr, nrm))
+      nrm = norm3(cross3(bnm, tCurr))
+      framesN.append(nrm)
+      framesB.append(bnm)
     }
 
     var pos: [Double] = [], norm: [Double] = [], uv: [Double] = [], idx: [Int32] = []
-    for i in 0...steps {
-      let c = samples[i], N = normals[i], B = binormals[i]
-      let v = Double(i) / Double(steps)
-      for j in 0...radial {
-        let a = (Double(j) / Double(radial)) * .pi * 2.0
+    let vertCount = (segs + 1) * (tSegs + 1) + 2
+    pos.reserveCapacity(vertCount * 3); norm.reserveCapacity(vertCount * 3); uv.reserveCapacity(vertCount * 2)
+    for i in 0...segs {
+      let c = centers[i], N = framesN[i], B = framesB[i]
+      let u = Double(i) / Double(segs)
+      for j in 0...tSegs {
+        let v = Double(j) / Double(tSegs)
+        let a = v * .pi * 2
         let ca = cos(a), sa = sin(a)
-        let nx = N.x*ca + B.x*sa, ny = N.y*ca + B.y*sa, nz = N.z*ca + B.z*sa
-        pos.append(contentsOf: [c.x + nx*r, c.y + ny*r, c.z + nz*r])
+        let nx = N.x * ca + B.x * sa, ny = N.y * ca + B.y * sa, nz = N.z * ca + B.z * sa
+        pos.append(contentsOf: [c.x + nx * radius, c.y + ny * radius, c.z + nz * radius])
         norm.append(contentsOf: [nx, ny, nz])
-        uv.append(contentsOf: [Double(j) / Double(radial), v])
+        uv.append(contentsOf: [u, v])
       }
     }
-    let stride = Int32(radial + 1)
-    for i in 0..<steps {
-      for j in 0..<radial {
+
+    let stride = Int32(tSegs + 1)
+    for i in 0..<segs {
+      for j in 0..<tSegs {
         let a = Int32(i) * stride + Int32(j)
         let b = a + stride
+        let c = a + 1
+        let d = b + 1
         // Counter-clockwise around the outward normal (N, B, T is right-handed): SceneKit culls clockwise faces.
-        idx.append(contentsOf: [a, a + 1, b, a + 1, b + 1, b])
+        idx.append(contentsOf: [a, c, b, c, d, b])
       }
     }
 
     if !closed {
-      func addCap(_ ci: Int, _ flip: Bool) {
-        let c = samples[ci], T = tangents[ci], N = normals[ci], B = binormals[ci]
-        let sgn = flip ? 1.0 : -1.0
-        let centerIdx = Int32(pos.count / 3)
-        pos.append(contentsOf: [c.x, c.y, c.z])
-        norm.append(contentsOf: [T.x*sgn, T.y*sgn, T.z*sgn])
+      func addCap(_ center: BBAVec3, _ capNorm: BBAVec3, _ ringStart: Int32, _ flip: Bool) {
+        let cIdx = Int32(pos.count / 3)
+        pos.append(contentsOf: [center.x, center.y, center.z])
+        norm.append(contentsOf: [capNorm.x, capNorm.y, capNorm.z])
         uv.append(contentsOf: [0.5, 0.5])
-        for j in 0...radial {
-          let a = (Double(j) / Double(radial)) * .pi * 2.0
-          let ca = cos(a), sa = sin(a)
-          pos.append(contentsOf: [c.x + (N.x*ca + B.x*sa)*r, c.y + (N.y*ca + B.y*sa)*r, c.z + (N.z*ca + B.z*sa)*r])
-          norm.append(contentsOf: [T.x*sgn, T.y*sgn, T.z*sgn])
-          uv.append(contentsOf: [0.5 + 0.5*ca, 0.5 + 0.5*sa])
-        }
-        for j in 0..<radial {
-          let k0 = centerIdx + 1 + Int32(j)
-          let k1 = k0 + 1
-          if flip { idx.append(contentsOf: [centerIdx, k0, k1]) }
-          else { idx.append(contentsOf: [centerIdx, k1, k0]) }
+        for j in 0..<tSegs {
+          let a = ringStart + Int32(j)
+          let b = a + 1
+          if flip { idx.append(contentsOf: [cIdx, b, a]) } else { idx.append(contentsOf: [cIdx, a, b]) }
         }
       }
-      addCap(0, false)
-      addCap(steps, true)
+      addCap(centers[0], (-t0.x, -t0.y, -t0.z), 0, true)
+      addCap(centers[segs], tangents[segs], Int32(segs) * stride, false)
     }
 
-    return IndexedMesh(positions: pos, normals: norm, uvs: uv, indices: idx, materialSlot: 0)
+    let smooth = IndexedMesh(positions: pos, normals: norm, uvs: uv, indices: idx, materialSlot: 0)
+    return flatShading ? expandFlatTriangles(smooth) : smooth
   }
 
   // MARK: - Procedural 3D Wave Sphere, Morph Targets, Surface Conforming & Raycasting
@@ -4329,13 +4873,24 @@ public enum BBAScene3DEvaluator {
         meshes = evaluateExtrudeShapes(shapes: shapes, depth: node.depth, chamferRadius: node.chamferRadius, flatShading: node.flatShading, bevelSegments: node.bevelSegments, center: node.center, flipY: node.flipY).filter { !$0.indices.isEmpty }
       }
     case .tube:
-      let m = evaluateTubeMesh(path: node.path, radius: node.tubeRadius, segments: node.segments, tubeSegments: node.tubeSegments, closed: node.closed)
+      let m = evaluateTubeMesh(path: node.path, radius: node.tubeRadius, segments: node.segments, tubeSegments: node.tubeSegments, closed: node.closed, flatShading: node.flatShading)
       if !m.indices.isEmpty { meshes = [m] }
     case .mesh:
       let m = evaluateMorphedCustomMesh(vertices: node.vertices, faces: node.faces, morphTargets: node.morphTargetsVec3, morphWeights: t.morphWeights, flatShading: node.flatShading)
       if !m.indices.isEmpty { meshes = [m] }
-    case .group, .sparkle, .peelingSheet:
+    case .group, .sparkle, .peelingSheet, .joint:
       break
+    }
+
+    if let skin = node.skin, !skin.joints.isEmpty, !meshes.isEmpty {
+      // Skinned (spec/scene3d.md §5.5): weights come from the bind-pose mesh; skinned nodes skip `conformTo`.
+      var restPose = pose
+      restPose.nodes = [:]
+      var bare = node
+      bare.skin = nil
+      return BBAScene3DRig.skinMeshes(scene, node: node, pose: pose, meshes: meshes) {
+        evaluateNodeMeshes(scene, node: bare, pose: restPose, conform: false)
+      }
     }
 
     if conform, let targetName = node.conformTo, let targetNode = scene.nodeMap[targetName], targetNode.name != node.name, !meshes.isEmpty {
@@ -4353,6 +4908,7 @@ public enum BBAScene3DEvaluator {
     normalizedY: Double,
     aspect: Double = 1.0
   ) -> BBAScene3DRaycastHit? {
+    let pose = BBAScene3DRig.solve(scene, pose: pose)
     let cam = pose.cameraPosition, look = pose.cameraLookAt
     let tanHalf = tan((pose.cameraFov * .pi / 180.0) * 0.5)
     var fx = look.x - cam.x, fy = look.y - cam.y, fz = look.z - cam.z
@@ -4371,20 +4927,6 @@ public enum BBAScene3DEvaluator {
     let dl = max(1e-9, sqrt(dx0 * dx0 + dy0 * dy0 + dz0 * dz0))
     let dir: BBAVec3 = (dx0 / dl, dy0 / dl, dz0 / dl)
 
-    func trs(_ t: BBAScene3DNodeTransform) -> [Double] {
-      let cx = cos(t.rotateX), sx = sin(t.rotateX)
-      let cy = cos(t.rotateY), sy = sin(t.rotateY)
-      let cz = cos(t.rotateZ), sz = sin(t.rotateZ)
-      let r00 = cz * cy, r01 = cz * sy * sx - sz * cx, r02 = cz * sy * cx + sz * sx
-      let r10 = sz * cy, r11 = sz * sy * sx + cz * cx, r12 = sz * sy * cx - cz * sx
-      let r20 = -sy, r21 = cy * sx, r22 = cy * cx
-      return [
-        r00 * t.scaleX, r10 * t.scaleX, r20 * t.scaleX, 0,
-        r01 * t.scaleY, r11 * t.scaleY, r21 * t.scaleY, 0,
-        r02 * t.scaleZ, r12 * t.scaleZ, r22 * t.scaleZ, 0,
-        t.translateX, t.translateY, t.translateZ, 1,
-      ]
-    }
     func mul(_ a: [Double], _ b: [Double]) -> [Double] {
       var o = [Double](repeating: 0, count: 16)
       for c in 0..<4 {
@@ -4404,9 +4946,9 @@ public enum BBAScene3DEvaluator {
     func walk(_ node: BBAScene3DNode, _ parentMat: [Double], _ chain: [String]) {
       let t = pose.nodes[node.name] ?? node.base
       guard t.visible else { return }
-      let world = mul(parentMat, trs(t))
+      let world = mul(parentMat, BBAScene3DRig.localMatrix(node: node, t))
       let nextChain = [node.name] + chain
-      if node.type != .group && node.type != .sparkle {
+      if node.type != .group && node.type != .sparkle && node.type != .joint {
         for m in evaluateNodeMeshes(scene, node: node, pose: pose) {
           let vCount = m.positions.count / 3
           if vCount == 0 || m.indices.count < 3 { continue }

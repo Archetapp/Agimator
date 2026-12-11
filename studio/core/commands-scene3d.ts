@@ -4,7 +4,7 @@ import type { WorkspaceDocument } from "./workspace.js";
 
 const docArg = { type: "string", doc: "The scene3d document's name" } as const;
 
-const NODE_TYPES = ["group", "box", "roundedBoard", "plane", "cylinder", "sphere", "waveSphere", "torus", "lathe", "extrude", "tube", "sparkle", "mesh", "peelingSheet"];
+const NODE_TYPES = ["group", "box", "roundedBoard", "plane", "cylinder", "sphere", "waveSphere", "torus", "lathe", "extrude", "tube", "sparkle", "mesh", "peelingSheet", "joint"];
 const LIGHT_TYPES = ["ambient", "directional"];
 const ENVIRONMENTS = ["studio", "warmJewelry", "dramaticDark", "softPastel"];
 const TONE_MAPPING_CHOICES = ["pbrNeutral", "agx", "aces2", "none"];
@@ -678,7 +678,7 @@ export const scene3dCommands: Command[] = [
     name: "scene3d.addNode",
     title: "Add 3D node",
     area: "scene3d",
-    doc: "Adds a 3D node (group, box, roundedBoard, plane, cylinder, sphere, waveSphere, torus, lathe, extrude, tube, sparkle, mesh, or peelingSheet) to the scene graph.",
+    doc: "Adds a 3D node (group, box, roundedBoard, plane, cylinder, sphere, waveSphere, torus, lathe, extrude, tube, sparkle, mesh, peelingSheet, or joint) to the scene graph. A joint draws nothing and marks a bone for skinning, IK and springs.",
     args: {
       doc: docArg,
       name: { type: "string", doc: "Unique camelCase node name" },
@@ -734,6 +734,9 @@ export const scene3dCommands: Command[] = [
       scale: { type: "json", doc: "[sx, sy, sz] base scale", optional: true },
       visible: { type: "boolean", doc: "Initial visibility", optional: true },
       blendTrack: { type: "string", doc: "Custom transition blend track prop name (default 'x-pose')", optional: true },
+      length: { type: "json", doc: "Bone length along local +Y from the pivot for joint nodes (used when it has no child joint)", optional: true },
+      pivot: { type: "json", doc: "[x, y, z] local rotation/scale pivot (put it at the joint, e.g. the neck)", optional: true },
+      skin: { type: "json", doc: "Skin binding ({ joints, weights?, influences? }) deforming this node by joints", optional: true },
       liftTrack: { type: "string", doc: "Optional transition vertical lift track prop name", optional: true },
     },
     run(context, args) {
@@ -747,7 +750,7 @@ export const scene3dCommands: Command[] = [
           "tubeRadius", "spineRadius", "outerRadius", "chamferRadius",
           "segments", "tubeSegments", "flatShading", "profile", "points", "holes", "d", "bevelSegments", "curveSegments", "center", "flipY", "path", "closed", "size", "phase", "speed", "vertices", "faces",
           "cols", "rows", "maxAngle", "curlBoost", "peel", "arch", "curl", "cornerCurl",
-          "materials", "position", "rotation", "scale", "visible", "blendTrack", "liftTrack",
+          "materials", "position", "rotation", "scale", "visible", "blendTrack", "liftTrack", "length", "pivot", "skin",
         ] as const) {
           if (args[key] !== undefined) node[key] = args[key]!;
         }
@@ -821,6 +824,9 @@ export const scene3dCommands: Command[] = [
       scale: { type: "json", doc: "[sx, sy, sz] base scale", optional: true },
       visible: { type: "boolean", doc: "Base visibility", optional: true },
       blendTrack: { type: "json", doc: "Blend track prop name or null to clear", optional: true },
+      length: { type: "json", doc: "Joint bone length, or null to clear", optional: true },
+      pivot: { type: "json", doc: "[x, y, z] local pivot, or null to clear", optional: true },
+      skin: { type: "json", doc: "Skin binding, or null to clear", optional: true },
       liftTrack: { type: "json", doc: "Lift track prop name or null to clear", optional: true },
     },
     run(context, args) {
@@ -842,7 +848,7 @@ export const scene3dCommands: Command[] = [
           "tubeRadius", "spineRadius", "outerRadius", "chamferRadius",
           "segments", "tubeSegments", "flatShading", "profile", "points", "holes", "d", "bevelSegments", "curveSegments", "center", "flipY", "path", "closed", "size", "phase", "speed", "vertices", "faces",
           "cols", "rows", "maxAngle", "curlBoost", "peel", "arch", "curl", "cornerCurl",
-          "materials", "position", "rotation", "scale", "visible",
+          "materials", "position", "rotation", "scale", "visible", "length", "pivot", "skin",
         ] as const) {
           if (args[key] === null) delete hit.node[key];
           else if (args[key] !== undefined) hit.node[key] = args[key]!;

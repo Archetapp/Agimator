@@ -236,10 +236,12 @@ The model's single source is `spec/shaders/`:
 `scene3d.nodes` is an ordered list of root 3D nodes. Each node has:
 
 - `name`: camelCase identifier, unique across the entire `scene3d` tree.
-- `type`: `"group" | "box" | "roundedBoard" | "plane" | "cylinder" | "sphere" | "waveSphere" | "torus" | "lathe" | "extrude" | "tube" | "sparkle" | "mesh" | "peelingSheet"`.
+- `type`: `"group" | "joint" | "box" | "roundedBoard" | "plane" | "cylinder" | "sphere" | "waveSphere" | "torus" | "lathe" | "extrude" | "tube" | "sparkle" | "mesh" | "peelingSheet"`.
 - `position`: optional `[x, y, z]` (default `[0, 0, 0]`).
-- `rotation`: optional `[rx, ry, rz]` in radians (default `[0, 0, 0]`).
+- `rotation`: optional `[rx, ry, rz]` in radians (default `[0, 0, 0]`), composed as `R = Rz · Ry · Rx`.
 - `scale`: optional `[sx, sy, sz]` (default `[1, 1, 1]`).
+- `pivot`: optional local `[x, y, z]` that rotation and scale turn about (default `[0, 0, 0]`), separate from `position` (§5.5).
+- `skin`: optional linear-blend skin binding `{ joints, weights?, influences?, falloff? }` (§5.5).
 - `visible`: optional boolean (default `true`).
 - `blendTrack`: optional `"x-..."` property name on the transition target that blends this node between live start pose and target state (default `"x-pose"`).
 - `liftTrack`: optional `"x-..."` property name added to this node's `position.y` during transitions.
@@ -255,6 +257,7 @@ The model's single source is `spec/shaders/`:
 | Type | Geometry fields | Materials order |
 |---|---|---|
 | `group` | none | none |
+| `joint` | `length`? (bone length along local `+Y` from the pivot, used when it has no child joint; default `0`) | none |
 | `box` | `width`, `height`, `depth`, `chamferRadius`? | 1 or 6 (`[front, right, back, left, top, bottom]`) |
 | `roundedBoard` | `width`, `height`, `depth`, `spineRadius`, `outerRadius`, `chamferRadius`? | `[front, back, side]` (up to 5 for SceneKit chamfer caps) |
 | `plane` | `width`, `height`, `cols`?, `rows`? (subdivision grid for curved `conformTo` decals) | `[front]` |
@@ -287,6 +290,39 @@ When a node (`extrude`, `plane`, `mesh`) sets `conformTo: "<targetNode>"`, every
 
 - **`extrude.d`**: States, transitions, action crossfades, and `timelines` (`prop: "d"`) may supply alternate SVG path strings for `extrude` nodes. Runtimes interpolate `d` via the canonical cubic Bézier path morpher (`spec/components.md` §3.9) and re-tessellate the extruded mesh dynamically.
 - **`morphTargets` / `morphWeights`**: `mesh` and `lathe` nodes may declare named `morphTargets` (matching base vertex/profile length) and animate `morph.<targetName>` weights across `states`, `transitions`, `timelines`, and `bindings`: `p_i = base_i + Σ weight_k * (target_k[i] - base_i)`.
+
+### 5.5 Joints, pivots, and skinning
+
+**Local matrix.** Every node's local matrix is `T(position) · T(pivot) · Rz · Ry · Rx · S(scale) · T(-pivot)`: the pivot point stays at `position + pivot` in the parent's space while the node turns and scales about it. A renderer with a plain `T · R · S` uses the translation `position + pivot − R·S·pivot`. World matrices multiply parent before child. A node's **head** is its pivot in world space.
+
+**Joints.** A `joint` is a group that draws nothing and marks a bone for skinning, IK and springs. Its **tail** is the head of its first child `joint` (document order), else `length` along its local `+Y` from the pivot, else its head (a zero-length bone). A joint animates through the ordinary transform channels in `states`, `timelines`, `bindings`, `layers` and `constraints`.
+
+**Bind pose.** The bind (rest) pose is every node at its declared transform (`position`/`rotation`/`scale`/`pivot`, after active `variants`), not a state's pose. `B_j` is joint `j`'s world matrix at bind, `W_j` at the current pose; `M` and `M_bind` are the skinned node's.
+
+**Skinning.** A `skin` on a `sphere`, `waveSphere`, `lathe`, `tube`, `mesh`, `torus` or `extrude` deforms its triangles with its `joints` (any node names outside the skinned node's own subtree). Each frame, after the rig solve (§6.3.1), every vertex `v` of the node's mesh at that pose (waves, morphs and `d` included) becomes
+
+```
+S_j = M⁻¹ · W_j · B_j⁻¹ · M_bind
+v'  = Σ_k w_k · S_{j_k} · v
+n'  = normalize(Σ_k w_k · cof(S_{j_k}) · n)      // cof = cofactor of the linear 3×3 (det · inverse-transpose), negated when det < 0
+```
+
+so the surface follows its joints whatever the node's own transform (glTF semantics). Fur shells (§4.1) grow from the skinned positions and normals. `conformTo` projects onto a target's unskinned shape; parent decals to the joint that carries their region instead.
+
+**Weights.** `weights` is `"auto"` (default) or, on a `mesh` only, one row per source vertex with one non-negative column per joint. Auto-weights are computed once from the bind-pose mesh (when the vertex count matches; otherwise from the mesh being skinned) in bind world space: for vertex `p = M_bind · v`, joint `j` weighs `1 / max(d_j, 1e-4)^falloff`, where `d_j` is the distance from `p` to the joint's bone segment (head → tail at bind). Then for both kinds of weight: keep the `influences` (1–4, default 4) largest, an earlier joint winning a tie; normalize them to sum to 1 (all zero → the first kept joint gets 1). Auto-weights then drop any share under `0.01` and normalize again. `falloff` (default `4`, `(0, 16]`) sharpens bends at joints as it rises. With flat shading, an output vertex takes the row of the source vertex at its position (nearest otherwise).
+
+```json
+{ "name": "hips", "type": "joint", "position": [0, 1, 0], "children": [
+  { "name": "spine", "type": "joint", "position": [0, 0.3, 0], "children": [
+    { "name": "neck", "type": "joint", "position": [0, 0.4, 0], "length": 0.3 } ] },
+  { "name": "thighL", "type": "joint", "position": [-0.18, -0.05, 0], "children": [
+    { "name": "shinL", "type": "joint", "position": [0, -0.45, 0], "children": [
+      { "name": "footL", "type": "joint", "position": [0, -0.45, 0] } ] } ] } ] },
+{ "name": "body", "type": "waveSphere", "skin": { "joints": ["hips", "spine", "neck"] }, "materials": ["fur"] },
+{ "name": "legL", "type": "tube", "path": [[-0.18, 0.95, 0], [-0.18, 0.5, 0], [-0.18, 0.05, 0]], "skin": { "joints": ["thighL", "shinL"], "influences": 2 } }
+```
+
+`box`, `roundedBoard`, `plane` and `cylinder` have no interior rings to bend and can't take a skin; use a `lathe` with several profile points or a `tube` for a limb.
 
 ### 5.2 Peeling and curved sheet deformation math
 
@@ -375,6 +411,23 @@ Evaluated in order after pose interpolation and orbit offsets on every frame:
 - `visibility`: sets `node.visible = (abs(sourceNode[sourceProp]) >= absGreaterThan)` (or `<= absLessThan`).
 - `drive`: sets `node[prop] = mix(from, to, clamp(abs(sourceNode[sourceProp]) / inputAbsMax, 0, 1))`.
 - `driveCamera`: interpolates camera `position` from `fromPosition` to `toPosition` using `clamp(abs(sourceNode[sourceProp]) / inputAbsMax, 0, 1)`.
+- `ik`, `pin`, `springFollow`: rig constraints (§6.3.1).
+
+### 6.3.1 Rig constraints (`ik`, `pin`, `springFollow`)
+
+Rig constraints are not part of the channel pass above. They are solved **once per rendered frame**, in document order, on the final pose: after states, transitions, timelines, actions, layers (§6.7), bindings and channel constraints, and before skinning (§5.5). A solved pose is marked so it is never solved twice. Each constraint reads world matrices of the pose as the earlier ones left it. Rotations are written back as local Euler angles (`R = Rz · Ry · Rx`) wrapped to the values nearest the unsolved ones; a world rotation `q` on a node with parent rotation `Rp` (the parent world matrix's columns normalized) becomes `R_local' = Rp⁻¹ · q · Rp · R_local`, which assumes uniform scale on the chain's parents.
+
+- **`ik`** `{ chain: [upper, lower], target, pole?, end?, weight? }`: two-bone analytic IK. `lower` descends from `upper`; `target` and `pole` sit outside the chain. Let `A` be `upper`'s head, `B` `lower`'s head, `C` the end (`end`'s head, else `lower`'s tail), `T` the target's head, `a = |B − A|`, `b = |C − B|`. Skip when `a`, `b` or `|T − A|` is under `1e-6`. With `dir = normalize(T − A)` and `dist = clamp(|T − A|, |a − b| + 1e-5, a + b − 1e-5)`, the bend direction is the pole's head minus `A` (else `B − A`) with its `dir` component removed; if that is under `1e-6`, it is `((B − A) × (C − B)) × dir` (else `B − A`) with its `dir` component removed, and the solve is skipped if that is still degenerate. With `perp` that direction normalized, `cos α = (a² + dist² − b²) / (2·a·dist)`, the elbow goal is `B* = A + dir·a·cos α + perp·a·sin α` and the end goal `C* = A + dir·dist`. Rotate `upper` by the shortest arc from `B − A` to `B* − A`, recompute, then rotate `lower` by the shortest arc from `C − B` to `C* − B`, each arc's angle scaled by `weight` (default 1).
+- **`pin`** `{ node, position?, axes?, weight? }`: holds `node`'s head at `position` (world; default its bind-pose head) plus its own offset `translate − base translate`, on the world `axes` named (default `"xyz"`; the others keep their current value). The node's translation becomes `parentWorld⁻¹ · goal − pivot`, blended by `weight`. Pin a foot control that is parented under the body so the body can sway while the foot stays planted, and aim an `ik` at it.
+- **`springFollow`** `{ node, stiffness?, damping?, mass?, mode?, tip?, maxAngle?, maxDistance?, weight? }`: damped-spring secondary motion for ears, tails, bellies and fur. The goal `g` is the node's local `tip` in world space (default: its first child joint's head, else `length` (or `0.25`) along `+Y` from the pivot). A world-space particle `p` (velocity `v`), created at `g`, steps with semi-implicit Euler at a fixed `h = 1/240 s`: `a = (stiffness·(g − p) − damping·v) / mass; v += a·h; p += v·h` (defaults `180`, `12`, `1`). A runtime adds each frame's `dt` (clamped to `[0, 0.05]` s) to an accumulator and runs `floor(acc / h)` steps, at most 48 (dropping the rest), so motion doesn't depend on frame rate. `rotate` (default) turns the node about its head by the shortest arc from `g − head` to `p − head`, clamped to `maxAngle` (default `1` rad); `translate` adds `p − g`, clamped to `maxDistance` (default `0.25`), to its translation in parent space. Both scale by `weight`. Without spring state (inspection, hit tests) and under Reduce Motion, `p = g`. A spring is settled when `|v| < 1e-3` and `|p − g| < 1e-4`; hosts keep drawing frames until every spring is settled.
+
+```json
+"constraints": [
+  { "type": "pin", "node": "footRCtrl", "axes": "xz" },
+  { "type": "ik", "chain": ["thighR", "shinR"], "target": "footRCtrl", "pole": "kneeRPole" },
+  { "type": "springFollow", "node": "earL", "stiffness": 180, "damping": 12 }
+]
+```
 
 ### 6.4 `actions`
 
@@ -412,6 +465,31 @@ Continuous hover/pointer reactive expressions with optional closed-form spring s
 - `when`: optional match map over `hovered`, `pressed`, `state`, and `props`.
 - `motion` (or `spring`): optional spring smoothing (`"token:motion.*"`, `"springResponse(r, d)"`, `"spring(d[, v])"`, or `{ response?, damping? }`).
 - `additive`: optional boolean overriding channel combine mode (defaults: additive for translates/rotates, multiplicative for scales, replace for wave/morph/peel).
+
+### 6.7 Animation layers (`layers`)
+
+An ordered list of layers, each a looping timeline that drives only the nodes in its `mask`, so a character can talk with its upper body while its legs keep dancing:
+
+```json
+"layers": [
+  { "name": "upper", "mask": ["spine", "neck", "armL", "armR"], "timeline": "talk", "weight": 1 },
+  { "name": "breath", "mask": ["spine"], "timeline": "breathe", "mode": "additive", "weight": 0.5 }
+]
+```
+
+- `name`: camelCase, unique among layers.
+- `mask`: node names the layer drives; their descendants are not included (list each one).
+- `timeline`: optional timeline that plays from load (looping at `speed`, default 1); without it the layer waits for the host to play one.
+- `weight`: `0`–`1` (default `1`).
+- `mode`: `override` (default) or `additive`.
+- `whenState`: optional state names the layer plays in (default all).
+
+Layers apply in order on top of the pose the states, state/idle timelines, transitions and actions produce, before bindings' frame is drawn and before the rig solve (§6.3.1). For each masked node, with `rest` the current resting state pose and `f` the layer timeline's frame:
+
+- `override`: `node = mix(node, rest ⊕ f, weight)`, where `rest ⊕ f` applies `f`'s tracks to the rest node as a timeline would (§6.2 idle semantics) and `mix` interpolates channels as a transition does, keeping the node's visibility. It replaces what lower layers did to the node.
+- `additive`: applies `f`'s tracks on top of the node scaled by `weight`: deltas (`translate*`, `rotate*`, `peel`, …) times `weight`, multipliers (`scale*`) as `1 + (m − 1)·weight`, and absolute channels (`wave.*`, `morph.*`) blended from the node's value toward the track value by `weight`.
+
+Channel constraints are re-applied after the layers. Runtime controllers expose `playLayer(name, timeline?, { blendMs, weight })`, `stopLayer(name, { blendMs })` and `setLayerWeight(name, weight, { blendMs })`; weight fades are linear over `blendMs`.
 
 ## 7. Interaction and shared-element flight
 
@@ -461,5 +539,6 @@ Optional soft ground contact shadow that responds to object lift:
 4. Peeling sheet vertex positions and normals at sampled `(progress, forward)` pairs.
 5. Packed light uniforms (`lightPacking.expected.json`) and counter-clockwise winding of every mesh builder (§4.1).
 6. Rendered pixels against the web goldens, on runtimes that can render headlessly (§4.1).
+7. Rigging (`characterRig.expected.json`): bind-pose joint heads, auto-weights (joint order and weight), rig-solved node transforms, heads and world origins, skinned vertex positions and normals, override and additive layer blends, and a fixed-step `springFollow` sequence (§5.5, §6.3.1, §6.7).
 
 Every runtime must match all numeric values within **1e-4** and visibility booleans exactly.

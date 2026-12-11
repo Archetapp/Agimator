@@ -302,6 +302,9 @@ export function Scene3DInspector({ document }: { document: WorkspaceDocument }):
               <ValueField label="tubeSegs" value={selectedNode.tubeSegments ?? (selectedNode.type === "tube" ? 20 : 28)} onCommit={(value) => void run("scene3d.setNode", { doc: document.name, name: String(selectedNode.name), tubeSegments: Number(value) })} />
             </>
           ) : null}
+          {selectedNode.type === "joint" ? (
+            <ValueField label="length" value={selectedNode.length ?? 0} onCommit={(value) => void run("scene3d.setNode", { doc: document.name, name: String(selectedNode.name), length: value })} />
+          ) : null}
           {selectedNode.type === "sparkle" ? (
             <>
               <ValueField label="size" value={selectedNode.size ?? 0.16} onCommit={(value) => void run("scene3d.setNode", { doc: document.name, name: String(selectedNode.name), size: value })} />

@@ -85,9 +85,12 @@ internal class Scene3DGLSurfaceView(
             pacer.beginFrame()
             glRenderer.onDrawFrame(gl)
             pacer.endFrame()
+            // A spring still moving toward rest: ask the controller for more frames (it sleeps once they settle).
+            if (glRenderer.rigUnsettled) post(requestRigFrames)
             keepFurMoving()
         }
     }
+    private val requestRigFrames = Runnable { controller.requestRigFrames() }
 
     /**
      * GL thread, after each frame. Fur swings on after the pose that moved it stops, and wind never stops (spec/scene3d.md
@@ -101,6 +104,7 @@ internal class Scene3DGLSurfaceView(
     }
 
     init {
+        glRenderer.setSpringsEnabled(!controller.reduceMotion)
         setEGLContextClientVersion(3)
         // 4x MSAA to match iOS (`antialiasingMode = .multisampling4X`); falls back to no MSAA if unavailable.
         setEGLConfigChooser(MultisampleConfigChooser())
@@ -135,6 +139,7 @@ internal class Scene3DGLSurfaceView(
         glRenderer.reduceMotion = AnimatorPlayer.systemReduceMotion(context)
         pacer.attach(display?.refreshRate ?: 60f)
         controller.addPoseListener(poseListener)
+        controller.rigUnsettledProbe = { glRenderer.rigUnsettled }
         pendingPose = controller.currentPose
         requestRender()
     }
@@ -144,6 +149,7 @@ internal class Scene3DGLSurfaceView(
         Choreographer.getInstance().removeFrameCallback(furFrameCallback)
         furFrameQueued.set(false)
         controller.removePoseListener(poseListener)
+        if (controller.rigUnsettledProbe != null) controller.rigUnsettledProbe = null
         pacer.detach()
         queueEvent {
             glRenderer.dispose()
@@ -278,6 +284,19 @@ internal class Scene3DGLSurfaceView(
         private var hasHalfFloatTarget = false
         private var reducedBackdrop = false
 
+        /** Spring particles and fixed-step clock of the scene's rig (spec/scene3d.md §6.3.1); GL thread only. */
+        private val rig = Scene3DRigState()
+        @Volatile private var springsEnabled = true
+        @Volatile private var rigResetPending = false
+        /** True while a `springFollow` is still moving toward rest, so the host should keep drawing frames. */
+        @Volatile var rigUnsettled = false
+            private set
+        /**
+         * Clock (seconds) that advances `springFollow` secondary motion; null uses the monotonic wall clock.
+         * Set a fixed value to hold springs still, or a scripted clock for deterministic captures.
+         */
+        @Volatile var rigTimeSec: Double? = null
+
         // Pre-computed static light arrays
         private var lights = scene3dLightUniforms(emptyList())
         private var envIdx: Float = 0f
@@ -348,7 +367,7 @@ internal class Scene3DGLSurfaceView(
             uAmbient = u("uAmbient"); uLightDir = u("uLightDir[0]"); uLightCol = u("uLightCol[0]")
 
             val currentScene = sceneProvider()
-            rebuildSceneResources(currentScene, poseProvider())
+            rebuildSceneResources(currentScene, Scene3DRig.solve(currentScene, poseProvider()))
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -364,6 +383,33 @@ internal class Scene3DGLSurfaceView(
             // shader's texture2D lodBias (0.4–3.2) and 7-band dispersion smear rely on a mip pyramid: without one, every
             // refracted star stamps 7 discrete colored copies and thin highlights alias.
             resizeTransmission()
+        }
+
+        /** Any thread. Turns `springFollow` lag on or off (off for Reduce Motion: springs then rest on their goals). */
+        fun setSpringsEnabled(enabled: Boolean) {
+            if (springsEnabled == enabled) return
+            springsEnabled = enabled
+            rigResetPending = true
+        }
+
+        /** Solves rig constraints once for this frame, advancing springs on the rig clock (web `solveRig`). */
+        private fun solveRig(currentScene: Scene3D, pose: Scene3DEvaluatedPose): Scene3DEvaluatedPose {
+            if (rigResetPending) {
+                rigResetPending = false
+                rig.reset()
+            }
+            if (currentScene.rigConstraints.isEmpty()) {
+                rigUnsettled = false
+                return pose
+            }
+            if (!springsEnabled) {
+                rigUnsettled = false
+                return Scene3DRig.solve(currentScene, pose)
+            }
+            val now = rigTimeSec ?: (System.nanoTime() / 1_000_000_000.0)
+            val solved = Scene3DRig.solve(currentScene, pose, rig, rig.advance(now))
+            rigUnsettled = !rig.settled
+            return solved
         }
 
         /** GL thread. ADPF thermal step: shrink the glass backdrop from half to about a third of the view. */
@@ -509,14 +555,22 @@ internal class Scene3DGLSurfaceView(
         }
 
         private fun isGpuConformedToWaveSphere(currentScene: Scene3D, node: Scene3DNode): Boolean {
+            // Skinned surfaces are deformed on the CPU and skip conform (spec/scene3d.md §5.5).
+            if (node.skin != null) return false
             val ct = node.conformTo ?: return false
             return currentScene.nodeMap[ct]?.type == Scene3DNodeType.WaveSphere
         }
 
         private fun buildMeshes(currentScene: Scene3D, nodes: List<Scene3DNode>, pose: Scene3DEvaluatedPose) {
             for (node in nodes) {
-                if (node.type != Scene3DNodeType.Group && node.type != Scene3DNodeType.Sparkle) {
+                if (node.type != Scene3DNodeType.Group && node.type != Scene3DNodeType.Sparkle && node.type != Scene3DNodeType.Joint) {
                     val dataList = when {
+                        node.skin != null -> {
+                            // Skinned surfaces are deformed on the CPU from the shared evaluators (syncDynamicMeshes), so
+                            // they skip the GPU wave/conform paths; fur shells then follow the skinned positions and normals.
+                            lastDynamicKeys[node.name] = skinMeshKey(currentScene, node, pose)
+                            Scene3DEvaluator.evaluateNodeMeshes(currentScene, pose, node.name)
+                        }
                         node.type == Scene3DNodeType.WaveSphere && node.conformTo == null -> {
                             val segs = if (isSoftwareRenderer) min(node.segments, 84) else node.segments
                             val lats = if (isSoftwareRenderer) min(node.latSegments, 32) else node.latSegments
@@ -553,7 +607,7 @@ internal class Scene3DGLSurfaceView(
                         else -> Scene3DEvaluator.evaluateNodeMeshes(currentScene, pose, node.name)
                     }
                     if (dataList.isNotEmpty()) {
-                        meshes[node.name] = dataList.filter { it.indices.isNotEmpty() }.map { uploadSubMesh(it, dynamic = false) }
+                        meshes[node.name] = dataList.filter { it.indices.isNotEmpty() }.map { uploadSubMesh(it, dynamic = node.skin != null) }
                     }
                 }
                 buildMeshes(currentScene, node.children, pose)
@@ -583,17 +637,68 @@ internal class Scene3DGLSurfaceView(
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         }
 
+        private fun morphKeyOf(t: Scene3DNodeTransform): String = if (t.morphWeights.isNotEmpty()) {
+            t.morphWeights.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${(it.value * 10000.0).toInt()}" }
+        } else ""
+
+        /** Changes whenever a skinned node's joints, wave, morphs or path move (web `syncDynamicMeshes` skin key). */
+        private fun skinMeshKey(currentScene: Scene3D, node: Scene3DNode, pose: Scene3DEvaluatedPose): String {
+            val t = pose.nodes[node.name] ?: node.base
+            return "skin:${Scene3DRig.skinKey(currentScene, node, pose)}|${waveKeyOf(t)}|${morphKeyOf(t)}|${t.d ?: ""}"
+        }
+
+        /** Writes [built] into the node's existing buffers when the topology matches, else re-uploads them. */
+        private fun updateOrReplaceMeshes(name: String, built: List<Scene3DMeshData>, withTangents: Boolean) {
+            if (built.isEmpty()) return
+            val existing = meshes[name]
+            if (existing != null && existing.size == built.size &&
+                existing.indices.all { idx -> existing[idx].vertCount == built[idx].positions.size / 3 && existing[idx].count == built[idx].indices.size }
+            ) {
+                for (idx in built.indices) {
+                    val bm = built[idx]
+                    val fCount = bm.positions.size
+                    ensureScratchFloats(fCount)
+                    for (k in 0 until fCount) {
+                        scratchPosF[k] = bm.positions[k].toFloat()
+                        scratchNormF[k] = bm.normals[k].toFloat()
+                    }
+                    updateFloatBufInPlace(existing[idx].posBuf, scratchPosF, fCount)
+                    updateFloatBufInPlace(existing[idx].normBuf, scratchNormF, fCount)
+                    if (withTangents) {
+                        val posF = scratchPosF.copyOf(fCount)
+                        val normF = scratchNormF.copyOf(fCount)
+                        val uvF = FloatArray(bm.uvs.size) { bm.uvs[it].toFloat() }
+                        val tan = computeVertexTangents(posF, normF, uvF, bm.indices)
+                        ensureScratchFloats(tan.size)
+                        updateFloatBufInPlace(existing[idx].tanBuf, tan, tan.size)
+                    }
+                }
+            } else {
+                val uploaded = built.map { uploadSubMesh(it, dynamic = true) }
+                deleteSubMeshes(existing)
+                meshes[name] = uploaded
+            }
+        }
+
         private fun syncDynamicMeshes(currentScene: Scene3D, pose: Scene3DEvaluatedPose) {
             for (node in currentScene.nodeMap.values) {
                 val t = pose.nodes[node.name] ?: node.base
                 if (!t.visible) continue
 
+                if (node.skin != null) {
+                    val key = skinMeshKey(currentScene, node, pose)
+                    if (lastDynamicKeys[node.name] != key) {
+                        lastDynamicKeys[node.name] = key
+                        val built = Scene3DEvaluator.evaluateNodeMeshes(currentScene, pose, node.name).filter { it.indices.isNotEmpty() }
+                        updateOrReplaceMeshes(node.name, built, withTangents = true)
+                    }
+                    continue
+                }
+
                 // WaveSphere deformation runs 100% in VERT_SRC on the GPU — zero CPU rebuild or VBO upload!
                 if (node.type == Scene3DNodeType.WaveSphere && node.conformTo == null) continue
 
-                val morphKey = if (t.morphWeights.isNotEmpty()) {
-                    t.morphWeights.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${(it.value * 10000.0).toInt()}" }
-                } else ""
+                val morphKey = morphKeyOf(t)
 
                 // Nodes conformed to a WaveSphere project on the GPU; only re-extrude when SVG `d` or morph weights change!
                 if (isGpuConformedToWaveSphere(currentScene, node)) {
@@ -603,28 +708,7 @@ internal class Scene3DGLSurfaceView(
                     lastDynamicKeys[node.name] = key
                     val built = Scene3DEvaluator.evaluateUnconformedNodeMeshes(currentScene, pose, node.name)
                         .filter { it.indices.isNotEmpty() }
-                    if (built.isNotEmpty()) {
-                        val existing = meshes[node.name]
-                        if (existing != null && existing.size == built.size &&
-                            existing.indices.all { idx -> existing[idx].vertCount == built[idx].positions.size / 3 && existing[idx].count == built[idx].indices.size }
-                        ) {
-                            for (idx in built.indices) {
-                                val bm = built[idx]
-                                val fCount = bm.positions.size
-                                ensureScratchFloats(fCount)
-                                for (k in 0 until fCount) {
-                                    scratchPosF[k] = bm.positions[k].toFloat()
-                                    scratchNormF[k] = bm.normals[k].toFloat()
-                                }
-                                updateFloatBufInPlace(existing[idx].posBuf, scratchPosF, fCount)
-                                updateFloatBufInPlace(existing[idx].normBuf, scratchNormF, fCount)
-                            }
-                        } else {
-                            val uploaded = built.map { uploadSubMesh(it, dynamic = true) }
-                            deleteSubMeshes(existing)
-                            meshes[node.name] = uploaded
-                        }
-                    }
+                    updateOrReplaceMeshes(node.name, built, withTangents = false)
                     continue
                 }
 
@@ -884,10 +968,13 @@ internal class Scene3DGLSurfaceView(
             return drawPool[poolUsed++]
         }
 
-        private fun render(pose: Scene3DEvaluatedPose, width: Int, height: Int) {
+        private fun render(rawPose: Scene3DEvaluatedPose, width: Int, height: Int) {
             if (litProg == 0 || width <= 0 || height <= 0) return
 
             val currentScene = sceneProvider()
+            if (builtSceneRef !== currentScene) rig.reset()
+            // Rig constraints run once per drawn frame on the final pose (spec/scene3d.md §6.3.1).
+            val pose = solveRig(currentScene, rawPose)
             if (builtSceneRef !== currentScene) {
                 rebuildSceneResources(currentScene, pose)
             } else {
@@ -1075,9 +1162,11 @@ internal class Scene3DGLSurfaceView(
         private fun collectNode(currentScene: Scene3D, node: Scene3DNode, parentMat: FloatArray, pose: Scene3DEvaluatedPose) {
             val t = pose.nodes[node.name] ?: node.base
             if (!t.visible) return
+            // Rotation and scale turn about the node's pivot: translate by `position + pivot − R·S·pivot`.
+            val pt = Scene3DRig.pivotTranslation(node, t)
             writeMat4TRS(
                 scratchLocal,
-                t.translateX.toFloat(), t.translateY.toFloat(), t.translateZ.toFloat(),
+                pt.x.toFloat(), pt.y.toFloat(), pt.z.toFloat(),
                 t.rotateX.toFloat(), t.rotateY.toFloat(), t.rotateZ.toFloat(),
                 t.scaleX.toFloat(), t.scaleY.toFloat(), t.scaleZ.toFloat(),
             )
@@ -1125,7 +1214,7 @@ internal class Scene3DGLSurfaceView(
             pose: Scene3DEvaluatedPose,
             uMode: Int, uW0: Int, uW1: Int, uConf: Int, uConf2: Int,
         ) {
-            if (node.type == Scene3DNodeType.WaveSphere && node.conformTo == null) {
+            if (node.type == Scene3DNodeType.WaveSphere && node.conformTo == null && node.skin == null) {
                 val t = pose.nodes[node.name] ?: node.base
                 GLES20.glUniform1f(uMode, 1f)
                 GLES20.glUniform4f(uW0, node.radiusXY.toFloat(), node.radiusZ.toFloat(), t.waveLobes.toFloat(), t.waveAmplitude.toFloat())
