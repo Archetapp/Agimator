@@ -99,8 +99,6 @@ enum BBAScene3DShading {
     var furComb: Double = 0
     /// Which fur pass this material draws (`bbaFur.x`); shells and strands take their pile height from the geometry.
     var furPass: FurPass = .surface
-    /// The fur pass's .multiply half, which writes 1 − alpha (see scene3d.scn-fragment.metal).
-    var furMultiply = false
 
     init() {}
 
@@ -161,30 +159,28 @@ enum BBAScene3DShading {
     mat.shaderModifiers = [.fragment: BBAScene3DShaderSource.fragmentModifier]
   }
 
-  /// Turns a copy of a furry material into its outline strand pass or one half of its shell pass (drawn on geometry
-  /// the fur geometry modifier lifts and bends, which also hands over the pile height): it keeps only strand
-  /// cross-sections and draws after the opaque pass without writing depth, as the GL fur pass does. Shells cull back
-  /// faces and draw twice: the .multiply half scales what's beneath and the .add half adds the premultiplied color.
-  /// Outline strands are two-sided and draw once with .alpha (premultiplied by the shader's alpha, as their geometry
-  /// modifier is #pragma transparent), since thousands of them overlap (see scene3d.scn-fragment.metal).
-  static func makeFurPass(_ mat: SCNMaterial, pass: FurPass, multiply: Bool, lobes: Lobes) {
+  /// Turns a copy of a furry material into its shell or outline strand pass (drawn on geometry the fur geometry
+  /// modifier lifts and bends, which also hands over the pile height): it keeps only strand cross-sections and draws
+  /// without writing depth, as the GL fur pass does, blended (ONE, ONE_MINUS_SRC_ALPHA) by the shader's premultiplied
+  /// alpha (the fur geometry modifier is #pragma transparent) into the fur technique's display-space target
+  /// (BBAScene3DGraph.furTechnique). Shells cull back faces; outline strands are two-sided.
+  static func makeFurPass(_ mat: SCNMaterial, pass: FurPass, lobes: Lobes) {
     var l = lobes
     l.furPass = pass
-    l.furMultiply = multiply
     setFurUniforms(mat, lobes: l)
     mat.transparency = 1
-    mat.blendMode = pass == .strand ? .alpha : (multiply ? .multiply : .add)
+    mat.blendMode = .alpha
     mat.writesToDepthBuffer = false
     mat.isDoubleSided = pass == .strand
   }
 
-  /// The packed fur arguments: `bbaFur` = (pass, pile length, density, multiply), `bbaFurLook` = (clump, 0, curl,
-  /// comb); the GL uFurLook.y (1 / the shell count) comes per geometry through the fur geometry modifier.
+  /// The packed fur arguments: `bbaFur` = (pass, pile length, density, 0), `bbaFurLook` = (clump, 0, curl, comb); the
+  /// GL uFurLook.y (1 / the shell count) comes per geometry through the fur geometry modifier.
   static func setFurUniforms(_ mat: SCNMaterial, lobes: Lobes) {
     let furry = lobes.fur > 0
     let pass = furry ? Float(lobes.furPass.rawValue) : 0
     mat.setValue(
-      NSValue(scnVector4: SCNVector4(pass, Float(lobes.fur), Float(lobes.furDensity), furry && lobes.furMultiply ? 1 : 0)),
+      NSValue(scnVector4: SCNVector4(pass, Float(lobes.fur), Float(lobes.furDensity), 0)),
       forKey: "bbaFur")
     mat.setValue(
       NSValue(scnVector4: SCNVector4(Float(lobes.furClump), 0, Float(lobes.furCurl), Float(lobes.furComb))), forKey: "bbaFurLook")

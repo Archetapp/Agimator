@@ -13,12 +13,11 @@
 //   bbaPbr = (roughness, metalness, opacity, clearcoat); bbaLobes = (iridescence, sheen, sheenRoughness, anisotropy);
 //   bbaSheenColor = (linear sheen color, anisotropyRotation); bbaGlass = (transmission, ior, thickness, dispersion);
 //   bbaAtten = (linear attenuation color, attenuation distance); bbaFur = (fur pass: 0 the surface, 1 a shell, 2 the
-//   outline strands; pile length; density; multiply) and bbaFurLook = (clump, 0, curl, comb), the GL entry point's
-//   uFur and uFurLook; uFurLook.y, 1 / the node's shell count, arrives per geometry in the bbaFurFade varying.
-//   SceneKit blends a material by its shader's alpha only when a modifier declares #pragma transparent (otherwise it
-//   scales the destination by 1 − transparency), so each fur shell draws twice: a .multiply pass (bbaFur.w = 1) that
-//   keeps part of what's beneath, then an .add pass of the premultiplied color, which together approach the GL
-//   passes' (ONE, ONE_MINUS_SRC_ALPHA) blend (see the end of the body). The outline strands draw once, from a #pragma transparent geometry modifier.
+//   outline strands; pile length; density; 0) and bbaFurLook = (clump, 0, curl, comb), the GL entry point's uFur and
+//   uFurLook; uFurLook.y, 1 / the node's shell count, arrives per geometry in the bbaFurFade varying.
+//   Fur shells and outline strands draw only into the fur technique's display-space target (BBAScene3DGraph
+//   furTechnique, scene3d.scn-fur-composite.metal), blended by this shader's alpha (their geometry modifier is
+//   #pragma transparent; see the end of the body).
 //   Shells and strands are lifted and bent by the fur geometry modifier (scene3d.scn-geometry.metal), which hands the
 //   pile height, the strand's frame and the fur's opacity over in the varyings below (zero, and unread, on every
 //   other geometry).
@@ -166,21 +165,10 @@ if (bbaOutputMode > 0.5) {
   _output.color = float4(bbaSrgbToLinear(bbaEncoded * bbaOut.alpha), bbaOut.alpha);
 }
 if (bbaFurPass && bbaOutputMode < 0.5) {
-  // Fur passes. GL blends encoded values, e·a + (1 − a)·dst; SceneKit blends in linear light, where that blend is a
-  // curve in dst: from lin(e·a) over the clear drawable to lin(e) over a pile of the shell's own color e. A shell's
-  // .multiply half (keeping k of what's beneath, per channel) and .add half (adding c) can only draw a line through
-  // it, dst·k + c, so c sits 70% of the way from the curve's tangent at the pile, lin(e)·a (too bright where the coat
-  // thins over the background), to its chord, lin(e·a) (too dark through the stacked shells), and k = 1 − c / lin(e)
-  // keeps every choice exact over the pile. Outline strands mostly stand on the outline over the clear drawable
-  // (which the host composites, as the browser does the web canvas): they premultiply in the encoded domain like
-  // translucent surfaces, exact there. They draw in one pass blended by this alpha (the strand geometry modifier is
-  // #pragma transparent): strands overlap by the thousand, and separate .multiply and .add halves would add up the
-  // colors of all of them.
-  float3 bbaFurLin = bbaSrgbToLinear(bbaEncodedFur);
-  float3 bbaFurLinCover = bbaSrgbToLinear(bbaEncodedFur * bbaOut.alpha);
-  float3 bbaFurAdd = mix(bbaFurLin * bbaOut.alpha, bbaFurLinCover, 0.7);
-  float3 bbaFurKeep = 1.0 - select(float3(bbaOut.alpha), bbaFurAdd / max(bbaFurLin, float3(1.0e-6)), bbaFurLin > float3(1.0e-6));
-  _output.color = bbaStrandPass
-    ? float4(bbaFurLinCover, bbaOut.alpha)
-    : (bbaFur.w > 0.5 ? float4(bbaFurKeep, 1.0 - bbaOut.alpha) : float4(bbaFurAdd, bbaOut.alpha));
+  // Fur passes. GL blends encoded values, e·a + (1 − a)·dst, into its non-sRGB canvas; SceneKit's drawable is sRGB, so
+  // it would blend in linear light, where a thin coat over a dark background comes out too bright. Shells and strands
+  // therefore draw into the fur technique's half-float target, which SceneKit doesn't encode: they write the
+  // premultiplied display value (e·a, a), SceneKit blends it (ONE, ONE_MINUS_SRC_ALPHA) as GL does, and the
+  // technique's last pass lays the result over the scene in display space (scene3d.scn-fur-composite.metal).
+  _output.color = float4(bbaEncodedFur * bbaOut.alpha, bbaOut.alpha);
 }

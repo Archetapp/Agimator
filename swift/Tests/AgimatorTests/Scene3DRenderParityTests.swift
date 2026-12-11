@@ -129,6 +129,7 @@ final class Scene3DRenderParityTests: XCTestCase {
       renderer.scene = graph.scnScene
       renderer.pointOfView = graph.cameraNode
       renderer.autoenablesDefaultLighting = false
+      renderer.technique = graph.furTechnique(device: device)
       let image = renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
       #if canImport(AppKit)
       let cg = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))

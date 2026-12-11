@@ -20,12 +20,11 @@ enum BBAScene3DShaderSource {
 //   bbaPbr = (roughness, metalness, opacity, clearcoat); bbaLobes = (iridescence, sheen, sheenRoughness, anisotropy);
 //   bbaSheenColor = (linear sheen color, anisotropyRotation); bbaGlass = (transmission, ior, thickness, dispersion);
 //   bbaAtten = (linear attenuation color, attenuation distance); bbaFur = (fur pass: 0 the surface, 1 a shell, 2 the
-//   outline strands; pile length; density; multiply) and bbaFurLook = (clump, 0, curl, comb), the GL entry point's
-//   uFur and uFurLook; uFurLook.y, 1 / the node's shell count, arrives per geometry in the bbaFurFade varying.
-//   SceneKit blends a material by its shader's alpha only when a modifier declares #pragma transparent (otherwise it
-//   scales the destination by 1 − transparency), so each fur shell draws twice: a .multiply pass (bbaFur.w = 1) that
-//   keeps part of what's beneath, then an .add pass of the premultiplied color, which together approach the GL
-//   passes' (ONE, ONE_MINUS_SRC_ALPHA) blend (see the end of the body). The outline strands draw once, from a #pragma transparent geometry modifier.
+//   outline strands; pile length; density; 0) and bbaFurLook = (clump, 0, curl, comb), the GL entry point's uFur and
+//   uFurLook; uFurLook.y, 1 / the node's shell count, arrives per geometry in the bbaFurFade varying.
+//   Fur shells and outline strands draw only into the fur technique's display-space target (BBAScene3DGraph
+//   furTechnique, scene3d.scn-fur-composite.metal), blended by this shader's alpha (their geometry modifier is
+//   #pragma transparent; see the end of the body).
 //   Shells and strands are lifted and bent by the fur geometry modifier (scene3d.scn-geometry.metal), which hands the
 //   pile height, the strand's frame and the fur's opacity over in the varyings below (zero, and unread, on every
 //   other geometry).
@@ -987,28 +986,18 @@ if (bbaOutputMode > 0.5) {
   _output.color = float4(bbaSrgbToLinear(bbaEncoded * bbaOut.alpha), bbaOut.alpha);
 }
 if (bbaFurPass && bbaOutputMode < 0.5) {
-  // Fur passes. GL blends encoded values, e·a + (1 − a)·dst; SceneKit blends in linear light, where that blend is a
-  // curve in dst: from lin(e·a) over the clear drawable to lin(e) over a pile of the shell's own color e. A shell's
-  // .multiply half (keeping k of what's beneath, per channel) and .add half (adding c) can only draw a line through
-  // it, dst·k + c, so c sits 70% of the way from the curve's tangent at the pile, lin(e)·a (too bright where the coat
-  // thins over the background), to its chord, lin(e·a) (too dark through the stacked shells), and k = 1 − c / lin(e)
-  // keeps every choice exact over the pile. Outline strands mostly stand on the outline over the clear drawable
-  // (which the host composites, as the browser does the web canvas): they premultiply in the encoded domain like
-  // translucent surfaces, exact there. They draw in one pass blended by this alpha (the strand geometry modifier is
-  // #pragma transparent): strands overlap by the thousand, and separate .multiply and .add halves would add up the
-  // colors of all of them.
-  float3 bbaFurLin = bbaSrgbToLinear(bbaEncodedFur);
-  float3 bbaFurLinCover = bbaSrgbToLinear(bbaEncodedFur * bbaOut.alpha);
-  float3 bbaFurAdd = mix(bbaFurLin * bbaOut.alpha, bbaFurLinCover, 0.7);
-  float3 bbaFurKeep = 1.0 - select(float3(bbaOut.alpha), bbaFurAdd / max(bbaFurLin, float3(1.0e-6)), bbaFurLin > float3(1.0e-6));
-  _output.color = bbaStrandPass
-    ? float4(bbaFurLinCover, bbaOut.alpha)
-    : (bbaFur.w > 0.5 ? float4(bbaFurKeep, 1.0 - bbaOut.alpha) : float4(bbaFurAdd, bbaOut.alpha));
+  // Fur passes. GL blends encoded values, e·a + (1 − a)·dst, into its non-sRGB canvas; SceneKit's drawable is sRGB, so
+  // it would blend in linear light, where a thin coat over a dark background comes out too bright. Shells and strands
+  // therefore draw into the fur technique's half-float target, which SceneKit doesn't encode: they write the
+  // premultiplied display value (e·a, a), SceneKit blends it (ONE, ONE_MINUS_SRC_ALPHA) as GL does, and the
+  // technique's last pass lays the result over the scene in display space (scene3d.scn-fur-composite.metal).
+  _output.color = float4(bbaEncodedFur * bbaOut.alpha, bbaOut.alpha);
 }
 """#
 
   /// spec/shaders/scene3d.scn-geometry.metal with the fur library (spec/shaders/scene3d-fur.glsl) translated to
-  /// Metal: set on every fur shell geometry, it lifts the surface along its bent, groomed strands.
+  /// Metal: set on every fur shell geometry, it lifts the surface along its bent, groomed strands. It is
+  /// #pragma transparent, so SceneKit blends the shells by their shader's alpha.
   static let furShellGeometryModifier = #"""
 // Canonical Scene3D fur vertex stage for iOS/macOS: a SceneKit `.geometry` shader modifier (Metal) set on every fur
 // shell and outline strand geometry (BBAScene3DGraph.syncFurShells), the counterpart of the fur block of
@@ -1016,8 +1005,9 @@ if (bbaFurPass && bbaOutputMode < 0.5) {
 // two variants to swift/Sources/Agimator/Generated/Scene3DShaderSource.swift: furShellGeometryModifier (this file)
 // and furStrandGeometryModifier, which reads each strand vertex's (side −1 or 1, height along the strand 0..1, seed,
 // length scale), the GL entry point's aStrand, from texture coordinate channels 3 (side, height) and 4 (seed, length
-// scale) instead of the constant below, and declares #pragma transparent, so SceneKit blends the strands by the
-// fragment modifier's alpha in a single pass.
+// scale) instead of the constant below. Both declare #pragma transparent, so SceneKit blends shells and strands by the
+// fragment modifier's alpha, (ONE, ONE_MINUS_SRC_ALPHA) as the GL fur pass does, into the fur technique's display-space
+// target (scene3d.scn-fur-composite.metal).
 //
 // Every fur geometry carries the groom (§4.1, Fur groom), the GL aGroom (local comb direction, length scale), in
 // texture coordinate channels 1 (comb x, y) and 2 (comb z, length): SceneKit has no free-form vertex attributes for
@@ -1037,6 +1027,7 @@ if (bbaFurPass && bbaOutputMode < 0.5) {
 // ones): the unextruded local position and the pile height t (vFurPos, vFurT), the unit local skin normal
 // (vFurNormal), the strand's world direction (vFurDir), and the fur's opacity with the shell step (vFurFade,
 // uFurLook.y).
+#pragma transparent
 #pragma arguments
 float4 bbaFurShell;
 float4 bbaFurBend;
@@ -1193,8 +1184,7 @@ out.bbaFurFade = float2(bbaFade, bbaFurStrand.w);
 """#
 
   /// The same modifier for outline strands: it reads each strand vertex's side, height, seed and length scale from
-  /// texture coordinate channels 3 and 4, and is #pragma transparent, so SceneKit blends the strands by their shader's
-  /// alpha.
+  /// texture coordinate channels 3 and 4.
   static let furStrandGeometryModifier = #"""
 // Canonical Scene3D fur vertex stage for iOS/macOS: a SceneKit `.geometry` shader modifier (Metal) set on every fur
 // shell and outline strand geometry (BBAScene3DGraph.syncFurShells), the counterpart of the fur block of
@@ -1202,8 +1192,9 @@ out.bbaFurFade = float2(bbaFade, bbaFurStrand.w);
 // two variants to swift/Sources/Agimator/Generated/Scene3DShaderSource.swift: furShellGeometryModifier (this file)
 // and furStrandGeometryModifier, which reads each strand vertex's (side −1 or 1, height along the strand 0..1, seed,
 // length scale), the GL entry point's aStrand, from texture coordinate channels 3 (side, height) and 4 (seed, length
-// scale) instead of the constant below, and declares #pragma transparent, so SceneKit blends the strands by the
-// fragment modifier's alpha in a single pass.
+// scale) instead of the constant below. Both declare #pragma transparent, so SceneKit blends shells and strands by the
+// fragment modifier's alpha, (ONE, ONE_MINUS_SRC_ALPHA) as the GL fur pass does, into the fur technique's display-space
+// target (scene3d.scn-fur-composite.metal).
 //
 // Every fur geometry carries the groom (§4.1, Fur groom), the GL aGroom (local comb direction, length scale), in
 // texture coordinate channels 1 (comb x, y) and 2 (comb z, length): SceneKit has no free-form vertex attributes for
@@ -1377,5 +1368,69 @@ if (bbaStrand && bbaFurShell.y > 0.0) {
 }
 _geometry.position = float4(bbaLp, 1.0);
 out.bbaFurFade = float2(bbaFade, bbaFurStrand.w);
+"""#
+
+  /// spec/shaders/scene3d.scn-fur-composite.metal with the shading library translated to Metal: the Metal library of
+  /// the fur technique's full-screen pass, which lays the fur over the scene in display space.
+  static let furCompositeLibrary = #"""
+// Canonical Scene3D fur compositing pass for iOS/macOS: the full-screen pass of the SCNTechnique a furry scene draws
+// through (BBAScene3DGraph.furTechnique; spec/scene3d.md §4.1, Fur). "npm run shaders" inlines the shading library's
+// sRGB encode and decode (spec/shaders/scene3d-shading.glsl, translated to Metal) at the include line and writes the
+// result to swift/Sources/Agimator/Generated/Scene3DShaderSource.swift (furCompositeLibrary), which the graph
+// compiles into the technique's Metal library at run time.
+//
+// The web draws fur shells and outline strands with a (ONE, ONE_MINUS_SRC_ALPHA) blend of premultiplied display
+// values into its non-sRGB canvas, so fur composites in display space. SceneKit's drawable is sRGB, so its blending
+// happens in linear light, where a mostly transparent fur layer comes out brighter. The technique therefore draws:
+//   1. bbaSceneColor: every node but the fur, as the scene would draw without the technique (linear values, half
+//      float, so nothing is lost), with its depth;
+//   2. bbaFurColor: only the fur (BBAScene3DGraph.furCategoryMask), cleared to 0, tested against that depth without
+//      writing it. Each fur fragment writes its premultiplied display color (e·α, α) blended (ONE,
+//      ONE_MINUS_SRC_ALPHA) into this half-float target, which SceneKit doesn't encode, so it accumulates exactly what
+//      the web's fur pass adds to its canvas (the "over" operator is associative);
+//   3. this pass, which lays that fur over the scene in display space, lin(F.rgb + enc(S.rgb)·(1 − F.a)), with alpha
+//      F.a + S.a·(1 − F.a), into the drawable, whose sRGB store re-encodes it to exactly what the web canvas holds.
+// S holds lin(e·a) (the display pass premultiplies in the encoded domain), so enc(S.rgb) is the web canvas value.
+#include <metal_stdlib>
+using namespace metal;
+
+// ---- from spec/shaders/scene3d-shading.glsl ----
+static float3 bbaSrgbToLinear(float3 c) {
+  float3 x = max(c, float3(0.0));
+  return mix(pow((x + float3(0.055)) / 1.055, float3(2.4)), x / 12.92, step(x, float3(0.04045)));
+}
+
+static float3 bbaLinearToSrgb(float3 c) {
+  float3 x = max(c, float3(0.0));
+  return mix(1.055 * pow(x, float3(1.0 / 2.4)) - float3(0.055), x * 12.92, step(x, float3(0.0031308)));
+}
+// ---- end spec/shaders/scene3d-shading.glsl ----
+
+struct BbaFurQuadIn {
+  float4 position [[attribute(0)]];
+};
+
+struct BbaFurQuadOut {
+  float4 position [[position]];
+};
+
+vertex BbaFurQuadOut bbaFurCompositeVertex(BbaFurQuadIn in [[stage_in]]) {
+  BbaFurQuadOut out;
+  out.position = in.position;
+  return out;
+}
+
+fragment float4 bbaFurCompositeFragment(
+  BbaFurQuadOut in [[stage_in]],
+  texture2d<float, access::read> bbaSceneColor [[texture(0)]],
+  texture2d<float, access::read> bbaFurColor [[texture(1)]]
+) {
+  uint2 bbaPixel = uint2(in.position.xy);
+  float4 bbaScene = bbaSceneColor.read(bbaPixel);
+  float4 bbaFur = bbaFurColor.read(bbaPixel);
+  float bbaKeep = 1.0 - clamp(bbaFur.a, 0.0, 1.0);
+  float3 bbaDisplay = bbaFur.rgb + bbaLinearToSrgb(bbaScene.rgb) * bbaKeep;
+  return float4(bbaSrgbToLinear(bbaDisplay), bbaFur.a + bbaScene.a * bbaKeep);
+}
 """#
 }

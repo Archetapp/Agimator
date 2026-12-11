@@ -726,6 +726,8 @@ public enum BBAComponentTextureRenderer {
 @MainActor
 final class BBAScene3DGraph {
   private static let transmissiveCategoryMask: Int = 1 << 1
+  /// Fur shells and outline strands: drawn only by the fur technique's display-space pass (`furTechnique`).
+  static let furCategoryMask: Int = 1 << 2
   let scnScene = SCNScene()
   let cameraNode = SCNNode()
   private let transmissionCameraNode = SCNNode()
@@ -763,8 +765,8 @@ final class BBAScene3DGraph {
   private var tintedMaterialNames: Set<String> = []
   /// Signature of the `pose.materials` overrides applied last frame, so unchanged frames cost nothing.
   private var appliedPoseMaterialKeys: [String: String] = [:]
-  /// Each furry material's fur pass materials (spec/scene3d.md §4.1, Fur), by material name: the shells' .multiply
-  /// and .add halves, then the outline strands' (`furPasses`).
+  /// Each furry material's fur pass materials (spec/scene3d.md §4.1, Fur), by material name: the shells', then the
+  /// outline strands' (`furPasses`).
   private var furShellMaterials: [String: [SCNMaterial]] = [:]
   /// The same passes keyed by the base material, to dress any geometry that uses it.
   private var furShellsByBase: [ObjectIdentifier: [SCNMaterial]] = [:]
@@ -833,7 +835,8 @@ final class BBAScene3DGraph {
     transCamera.fieldOfView = CGFloat(scene3d.camera.fov)
     transCamera.zNear = scene3d.camera.near
     transCamera.zFar = scene3d.camera.far
-    transCamera.categoryBitMask = ~Self.transmissiveCategoryMask
+    // The backdrop holds the opaque and translucent draws, not the fur (as on the web).
+    transCamera.categoryBitMask = ~(Self.transmissiveCategoryMask | Self.furCategoryMask)
     transmissionCameraNode.camera = transCamera
     transmissionCameraNode.position = SCNVector3Zero
     transmissionCameraNode.eulerAngles = SCNVector3Zero
@@ -894,9 +897,9 @@ final class BBAScene3DGraph {
       var variants = [mat]
       let lobes = BBAScene3DShading.Lobes(matSpec)
       if lobes.fur > 0 {
-        let passes = Self.furPasses.map { pass, multiply -> SCNMaterial in
+        let passes = Self.furPasses.map { pass -> SCNMaterial in
           let m = makeMaterial()
-          BBAScene3DShading.makeFurPass(m, pass: pass, multiply: multiply, lobes: lobes)
+          BBAScene3DShading.makeFurPass(m, pass: pass, lobes: lobes)
           return m
         }
         furShellMaterials[name] = passes
@@ -1157,8 +1160,7 @@ final class BBAScene3DGraph {
           shell.diffuse.contents = BBAScene3DShapeFactory.platformColor(spec.color)
         }
         var lobes = BBAScene3DShading.Lobes(spec)
-        lobes.furPass = Self.furPasses[i].pass
-        lobes.furMultiply = Self.furPasses[i].multiply
+        lobes.furPass = Self.furPasses[i]
         BBAScene3DShading.setMaterialUniforms(
           shell,
           tint: tintedMaterialNames.contains(name) ? spec.color : nil,
@@ -1175,17 +1177,15 @@ final class BBAScene3DGraph {
     }
   }
 
-  /// The fur pass materials of a furry material, in `furShellMaterials` order: (pass, the .multiply half). Shells
-  /// draw as a .multiply and an .add half; outline strands draw once, blended by their alpha
+  /// The fur pass materials of a furry material, in `furShellMaterials` order: the shells', then the outline strands'
   /// (BBAScene3DShading.makeFurPass).
-  private static let furPasses: [(pass: BBAScene3DShading.FurPass, multiply: Bool)] = [
-    (.shell, true), (.shell, false), (.strand, false),
-  ]
-  private static let furStrandPassIndex = 2
+  private static let furPasses: [BBAScene3DShading.FurPass] = [.shell, .strand]
+  private static let furShellPassIndex = 0
+  private static let furStrandPassIndex = 1
 
-  /// One furry node's fur (spec/scene3d.md §4.1, Fur): `BBAScene3DFur.maxShells` shells, each a .multiply and an
-  /// .add node (2i, 2i + 1), and the outline strands' node; `stepFur` shows as many shells as the pile needs and hands
-  /// them all the node's motion.
+  /// One furry node's fur (spec/scene3d.md §4.1, Fur): `BBAScene3DFur.maxShells` shell nodes and the outline strands'
+  /// node; `stepFur` shows as many shells as the pile needs, hands them all the node's motion, and orders the furry
+  /// nodes back to front.
   private final class FurDressing {
     weak var node: SCNNode?
     let geometry: ObjectIdentifier
@@ -1198,6 +1198,8 @@ final class BBAScene3DGraph {
     let shells: [SCNNode]
     let strands: [SCNNode]
     var shellCount = 0
+    /// The node's place in the back-to-front fur draw order (`stepFur`), -1 before the first frame.
+    var rank = -1
     var uniforms: BBAScene3DFurMotionUniforms?
     /// The last `bbaFurStyle` and strand `bbaFurStrand` arguments handed over.
     var style: SCNVector4?
@@ -1310,15 +1312,17 @@ final class BBAScene3DGraph {
       let pad = Float(length)
       let bounds = (SCNVector3(Float(lo.x) - pad, Float(lo.y) - pad, Float(lo.z) - pad), SCNVector3(Float(hi.x) + pad, Float(hi.y) + pad, Float(hi.z) + pad))
       var shells: [SCNNode] = []
-      for k in 0..<(2 * BBAScene3DFur.maxShells) {
+      for k in 0..<BBAScene3DFur.maxShells {
         let shellGeometry = SCNGeometry(sources: shellSources, elements: base.elements)
-        shellGeometry.materials = base.materials.map { furShellsByBase[ObjectIdentifier($0)]?[k % 2] ?? Self.furHiddenMaterial }
+        shellGeometry.materials = base.materials.map {
+          furShellsByBase[ObjectIdentifier($0)]?[Self.furShellPassIndex] ?? Self.furHiddenMaterial
+        }
         shellGeometry.shaderModifiers = [.geometry: BBAScene3DShaderSource.furShellGeometryModifier]
         shellGeometry.boundingBox = bounds
         let shell = SCNNode(geometry: shellGeometry)
         shell.name = Self.furShellNodeName
-        shell.renderingOrder = 1 + k
-        shell.categoryBitMask = node.categoryBitMask
+        shell.renderingOrder = Self.furRenderingOrder(rank: 0, part: k)
+        shell.categoryBitMask = Self.furCategoryMask
         node.addChildNode(shell)
         shells.append(shell)
       }
@@ -1338,8 +1342,8 @@ final class BBAScene3DGraph {
         g.boundingBox = bounds
         let strand = SCNNode(geometry: g)
         strand.name = Self.furShellNodeName
-        strand.renderingOrder = 1 + 2 * BBAScene3DFur.maxShells
-        strand.categoryBitMask = node.categoryBitMask
+        strand.renderingOrder = Self.furRenderingOrder(rank: 0, part: BBAScene3DFur.maxShells)
+        strand.categoryBitMask = Self.furCategoryMask
         node.addChildNode(strand)
         return [strand]
       } ?? []
@@ -1372,6 +1376,18 @@ final class BBAScene3DGraph {
     var seen = Set<String>()
     SCNTransaction.begin()
     SCNTransaction.disableActions = true
+    // Furry nodes draw back to front (web sorts its fur queue by distance), each node's shells then its strands.
+    let ranked = furShellNodes.values.compactMap { entry -> (entry: FurDressing, distance: Float)? in
+      guard let node = entry.node else { return nil }
+      return (entry, simd_length(simd_make_float3(node.presentation.simdWorldTransform.columns.3) - cam))
+    }.sorted { $0.distance != $1.distance ? $0.distance > $1.distance : $0.entry.key < $1.entry.key }
+    for (rank, item) in ranked.enumerated() where item.entry.rank != rank {
+      item.entry.rank = rank
+      for (k, shell) in item.entry.shells.enumerated() { shell.renderingOrder = Self.furRenderingOrder(rank: rank, part: k) }
+      for strand in item.entry.strands {
+        strand.renderingOrder = Self.furRenderingOrder(rank: rank, part: BBAScene3DFur.maxShells)
+      }
+    }
     for entry in furShellNodes.values {
       guard let node = entry.node, !Self.isHiddenInScene(node) else { continue }
       seen.insert(entry.key)
@@ -1388,7 +1404,7 @@ final class BBAScene3DGraph {
       if count != entry.shellCount { Self.setFurShell(entry, count: count, density: spec?.furDensity ?? 160) }
       if entry.uniforms != u {
         entry.uniforms = u
-        for part in entry.shells.prefix(2 * count) + entry.strands { Self.setFurMotion(part.geometry, u) }
+        for part in entry.shells.prefix(count) + entry.strands { Self.setFurMotion(part.geometry, u) }
       }
       let style = SCNVector4(0, 0, Float(spec?.furCurl ?? 0.25), Float(spec?.furComb ?? 0))
       if entry.style.map({ !SCNVector4EqualToVector4($0, style) }) ?? true {
@@ -1417,8 +1433,7 @@ final class BBAScene3DGraph {
   private static func setFurShell(_ entry: FurDressing, count: Int, density: Double) {
     let previous = entry.shellCount
     entry.shellCount = count
-    for (k, shell) in entry.shells.enumerated() {
-      let i = k / 2
+    for (i, shell) in entry.shells.enumerated() {
       shell.isHidden = i >= count
       guard i < count else { continue }
       shell.geometry?.setValue(
@@ -1430,6 +1445,12 @@ final class BBAScene3DGraph {
     for strand in entry.strands {
       strand.geometry?.setValue(NSValue(scnVector4: SCNVector4(0, Float(entry.length), 1, Float(density))), forKey: "bbaFurShell")
     }
+  }
+
+  /// The fur draw order of part `part` (shell index, or `BBAScene3DFur.maxShells` for the outline strands) of the
+  /// furry node `rank`-th from the back: every node's shells from the skin out, then its strands, a node at a time.
+  private static func furRenderingOrder(rank: Int, part: Int) -> Int {
+    1 + rank * (BBAScene3DFur.maxShells + 1) + part
   }
 
   /// The geometry modifier's motion arguments (scene3d.scn-geometry.metal), packed four to an argument.
@@ -1846,6 +1867,65 @@ final class BBAScene3DGraph {
     return node
   }
 
+  /// The technique a furry scene draws through (spec/scene3d.md §4.1, Fur), or nil for a scene without fur, which
+  /// draws exactly as before. Hosts set it as their view's or renderer's `technique` after `configure`.
+  ///
+  /// The web blends fur shells and outline strands (ONE, ONE_MINUS_SRC_ALPHA) as premultiplied display values into
+  /// its non-sRGB canvas; SceneKit's drawable is sRGB, so its blending happens in linear light, where a thin coat over
+  /// a dark background comes out too bright. The technique draws every node but the fur into a half-float target with
+  /// its depth, then only the fur (`furCategoryMask`) into a second half-float target that SceneKit doesn't encode,
+  /// cleared to 0 and tested against that depth without writing it, where the fur passes accumulate exactly what the
+  /// web's fur pass adds to its canvas. A full-screen pass then lays that fur over the scene in display space, into
+  /// the drawable (spec/shaders/scene3d.scn-fur-composite.metal).
+  func furTechnique(device: MTLDevice?) -> SCNTechnique? {
+    guard !furShellsByBase.isEmpty, let device, let library = Self.furCompositeLibrary(device: device) else { return nil }
+    let technique = SCNTechnique(dictionary: [
+      "passes": [
+        "bbaScene": [
+          "draw": "DRAW_SCENE",
+          "excludeCategoryMask": Self.furCategoryMask,
+          "outputs": ["color": "bbaSceneColor", "depth": "bbaSceneDepth"],
+          "colorStates": ["clear": true, "clearColor": "0 0 0 0"],
+          "depthStates": ["clear": true, "enableWrite": true],
+        ],
+        "bbaFur": [
+          "draw": "DRAW_SCENE",
+          "includeCategoryMask": Self.furCategoryMask,
+          "outputs": ["color": "bbaFurColor", "depth": "bbaSceneDepth"],
+          "colorStates": ["clear": true, "clearColor": "0 0 0 0"],
+          "depthStates": ["clear": false, "enableWrite": false],
+        ],
+        "bbaFurComposite": [
+          "draw": "DRAW_QUAD",
+          "metalVertexShader": "bbaFurCompositeVertex",
+          "metalFragmentShader": "bbaFurCompositeFragment",
+          "inputs": ["bbaSceneColor": "bbaSceneColor", "bbaFurColor": "bbaFurColor"],
+          "outputs": ["color": "COLOR"],
+        ],
+      ],
+      "sequence": ["bbaScene", "bbaFur", "bbaFurComposite"],
+      "targets": [
+        "bbaSceneColor": ["type": "color", "format": "rgba16f"],
+        "bbaFurColor": ["type": "color", "format": "rgba16f"],
+        "bbaSceneDepth": ["type": "depth"],
+      ],
+    ])
+    technique?.library = library
+    return technique
+  }
+
+  /// The fur technique's Metal library, compiled once per device from BBAScene3DShaderSource.furCompositeLibrary.
+  private static var furCompositeLibraries: [UInt64: MTLLibrary] = [:]
+
+  private static func furCompositeLibrary(device: MTLDevice) -> MTLLibrary? {
+    if let library = furCompositeLibraries[device.registryID] { return library }
+    guard let library = try? device.makeLibrary(source: BBAScene3DShaderSource.furCompositeLibrary, options: nil) else {
+      return nil
+    }
+    furCompositeLibraries[device.registryID] = library
+    return library
+  }
+
   /// Renders all non-transmissive geometry into an offscreen Metal texture and binds it to transmissive glass materials.
   func captureTransmissionTexture(
     device: MTLDevice?, commandQueue: MTLCommandQueue?, pixelSize: CGSize, waitUntilCompleted: Bool = false
@@ -2023,6 +2103,7 @@ public final class BBAScene3DView: SCNView {
   public func configure(scene3d: BBAScene3D) {
     graph.configure(scene3d: scene3d)
     pointOfView = graph.cameraNode
+    technique = graph.furTechnique(device: device)
     captureTransmissionIfNeeded()
     stepFur()
   }
@@ -2705,6 +2786,7 @@ public final class BBAScene3DSnapshotRenderer {
       configuredDocName = document.name
       graph.configure(scene3d: scene3d)
       renderer.pointOfView = graph.cameraNode
+      renderer.technique = graph.furTechnique(device: renderer.device)
     }
     // A still frame: the fur rests at its pose (gravity and the mean wind), with shells for this size.
     graph.furViewportHeight = Double(pixelSize.height)

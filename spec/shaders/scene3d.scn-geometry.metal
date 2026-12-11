@@ -4,8 +4,9 @@
 // two variants to swift/Sources/Agimator/Generated/Scene3DShaderSource.swift: furShellGeometryModifier (this file)
 // and furStrandGeometryModifier, which reads each strand vertex's (side −1 or 1, height along the strand 0..1, seed,
 // length scale), the GL entry point's aStrand, from texture coordinate channels 3 (side, height) and 4 (seed, length
-// scale) instead of the constant below, and declares #pragma transparent, so SceneKit blends the strands by the
-// fragment modifier's alpha in a single pass.
+// scale) instead of the constant below. Both declare #pragma transparent, so SceneKit blends shells and strands by the
+// fragment modifier's alpha, (ONE, ONE_MINUS_SRC_ALPHA) as the GL fur pass does, into the fur technique's display-space
+// target (scene3d.scn-fur-composite.metal).
 //
 // Every fur geometry carries the groom (§4.1, Fur groom), the GL aGroom (local comb direction, length scale), in
 // texture coordinate channels 1 (comb x, y) and 2 (comb z, length): SceneKit has no free-form vertex attributes for
@@ -25,6 +26,7 @@
 // ones): the unextruded local position and the pile height t (vFurPos, vFurT), the unit local skin normal
 // (vFurNormal), the strand's world direction (vFurDir), and the fur's opacity with the shell step (vFurFade,
 // uFurLook.y).
+#pragma transparent
 #pragma arguments
 float4 bbaFurShell;
 float4 bbaFurBend;
