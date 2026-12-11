@@ -14,6 +14,7 @@
 | **Session 3** | **Fluid UI Physics, NPR Craft, Sensory Choreography & `.agim` RFCs** ([ui-physics-npr-sensory-choreography.md](ui-physics-npr-sensory-choreography.md)) | Complete (v1.0) | Perceptual springs, O(1) inertialization, multi-layer FSMs, cel/SDF face/halftone/Liquid Glass NPR, Core Haptics/Android/Web Audio, RFCs 01–05 |
 | **Session 4** | **GPU Runtimes, 120 Hz Budgets, Skeletal Schema (RFC-06) & Roadmap** ([gpu-runtimes-skeletal-schema-roadmap.md](gpu-runtimes-skeletal-schema-roadmap.md)) | Complete (v1.0) | Rive PLS vs Vello Sparse Strips vs Impeller/Metal/RealityKit/WebGPU, declarative 2D/3D skeletal & glTF schema, 4-phase Agimator roadmap |
 | **Session 5** | **Kinetic Typography, Data-Viz Choreography & AI-Native Motion (RFCs 07–08)** ([typography-dataviz-ai-motion.md](typography-dataviz-ai-motion.md)) | Complete (v1.0) | Variable font axes (`GRAD`/`wght`/`opsz`), safe split-text & numeric rollers, Heer & Robertson staged charts, LTTB WebGPU, kinematic motion diffusion & MCP visual-critic loops |
+| **Session 6** | **Procedural Shaders, Virtual Cinematography & Visual Regression CI (RFCs 09–10)** ([procedural-worlds-cinematography-testing.md](procedural-worlds-cinematography-testing.md)) | Complete (v1.0) | SDF raymarching, Gray-Scott, Physarum/Boids, Nishita sky, FFT audio reactivity, virtual lenses/DoF/dolly-zoom/vcams, NVIDIA FLIP & 120 Hz hitch CI |
 
 ---
 
