@@ -33,13 +33,13 @@ public enum PathUnlocked {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
-    /// The level count on the current coin
+    /// The level count on the current coin. Shown as is: pass text already localized for the reader.
     public var total: String
-    /// Math levels
+    /// Math levels. Shown as is: pass text already localized for the reader.
     public var mathCount: String
-    /// Reading levels
+    /// Reading levels. Shown as is: pass text already localized for the reader.
     public var readingCount: String
-    /// Writing levels
+    /// Writing levels. Shown as is: pass text already localized for the reader.
     public var writingCount: String
     /// Math bar length, a share of the longest subject
     public var mathShare: Double
@@ -47,7 +47,7 @@ public enum PathUnlocked {
     public var readingShare: Double
     /// Writing bar length (127 / 335)
     public var writingShare: Double
-    /// Questions across the path
+    /// Questions across the path. Shown as is: pass text already localized for the reader.
     public var questions: String
     /// The count's hundreds digit (the odometer rests on it)
     public var hundreds: Double
@@ -55,10 +55,20 @@ public enum PathUnlocked {
     public var tens: Double
     /// The count's ones digit
     public var ones: Double
-    /// What VoiceOver reads
+    /// What VoiceOver reads. Shown as is: pass text already localized for the reader.
     public var accessibilityLabel: String
+    /// Under the big number. Shown as is: pass text already localized for the reader.
+    public var caption: String
+    /// The Math subject's name. Shown as is: pass text already localized for the reader.
+    public var mathLabel: String
+    /// The Reading subject's name. Shown as is: pass text already localized for the reader.
+    public var readingLabel: String
+    /// The Writing subject's name. Shown as is: pass text already localized for the reader.
+    public var writingLabel: String
+    /// After the question count. Shown as is: pass text already localized for the reader.
+    public var questionsLabel: String
 
-    public init(total: String = "664", mathCount: String = "335", readingCount: String = "202", writingCount: String = "127", mathShare: Double = 1.0, readingShare: Double = 0.603, writingShare: Double = 0.379, questions: String = "2,816", hundreds: Double = 6.0, tens: Double = 6.0, ones: Double = 4.0, accessibilityLabel: String = "664 levels unlocked: Math 335, Reading 202, Writing 127") {
+    public init(total: String = "664", mathCount: String = "335", readingCount: String = "202", writingCount: String = "127", mathShare: Double = 1.0, readingShare: Double = 0.603, writingShare: Double = 0.379, questions: String = "2,816", hundreds: Double = 6.0, tens: Double = 6.0, ones: Double = 4.0, accessibilityLabel: String = "664 levels unlocked: Math 335, Reading 202, Writing 127", caption: String = "levels, all yours", mathLabel: String = "Math", readingLabel: String = "Reading", writingLabel: String = "Writing", questionsLabel: String = "questions") {
       self.total = total
       self.mathCount = mathCount
       self.readingCount = readingCount
@@ -71,11 +81,16 @@ public enum PathUnlocked {
       self.tens = tens
       self.ones = ones
       self.accessibilityLabel = accessibilityLabel
+      self.caption = caption
+      self.mathLabel = mathLabel
+      self.readingLabel = readingLabel
+      self.writingLabel = writingLabel
+      self.questionsLabel = questionsLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["total": .text(total), "mathCount": .text(mathCount), "readingCount": .text(readingCount), "writingCount": .text(writingCount), "mathShare": .number(mathShare), "readingShare": .number(readingShare), "writingShare": .number(writingShare), "questions": .text(questions), "hundreds": .number(hundreds), "tens": .number(tens), "ones": .number(ones), "accessibilityLabel": .text(accessibilityLabel)]
+      ["total": .text(total), "mathCount": .text(mathCount), "readingCount": .text(readingCount), "writingCount": .text(writingCount), "mathShare": .number(mathShare), "readingShare": .number(readingShare), "writingShare": .number(writingShare), "questions": .text(questions), "hundreds": .number(hundreds), "tens": .number(tens), "ones": .number(ones), "accessibilityLabel": .text(accessibilityLabel), "caption": .text(caption), "mathLabel": .text(mathLabel), "readingLabel": .text(readingLabel), "writingLabel": .text(writingLabel), "questionsLabel": .text(questionsLabel)]
     }
   }
 

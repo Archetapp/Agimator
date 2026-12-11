@@ -12,6 +12,7 @@ export type TabButtonEvent = "tap";
 
 /** Values the host passes to `tabButton`. Unset ones use the file's defaults. */
 export interface TabButtonProps {
+  /** Shown as is: pass text already localized for the reader. */
   label?: string;
   selected?: boolean;
   /** The host's own press (iOS UIButton.isHighlighted): shows the pressed state and the foil */

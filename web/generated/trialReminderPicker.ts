@@ -14,13 +14,22 @@ export type TrialReminderPickerEvent = "pickTwoDays" | "pickThreeDays" | "contin
 export interface TrialReminderPickerProps {
   /** Which reminder is picked; the continue button stays disabled until one is */
   selected?: TrialReminderPickerSelected;
+  /** Shown as is: pass text already localized for the reader. */
   option1Title?: string;
+  /** Shown as is: pass text already localized for the reader. */
   option1Date?: string;
+  /** Shown as is: pass text already localized for the reader. */
   option2Title?: string;
+  /** Shown as is: pass text already localized for the reader. */
   option2Date?: string;
+  /** Shown as is: pass text already localized for the reader. */
   note?: string;
+  /** Shown as is: pass text already localized for the reader. */
   cta?: string;
+  /** Shown as is: pass text already localized for the reader. */
   question?: string;
+  /** The plan badge beside the back arrow. Shown as is: pass text already localized for the reader. */
+  badgeLabel?: string;
 }
 
 let loaded: Document | undefined;

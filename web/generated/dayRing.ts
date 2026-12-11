@@ -12,7 +12,9 @@ export type DayRingEvent = never;
 
 /** Values the host passes to `dayRing`. Unset ones use the file's defaults. */
 export interface DayRingProps {
+  /** Shown as is: pass text already localized for the reader. */
   day?: string;
+  /** Shown as is: pass text already localized for the reader. */
   date?: string;
   when?: DayRingWhen;
   /** The day's questions done over its goal, 0 to 1 */

@@ -71,31 +71,31 @@ public enum UpNextCard {
   public struct Props: Sendable, Equatable {
     /// ribbon: the finish line while the day is open; card: TODAY DONE; header: the card over a PLAY AHEAD batch; block: a subject block's UP NEXT card (icon slot titleIcon, title, meta, JUMP TO); back: only the BACK TO button, a second instance under the card
     public var look: Look
-    /// The finish line's label: TODAY'S GOAL, or BONUS GOAL under a batch
+    /// The finish line's label: TODAY'S GOAL, or BONUS GOAL under a batch. Shown as is: pass text already localized for the reader.
     public var goalTitle: String
-    /// TODAY DONE, or a batch's quip (SUPERB, EXTRA MILE, ON FIRE, UNSTOPPABLE, NEXT LEVEL, LEGENDARY)
+    /// TODAY DONE, or a batch's quip (SUPERB, EXTRA MILE, ON FIRE, UNSTOPPABLE, NEXT LEVEL, LEGENDARY). Shown as is: pass text already localized for the reader.
     public var pill: String
-    /// Levels done on the page, e.g. 4 levels done
+    /// Levels done on the page, e.g. 4 levels done. Shown as is: pass text already localized for the reader.
     public var title: String
-    /// The header's title over a batch, e.g. 4 levels
+    /// The header's title over a batch, e.g. 4 levels. Shown as is: pass text already localized for the reader.
     public var shortTitle: String
-    /// THIS WEEK'S GOAL or THIS MONTH'S GOAL
+    /// THIS WEEK'S GOAL or THIS MONTH'S GOAL. Shown as is: pass text already localized for the reader.
     public var goalLabel: String
-    /// done / total levels
+    /// done / total levels. Shown as is: pass text already localized for the reader.
     public var goalCount: String
-    /// The count before the day's last group, shown until reveal fills the bar
+    /// The count before the day's last group, shown until reveal fills the bar. Shown as is: pass text already localized for the reader.
     public var previousGoalCount: String
     /// The goal's fill, done / total, 0 to 1
     public var progress: Double
     /// The card's width: the footer's width less 32 (iOS insets the card 16 each side). The band shows its whole 14pt columns and the goal bar spans it less the 24pt padding
     public var cardWidth: Double
-    /// PLAY AHEAD, UNLOCK NOW when paywalled, JUMP TO <BLOCK> on a block card, BACK TO <BLOCK> in look back
+    /// PLAY AHEAD, UNLOCK NOW when paywalled, JUMP TO <BLOCK> on a block card, BACK TO <BLOCK> in look back. Shown as is: pass text already localized for the reader.
     public var action: String
     /// The section's tint on a secondary button's label and arrow (iOS SubjectCategory.tintColor, by hue): each passes 3:1 for the bold label on surfaces.card in Light and Dark. selection when the section has none
     public var tint: Tint
     /// primary: PLAY AHEAD; secondary: UNLOCK NOW or JUMP TO on the card face in the tint; waiting: flat and disabled
     public var buttonRole: ButtonRole
-    /// The block card's level count under its title
+    /// The block card's level count under its title. Shown as is: pass text already localized for the reader.
     public var meta: String
     /// true: the green pill with a check (TODAY DONE); false: the gray UP NEXT pill
     public var pillDone: Bool

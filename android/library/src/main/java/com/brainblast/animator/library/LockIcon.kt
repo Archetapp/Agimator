@@ -54,9 +54,11 @@ object LockIcon {
         val tint: Tint = Tint.Neutral,
         /** The lock's size s, in points (iOS AnimatedLockIcon size; 24 in answer options) */
         val size: Double = 30.0,
+        /** What screen readers say for the lock. Shown as is: pass text already localized for the reader. */
+        val accessibilityLabel: String = "Locked",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("open" to PropValue.Bool(open), "tint" to PropValue.Text(tint.id), "size" to PropValue.Number(size))
+        fun values(): Map<String, PropValue> = mapOf("open" to PropValue.Bool(open), "tint" to PropValue.Text(tint.id), "size" to PropValue.Number(size), "accessibilityLabel" to PropValue.Text(accessibilityLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

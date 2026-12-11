@@ -52,12 +52,13 @@ object TutorComposer {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** The draft */
+        /** The draft. Shown as is: pass text already localized for the reader. */
         val text: String = "",
         /** Something is typed or heard: hides the placeholder */
         val hasText: Boolean = false,
+        /** Shown as is: pass text already localized for the reader. */
         val placeholder: String = "Ask a question",
-        /** The placeholder while listening. iOS also shows Getting ready… and Allow the microphone to talk to Tutor while dictation starts */
+        /** The placeholder while listening. iOS also shows Getting ready… and Allow the microphone to talk to Tutor while dictation starts. Shown as is: pass text already localized for the reader. */
         val listeningPlaceholder: String = "Listening…",
         /** idle: at rest. focused: the keyboard is up (blue rim). listening: dictation is on (red rim, waveform, the text can't be edited). inert: the Ask a question field on the Explanation page, the idle look as a button that opens the chat */
         val mode: Mode = Mode.Idle,

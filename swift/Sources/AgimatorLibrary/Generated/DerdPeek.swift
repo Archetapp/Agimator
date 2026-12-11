@@ -57,7 +57,7 @@ public enum DerdPeek {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
-    /// What Derd says
+    /// What Derd says. Shown as is: pass text already localized for the reader.
     public var message: String
     /// Derd's art (iOS DerdOverlay.CharacterImage)
     public var pose: Pose

@@ -14,6 +14,7 @@ import {
   componentTransition,
   layoutComponent,
   loadDocument,
+  localizationWarnings,
   mirrorComponentLooks,
   resolveProps,
   sampleComponentTransition,
@@ -218,4 +219,37 @@ test("an extruded rect is a solid seen from 30° above, which tilts", () => {
   assert.ok(!solidGeometry(343, 48, [14, 14, 14, 14], 0.5, 0.5, 6, 6, 0, Math.PI).facing, "turned half way round it shows its back");
   const spun = solidGeometry(343, 48, [14, 14, 14, 14], 0.5, 0.5, 6, 6, 0, 2 * Math.PI);
   spun.face.forEach((value, index) => near(value, rest.face[index]!, `a full turn is rest, face[${index}]`));
+});
+
+test("no app component or animation bakes in display text (spec §2.1)", () => {
+  const warnings: string[] = [];
+  for (const folder of ["components", "animations"]) {
+    for (const name of readdirSync(join(ROOT, folder)).filter((file) => file.endsWith(".bba.json") || file.endsWith(".agim"))) {
+      const json = JSON.parse(readFileSync(join(ROOT, folder, name), "utf8")) as { component?: unknown };
+      for (const warning of localizationWarnings(json.component)) warnings.push(`${folder}/${name} ${warning.path}: ${warning.message}`);
+    }
+  }
+  assert.deepEqual(warnings, [], "move each string to a text prop (run `npm run bba -- validate`)");
+});
+
+test("the localization lint flags letters in any script, and not digits, symbols or opted-out parts", () => {
+  const component = {
+    props: { title: { type: "text", default: "Go" } },
+    parts: {
+      a: { type: "text", text: "=title" },
+      b: { type: "text", text: "+5" },
+      c: { type: "text", text: "0" },
+      d: { type: "text", text: "مرحبا" },
+      e: { type: "text", text: "A", localizable: false },
+      f: { type: "text", text: "Done" },
+    },
+    variants: { size: { big: { "f.text": "Finished", "c.text": "9", states: { idle: { "b.text": "×" } } } } },
+    accessibility: { label: "Close" },
+  };
+  assert.deepEqual(localizationWarnings(component).map((warning) => warning.path), [
+    "component.parts.d.text",
+    "component.parts.f.text",
+    "component.variants.size.big.f.text",
+    "component.accessibility.label",
+  ]);
 });

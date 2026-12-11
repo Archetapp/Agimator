@@ -980,6 +980,81 @@
           "blendRadius": 0
         }
       }
+    },
+    {
+      "props": { "icon": "settings", "capsule": false },
+      "size": [320, 200],
+      "direction": "rtl",
+      "state": "idle",
+      "measured": [44, 44],
+      "frames": { "chip": [0, 0, 44, 44], "glyph": [13, 13, 18, 18], "iconSlot": [13, 13, 18, 18] },
+      "looks": {
+        "chip": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.968627, 0.968627, 0.968627, 0],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [22, 22, 22, 22],
+          "shadowColor": [0.294118, 0.294118, 0.294118, 0.121569],
+          "shadowOpacity": 0,
+          "shadowRadius": 6,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 3,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
+        },
+        "glyph": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.294118, 0.294118, 0.294118, 1],
+          "d": "M12.0 3.8 L14.068 1.604 L16.056 2.207 L16.556 5.182 L17.798 6.202 L20.814 6.111 L21.793 7.944 L20.042 10.4 L20.2 12.0 L22.396 14.068 L21.793 16.056 L18.818 16.556 L17.798 17.798 L17.889 20.814 L16.056 21.793 L13.6 20.042 L12.0 20.2 L9.932 22.396 L7.944 21.793 L7.444 18.818 L6.202 17.798 L3.186 17.889 L2.207 16.056 L3.958 13.6 L3.8 12.0 L1.604 9.932 L2.207 7.944 L5.182 7.444 L6.202 6.202 L6.111 3.186 L7.944 2.207 L10.4 3.958 Z M8.6 12 A3.4 3.4 0 1 0 15.4 12 A3.4 3.4 0 1 0 8.6 12 Z",
+          "viewBox": [0, 0, 24, 24],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
+        },
+        "iconSlot": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "blendRadius": 0
+        }
+      }
     }
   ],
   "transitions": [

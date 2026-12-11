@@ -1,4 +1,5 @@
 import type { Document, RawProp } from "../../web/src/index.js";
+import { propDocs } from "./codegen-prop-docs.js";
 import { docLines, identifier, typeName } from "./codegen-swift.js";
 
 function swiftLiteral(prop: RawProp, enumType: string): string {
@@ -56,6 +57,7 @@ export function swiftComponentSource(doc: Document, sourcePath: string, sourceTe
   const component = doc.component!;
   const type = typeName(doc.name);
   const props = Object.entries(component.props ?? {});
+  const docs = propDocs(component);
   const events = Object.keys(component.events ?? {});
   const timelines = Object.entries(component.timelines ?? {});
   return [
@@ -105,7 +107,7 @@ export function swiftComponentSource(doc: Document, sourcePath: string, sourceTe
       : []),
     "  /// Values the host passes. Unset ones use the file's defaults.",
     "  public struct Props: Sendable, Equatable {",
-    ...props.flatMap(([name, prop]) => [...docLines(prop.doc, "    "), `    public var ${identifier(name)}: ${swiftType(name, prop)}`]),
+    ...props.flatMap(([name, prop]) => [...docLines(docs.get(name), "    "), `    public var ${identifier(name)}: ${swiftType(name, prop)}`]),
     "",
     `    public init(${props.map(([name, prop]) => `${identifier(name)}: ${swiftType(name, prop)} = ${swiftLiteral(prop, typeName(name))}`).join(", ")}) {`,
     ...props.map(([name]) => `      self.${identifier(name)} = ${identifier(name)}`),

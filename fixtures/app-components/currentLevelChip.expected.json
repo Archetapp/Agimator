@@ -28,7 +28,7 @@
   "measure": { "perChar": 10, "lineHeight": 20 },
   "cases": [
     {
-      "props": { "direction": "up", "tint": "brand" },
+      "props": { "direction": "up", "tint": "brand", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -103,7 +103,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "brand" },
+      "props": { "direction": "up", "tint": "brand", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -179,7 +179,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "brand" },
+      "props": { "direction": "up", "tint": "brand", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -255,7 +255,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "selection" },
+      "props": { "direction": "up", "tint": "selection", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -330,7 +330,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "selection" },
+      "props": { "direction": "up", "tint": "selection", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -406,7 +406,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "selection" },
+      "props": { "direction": "up", "tint": "selection", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -482,7 +482,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "blue" },
+      "props": { "direction": "up", "tint": "blue", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -557,7 +557,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "blue" },
+      "props": { "direction": "up", "tint": "blue", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -633,7 +633,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "blue" },
+      "props": { "direction": "up", "tint": "blue", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -709,7 +709,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "green" },
+      "props": { "direction": "up", "tint": "green", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -784,7 +784,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "green" },
+      "props": { "direction": "up", "tint": "green", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -860,7 +860,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "green" },
+      "props": { "direction": "up", "tint": "green", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -936,7 +936,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "purple" },
+      "props": { "direction": "up", "tint": "purple", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -1011,7 +1011,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "purple" },
+      "props": { "direction": "up", "tint": "purple", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -1087,7 +1087,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "purple" },
+      "props": { "direction": "up", "tint": "purple", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -1163,7 +1163,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "orange" },
+      "props": { "direction": "up", "tint": "orange", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -1238,7 +1238,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "orange" },
+      "props": { "direction": "up", "tint": "orange", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -1314,7 +1314,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "orange" },
+      "props": { "direction": "up", "tint": "orange", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -1390,7 +1390,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "red" },
+      "props": { "direction": "up", "tint": "red", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -1465,7 +1465,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "red" },
+      "props": { "direction": "up", "tint": "red", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -1541,7 +1541,7 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "red" },
+      "props": { "direction": "up", "tint": "red", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -1617,7 +1617,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "brand" },
+      "props": { "direction": "down", "tint": "brand", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -1692,7 +1692,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "brand" },
+      "props": { "direction": "down", "tint": "brand", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -1768,7 +1768,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "brand" },
+      "props": { "direction": "down", "tint": "brand", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -1844,7 +1844,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "selection" },
+      "props": { "direction": "down", "tint": "selection", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -1919,7 +1919,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "selection" },
+      "props": { "direction": "down", "tint": "selection", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -1995,7 +1995,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "selection" },
+      "props": { "direction": "down", "tint": "selection", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -2071,7 +2071,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "blue" },
+      "props": { "direction": "down", "tint": "blue", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -2146,7 +2146,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "blue" },
+      "props": { "direction": "down", "tint": "blue", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -2222,7 +2222,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "blue" },
+      "props": { "direction": "down", "tint": "blue", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -2298,7 +2298,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "green" },
+      "props": { "direction": "down", "tint": "green", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -2373,7 +2373,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "green" },
+      "props": { "direction": "down", "tint": "green", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -2449,7 +2449,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "green" },
+      "props": { "direction": "down", "tint": "green", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -2525,7 +2525,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "purple" },
+      "props": { "direction": "down", "tint": "purple", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -2600,7 +2600,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "purple" },
+      "props": { "direction": "down", "tint": "purple", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -2676,7 +2676,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "purple" },
+      "props": { "direction": "down", "tint": "purple", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -2752,7 +2752,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "orange" },
+      "props": { "direction": "down", "tint": "orange", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -2827,7 +2827,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "orange" },
+      "props": { "direction": "down", "tint": "orange", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -2903,7 +2903,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "orange" },
+      "props": { "direction": "down", "tint": "orange", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -2979,7 +2979,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "red" },
+      "props": { "direction": "down", "tint": "red", "accessibilityLabel": "Text" },
       "size": [320, 200],
       "state": "idle",
       "measured": [56, 60],
@@ -3054,7 +3054,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "red" },
+      "props": { "direction": "down", "tint": "red", "accessibilityLabel": "Text" },
       "inputs": { "pressed": true },
       "size": [320, 200],
       "state": "pressed",
@@ -3130,7 +3130,7 @@
       }
     },
     {
-      "props": { "direction": "down", "tint": "red" },
+      "props": { "direction": "down", "tint": "red", "accessibilityLabel": "Text" },
       "inputs": { "hovered": true },
       "size": [320, 200],
       "state": "hovered",
@@ -3206,8 +3206,84 @@
       }
     },
     {
-      "props": { "direction": "up", "tint": "brand" },
+      "props": { "direction": "up", "tint": "brand", "accessibilityLabel": "Text" },
       "size": [100, 200],
+      "state": "idle",
+      "measured": [56, 60],
+      "frames": { "chip": [0, 0, 56, 60], "face": [0, 0, 56, 56], "arrow": [17, 17, 22, 22] },
+      "looks": {
+        "chip": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "blendRadius": 0
+        },
+        "face": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [1, 1, 1, 1],
+          "stroke": [0.898039, 0.898039, 0.898039, 1],
+          "strokeWidth": 1.5,
+          "cornerRadius": [18, 18, 18, 18],
+          "shadowColor": [0.294118, 0.294118, 0.294118, 0.121569],
+          "shadowOpacity": 1,
+          "shadowRadius": 7,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 5,
+          "extrude": 4,
+          "extrudeFill": [0.898039, 0.898039, 0.898039, 1],
+          "extrudeRest": 4,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0,
+          "strokeAlign": "center"
+        },
+        "arrow": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.133333, 0.772549, 0.368627, 1],
+          "d": "M13.8 20.0 L13.8 4.6 A1.8 1.8 0 0 0 10.2 4.6 L10.2 20.0 A1.8 1.8 0 0 0 13.8 20.0 Z M6.473 12.473 L13.273 5.673 A1.8 1.8 0 0 0 10.727 3.127 L3.927 9.927 A1.8 1.8 0 0 0 6.473 12.473 Z M10.727 5.673 L17.527 12.473 A1.8 1.8 0 0 0 20.073 9.927 L13.273 3.127 A1.8 1.8 0 0 0 10.727 5.673 Z",
+          "viewBox": [0, 0, 24, 24],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
+        }
+      }
+    },
+    {
+      "props": { "direction": "up", "tint": "brand", "accessibilityLabel": "Text" },
+      "size": [320, 200],
+      "direction": "rtl",
       "state": "idle",
       "measured": [56, 60],
       "frames": { "chip": [0, 0, 56, 60], "face": [0, 0, 56, 56], "arrow": [17, 17, 22, 22] },
@@ -3283,7 +3359,7 @@
   ],
   "transitions": [
     {
-      "props": { "direction": "up", "tint": "brand" },
+      "props": { "direction": "up", "tint": "brand", "accessibilityLabel": "Text" },
       "from": {},
       "to": { "pressed": true },
       "states": ["idle", "pressed"],
@@ -3305,7 +3381,7 @@
       ]
     },
     {
-      "props": { "direction": "up", "tint": "brand" },
+      "props": { "direction": "up", "tint": "brand", "accessibilityLabel": "Text" },
       "from": { "pressed": true },
       "to": {},
       "states": ["pressed", "idle"],
@@ -3330,7 +3406,7 @@
       ]
     },
     {
-      "props": { "direction": "up", "tint": "brand" },
+      "props": { "direction": "up", "tint": "brand", "accessibilityLabel": "Text" },
       "from": {},
       "to": { "hovered": true },
       "states": ["idle", "hovered"],
@@ -3342,7 +3418,7 @@
       ]
     },
     {
-      "props": { "direction": "up", "tint": "brand" },
+      "props": { "direction": "up", "tint": "brand", "accessibilityLabel": "Text" },
       "from": { "hovered": true },
       "to": {},
       "states": ["hovered", "idle"],
@@ -3356,7 +3432,7 @@
   ],
   "timelines": [
     {
-      "props": { "direction": "up", "tint": "brand" },
+      "props": { "direction": "up", "tint": "brand", "accessibilityLabel": "Text" },
       "timeline": "show",
       "size": [56, 60],
       "duration": 12,
@@ -3374,7 +3450,7 @@
       "cues": []
     },
     {
-      "props": { "direction": "up", "tint": "brand" },
+      "props": { "direction": "up", "tint": "brand", "accessibilityLabel": "Text" },
       "timeline": "hide",
       "size": [56, 60],
       "duration": 12,

@@ -29,7 +29,16 @@
         "type": "text",
         "default": "We'll remind you on December 8. Your free trial ends December 10.",
         "doc": "What VoiceOver reads"
-      }
+      },
+      "notificationCenterLabel": {
+        "type": "text",
+        "default": "Notification Center",
+        "doc": "The lock screen's Notification Center heading"
+      },
+      "nowLabel": { "type": "text", "default": "now", "doc": "When the notification arrived" },
+      "fullAccessLabel": { "type": "text", "default": "Full access", "doc": "The first step: full access from today" },
+      "remindLabel": { "type": "text", "default": "We remind you", "doc": "The second step: the reminder" },
+      "endsLabel": { "type": "text", "default": "Trial ends", "doc": "The last step: the trial ends" }
     },
     "parts": {
       "phoneWindow": {
@@ -218,7 +227,7 @@
                   },
                   "ncLabel": {
                     "type": "text",
-                    "text": "Notification Center",
+                    "text": "=notificationCenterLabel",
                     "style": "token:type.body",
                     "color": "token:shared.text.overlay",
                     "alignX": "start",
@@ -461,7 +470,7 @@
           },
           "noteNow": {
             "type": "text",
-            "text": "now",
+            "text": "=nowLabel",
             "style": "token:type.toastSubtitle",
             "color": "token:shared.text.secondary",
             "alignX": "end",
@@ -551,7 +560,7 @@
           },
           "fullLabel": {
             "type": "text",
-            "text": "Full access",
+            "text": "=fullAccessLabel",
             "style": "token:type.title",
             "color": "token:shared.text.primary",
             "alignX": "start",
@@ -611,7 +620,7 @@
           },
           "remindLabel": {
             "type": "text",
-            "text": "We remind you",
+            "text": "=remindLabel",
             "style": "token:type.title",
             "color": "token:shared.text.primary",
             "alignX": "start",
@@ -671,7 +680,7 @@
           },
           "endsLabel": {
             "type": "text",
-            "text": "Trial ends",
+            "text": "=endsLabel",
             "style": "token:type.title",
             "color": "token:shared.text.primary",
             "alignX": "start",

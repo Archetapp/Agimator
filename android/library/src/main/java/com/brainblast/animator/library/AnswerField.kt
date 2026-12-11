@@ -57,9 +57,11 @@ object AnswerField {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val text: String = "",
         /** Something is typed: hides the placeholder */
         val hasText: Boolean = false,
+        /** Shown as is: pass text already localized for the reader. */
         val placeholder: String = "Answer",
         /** typing: focused with text in it */
         val status: Status = Status.Idle,
@@ -73,14 +75,17 @@ object AnswerField {
         val heat: Double = 0.0,
         /** The heatmap in the correct color (the answer was right) */
         val heatCorrect: Boolean = false,
+        /** Shown as is: pass text already localized for the reader. */
         val heatLabel: String = "42%",
         /** Shows the heatmap and its label (even at 0%) */
         val showsHeat: Boolean = false,
         /** The look before grading, which the submit timelines start from: the selected (typing) look, or false for the plain card (a right answer revealed on an option nobody picked) */
         val preSelected: Boolean = true,
+        /** Shown under the field when the answer is invalid. Shown as is: pass text already localized for the reader. */
+        val invalidLabel: String = "Invalid",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("text" to PropValue.Text(text), "hasText" to PropValue.Bool(hasText), "placeholder" to PropValue.Text(placeholder), "status" to PropValue.Text(status.id), "invalid" to PropValue.Bool(invalid), "active" to PropValue.Bool(active), "locked" to PropValue.Bool(locked), "heat" to PropValue.Number(heat), "heatCorrect" to PropValue.Bool(heatCorrect), "heatLabel" to PropValue.Text(heatLabel), "showsHeat" to PropValue.Bool(showsHeat), "preSelected" to PropValue.Bool(preSelected))
+        fun values(): Map<String, PropValue> = mapOf("text" to PropValue.Text(text), "hasText" to PropValue.Bool(hasText), "placeholder" to PropValue.Text(placeholder), "status" to PropValue.Text(status.id), "invalid" to PropValue.Bool(invalid), "active" to PropValue.Bool(active), "locked" to PropValue.Bool(locked), "heat" to PropValue.Number(heat), "heatCorrect" to PropValue.Bool(heatCorrect), "heatLabel" to PropValue.Text(heatLabel), "showsHeat" to PropValue.Bool(showsHeat), "preSelected" to PropValue.Bool(preSelected), "invalidLabel" to PropValue.Text(invalidLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

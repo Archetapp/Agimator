@@ -46,18 +46,21 @@ object QuestionTimer {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val time: String = "0:42",
         /** The time is hidden: the stopwatch shows instead */
         val hidden: Boolean = false,
         /** Shows the Tap to hide bubble */
         val hint: Boolean = false,
-        /** TOP 10% ⚡⚡, TOP 25% ⚡ or SLOW 🐢; empty for none */
+        /** TOP 10% ⚡⚡, TOP 25% ⚡ or SLOW 🐢; empty for none. Shown as is: pass text already localized for the reader. */
         val callout: String = "",
         /** The callout is SLOW: secondary text color */
         val slow: Boolean = false,
+        /** The hint bubble's text, shown while hint is on. Shown as is: pass text already localized for the reader. */
+        val hintLabel: String = "Tap to hide",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("time" to PropValue.Text(time), "hidden" to PropValue.Bool(hidden), "hint" to PropValue.Bool(hint), "callout" to PropValue.Text(callout), "slow" to PropValue.Bool(slow))
+        fun values(): Map<String, PropValue> = mapOf("time" to PropValue.Text(time), "hidden" to PropValue.Bool(hidden), "hint" to PropValue.Bool(hint), "callout" to PropValue.Text(callout), "slow" to PropValue.Bool(slow), "hintLabel" to PropValue.Text(hintLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

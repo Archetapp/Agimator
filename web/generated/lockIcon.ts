@@ -17,6 +17,8 @@ export interface LockIconProps {
   tint?: LockIconTint;
   /** The lock's size s, in points (iOS AnimatedLockIcon size; 24 in answer options) */
   size?: number;
+  /** What screen readers say for the lock. Shown as is: pass text already localized for the reader. */
+  accessibilityLabel?: string;
 }
 
 let loaded: Document | undefined;

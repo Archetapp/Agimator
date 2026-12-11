@@ -60,9 +60,11 @@ object TierLogo {
         val muted: Boolean = false,
         /** SAT pillar tier displayed by the logo. */
         val tier: Tier = Tier.Foundations,
+        /** What screen readers say for the logo. Shown as is: pass text already localized for the reader. */
+        val accessibilityLabel: String = "Tier logo",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("muted" to PropValue.Bool(muted), "tier" to PropValue.Text(tier.id))
+        fun values(): Map<String, PropValue> = mapOf("muted" to PropValue.Bool(muted), "tier" to PropValue.Text(tier.id), "accessibilityLabel" to PropValue.Text(accessibilityLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

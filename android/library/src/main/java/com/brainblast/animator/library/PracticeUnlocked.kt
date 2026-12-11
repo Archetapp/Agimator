@@ -41,11 +41,41 @@ object PracticeUnlocked {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** What VoiceOver reads */
+        /** What VoiceOver reads. Shown as is: pass text already localized for the reader. */
         val accessibilityLabel: String = "Practice setup: pick a subject, topics, difficulty and how many questions",
+        /** The segment for every subject. Shown as is: pass text already localized for the reader. */
+        val allLabel: String = "All",
+        /** The Math subject's name. Shown as is: pass text already localized for the reader. */
+        val mathLabel: String = "Math",
+        /** The Reading subject's name. Shown as is: pass text already localized for the reader. */
+        val readingLabel: String = "Reading",
+        /** The Writing subject's name. Shown as is: pass text already localized for the reader. */
+        val writingLabel: String = "Writing",
+        /** The topics heading. Shown as is: pass text already localized for the reader. */
+        val topicsLabel: String = "TOPICS",
+        /** The Algebra topic. Shown as is: pass text already localized for the reader. */
+        val algebraLabel: String = "Algebra",
+        /** The Advanced Math topic. Shown as is: pass text already localized for the reader. */
+        val advancedMathLabel: String = "Advanced Math",
+        /** The Geometry & Trig topic. Shown as is: pass text already localized for the reader. */
+        val geometryLabel: String = "Geometry & Trig",
+        /** The Data Analysis topic. Shown as is: pass text already localized for the reader. */
+        val dataAnalysisLabel: String = "Data Analysis",
+        /** The difficulty heading. Shown as is: pass text already localized for the reader. */
+        val difficultyLabel: String = "DIFFICULTY",
+        /** The easy difficulty. Shown as is: pass text already localized for the reader. */
+        val easyLabel: String = "Easy",
+        /** The medium difficulty. Shown as is: pass text already localized for the reader. */
+        val mediumLabel: String = "Medium",
+        /** The hard difficulty. Shown as is: pass text already localized for the reader. */
+        val hardLabel: String = "Hard",
+        /** The question count heading. Shown as is: pass text already localized for the reader. */
+        val questionsLabel: String = "QUESTIONS",
+        /** The line under the card. Shown as is: pass text already localized for the reader. */
+        val footer: String = "Any mix, anytime, in Practice",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("accessibilityLabel" to PropValue.Text(accessibilityLabel))
+        fun values(): Map<String, PropValue> = mapOf("accessibilityLabel" to PropValue.Text(accessibilityLabel), "allLabel" to PropValue.Text(allLabel), "mathLabel" to PropValue.Text(mathLabel), "readingLabel" to PropValue.Text(readingLabel), "writingLabel" to PropValue.Text(writingLabel), "topicsLabel" to PropValue.Text(topicsLabel), "algebraLabel" to PropValue.Text(algebraLabel), "advancedMathLabel" to PropValue.Text(advancedMathLabel), "geometryLabel" to PropValue.Text(geometryLabel), "dataAnalysisLabel" to PropValue.Text(dataAnalysisLabel), "difficultyLabel" to PropValue.Text(difficultyLabel), "easyLabel" to PropValue.Text(easyLabel), "mediumLabel" to PropValue.Text(mediumLabel), "hardLabel" to PropValue.Text(hardLabel), "questionsLabel" to PropValue.Text(questionsLabel), "footer" to PropValue.Text(footer))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

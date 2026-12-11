@@ -33,16 +33,61 @@ public enum PracticeUnlocked {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
-    /// What VoiceOver reads
+    /// What VoiceOver reads. Shown as is: pass text already localized for the reader.
     public var accessibilityLabel: String
+    /// The segment for every subject. Shown as is: pass text already localized for the reader.
+    public var allLabel: String
+    /// The Math subject's name. Shown as is: pass text already localized for the reader.
+    public var mathLabel: String
+    /// The Reading subject's name. Shown as is: pass text already localized for the reader.
+    public var readingLabel: String
+    /// The Writing subject's name. Shown as is: pass text already localized for the reader.
+    public var writingLabel: String
+    /// The topics heading. Shown as is: pass text already localized for the reader.
+    public var topicsLabel: String
+    /// The Algebra topic. Shown as is: pass text already localized for the reader.
+    public var algebraLabel: String
+    /// The Advanced Math topic. Shown as is: pass text already localized for the reader.
+    public var advancedMathLabel: String
+    /// The Geometry & Trig topic. Shown as is: pass text already localized for the reader.
+    public var geometryLabel: String
+    /// The Data Analysis topic. Shown as is: pass text already localized for the reader.
+    public var dataAnalysisLabel: String
+    /// The difficulty heading. Shown as is: pass text already localized for the reader.
+    public var difficultyLabel: String
+    /// The easy difficulty. Shown as is: pass text already localized for the reader.
+    public var easyLabel: String
+    /// The medium difficulty. Shown as is: pass text already localized for the reader.
+    public var mediumLabel: String
+    /// The hard difficulty. Shown as is: pass text already localized for the reader.
+    public var hardLabel: String
+    /// The question count heading. Shown as is: pass text already localized for the reader.
+    public var questionsLabel: String
+    /// The line under the card. Shown as is: pass text already localized for the reader.
+    public var footer: String
 
-    public init(accessibilityLabel: String = "Practice setup: pick a subject, topics, difficulty and how many questions") {
+    public init(accessibilityLabel: String = "Practice setup: pick a subject, topics, difficulty and how many questions", allLabel: String = "All", mathLabel: String = "Math", readingLabel: String = "Reading", writingLabel: String = "Writing", topicsLabel: String = "TOPICS", algebraLabel: String = "Algebra", advancedMathLabel: String = "Advanced Math", geometryLabel: String = "Geometry & Trig", dataAnalysisLabel: String = "Data Analysis", difficultyLabel: String = "DIFFICULTY", easyLabel: String = "Easy", mediumLabel: String = "Medium", hardLabel: String = "Hard", questionsLabel: String = "QUESTIONS", footer: String = "Any mix, anytime, in Practice") {
       self.accessibilityLabel = accessibilityLabel
+      self.allLabel = allLabel
+      self.mathLabel = mathLabel
+      self.readingLabel = readingLabel
+      self.writingLabel = writingLabel
+      self.topicsLabel = topicsLabel
+      self.algebraLabel = algebraLabel
+      self.advancedMathLabel = advancedMathLabel
+      self.geometryLabel = geometryLabel
+      self.dataAnalysisLabel = dataAnalysisLabel
+      self.difficultyLabel = difficultyLabel
+      self.easyLabel = easyLabel
+      self.mediumLabel = mediumLabel
+      self.hardLabel = hardLabel
+      self.questionsLabel = questionsLabel
+      self.footer = footer
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["accessibilityLabel": .text(accessibilityLabel)]
+      ["accessibilityLabel": .text(accessibilityLabel), "allLabel": .text(allLabel), "mathLabel": .text(mathLabel), "readingLabel": .text(readingLabel), "writingLabel": .text(writingLabel), "topicsLabel": .text(topicsLabel), "algebraLabel": .text(algebraLabel), "advancedMathLabel": .text(advancedMathLabel), "geometryLabel": .text(geometryLabel), "dataAnalysisLabel": .text(dataAnalysisLabel), "difficultyLabel": .text(difficultyLabel), "easyLabel": .text(easyLabel), "mediumLabel": .text(mediumLabel), "hardLabel": .text(hardLabel), "questionsLabel": .text(questionsLabel), "footer": .text(footer)]
     }
   }
 

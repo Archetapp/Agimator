@@ -1,4 +1,5 @@
 import type { Document, RawProp } from "../../web/src/index.js";
+import { propDocs } from "./codegen-prop-docs.js";
 import { KOTLIN_PACKAGE, double, entryName, identifier, kdoc, nameEnum } from "./codegen-kotlin.js";
 import { typeName } from "./codegen-swift.js";
 
@@ -55,6 +56,7 @@ export function kotlinComponentSource(doc: Document, sourcePath: string, sourceT
   const component = doc.component!;
   const type = typeName(doc.name);
   const props = Object.entries(component.props ?? {});
+  const docs = propDocs(component);
   const timelines = Object.entries(component.timelines ?? {});
   return [
     `package ${KOTLIN_PACKAGE}`,
@@ -92,7 +94,7 @@ export function kotlinComponentSource(doc: Document, sourcePath: string, sourceT
       ? ["    class Props {"]
       : [
           "    data class Props(",
-          ...props.flatMap(([name, prop]) => [...kdoc(prop.doc, "        "), `        val ${identifier(name)}: ${kotlinType(name, prop)} = ${kotlinDefault(name, prop)},`]),
+          ...props.flatMap(([name, prop]) => [...kdoc(docs.get(name), "        "), `        val ${identifier(name)}: ${kotlinType(name, prop)} = ${kotlinDefault(name, prop)},`]),
           "    ) {",
         ]),
     "        /** The props by name, as the runtime takes them. */",

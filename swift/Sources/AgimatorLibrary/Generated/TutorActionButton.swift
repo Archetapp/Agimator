@@ -36,7 +36,7 @@ public enum TutorActionButton {
   public struct Props: Sendable, Equatable {
     /// mic: nothing typed (also while a reply streams, since iOS can't send then). send: a draft to send. stop: listening, tap to stop and send
     public var mode: Mode
-    /// What VoiceOver reads: iOS says Talk to Tutor, Send, or Stop and send
+    /// What VoiceOver reads: iOS says Talk to Tutor, Send, or Stop and send. Shown as is: pass text already localized for the reader.
     public var label: String
 
     public init(mode: Mode = Mode.mic, label: String = "Talk to Tutor") {

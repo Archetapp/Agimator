@@ -66,9 +66,11 @@ object LevelProgressBar {
         val outcomes: List<Outcomes> = emptyList(),
         /** No questions: draws nothing */
         val empty: Boolean = false,
+        /** What screen readers say for the bar. Shown as is: pass text already localized for the reader. */
+        val accessibilityLabel: String = "Level progress",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("total" to PropValue.Number(total), "mode" to PropValue.Text(mode.id), "fraction" to PropValue.Number(fraction), "outcomes" to PropValue.ListValue(outcomes.map { it.id }), "empty" to PropValue.Bool(empty))
+        fun values(): Map<String, PropValue> = mapOf("total" to PropValue.Number(total), "mode" to PropValue.Text(mode.id), "fraction" to PropValue.Number(fraction), "outcomes" to PropValue.ListValue(outcomes.map { it.id }), "empty" to PropValue.Bool(empty), "accessibilityLabel" to PropValue.Text(accessibilityLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

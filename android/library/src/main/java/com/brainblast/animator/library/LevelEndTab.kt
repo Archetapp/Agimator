@@ -48,6 +48,7 @@ object LevelEndTab {
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
         val kind: Kind = Kind.Right,
+        /** Shown as is: pass text already localized for the reader. */
         val number: String = "3",
         val selected: Boolean = false,
         /** A wrong answer fixed on retry: the small badge */

@@ -58,6 +58,7 @@ object TabButton {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val label: String = "Home",
         val selected: Boolean = false,
         /** The host's own press (iOS UIButton.isHighlighted): shows the pressed state and the foil */

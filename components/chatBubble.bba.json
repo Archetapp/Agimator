@@ -87,6 +87,7 @@
             "translateX": 5,
             "translateY": 1,
             "viewBox": [-14, -16, 19, 17],
+            "mirrorInRTL": true,
             "d": "M0 -16 C0 -6 2 -1 5 0 C-2 1 -7 0 -14 -3 L-14 -16 Z",
             "fill": "token:chat.sentBubble",
             "doc": "iOS MessageBubbleView hook, in points from the bubble's bottom corner: reach 5, height 16, foot 14. Drawn over the bubble in the same fill, so the two read as one shape. iOS draws it only when the bubble is at least 16 tall, which the 10pt padding always gives"

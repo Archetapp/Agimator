@@ -9,12 +9,16 @@ export type FinishLineCardEvent = never;
 
 /** Values the host passes to `finishLineCard`. Unset ones use the file's defaults. */
 export interface FinishLineCardProps {
-  /** The dream school */
+  /** The dream school. Shown as is: pass text already localized for the reader. */
   school?: string;
-  /** The target score */
+  /** The target score. Shown as is: pass text already localized for the reader. */
   target?: string;
   hasSchool?: boolean;
   hasTarget?: boolean;
+  /** The caption over the target score. Shown as is: pass text already localized for the reader. */
+  targetLabel?: string;
+  /** What screen readers say for the card. Shown as is: pass text already localized for the reader. */
+  accessibilityLabel?: string;
 }
 
 let loaded: Document | undefined;

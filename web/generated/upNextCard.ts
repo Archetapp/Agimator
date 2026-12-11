@@ -20,31 +20,31 @@ export type UpNextCardEvent = "action";
 export interface UpNextCardProps {
   /** ribbon: the finish line while the day is open; card: TODAY DONE; header: the card over a PLAY AHEAD batch; block: a subject block's UP NEXT card (icon slot titleIcon, title, meta, JUMP TO); back: only the BACK TO button, a second instance under the card */
   look?: UpNextCardLook;
-  /** The finish line's label: TODAY'S GOAL, or BONUS GOAL under a batch */
+  /** The finish line's label: TODAY'S GOAL, or BONUS GOAL under a batch. Shown as is: pass text already localized for the reader. */
   goalTitle?: string;
-  /** TODAY DONE, or a batch's quip (SUPERB, EXTRA MILE, ON FIRE, UNSTOPPABLE, NEXT LEVEL, LEGENDARY) */
+  /** TODAY DONE, or a batch's quip (SUPERB, EXTRA MILE, ON FIRE, UNSTOPPABLE, NEXT LEVEL, LEGENDARY). Shown as is: pass text already localized for the reader. */
   pill?: string;
-  /** Levels done on the page, e.g. 4 levels done */
+  /** Levels done on the page, e.g. 4 levels done. Shown as is: pass text already localized for the reader. */
   title?: string;
-  /** The header's title over a batch, e.g. 4 levels */
+  /** The header's title over a batch, e.g. 4 levels. Shown as is: pass text already localized for the reader. */
   shortTitle?: string;
-  /** THIS WEEK'S GOAL or THIS MONTH'S GOAL */
+  /** THIS WEEK'S GOAL or THIS MONTH'S GOAL. Shown as is: pass text already localized for the reader. */
   goalLabel?: string;
-  /** done / total levels */
+  /** done / total levels. Shown as is: pass text already localized for the reader. */
   goalCount?: string;
-  /** The count before the day's last group, shown until reveal fills the bar */
+  /** The count before the day's last group, shown until reveal fills the bar. Shown as is: pass text already localized for the reader. */
   previousGoalCount?: string;
   /** The goal's fill, done / total, 0 to 1 */
   progress?: number;
   /** The card's width: the footer's width less 32 (iOS insets the card 16 each side). The band shows its whole 14pt columns and the goal bar spans it less the 24pt padding */
   cardWidth?: number;
-  /** PLAY AHEAD, UNLOCK NOW when paywalled, JUMP TO <BLOCK> on a block card, BACK TO <BLOCK> in look back */
+  /** PLAY AHEAD, UNLOCK NOW when paywalled, JUMP TO <BLOCK> on a block card, BACK TO <BLOCK> in look back. Shown as is: pass text already localized for the reader. */
   action?: string;
   /** The section's tint on a secondary button's label and arrow (iOS SubjectCategory.tintColor, by hue): each passes 3:1 for the bold label on surfaces.card in Light and Dark. selection when the section has none */
   tint?: UpNextCardTint;
   /** primary: PLAY AHEAD; secondary: UNLOCK NOW or JUMP TO on the card face in the tint; waiting: flat and disabled */
   buttonRole?: UpNextCardButtonRole;
-  /** The block card's level count under its title */
+  /** The block card's level count under its title. Shown as is: pass text already localized for the reader. */
   meta?: string;
   /** true: the green pill with a check (TODAY DONE); false: the gray UP NEXT pill */
   pillDone?: boolean;

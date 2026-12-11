@@ -37,16 +37,17 @@ public enum GetStartedCard {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var title: String
-    /// The next step, e.g. Next: Pick your subjects
+    /// The next step, e.g. Next: Pick your subjects. Shown as is: pass text already localized for the reader.
     public var next: String
     /// Hides the next-step line when every step is done
     public var hasNext: Bool
-    /// The trial button's title while the free trial step is open
+    /// The trial button's title while the free trial step is open. Shown as is: pass text already localized for the reader.
     public var trial: String
     /// Shows the compact FREE TRIAL button at the row's trailing end in place of the chevron
     public var hasTrial: Bool
-    /// The ring's count, e.g. 4/6
+    /// The ring's count, e.g. 4/6. Shown as is: pass text already localized for the reader.
     public var label: String
     public var done: Double
     public var total: Double

@@ -12,8 +12,11 @@ export type TrialBannerEvent = "tap" | "cta";
 
 /** Values the host passes to `trialBanner`. Unset ones use the file's defaults. */
 export interface TrialBannerProps {
+  /** Shown as is: pass text already localized for the reader. */
   title?: string;
+  /** Shown as is: pass text already localized for the reader. */
   subtitle?: string;
+  /** Shown as is: pass text already localized for the reader. */
   cta?: string;
   /** freeLevels: blue play badge, text call to action, card tap; daysLeft: orange clock and the day meter; ended: red lock; announcement: blue badge with the host's symbol (these three with a small button); levelsUsed: red lock over a full-width button; countdown: the SAT flip clock under the title over a full-width button */
   kind?: TrialBannerKind;

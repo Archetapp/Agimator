@@ -48,7 +48,9 @@ object StatCard {
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
         val kind: Kind = Kind.Accuracy,
+        /** Shown as is: pass text already localized for the reader. */
         val word: String = "PERFECT",
+        /** Shown as is: pass text already localized for the reader. */
         val value: String = "100%",
     ) {
         /** The props by name, as the runtime takes them. */

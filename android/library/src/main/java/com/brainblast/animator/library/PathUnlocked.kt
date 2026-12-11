@@ -41,13 +41,13 @@ object PathUnlocked {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** The level count on the current coin */
+        /** The level count on the current coin. Shown as is: pass text already localized for the reader. */
         val total: String = "664",
-        /** Math levels */
+        /** Math levels. Shown as is: pass text already localized for the reader. */
         val mathCount: String = "335",
-        /** Reading levels */
+        /** Reading levels. Shown as is: pass text already localized for the reader. */
         val readingCount: String = "202",
-        /** Writing levels */
+        /** Writing levels. Shown as is: pass text already localized for the reader. */
         val writingCount: String = "127",
         /** Math bar length, a share of the longest subject */
         val mathShare: Double = 1.0,
@@ -55,7 +55,7 @@ object PathUnlocked {
         val readingShare: Double = 0.603,
         /** Writing bar length (127 / 335) */
         val writingShare: Double = 0.379,
-        /** Questions across the path */
+        /** Questions across the path. Shown as is: pass text already localized for the reader. */
         val questions: String = "2,816",
         /** The count's hundreds digit (the odometer rests on it) */
         val hundreds: Double = 6.0,
@@ -63,11 +63,21 @@ object PathUnlocked {
         val tens: Double = 6.0,
         /** The count's ones digit */
         val ones: Double = 4.0,
-        /** What VoiceOver reads */
+        /** What VoiceOver reads. Shown as is: pass text already localized for the reader. */
         val accessibilityLabel: String = "664 levels unlocked: Math 335, Reading 202, Writing 127",
+        /** Under the big number. Shown as is: pass text already localized for the reader. */
+        val caption: String = "levels, all yours",
+        /** The Math subject's name. Shown as is: pass text already localized for the reader. */
+        val mathLabel: String = "Math",
+        /** The Reading subject's name. Shown as is: pass text already localized for the reader. */
+        val readingLabel: String = "Reading",
+        /** The Writing subject's name. Shown as is: pass text already localized for the reader. */
+        val writingLabel: String = "Writing",
+        /** After the question count. Shown as is: pass text already localized for the reader. */
+        val questionsLabel: String = "questions",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("total" to PropValue.Text(total), "mathCount" to PropValue.Text(mathCount), "readingCount" to PropValue.Text(readingCount), "writingCount" to PropValue.Text(writingCount), "mathShare" to PropValue.Number(mathShare), "readingShare" to PropValue.Number(readingShare), "writingShare" to PropValue.Number(writingShare), "questions" to PropValue.Text(questions), "hundreds" to PropValue.Number(hundreds), "tens" to PropValue.Number(tens), "ones" to PropValue.Number(ones), "accessibilityLabel" to PropValue.Text(accessibilityLabel))
+        fun values(): Map<String, PropValue> = mapOf("total" to PropValue.Text(total), "mathCount" to PropValue.Text(mathCount), "readingCount" to PropValue.Text(readingCount), "writingCount" to PropValue.Text(writingCount), "mathShare" to PropValue.Number(mathShare), "readingShare" to PropValue.Number(readingShare), "writingShare" to PropValue.Number(writingShare), "questions" to PropValue.Text(questions), "hundreds" to PropValue.Number(hundreds), "tens" to PropValue.Number(tens), "ones" to PropValue.Number(ones), "accessibilityLabel" to PropValue.Text(accessibilityLabel), "caption" to PropValue.Text(caption), "mathLabel" to PropValue.Text(mathLabel), "readingLabel" to PropValue.Text(readingLabel), "writingLabel" to PropValue.Text(writingLabel), "questionsLabel" to PropValue.Text(questionsLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

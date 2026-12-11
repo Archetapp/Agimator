@@ -9,9 +9,11 @@ export type CountdownTileEvent = never;
 
 /** Values the host passes to `countdownTile`. Unset ones use the file's defaults. */
 export interface CountdownTileProps {
+  /** Shown as is: pass text already localized for the reader. */
   value?: string;
+  /** Shown as is: pass text already localized for the reader. */
   caption?: string;
-  /** The value before this flip */
+  /** The value before this flip. Shown as is: pass text already localized for the reader. */
   previous?: string;
   /** Scale of the number: a three-digit day count shrinks to fit the 40pt tile (iOS adjustsFontSizeToFitWidth, minimumScaleFactor 0.7 inside a 2pt inset). The host measures it. */
   digitScale?: number;

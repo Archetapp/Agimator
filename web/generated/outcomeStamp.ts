@@ -9,6 +9,7 @@ export type OutcomeStampEvent = never;
 
 /** Values the host passes to `outcomeStamp`. Unset ones use the file's defaults. */
 export interface OutcomeStampProps {
+  /** Shown as is: pass text already localized for the reader. */
   text?: string;
 }
 

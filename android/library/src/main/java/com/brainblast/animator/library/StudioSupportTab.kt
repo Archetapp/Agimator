@@ -46,7 +46,7 @@ object StudioSupportTab {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** Compact label shown below the icon */
+        /** Compact label shown below the icon. Shown as is: pass text already localized for the reader. */
         val label: String = "Support",
         /** Whether Support is currently highlighted */
         val selected: Boolean = false,

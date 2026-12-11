@@ -9,20 +9,30 @@ export type TrialReminderEvent = never;
 
 /** Values the host passes to `trialReminder`. Unset ones use the file's defaults. */
 export interface TrialReminderProps {
-  /** The reminder day on the lock screen */
+  /** The reminder day on the lock screen. Shown as is: pass text already localized for the reader. */
   lockDate?: string;
-  /** The push title (renewal-reminder) */
+  /** The push title (renewal-reminder). Shown as is: pass text already localized for the reader. */
   pushTitle?: string;
-  /** The push body (renewal-reminder) */
+  /** The push body (renewal-reminder). Shown as is: pass text already localized for the reader. */
   pushMessage?: string;
-  /** When full access starts */
+  /** When full access starts. Shown as is: pass text already localized for the reader. */
   todayLabel?: string;
-  /** The reminder day they picked */
+  /** The reminder day they picked. Shown as is: pass text already localized for the reader. */
   remindDay?: string;
-  /** When the trial ends */
+  /** When the trial ends. Shown as is: pass text already localized for the reader. */
   endDay?: string;
-  /** What VoiceOver reads */
+  /** What VoiceOver reads. Shown as is: pass text already localized for the reader. */
   accessibilityLabel?: string;
+  /** The lock screen's Notification Center heading. Shown as is: pass text already localized for the reader. */
+  notificationCenterLabel?: string;
+  /** When the notification arrived. Shown as is: pass text already localized for the reader. */
+  nowLabel?: string;
+  /** The first step: full access from today. Shown as is: pass text already localized for the reader. */
+  fullAccessLabel?: string;
+  /** The second step: the reminder. Shown as is: pass text already localized for the reader. */
+  remindLabel?: string;
+  /** The last step: the trial ends. Shown as is: pass text already localized for the reader. */
+  endsLabel?: string;
 }
 
 let loaded: Document | undefined;

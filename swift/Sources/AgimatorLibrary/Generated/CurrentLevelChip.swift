@@ -57,15 +57,18 @@ public enum CurrentLevelChip {
     public var direction: Direction
     /// The arrow's color: the current section's tint family (iOS HomeLevels.SectionTint, by hue, as upNextCard and sectionBanner take it), each 3:1 or more on surfaces.card in Light and Dark; selection when the section's tint can't be read; brand when there is no section (brand.primary)
     public var tint: Tint
+    /// What screen readers say for the chip. Shown as is: pass text already localized for the reader.
+    public var accessibilityLabel: String
 
-    public init(direction: Direction = Direction.up, tint: Tint = Tint.brand) {
+    public init(direction: Direction = Direction.up, tint: Tint = Tint.brand, accessibilityLabel: String = "Current level") {
       self.direction = direction
       self.tint = tint
+      self.accessibilityLabel = accessibilityLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["direction": .text(direction.rawValue), "tint": .text(tint.rawValue)]
+      ["direction": .text(direction.rawValue), "tint": .text(tint.rawValue), "accessibilityLabel": .text(accessibilityLabel)]
     }
   }
 

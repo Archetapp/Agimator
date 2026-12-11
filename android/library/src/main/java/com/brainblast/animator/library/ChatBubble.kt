@@ -54,7 +54,7 @@ object ChatBubble {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** The message */
+        /** The message. Shown as is: pass text already localized for the reader. */
         val text: String = "Explain it more simply",
         /** sent: the student's message (chat.sentBubble, right). received: Tutor's text (gray, left) */
         val role: Role = Role.Sent,

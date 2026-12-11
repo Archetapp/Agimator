@@ -24,7 +24,12 @@
         "default": [],
         "doc": "Per-segment outcome (1-based): empty, right, or wrong"
       },
-      "empty": { "type": "bool", "default": false, "doc": "No questions: draws nothing" }
+      "empty": { "type": "bool", "default": false, "doc": "No questions: draws nothing" },
+      "accessibilityLabel": {
+        "type": "text",
+        "default": "Level progress",
+        "doc": "What screen readers say for the bar"
+      }
     },
     "width": "fill",
     "height": 44,
@@ -124,7 +129,7 @@
     },
     "states": { "idle": {} },
     "machine": [{ "state": "idle" }],
-    "accessibility": { "role": "image", "label": "Level progress" },
+    "accessibility": { "role": "image", "label": "=accessibilityLabel" },
     "timelines": {
       "advance": {
         "with": { "mode": "continuous", "fraction": 0.6 },

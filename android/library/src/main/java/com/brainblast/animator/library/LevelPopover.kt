@@ -90,13 +90,19 @@ object LevelPopover {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val title: String = "Level 3",
+        /** Shown as is: pass text already localized for the reader. */
         val subtitle: String = "Practice Level · 5 questions",
+        /** Shown as is: pass text already localized for the reader. */
         val action: String = "START",
+        /** Shown as is: pass text already localized for the reader. */
         val retry: String = "RETRY",
+        /** Shown as is: pass text already localized for the reader. */
         val legendary: String = "LEGENDARY",
-        /** The debug button's title: COMPLETE or UNDO */
+        /** The debug button's title: COMPLETE or UNDO. Shown as is: pass text already localized for the reader. */
         val devTitle: String = "COMPLETE",
+        /** Shown as is: pass text already localized for the reader. */
         val skip: String = "SKIP",
         /** The arrow tip from the card's leading edge, already kept 29pt (corner plus half the arrow) inside each side by the host */
         val arrowX: Double = 60.0,

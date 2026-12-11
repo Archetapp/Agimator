@@ -16,6 +16,11 @@
         "type": "bool",
         "default": false,
         "doc": "The swipe-up arrow over the unlit flame; hidden unless the host shows it"
+      },
+      "accessibilityLabel": {
+        "type": "text",
+        "default": "Streak flame",
+        "doc": "What screen readers say for the flame"
       }
     },
     "width": 380,
@@ -1248,7 +1253,7 @@
       }
     },
     "machine": [{ "state": "idle" }],
-    "accessibility": { "role": "image", "label": "Streak flame" },
+    "accessibility": { "role": "image", "label": "=accessibilityLabel" },
     "timelines": {
       "fizzle": {
         "doc": "The swipe let go short of the threshold (state idle, charge and lift back at 0): the charge drains, the flame and glow relax and the arrow springs back down, on a spring (0.3, 0.7), with the fizzle haptic (iOS withAnimation on dragOffset). Play breathe after it.",

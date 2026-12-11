@@ -58,7 +58,9 @@ object Toast {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val message: String = "Saved to your plan",
+        /** Shown as is: pass text already localized for the reader. */
         val subtitle: String = "",
         val hasSubtitle: Boolean = false,
         val kind: Kind = Kind.Success,

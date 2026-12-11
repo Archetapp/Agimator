@@ -52,15 +52,18 @@ public enum AgimatorLogo {
     public var size: Double
     /// Studio blue-to-violet gradient badge or dark monochrome ink badge
     public var variant: Variant
+    /// What screen readers say for the logo. Shown as is: pass text already localized for the reader.
+    public var accessibilityLabel: String
 
-    public init(size: Double = 64.0, variant: Variant = Variant.gradient) {
+    public init(size: Double = 64.0, variant: Variant = Variant.gradient, accessibilityLabel: String = "Agimator") {
       self.size = size
       self.variant = variant
+      self.accessibilityLabel = accessibilityLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["size": .number(size), "variant": .text(variant.rawValue)]
+      ["size": .number(size), "variant": .text(variant.rawValue), "accessibilityLabel": .text(accessibilityLabel)]
     }
   }
 

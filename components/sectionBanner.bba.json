@@ -133,6 +133,7 @@
                   "sizerEyebrow": {
                     "type": "text",
                     "text": "A",
+                    "localizable": false,
                     "style": "token:type.bannerEyebrow",
                     "color": "token:shared.text.overlay",
                     "maxLines": 1
@@ -140,6 +141,7 @@
                   "sizerTitle": {
                     "type": "text",
                     "text": "A",
+                    "localizable": false,
                     "style": "token:type.bannerTitle",
                     "color": "token:shared.text.overlay",
                     "maxLines": 1

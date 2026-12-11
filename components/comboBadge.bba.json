@@ -11,7 +11,8 @@
         "type": "bool",
         "default": false,
         "doc": "Counts of 5 or more: a mini confetti puff behind the text when it shows"
-      }
+      },
+      "label": { "type": "text", "default": "Combo", "doc": "The word before the count" }
     },
     "width": "hug",
     "height": "hug",
@@ -273,7 +274,7 @@
             "children": {
               "word": {
                 "type": "text",
-                "text": "Combo",
+                "text": "=label",
                 "style": "token:type.combo",
                 "color": "token:shared.status.feedback.success"
               },

@@ -31,9 +31,11 @@ public enum RaceCallout {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var correct: String
     /// Shows the FAST line
     public var fast: Bool
+    /// Shown as is: pass text already localized for the reader.
     public var fastText: String
 
     public init(correct: String = "+3 CORRECT", fast: Bool = true, fastText: String = "FAST 🔥") {

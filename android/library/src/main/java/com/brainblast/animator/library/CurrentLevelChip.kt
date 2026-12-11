@@ -64,9 +64,11 @@ object CurrentLevelChip {
         val direction: Direction = Direction.Up,
         /** The arrow's color: the current section's tint family (iOS HomeLevels.SectionTint, by hue, as upNextCard and sectionBanner take it), each 3:1 or more on surfaces.card in Light and Dark; selection when the section's tint can't be read; brand when there is no section (brand.primary) */
         val tint: Tint = Tint.Brand,
+        /** What screen readers say for the chip. Shown as is: pass text already localized for the reader. */
+        val accessibilityLabel: String = "Current level",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("direction" to PropValue.Text(direction.id), "tint" to PropValue.Text(tint.id))
+        fun values(): Map<String, PropValue> = mapOf("direction" to PropValue.Text(direction.id), "tint" to PropValue.Text(tint.id), "accessibilityLabel" to PropValue.Text(accessibilityLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

@@ -9,7 +9,7 @@ export type StudioKeysTabEvent = "tap";
 
 /** Values the host passes to `studioKeysTab`. Unset ones use the file's defaults. */
 export interface StudioKeysTabProps {
-  /** Compact label shown below the icon */
+  /** Compact label shown below the icon. Shown as is: pass text already localized for the reader. */
   label?: string;
   /** Whether the Keyboard Shortcuts modal is currently open */
   selected?: boolean;

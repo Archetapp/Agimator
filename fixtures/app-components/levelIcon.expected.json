@@ -5249,6 +5249,114 @@
           "trimOffset": 0
         }
       }
+    },
+    {
+      "props": { "icon": "prestige1", "tone": "primary" },
+      "size": [320, 200],
+      "direction": "rtl",
+      "state": "idle",
+      "measured": [32, 32],
+      "frames": {
+        "glyph": [0, 0, 32, 32],
+        "fills": [0, 0, 32, 32],
+        "softFills": [0, 0, 32, 32],
+        "strokes": [0, 0, 32, 32],
+        "thinStrokes": [0, 0, 32, 32]
+      },
+      "looks": {
+        "glyph": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "blendRadius": 0
+        },
+        "fills": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.294118, 0.294118, 0.294118, 1],
+          "d": "M 20.5 76 L 79.5 76 Q 84 76 84 80.5 L 84 80.5 Q 84 85 79.5 85 L 20.5 85 Q 16 85 16 80.5 L 16 80.5 Q 16 76 20.5 76 Z M 45.5 14 A 4.5 4.5 0 1 0 54.5 14 A 4.5 4.5 0 1 0 45.5 14 Z M 10 26 A 4 4 0 1 0 18 26 A 4 4 0 1 0 10 26 Z M 82 26 A 4 4 0 1 0 90 26 A 4 4 0 1 0 82 26 Z",
+          "viewBox": [0, 0, 100, 100],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
+        },
+        "softFills": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.294118, 0.294118, 0.294118, 0.24],
+          "d": "M 16 70 L 14 34 L 35 50 L 50 22 L 65 50 L 86 34 L 84 70 Z",
+          "viewBox": [0, 0, 100, 100],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
+        },
+        "strokes": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0, 0, 0, 0],
+          "d": "M 16 70 L 14 34 L 35 50 L 50 22 L 65 50 L 86 34 L 84 70 Z",
+          "viewBox": [0, 0, 100, 100],
+          "stroke": [0.294118, 0.294118, 0.294118, 1],
+          "strokeWidth": 2.6,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
+        },
+        "thinStrokes": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 0,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0, 0, 0, 0],
+          "d": "M 0 0 L 1 1",
+          "viewBox": [0, 0, 100, 100],
+          "stroke": [0.294118, 0.294118, 0.294118, 1],
+          "strokeWidth": 1.85,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
+        }
+      }
     }
   ]
 }

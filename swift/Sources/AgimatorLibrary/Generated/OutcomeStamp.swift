@@ -31,6 +31,7 @@ public enum OutcomeStamp {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var text: String
 
     public init(text: String = "LEVEL PASSED") {

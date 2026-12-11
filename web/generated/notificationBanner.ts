@@ -15,13 +15,17 @@ export type NotificationBannerEvent = "tap" | "accept" | "decline";
 
 /** Values the host passes to `notificationBanner`. Unset ones use the file's defaults. */
 export interface NotificationBannerProps {
+  /** Shown as is: pass text already localized for the reader. */
   title?: string;
+  /** Shown as is: pass text already localized for the reader. */
   message?: string;
   /** invite shows the avatar and the Decline and Accept buttons */
   style?: NotificationBannerStyle;
   /** The simple banner's glyph; slot leaves iconSlot empty for the host's own glyph */
   icon?: NotificationBannerIcon;
+  /** Shown as is: pass text already localized for the reader. */
   acceptTitle?: string;
+  /** Shown as is: pass text already localized for the reader. */
   declineTitle?: string;
 }
 

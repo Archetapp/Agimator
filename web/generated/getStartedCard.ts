@@ -9,16 +9,17 @@ export type GetStartedCardEvent = "tap" | "trial";
 
 /** Values the host passes to `getStartedCard`. Unset ones use the file's defaults. */
 export interface GetStartedCardProps {
+  /** Shown as is: pass text already localized for the reader. */
   title?: string;
-  /** The next step, e.g. Next: Pick your subjects */
+  /** The next step, e.g. Next: Pick your subjects. Shown as is: pass text already localized for the reader. */
   next?: string;
   /** Hides the next-step line when every step is done */
   hasNext?: boolean;
-  /** The trial button's title while the free trial step is open */
+  /** The trial button's title while the free trial step is open. Shown as is: pass text already localized for the reader. */
   trial?: string;
   /** Shows the compact FREE TRIAL button at the row's trailing end in place of the chevron */
   hasTrial?: boolean;
-  /** The ring's count, e.g. 4/6 */
+  /** The ring's count, e.g. 4/6. Shown as is: pass text already localized for the reader. */
   label?: string;
   done?: number;
   total?: number;

@@ -31,23 +31,29 @@ public enum FinishLineCard {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
-    /// The dream school
+    /// The dream school. Shown as is: pass text already localized for the reader.
     public var school: String
-    /// The target score
+    /// The target score. Shown as is: pass text already localized for the reader.
     public var target: String
     public var hasSchool: Bool
     public var hasTarget: Bool
+    /// The caption over the target score. Shown as is: pass text already localized for the reader.
+    public var targetLabel: String
+    /// What screen readers say for the card. Shown as is: pass text already localized for the reader.
+    public var accessibilityLabel: String
 
-    public init(school: String = "Stanford University", target: String = "1500", hasSchool: Bool = true, hasTarget: Bool = true) {
+    public init(school: String = "Stanford University", target: String = "1500", hasSchool: Bool = true, hasTarget: Bool = true, targetLabel: String = "TARGET", accessibilityLabel: String = "Finish line") {
       self.school = school
       self.target = target
       self.hasSchool = hasSchool
       self.hasTarget = hasTarget
+      self.targetLabel = targetLabel
+      self.accessibilityLabel = accessibilityLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["school": .text(school), "target": .text(target), "hasSchool": .bool(hasSchool), "hasTarget": .bool(hasTarget)]
+      ["school": .text(school), "target": .text(target), "hasSchool": .bool(hasSchool), "hasTarget": .bool(hasTarget), "targetLabel": .text(targetLabel), "accessibilityLabel": .text(accessibilityLabel)]
     }
   }
 

@@ -9,7 +9,7 @@ export type StudioSupportTabEvent = "tap";
 
 /** Values the host passes to `studioSupportTab`. Unset ones use the file's defaults. */
 export interface StudioSupportTabProps {
-  /** Compact label shown below the icon */
+  /** Compact label shown below the icon. Shown as is: pass text already localized for the reader. */
   label?: string;
   /** Whether Support is currently highlighted */
   selected?: boolean;

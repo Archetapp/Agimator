@@ -12,7 +12,10 @@
         "type": "text",
         "default": "13 more to hit your daily goal!",
         "doc": "The next-step line (iOS LevelProgress+NextStep)"
-      }
+      },
+      "title": { "type": "text", "default": "TODAY'S GOAL", "doc": "The heading over the bank" },
+      "unit": { "type": "text", "default": "QUESTIONS", "doc": "What the goal counts, after the number" },
+      "accessibilityLabel": { "type": "text", "default": "Today's goal", "doc": "What screen readers say for the bank" }
     },
     "parts": {
       "screen": {
@@ -22,7 +25,7 @@
         "children": {
           "title": {
             "type": "text",
-            "text": "TODAY'S GOAL",
+            "text": "=title",
             "style": "token:type.goalScreenTitle",
             "color": "token:shared.text.primary",
             "alignY": "start",
@@ -260,7 +263,7 @@
                   },
                   "unitText": {
                     "type": "text",
-                    "text": "QUESTIONS",
+                    "text": "=unit",
                     "style": "token:type.goalUnit",
                     "color": "token:shared.text.tertiary"
                   }
@@ -779,7 +782,7 @@
     },
     "states": { "idle": {} },
     "machine": [{ "state": "idle" }],
-    "accessibility": { "role": "image", "label": "Today's goal" },
+    "accessibility": { "role": "image", "label": "=accessibilityLabel" },
     "timelines": {
       "bank": {
         "doc": "The run's 5 coins bank into the ring (iOS BankCoinFlight and LevelProgressViewController+Bank), last tab first, 0.06s apart: each rises 16pt over 0.16s, flies a cubic to the gate 46pt outside the ring at -10 degrees, orbits counter-clockwise spiralling in for 70 degrees, rolls 100 degrees on the track and is absorbed (0.072s) with a ripple at the tip, tumbling 3 turns, wobbling and shrinking to the stroke as it goes, with its trail behind it until it reaches the track. Paths are timed by length (len / 1100, 0.75 to 1.6s, landings at least 0.1s apart, Hermite in distance). Landings at 1.75s, 1.85s, 1.95s, 2.05s, 2.15s. Each landing steps the ring's critically damped arc (omega 2 pi / 0.34) one coin on and ticks the count; then +5 pops over the count, the glow pulses (0.9s) and the banner rises (0.15s later, spring 0.8). Baked for a 5-coin run from 0 to 5 of 18.",

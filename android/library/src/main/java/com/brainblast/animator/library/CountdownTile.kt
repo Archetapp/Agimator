@@ -39,9 +39,11 @@ object CountdownTile {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val value: String = "07",
+        /** Shown as is: pass text already localized for the reader. */
         val caption: String = "DAYS",
-        /** The value before this flip */
+        /** The value before this flip. Shown as is: pass text already localized for the reader. */
         val previous: String = "08",
         /** Scale of the number: a three-digit day count shrinks to fit the 40pt tile (iOS adjustsFontSizeToFitWidth, minimumScaleFactor 0.7 inside a 2pt inset). The host measures it. */
         val digitScale: Double = 1.0,

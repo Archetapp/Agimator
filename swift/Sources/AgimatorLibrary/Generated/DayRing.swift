@@ -37,7 +37,9 @@ public enum DayRing {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var day: String
+    /// Shown as is: pass text already localized for the reader.
     public var date: String
     public var when: When
     /// The day's questions done over its goal, 0 to 1
