@@ -93,6 +93,8 @@ New material fields (`web/src/material.ts` `MATERIAL_FIELDS`, all three runtime 
 4. **Fins:** silhouette-edge quads. Web and Android build them per frame from an edge list; iOS adds them to its lifted geometry.
 5. **Adaptive shell count:** 16 by default, up to 32 for close-ups, picked from projected pile length in pixels. All runtimes use the same formula.
 
+> **Update (look pass, after A+B shipped):** fins were removed. On solid shapes they drew a hard ring at the skin's edge and spiky quads, so a fur sphere looked abrupt next to the soft blob. The outline now comes from a fuller undercoat at grazing angles plus real, camera-facing **outline strands** (`furStrands`). The same pass added a **groom** baked from the starting pose (`furComb` combs downhill; `furSeam` fades fur where another piece cuts in), `furCurl`, strand heights weighted short with soft tips, dithered shell heights, and key-light self-shadowing. See `spec/scene3d.md` §4.1 Fur.
+
 ### Phase C: per-vertex field (touch, parting, deforming meshes)
 
 - A per-vertex 2-D tangent-space displacement + velocity, CPU-simulated (a sphere or blob has 2–4k vertices, cheap), uploaded as a vertex attribute each frame.

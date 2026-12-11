@@ -1,9 +1,10 @@
 // Builds every runtime's Scene3D shaders from the one canonical source in spec/shaders (spec/scene3d.md §4.1):
 //   - scene3d-shading.glsl: the shading model, written in a portable GLSL subset (checked by lintPortableGlsl);
-//   - scene3d-fur.glsl: fur motion (where bent fur shells and fins sit), in the same subset;
+//   - scene3d-fur.glsl: fur motion (where bent fur shells and outline strands sit), in the same subset;
 //   - scene3d.vert.glsl / scene3d.frag.glsl: the GLSL ES 3.00 entry points for web (WebGL2) and Android (GLES 3);
 //   - scene3d.scn-fragment.metal: the SceneKit fragment-modifier entry point for iOS/macOS;
-//   - scene3d.scn-geometry.metal: the SceneKit geometry-modifier entry point that bends iOS/macOS fur shells and fins.
+//   - scene3d.scn-geometry.metal: the SceneKit geometry-modifier entry point that bends iOS/macOS fur shells and
+//     outline strands.
 // A library is inlined at its `//@include <file>` line (as-is for GL, translated by glslToMsl for Metal): the shading
 // library into the fragment entry points, the fur library into the vertex entry point.
 // Run `npm run shaders` after editing spec/shaders; web/test/scene3d-render-parity.test.ts fails when a generated
@@ -46,23 +47,24 @@ export interface ShaderSources {
 
 /**
  * Final shader texts: GLSL ES 3.00 vertex and fragment shaders, the SceneKit Metal fragment modifier, and the SceneKit
- * fur geometry modifier in its shell and fin variants.
+ * fur geometry modifier in its shell and outline strand variants.
  */
 export interface BuiltShaders {
   vert: string;
   frag: string;
   sceneKitFragment: string;
   sceneKitFurShell: string;
-  sceneKitFurFin: string;
+  sceneKitFurStrand: string;
 }
 
 /**
- * The line of scene3d.scn-geometry.metal the fin variant replaces: fins read aFin from texture coordinate channels 1
- * and 2, which shells don't have (SceneKit refuses a modifier that reads a channel its geometry lacks). The fin
- * variant is also #pragma transparent, so SceneKit blends the fins by their shader's alpha in one pass.
+ * The line of scene3d.scn-geometry.metal the outline strand variant replaces: strands read aStrand from texture
+ * coordinate channels 3 and 4, which shells don't have (SceneKit refuses a modifier that reads a channel its geometry
+ * lacks). The strand variant is also #pragma transparent, so SceneKit blends the strands by their shader's alpha in
+ * one pass.
  */
-const FIN_DATA_SHELL = "float4 bbaFinData = float4(0.0);";
-const FIN_DATA_FIN = "float4 bbaFinData = float4(_geometry.texcoords[1], _geometry.texcoords[2]);";
+const STRAND_DATA_SHELL = "float4 bbaStrandData = float4(0.0, 0.0, 0.0, 1.0);";
+const STRAND_DATA_STRAND = "float4 bbaStrandData = float4(_geometry.texcoords[3], _geometry.texcoords[4]);";
 
 export function readShaderSources(root: string): ShaderSources {
   const read = (p: string) => readFileSync(join(root, p), "utf8").trimEnd();
@@ -157,7 +159,7 @@ export function buildShaders(src: ShaderSources): BuiltShaders {
   };
 }
 
-function sceneKitFur(src: ShaderSources): Pick<BuiltShaders, "sceneKitFurShell" | "sceneKitFurFin"> {
+function sceneKitFur(src: ShaderSources): Pick<BuiltShaders, "sceneKitFurShell" | "sceneKitFurStrand"> {
   const shell = inline(
     src.sceneKitGeometry,
     glslToMsl(src.furLibrary, "scene3d-fur.glsl"),
@@ -165,14 +167,16 @@ function sceneKitFur(src: ShaderSources): Pick<BuiltShaders, "sceneKitFurShell" 
     FUR_INCLUDE,
     SHADER_SOURCES.furLibrary,
   );
-  if (shell.split(FIN_DATA_SHELL).length !== 2) {
-    throw new Error(`${SHADER_SOURCES.sceneKitGeometry} must contain exactly one "${FIN_DATA_SHELL}" line`);
+  if (shell.split(STRAND_DATA_SHELL).length !== 2) {
+    throw new Error(`${SHADER_SOURCES.sceneKitGeometry} must contain exactly one "${STRAND_DATA_SHELL}" line`);
   }
   if (shell.split("\n#pragma arguments\n").length !== 2) {
     throw new Error(`${SHADER_SOURCES.sceneKitGeometry} must contain exactly one "#pragma arguments" line`);
   }
-  const fin = shell.replace(FIN_DATA_SHELL, FIN_DATA_FIN).replace("\n#pragma arguments\n", "\n#pragma transparent\n#pragma arguments\n");
-  return { sceneKitFurShell: shell, sceneKitFurFin: fin };
+  const strand = shell
+    .replace(STRAND_DATA_SHELL, STRAND_DATA_STRAND)
+    .replace("\n#pragma arguments\n", "\n#pragma transparent\n#pragma arguments\n");
+  return { sceneKitFurShell: shell, sceneKitFurStrand: strand };
 }
 
 export function renderTsShaders(built: BuiltShaders): string {
@@ -211,7 +215,7 @@ internal object Scene3DShaders {
 }
 
 export function renderSwiftShaders(built: BuiltShaders): string {
-  for (const s of [built.sceneKitFragment, built.sceneKitFurShell, built.sceneKitFurFin]) {
+  for (const s of [built.sceneKitFragment, built.sceneKitFurShell, built.sceneKitFurStrand]) {
     if (s.includes('"""#')) throw new Error('Metal source must not contain """# for Swift embedding');
   }
   return `// ${BANNER}
@@ -225,15 +229,16 @@ ${built.sceneKitFragment}
 """#
 
   /// spec/shaders/scene3d.scn-geometry.metal with the fur library (spec/shaders/scene3d-fur.glsl) translated to
-  /// Metal: set on every fur shell geometry, it lifts the surface along its bent strands.
+  /// Metal: set on every fur shell geometry, it lifts the surface along its bent, groomed strands.
   static let furShellGeometryModifier = #"""
 ${built.sceneKitFurShell}
 """#
 
-  /// The same modifier for fur fins: it reads each fin vertex's edge direction and height from texture coordinate
-  /// channels 1 and 2, and is #pragma transparent, so SceneKit blends the fins by their shader's alpha.
-  static let furFinGeometryModifier = #"""
-${built.sceneKitFurFin}
+  /// The same modifier for outline strands: it reads each strand vertex's side, height, seed and length scale from
+  /// texture coordinate channels 3 and 4, and is #pragma transparent, so SceneKit blends the strands by their shader's
+  /// alpha.
+  static let furStrandGeometryModifier = #"""
+${built.sceneKitFurStrand}
 """#
 }
 `;
@@ -259,10 +264,11 @@ ${decl}
 ${furDecl}
 vertex float4 bbaFurCheck(uint vid [[vertex_id]], constant float4* args [[buffer(0)]]) {
   BbaFurMotion m; m.bend = args[0].xyz; m.swirl = args[1].xyz; m.gust = args[2].xyz; m.phase = args[2].w;
-  m.flow = args[1].w; m.flowRotation = args[0].w;
+  m.flow = args[1].w; m.flowRotation = args[0].w; m.comb = args[6].w;
   float3 p = args[3].xyz; float3 n = normalize(args[4].xyz);
-  float3 d = bbaFurBendAt(m, p, n, args[5].xyz);
-  return float4(bbaFurStrandPoint(p, n, d, args[3].w, args[4].w) + bbaFurStrandDirection(n, d, args[3].w), float(vid));
+  float3 d = bbaFurBendAt(m, p, n, args[5].xyz, args[6].xyz);
+  return float4(bbaFurStrandPoint(p, n, d, args[3].w, args[4].w) + bbaFurStrandDirection(n, d, args[3].w)
+    + bbaFurCurl(n, args[5].xyz, args[5].w, args[3].w, args[6].w), float(vid));
 }
 fragment float4 bbaCheck(texture2d<float> backdrop [[texture(0)]], float4 pos [[position]]) {
   BbaMaterial m; m.base = float4(1.0); m.emissive = float3(0.0); m.roughness = 0.5; m.metalness = 0.0; m.opacity = 1.0;
@@ -275,7 +281,9 @@ fragment float4 bbaCheck(texture2d<float> backdrop [[texture(0)]], float4 pos [[
   l.dir2 = l.dir0; l.col2 = l.col0; l.dir3 = l.dir0; l.col3 = l.col0; l.envMode = 0.0;
   BbaBackdrop b; b.viewProj = float4x4(1.0); b.screenUv = pos.xy; b.invResolution = float2(0.001); b.clipFlipY = -1.0; b.available = 1.0;
   BbaShaded o = bbaShade(m, s, l, b, backdrop);
-  return float4(bbaLinearToSrgb(bbaToneMap(o.color, 1.0)) + float3(bbaDither8(pos.xy)), o.alpha);
+  BbaFurSample f = bbaFurStrand(s.worldPos, s.N, 0.5, 160.0, 0.4, 0.25, 0.5, 1.0);
+  o.color = o.color * f.brightness * bbaFurSelfShadow(s.N, l, 0.5) + bbaFurHighlight(m, s.T, s.N, s.V, l, f.brightness);
+  return float4(bbaLinearToSrgb(bbaToneMap(o.color, 1.0)) + float3(bbaDither8(pos.xy)), o.alpha * f.coverage * bbaFurOutlineFade(0.3));
 }
 `,
     );

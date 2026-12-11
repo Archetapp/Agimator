@@ -8,7 +8,8 @@ import org.junit.Test
 import kotlin.math.abs
 
 /**
- * Fur motion (spec/scene3d.md §4.1, Fur motion): [Scene3DFurDynamics], [buildScene3DFurFins] and
+ * Fur motion (spec/scene3d.md §4.1, Fur motion): [Scene3DFurDynamics], the groom ([scene3dNodeWorldMatrices],
+ * [scene3dFurColliders], [buildScene3DFurGroom]), outline strands ([buildScene3DFurStrands], [scene3dFurHash]) and
  * [scene3dFurShellCount] must reproduce the web reference in `fixtures/scene3d/furMotion.expected.json`
  * (web/test/scene3d-fur.test.ts writes it).
  */
@@ -65,18 +66,66 @@ class Scene3DFurTest {
         }
         println("Scene3DFurTest: ${cases.size} cases, $frameCount frames, max |Δ| = $maxErr")
 
-        val fins = fx["fins"]!!.obj!!
-        fun floats(key: String) = nums(fins[key]).map { it.toFloat() }.toFloatArray()
-        val built = buildScene3DFurFins(
-            floats("positions"), floats("normals"), floats("uvs"), floats("tangents"),
-            nums(fins["indices"]).map { it.toInt() }.toIntArray(),
+        // Groom (spec/scene3d.md §4.1, Fur groom) and outline strands (§4.1, Fur strands) of the reference scene.
+        val gx = fx["groom"]!!.obj!!
+        val (loaded, issues) = DocumentChecker.check(gx["document"]!!)
+        assertEquals(emptyList<Issue>(), issues)
+        val scene = Scene3DEvaluator.prepare(loaded!!)
+        val pose = Scene3DEvaluator.evaluateState(scene, scene.initialState)
+        val worlds = scene3dNodeWorldMatrices(scene, pose)
+        val colliders = scene3dFurColliders(scene.nodes, worlds)
+        val nodeName = gx["node"]!!.str!!
+        // The body is a sphere, meshed as the web fixture does (evaluateScene3DNodeMeshes): the evaluator's sphere,
+        // poles on z, lon segments × max(6, round(lon · 0.67)) rings.
+        val body = scene.nodeMap[nodeName]!!
+        assertEquals(Scene3DNodeType.Sphere, body.type)
+        val lon = maxOf(8, body.segments)
+        val mesh = Scene3DEvaluator.evaluateWaveSphereMesh(
+            body.radius, body.radius, Scene3DWave(lobes = 0.0, amplitude = 0.0), lon, maxOf(6, Math.round(lon * 0.67).toInt()),
         )
-        val wantFins = fins["expected"]!!.obj!!
-        assertEquals(nums(wantFins["indices"]).map { it.toInt() }, built.indices.toList())
-        for ((key, got) in listOf("positions" to built.positions, "normals" to built.normals, "fin" to built.fin)) {
-            val w = nums(wantFins[key])
-            assertEquals("fins.$key length", w.size, got.size)
-            for (k in w.indices) assertTrue("fins.$key[$k]: ${got[k]} vs ${w[k]}", abs(got[k] - w[k]) <= 1e-6)
+        val groom = buildScene3DFurGroom(mesh.positions, mesh.normals, worlds[nodeName]!!, colliders, nodeName, gx["seam"]!!.num!!, gx["comb"]!!.num!!)
+        val strands = buildScene3DFurStrands(
+            mesh.positions, mesh.normals, mesh.uvs, DoubleArray(0), mesh.indices, gx["strandDensity"]!!.num!!, groom,
+        )
+        val want = gx["expected"]!!.obj!!
+        var groomErr = 0.0
+        fun near(got: List<Double>, w: List<Double>, what: String) {
+            assertEquals("$what length", w.size, got.size)
+            for (k in w.indices) {
+                val err = abs(got[k] - w[k])
+                groomErr = maxOf(groomErr, err)
+                assertTrue("$what[$k]: ${got[k]} vs ${w[k]}", err <= 1e-4)
+            }
+        }
+        val wantColliders = want["colliders"]!!.arr!!.map { it.obj!! }
+        assertEquals(
+            wantColliders.map { it["node"]!!.str!! to it["kind"]!!.str!! },
+            colliders.map { it.node to it.kind.wire },
+        )
+        colliders.forEachIndexed { i, c ->
+            val w = wantColliders[i]
+            near(c.scale.toList(), nums(w["scale"]), "colliders[$i].scale")
+            near(c.size.toList(), nums(w["size"]), "colliders[$i].size")
+            near(c.inverse.toList(), nums(w["inverse"]), "colliders[$i].inverse")
+        }
+        near(groom.map { it.toDouble() }, nums(want["groom"]), "groom")
+        val ws = want["strands"]!!.obj!!
+        assertEquals("strands.count", ws["count"]!!.num!!.toInt(), strands.count)
+        assertEquals(nums(ws["indices"]).map { it.toInt() }, strands.indices.toList())
+        for ((key, got) in listOf(
+            "positions" to strands.positions, "normals" to strands.normals, "strand" to strands.strand, "groom" to strands.groom,
+        )) {
+            near(got.map { it.toDouble() }, nums(ws[key]), "strands.$key")
+        }
+        println("Scene3DFurTest: ${colliders.size} colliders, ${groom.size / 4} groom vertices, ${strands.count} strands, max |Δ| = $groomErr")
+
+        val hashes = fx["hashes"]!!.arr!!
+        assertTrue("fixture has hashes", hashes.isNotEmpty())
+        for (hj in hashes) {
+            val h = hj.obj!!
+            val a = h["a"]!!.num!!.toInt()
+            val b = h["b"]!!.num!!.toInt()
+            assertEquals("hash($a, $b)", h["value"]!!.num!!, scene3dFurHash(a, b), 0.0)
         }
 
         for (sj in fx["shellCounts"]!!.arr!!) {
@@ -122,7 +171,8 @@ class Scene3DFurTest {
             Json.parse(
                 doc(
                     """{"wind":{"direction":[0,0,1],"strength":0.4},"camera":{"fov":30,"position":[0,0,5],"lookAt":[0,0,0]},"lights":[],
-                    "materials":{"m":{"fur":0.05,"furStiffness":0.2,"furDamping":0.6,"furFlow":0.5,"furFlowRotation":1,"furClump":0.8},
+                    "materials":{"m":{"fur":0.05,"furStiffness":0.2,"furDamping":0.6,"furFlow":0.5,"furFlowRotation":1,"furClump":0.8,
+                    "furComb":0.7,"furSeam":2,"furCurl":0.9,"furStrands":0},
                     "d":{"fur":0.05}},
                     "nodes":[{"name":"ball","type":"sphere","radius":1,"materials":["m"]}]}""",
                 ),
@@ -133,8 +183,10 @@ class Scene3DFurTest {
         assertEquals(Scene3DWind(Vec3(0.0, 0.0, 1.0), 0.4, 0.5), scene.wind)
         val m = scene.materials["m"]!!
         assertEquals(listOf(0.2, 0.6, 0.5, 1.0, 0.8), listOf(m.furStiffness, m.furDamping, m.furFlow, m.furFlowRotation, m.furClump))
+        assertEquals(listOf(0.7, 2.0, 0.9, 0.0), listOf(m.furComb, m.furSeam, m.furCurl, m.furStrands))
         val d = scene.materials["d"]!!
         assertEquals(listOf(0.5, 0.35, 0.0, 0.0, 0.4), listOf(d.furStiffness, d.furDamping, d.furFlow, d.furFlowRotation, d.furClump))
+        assertEquals(listOf(0.0, 1.0, 0.25, 0.5), listOf(d.furComb, d.furSeam, d.furCurl, d.furStrands))
 
         val (_, bad) = DocumentChecker.check(Json.parse(doc("""{"wind":{"strength":-1,"gust":2,"direction":[1,0],"speed":1},"nodes":[]}""")))
         for (path in listOf("scene3d.wind.strength", "scene3d.wind.gust", "scene3d.wind.direction", "scene3d.wind.speed")) {

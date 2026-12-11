@@ -2,8 +2,8 @@
 import Foundation
 import XCTest
 
-/// Fur motion parity (spec/scene3d.md §4.1, Fur motion): `BBAScene3DFurDynamics`, `BBAScene3DFur.buildFins` and
-/// `BBAScene3DFur.shellCount` replay `fixtures/scene3d/furMotion.expected.json`, generated from the web reference
+/// Fur parity (spec/scene3d.md §4.1, Fur motion, Fur groom, Fur strands): `BBAScene3DFurDynamics`,
+/// `BBAScene3DFur.colliders`, `buildGroom`, `buildStrands`, `hash` and `shellCount` replay `fixtures/scene3d/furMotion.expected.json`, generated from the web reference
 /// (web/test/scene3d-fur.test.ts; Android checks the same file).
 final class Scene3DFurTests: XCTestCase {
   static let root = URL(fileURLWithPath: #filePath)
@@ -60,19 +60,68 @@ final class Scene3DFurTests: XCTestCase {
     print("[furMotion] \(checked) frames, max |Δ| \(maxError)")
   }
 
-  func testFurFinsAndShellCountsMatchSharedFixture() throws {
+  /// The groom (colliders and per-vertex comb and length) and outline strands of the fixture's furry body, in the
+  /// scene's starting pose, as web `groomCase` builds them; and `hash` and `shellCount` samples.
+  func testFurGroomStrandsAndShellCountsMatchSharedFixture() throws {
     let fx = try fixture()
-    let fins = try XCTUnwrap(fx["fins"] as? [String: Any])
-    let built = BBAScene3DFur.buildFins(
-      positions: Self.doubles(fins["positions"]), normals: Self.doubles(fins["normals"]), uvs: Self.doubles(fins["uvs"]),
-      tangents: Self.doubles(fins["tangents"]), indices: Self.doubles(fins["indices"]).map { Int($0) })
-    let want = try XCTUnwrap(fins["expected"] as? [String: Any])
-    XCTAssertEqual(built.indices.map(Double.init), Self.doubles(want["indices"]))
-    for (key, got) in [("positions", built.positions), ("normals", built.normals), ("fin", built.fin)] {
-      let ref = Self.doubles(want[key])
-      XCTAssertEqual(got.count, ref.count, key)
-      for (a, b) in zip(got, ref) { XCTAssertEqual(Double(a), b, accuracy: 1e-6, key) }
+    let groomFx = try XCTUnwrap(fx["groom"] as? [String: Any])
+    let docObject = try XCTUnwrap(groomFx["document"])
+    let json = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: docObject), encoding: .utf8))
+    let nodeName = try XCTUnwrap(groomFx["node"] as? String)
+    let seam = try XCTUnwrap((groomFx["seam"] as? NSNumber)?.doubleValue)
+    let strandDensity = try XCTUnwrap((groomFx["strandDensity"] as? NSNumber)?.doubleValue)
+    let comb = try XCTUnwrap((groomFx["comb"] as? NSNumber)?.doubleValue)
+    let want = try XCTUnwrap(groomFx["expected"] as? [String: Any])
+
+    let scene = try BBAScene3DEvaluator.prepare(try BBADocument(json: json))
+    let pose = BBAScene3DEvaluator.evaluateState(scene, state: scene.initialState)
+    let worlds = BBAScene3DEvaluator.nodeWorldMatrices(scene, pose: pose)
+    let colliders = BBAScene3DFur.colliders(nodes: scene.nodes, worlds: worlds)
+    var checked = 0
+    func near(_ got: [Double], _ ref: [Double], _ what: String) {
+      XCTAssertEqual(got.count, ref.count, "\(what) length")
+      for (i, (a, b)) in zip(got, ref).enumerated() where abs(a - b) > 1e-4 {
+        XCTFail("\(what)[\(i)]: \(a) vs \(b)")
+        return
+      }
+      checked += got.count
     }
+    let wantColliders = try XCTUnwrap(want["colliders"] as? [[String: Any]])
+    XCTAssertEqual(colliders.map { "\($0.node):\($0.kind.rawValue)" }, wantColliders.map { "\($0["node"] ?? ""):\($0["kind"] ?? "")" })
+    for (i, (c, w)) in zip(colliders, wantColliders).enumerated() {
+      near([c.scale.x, c.scale.y, c.scale.z], Self.doubles(w["scale"]), "colliders[\(i)].scale")
+      near([c.size.x, c.size.y, c.size.z], Self.doubles(w["size"]), "colliders[\(i)].size")
+      near(c.inverse, Self.doubles(w["inverse"]), "colliders[\(i)].inverse")
+    }
+
+    let spec = try XCTUnwrap(scene.nodeMap[nodeName])
+    let mesh = try XCTUnwrap(BBAScene3DEvaluator.evaluateNodeMeshes(scene, node: spec, pose: pose).first)
+    // Web meshes hold Float32 positions and normals.
+    let positions = mesh.positions.map { Double(Float($0)) }
+    let normals = mesh.normals.map { Double(Float($0)) }
+    let groom = BBAScene3DFur.buildGroom(
+      positions: positions, normals: normals, world: try XCTUnwrap(worlds[nodeName]), colliders: colliders,
+      node: nodeName, seam: seam, comb: comb)
+    near(groom.map(Double.init), Self.doubles(want["groom"]), "groom")
+
+    let strands = BBAScene3DFur.buildStrands(
+      positions: positions, normals: normals, uvs: mesh.uvs.map { Double(Float($0)) }, tangents: [],
+      indices: mesh.indices.map(Int.init), density: strandDensity, groom: groom)
+    let wantStrands = try XCTUnwrap(want["strands"] as? [String: Any])
+    XCTAssertEqual(strands.count, (wantStrands["count"] as? NSNumber)?.intValue)
+    XCTAssertGreaterThan(strands.count, 0)
+    XCTAssertEqual(strands.indices.map(Double.init), Self.doubles(wantStrands["indices"]))
+    for (key, got) in [("positions", strands.positions), ("normals", strands.normals), ("strand", strands.strand), ("groom", strands.groom)] {
+      near(got.map(Double.init), Self.doubles(wantStrands[key]), "strands.\(key)")
+    }
+
+    let hashes = try XCTUnwrap(fx["hashes"] as? [[String: Any]])
+    XCTAssertFalse(hashes.isEmpty)
+    for h in hashes {
+      let a = try XCTUnwrap((h["a"] as? NSNumber)?.intValue), b = try XCTUnwrap((h["b"] as? NSNumber)?.intValue)
+      XCTAssertEqual(BBAScene3DFur.hash(a, b), try XCTUnwrap((h["value"] as? NSNumber)?.doubleValue), "hash(\(a), \(b))")
+    }
+
     let counts = try XCTUnwrap(fx["shellCounts"] as? [[String: Double]])
     XCTAssertFalse(counts.isEmpty)
     for s in counts {
@@ -82,6 +131,7 @@ final class Scene3DFurTests: XCTestCase {
           viewportHeight: s["viewportHeight"] ?? 0),
         Int(s["shells"] ?? 0), "\(s)")
     }
+    print("[furGroom] \(colliders.count) colliders, \(groom.count / 4) groomed vertices, \(strands.count) strands, \(checked) values")
   }
 
   /// Fur settles to hang under gravity alone once the node stops (web "fur swings on after the node stops").
@@ -109,7 +159,8 @@ final class Scene3DFurTests: XCTestCase {
     {"bba": 0, "name": "furWind", "fps": 60, "params": {}, "timelines": {},
      "scene3d": {"wind": {"direction": [0, 0, 1], "strength": 0.4},
        "camera": {"fov": 30, "position": [0, 0, 5], "lookAt": [0, 0, 0]}, "lights": [],
-       "materials": {"m": {"fur": 0.05, "furStiffness": 0.2, "furDamping": 0.6, "furFlow": 0.5, "furFlowRotation": 1, "furClump": 0.8},
+       "materials": {"m": {"fur": 0.05, "furStiffness": 0.2, "furDamping": 0.6, "furFlow": 0.5, "furFlowRotation": 1, "furClump": 0.8,
+                           "furComb": 0.7, "furSeam": 2, "furCurl": 0.9, "furStrands": 0},
                      "d": {"fur": 0.05, "furStiffness": 3}},
        "nodes": [{"name": "ball", "type": "sphere", "radius": 1, "materials": ["m"]}]}}
     """)
@@ -120,6 +171,8 @@ final class Scene3DFurTests: XCTestCase {
     XCTAssertEqual([m.furStiffness, m.furDamping, m.furFlow, m.furFlowRotation, m.furClump], [0.2, 0.6, 0.5, 1, 0.8])
     let d = try XCTUnwrap(scene.materials["d"])
     XCTAssertEqual([d.furStiffness, d.furDamping, d.furFlow, d.furFlowRotation, d.furClump], [1, 0.35, 0, 0, 0.4])
+    XCTAssertEqual([m.furComb, m.furSeam, m.furCurl, m.furStrands], [0.7, 2, 0.9, 0])
+    XCTAssertEqual([d.furComb, d.furSeam, d.furCurl, d.furStrands], [0, 1, 0.25, 0.5])
     XCTAssertThrowsError(try BBADocument(json: """
     {"bba": 0, "name": "bad", "fps": 60, "params": {}, "timelines": {}, "scene3d": {"wind": {"strength": -1}, "nodes": []}}
     """))

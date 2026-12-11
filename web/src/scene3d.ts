@@ -126,6 +126,14 @@ export interface RawScene3DMaterial {
   furFlow?: ScalarExpr;
   /** Comb direction around the normal in radians (0 = along the mesh's UV u axis). */
   furFlowRotation?: ScalarExpr;
+  /** In [0, 1]: combs the fur downhill in the scene's starting pose, so it lies flat (default 0). */
+  furComb?: ScalarExpr;
+  /** Pile lengths over which fur shortens where another piece cuts into the surface (default 1; 0 = off). */
+  furSeam?: ScalarExpr;
+  /** In [0, 1]: winds each strand around its path (default 0.25). */
+  furCurl?: ScalarExpr;
+  /** In [0, 1]: soft outline strands around the coat (default 0.5; 0 = none). */
+  furStrands?: ScalarExpr;
   /** Specular stretch along the surface tangent in [0, 1] (brushed metal, satin, hair; KHR_materials_anisotropy). */
   anisotropy?: ScalarExpr;
   /** Anisotropy direction rotation around the normal in radians (0 = along the mesh's UV u axis). */
@@ -560,6 +568,10 @@ export interface Scene3DMaterial {
   furDamping: number;
   furFlow: number;
   furFlowRotation: number;
+  furComb: number;
+  furSeam: number;
+  furCurl: number;
+  furStrands: number;
   anisotropy: number;
   anisotropyRotation: number;
   transmission: number;
@@ -973,6 +985,10 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
           "furDamping",
           "furFlow",
           "furFlowRotation",
+          "furComb",
+          "furSeam",
+          "furCurl",
+          "furStrands",
           "anisotropy",
           "anisotropyRotation",
           "transmission",
@@ -1474,6 +1490,10 @@ function resolveMaterialSpec(
     furDamping: clamp01(evalScalar(m.furDamping, scope, base?.furDamping ?? 0.35)),
     furFlow: clamp01(evalScalar(m.furFlow, scope, base?.furFlow ?? 0)),
     furFlowRotation: evalScalar(m.furFlowRotation, scope, base?.furFlowRotation ?? 0),
+    furComb: clamp01(evalScalar(m.furComb, scope, base?.furComb ?? 0)),
+    furSeam: Math.max(0, evalScalar(m.furSeam, scope, base?.furSeam ?? 1)),
+    furCurl: clamp01(evalScalar(m.furCurl, scope, base?.furCurl ?? 0.25)),
+    furStrands: clamp01(evalScalar(m.furStrands, scope, base?.furStrands ?? 0.5)),
     anisotropy: Math.max(0, Math.min(1, evalScalar(m.anisotropy, scope, base?.anisotropy ?? 0))),
     anisotropyRotation: evalScalar(m.anisotropyRotation, scope, base?.anisotropyRotation ?? 0),
     transmission: Math.max(0, Math.min(1, evalScalar(m.transmission, scope, base?.transmission ?? 0))),
@@ -4868,6 +4888,23 @@ export interface Scene3DPoseAnalysis {
     outsideFrustum: boolean;
   } | null;
   diagnostics: Scene3DDiagnostic[];
+}
+
+/**
+ * Every node's world matrix (column-major 4×4) in `pose`, keyed by node name: each node's translate, rotate and
+ * scale composed under its parent's, as the renderers and raycastScene3D place it. Invisible nodes are included.
+ */
+export function scene3dNodeWorldMatrices(scene: Scene3D, pose: Scene3DEvaluatedPose): Map<string, Float64Array> {
+  const out = new Map<string, Float64Array>();
+  const identity = new Float64Array(16);
+  identity[0] = identity[5] = identity[10] = identity[15] = 1;
+  const walk = (node: Scene3DNode, parent: Float64Array) => {
+    const world = mulMat4(parent, trsMat4(pose.nodes[node.name] ?? node.base));
+    out.set(node.name, world);
+    for (const child of node.children) walk(child, world);
+  };
+  for (const node of scene.nodes) walk(node, identity);
+  return out;
 }
 
 function mulMat4(a: Float64Array, b: Float64Array): Float64Array {

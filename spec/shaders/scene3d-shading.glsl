@@ -35,8 +35,10 @@ const float BBA_SPECULAR_AA_VARIANCE = 0.15;
 const float BBA_SPECULAR_AA_MAX = 0.2;
 // Light reaching the skin under a fur pile (bbaFurOcclusion at the roots).
 const float BBA_FUR_ROOT = 0.45;
-// Strength of the strand highlights on fur shells and fins (bbaFurHighlight).
-const float BBA_FUR_SHINE = 0.35;
+// Strength of the strand highlights on fur shells and outline strands (bbaFurHighlight).
+const float BBA_FUR_SHINE = 0.3;
+// Light reaching the roots on the side of a coat turned from the key light (bbaFurSelfShadow).
+const float BBA_FUR_SHADOW = 0.6;
 // Opaque dielectric reflectance at normal incidence (4%, the common value for plastics, paint and skin).
 const float BBA_DIELECTRIC_F0 = 0.04;
 // Scales the refracted backdrop seen through glass. The backdrop holds displayed (exposed, view-transformed) linear
@@ -494,31 +496,35 @@ struct BbaFurSample {
 
 // One strand column of the cube cell of strand space p (seed picks which of the cube's strands): x = its coverage
 // of the fragment, y = its brightness jitter. The strand stands along the normal through a random point of the
-// cube's middle, with a random height (times heightScale) and a radius that tapers toward its tip; it leans toward a
-// random direction across the normal (less as clump grows) and toward its tuft (gather, more as clump grows), more
-// toward its tip. Distance is measured across the normal (and across a fin's plane, finAxis), so the surface finds
-// the strand wherever it crosses the cube.
-vec2 bbaFurColumn(vec3 p, vec3 cell, vec3 seed, vec3 baseN, vec3 finAxis, float t, float heightScale, vec3 gather, float k) {
+// cube's middle. Its height (times heightScale) runs from 0.3 to 1, most strands short and a few long, and it
+// tapers to a soft tip. It leans toward a random direction across the normal (less as clump grows) and toward its
+// tuft (gather, more as clump grows), more toward its tip, and winds around that path as curl grows. Distance is
+// measured across the normal, so the surface finds the strand wherever it crosses the cube.
+vec2 bbaFurColumn(vec3 p, vec3 cell, vec3 seed, vec3 baseN, float t, float heightScale, vec3 gather, float k, float curl) {
   vec3 h = bbaHash33(cell + seed);
   vec3 h2 = bbaHash33(cell + seed + vec3(19.19, 7.31, 3.77));
   vec3 center = vec3(0.2) + h * 0.6;
-  float height = (0.55 + 0.45 * h2.x) * heightScale;
-  float radius = 0.3 * (1.0 - 0.8 * clamp(t / max(height, 0.01), 0.0, 1.0));
+  float height = (0.3 + 0.7 * h2.x * h2.x) * heightScale;
+  float rise = clamp(t / max(height, 0.01), 0.0, 1.0);
+  float radius = 0.3 * (1.0 - 0.85 * rise);
   vec3 lean = bbaHash33(cell + seed + vec3(5.17, 11.3, 23.9)) - vec3(0.5);
   lean = lean - baseN * dot(lean, baseN);
-  vec3 off = fract(p) - center - (lean * (0.8 * (1.0 - k)) + gather * (0.4 * k)) * (t * t);
+  float a = 6.2832 * (h2.z + t * (0.5 + curl));
+  vec3 wind = (lean * cos(a) + cross(baseN, lean) * sin(a)) * (curl * 0.9 * t);
+  vec3 off = fract(p) - center - (lean * (0.8 * (1.0 - k)) + gather * (0.4 * k)) * (t * t) - wind;
   vec3 across = off - baseN * dot(off, baseN);
-  across = across - finAxis * dot(across, finAxis);
   float d = length(across);
-  float body = 1.0 - smoothstep(radius * 0.55, radius, d);
-  float tip = 1.0 - smoothstep(height - 0.08, height, t);
+  float body = 1.0 - smoothstep(radius * 0.5, radius, d);
+  float tip = 1.0 - smoothstep(height * 0.65, height, t);
   vec2 r;
-  // A fin shows the strands of every cube along its edge side by side; keeping half of them keeps it a fringe of
-  // separate strands instead of a solid sheet.
-  float keep = dot(finAxis, finAxis) > 0.5 ? step(h2.z, 0.5) : 1.0;
-  r.x = body * tip * keep;
+  r.x = body * tip;
   r.y = 0.82 + 0.36 * h2.y;
   return r;
+}
+
+// The share of strands of a column (bbaFurColumn) whose height scale is h that reach height t.
+float bbaFurReach(float t, float h) {
+  return 1.0 - sqrt(clamp((t / max(h, 0.01) - 0.3) / 0.7, 0.0, 1.0));
 }
 
 // The pile at the point whose unextruded local position is basePos (unit local normal baseN), at height t. Space is
@@ -527,22 +533,23 @@ vec2 bbaFurColumn(vec3 p, vec3 cell, vec3 seed, vec3 baseN, vec3 finAxis, float 
 // through as a grid of gaps. The strands stay near their cubes, so no neighbor needs a lookup.
 //   - clump in [0, 1] gathers guard strands into tufts: cubes 4 strands wide each pick a tuft center; strands lean
 //     toward it and grow shorter with distance from it, and each tuft gets its own brightness.
-//   - finAxis is the unit local normal of a silhouette fin's plane (zero on shells): a fin is a slice through the
-//     pile, so every strand along it shows, wherever it sits across the slice.
-//   - footprint is strand cubes per pixel (the entry point's screen-space derivative of basePos × density). Where
-//     strands would be thinner than a few pixels they would only flicker as grain, so coverage fades to the pile's
-//     average there, keeping the tufts, the tapering toward the tips and the fuzzy silhouette.
-BbaFurSample bbaFurStrand(vec3 basePos, vec3 baseN, vec3 finAxis, float t, float density, float clump, float footprint) {
+//   - curl in [0, 1] winds every guard strand around its path.
+//   - grazing in [0, 1] is how far the skin turns from the camera (1 − |n · v|): there the undercoat grows taller
+//     and fuller, so the coat thickens toward the outline instead of showing the skin's edge through it.
+//   - footprint is strand cubes per pixel (the entry point's screen-space derivative of basePos × density). Strands
+//     resolve where cubes are 5 px or more. Where they would be thinner than about 1.5 px they would only flicker
+//     as grain, so coverage fades to the pile's average there, keeping the tufts, the tapering toward the tips and
+//     the soft outline.
+BbaFurSample bbaFurStrand(vec3 basePos, vec3 baseN, float t, float density, float clump, float curl, float grazing, float footprint) {
   // Strand space is turned off the local axes (a fixed rotation), so the cubes never line up with the faces people
   // look at head-on (a sphere's poles, a box's sides) and the strands show no grid there.
   vec3 q = basePos * density;
   vec3 p = vec3(dot(q, vec3(0.8536, 0.1464, -0.5)), dot(q, vec3(0.1464, 0.8536, 0.5)), dot(q, vec3(0.5, -0.5, 0.7071)));
-  vec3 baseNr = vec3(dot(baseN, vec3(0.8536, 0.1464, -0.5)), dot(baseN, vec3(0.1464, 0.8536, 0.5)), dot(baseN, vec3(0.5, -0.5, 0.7071)));
-  vec3 finAxisR = vec3(dot(finAxis, vec3(0.8536, 0.1464, -0.5)), dot(finAxis, vec3(0.1464, 0.8536, 0.5)), dot(finAxis, vec3(0.5, -0.5, 0.7071)));
-  baseN = baseNr;
-  finAxis = finAxisR;
+  baseN = vec3(dot(baseN, vec3(0.8536, 0.1464, -0.5)), dot(baseN, vec3(0.1464, 0.8536, 0.5)), dot(baseN, vec3(0.5, -0.5, 0.7071)));
   vec3 cell = floor(p);
   float k = clamp(clump, 0.0, 1.0);
+  float c = clamp(curl, 0.0, 1.0);
+  float g = clamp(grazing, 0.0, 1.0);
 
   // The tuft: its center in a cube 4 strands wide, and how far across the normal this cube roots from it.
   vec3 cp = p * 0.25;
@@ -553,29 +560,27 @@ BbaFurSample bbaFurStrand(vec3 basePos, vec3 baseN, vec3 finAxis, float t, float
   float tuftDist = length(toTuft);
   vec3 gather = tuftDist > 1.0e-4 ? toTuft / tuftDist : vec3(0.0);
   float tuftHeight = 1.0 - k * 0.7 * smoothstep(0.08, 0.6, tuftDist);
+  float underHeight = 0.45 + 0.3 * g * g;
 
-  vec2 a = bbaFurColumn(p, cell, vec3(0.0), baseN, finAxis, t, tuftHeight, gather, k);
-  vec2 b = bbaFurColumn(p, cell, vec3(71.3, 29.9, 53.1), baseN, finAxis, t, tuftHeight, gather, k);
+  vec2 a = bbaFurColumn(p, cell, vec3(0.0), baseN, t, tuftHeight, gather, k, c);
+  vec2 b = bbaFurColumn(p, cell, vec3(71.3, 29.9, 53.1), baseN, t, tuftHeight, gather, k, c);
   vec3 pu = p * 2.0;
-  vec2 u = bbaFurColumn(pu, floor(pu), vec3(13.7, 89.1, 37.3), baseN, finAxis, t, 0.4, vec3(0.0), 0.0);
+  vec2 u = bbaFurColumn(pu, floor(pu), vec3(13.7, 89.1, 37.3), baseN, t, underHeight, vec3(0.0), 0.0, c * 0.5);
+  float under = clamp(u.x * (1.0 + g), 0.0, 1.0);
   float guard = 1.0 - (1.0 - a.x) * (1.0 - b.x);
-  float cover = 1.0 - (1.0 - guard) * (1.0 - u.x);
-  float lit = a.x * a.y + b.x * b.y + u.x * u.y * 0.85;
-  float weight = a.x + b.x + u.x;
+  float cover = 1.0 - (1.0 - guard) * (1.0 - under);
+  float lit = a.x * a.y + b.x * b.y + under * u.y * 0.85;
+  float weight = a.x + b.x + under;
   float jitter = weight > 1.0e-4 ? lit / weight : 1.0;
 
-  // The pile's average at this height and tuft: each strand's share of its cube times the chance it reaches t. A fin
-  // slice sees a strand's width, not its area.
-  bool fin = dot(finAxis, finAxis) > 0.5;
-  float reachGuard = clamp((tuftHeight - t) / (0.45 * tuftHeight) + 0.0, 0.0, 1.0);
-  float reachUnder = clamp((0.4 - t) / 0.18, 0.0, 1.0);
-  float rg = 0.3 * (1.0 - 0.8 * clamp(t / max(tuftHeight, 0.01), 0.0, 1.0));
-  float ru = 0.3 * (1.0 - 0.8 * clamp(t / 0.4, 0.0, 1.0));
-  float shareGuard = fin ? rg * 0.8 : BBA_PI * rg * rg * 0.7;
-  float shareUnder = fin ? ru * 0.4 : BBA_PI * ru * ru * 0.7 * 0.25;
-  float avgGuard = 1.0 - (1.0 - clamp(shareGuard, 0.0, 1.0) * reachGuard) * (1.0 - clamp(shareGuard, 0.0, 1.0) * reachGuard);
-  float avg = 1.0 - (1.0 - avgGuard) * (1.0 - clamp(shareUnder * 4.0, 0.0, 1.0) * reachUnder);
-  float lod = smoothstep(0.3, 0.8, footprint);
+  // The pile's average at this height and tuft: each strand's share of its cube times the chance it reaches t.
+  float rg = 0.3 * (1.0 - 0.85 * clamp(t / max(0.6 * tuftHeight, 0.01), 0.0, 1.0));
+  float ru = 0.3 * (1.0 - 0.85 * clamp(t / max(0.6 * underHeight, 0.01), 0.0, 1.0));
+  float shareGuard = clamp(BBA_PI * rg * rg * 0.6 * bbaFurReach(t, tuftHeight), 0.0, 1.0);
+  float shareUnder = clamp(BBA_PI * ru * ru * 0.6 * bbaFurReach(t, underHeight) * (1.0 + g), 0.0, 1.0);
+  float avgGuard = 1.0 - (1.0 - shareGuard) * (1.0 - shareGuard);
+  float avg = 1.0 - (1.0 - avgGuard) * (1.0 - shareUnder);
+  float lod = smoothstep(0.2, 0.45, footprint);
   float tuftShade = 1.0 + k * 0.3 * (th.y - 0.5);
 
   BbaFurSample r;
@@ -604,7 +609,7 @@ vec3 bbaFurLightHighlight(vec3 T, vec3 N, vec3 V, vec3 dir, vec3 col, vec3 tint,
   return col * facing * facing * (vec3(s1) + tint * (s2 * 0.6));
 }
 
-// Strand highlights on a fur shell or fin (spec/scene3d.md §4.1, Fur): T is the strand's unit world direction, N the
+// Strand highlights on a fur shell or outline strand (spec/scene3d.md §4.1, Fur): T is the strand's unit world direction, N the
 // skin's normal, sparkle the strand's brightness jitter. Rough fur spreads them wide and dim; sleek fur keeps them
 // tight and bright, and they slide along the coat as it moves. Scaled by BBA_EXPOSURE like bbaShade's result.
 vec3 bbaFurHighlight(BbaMaterial mat, vec3 T, vec3 N, vec3 V, BbaLights lights, float sparkle) {
@@ -619,10 +624,18 @@ vec3 bbaFurHighlight(BbaMaterial mat, vec3 T, vec3 N, vec3 V, BbaLights lights, 
   return sum * (BBA_FUR_SHINE * mix(1.0, 0.25, r) * sparkle * BBA_EXPOSURE);
 }
 
-// How much of a silhouette fin shows: fins fill the gaps between shells where the skin turns away from the camera
-// (n_dot_v near 0) and vanish where shells already read.
-float bbaFurFinFade(float nDotV) {
-  return 1.0 - smoothstep(0.04, 0.18, abs(nDotV));
+// How much an outline strand shows (spec/scene3d.md §4.1, Fur strands): strands fringe the coat where the skin
+// turns away from the camera (n · v near 0) and vanish where it faces the camera, where the shells already read.
+float bbaFurOutlineFade(float nDotV) {
+  return 1.0 - smoothstep(0.12, 0.5, abs(nDotV));
+}
+
+// Light reaching height t of the pile from the key light (the first directional light): on the side of the coat
+// turned from it, strands shade one another, most at the roots. Gives the coat volume beyond the skin's own shading.
+float bbaFurSelfShadow(vec3 N, BbaLights lights, float t) {
+  if (dot(lights.col0, lights.col0) <= 0.0) return 1.0;
+  float lit = clamp(dot(N, -lights.dir0) * 0.6 + 0.4, 0.0, 1.0);
+  return mix(mix(BBA_FUR_SHADOW, 1.0, lit), 1.0, t * t);
 }
 
 BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBackdrop bd, sampler2D backdrop) {

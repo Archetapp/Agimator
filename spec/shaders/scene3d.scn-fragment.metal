@@ -13,13 +13,15 @@
 //   bbaPbr = (roughness, metalness, opacity, clearcoat); bbaLobes = (iridescence, sheen, sheenRoughness, anisotropy);
 //   bbaSheenColor = (linear sheen color, anisotropyRotation); bbaGlass = (transmission, ior, thickness, dispersion);
 //   bbaAtten = (linear attenuation color, attenuation distance); bbaFur = (fur pass: 0 the surface, 1 a shell, 2 the
-//   fins; pile length; density; multiply) and bbaFurLook = (clump, 0, 0, 0), the GL entry point's uFur and uFurLook.
+//   outline strands; pile length; density; multiply) and bbaFurLook = (clump, 0, curl, comb), the GL entry point's
+//   uFur and uFurLook; uFurLook.y, 1 / the node's shell count, arrives per geometry in the bbaFurFade varying.
 //   SceneKit blends a material by its shader's alpha only when a modifier declares #pragma transparent (otherwise it
 //   scales the destination by 1 − transparency), so each fur shell draws twice: a .multiply pass (bbaFur.w = 1) that
-//   keeps what's beneath, then an .add pass of the premultiplied color, which together give the GL passes'
-//   (ONE, ONE_MINUS_SRC_ALPHA) blend. The fins draw once, from a #pragma transparent geometry modifier.
-//   Shells and fins are lifted and bent by the fur geometry modifier (scene3d.scn-geometry.metal), which hands the
-//   pile height and the strand's frame over in the varyings below (zero, and unread, on every other geometry).
+//   keeps part of what's beneath, then an .add pass of the premultiplied color, which together approach the GL
+//   passes' (ONE, ONE_MINUS_SRC_ALPHA) blend (see the end of the body). The outline strands draw once, from a #pragma transparent geometry modifier.
+//   Shells and strands are lifted and bent by the fur geometry modifier (scene3d.scn-geometry.metal), which hands the
+//   pile height, the strand's frame and the fur's opacity over in the varyings below (zero, and unread, on every
+//   other geometry).
 //   bbaView = (view transform: 0 none, 1 pbrNeutral, 2 agx, 3 aces2; dither on 1 / off 0; unused; unused).
 #pragma arguments
 float4 bbaTint;
@@ -49,7 +51,7 @@ float3 bbaLightCol3;
 float4 bbaFurBase;
 float3 bbaFurNormal;
 float3 bbaFurDir;
-float3 bbaFinAxis;
+float2 bbaFurFade;
 #pragma declaration
 static float4 bbaTexLod(texture2d<float> tex, float2 uv, float lod) {
   constexpr sampler bbaLinearMipSampler(filter::linear, mip_filter::linear, address::clamp_to_edge);
@@ -59,11 +61,11 @@ static float4 bbaTexLod(texture2d<float> tex, float2 uv, float lod) {
 #pragma body
 float4x4 bbaInvView = scn_frame.inverseViewTransform;
 float3 bbaWorld = (bbaInvView * float4(_surface.position, 1.0)).xyz;
-// Fur fins are two-sided slices through the pile: their normal is the skin's whichever side faces the camera, so it
-// comes from the varying (SceneKit flips _surface.normal on the back faces of double-sided materials).
+// Outline strands are two-sided ribbons: their normal is the skin's whichever side faces the camera, so it comes from
+// the varying (SceneKit flips _surface.normal on the back faces of double-sided materials).
 bool bbaFurPass = bbaFur.x > 0.5;
-bool bbaFin = bbaFur.x > 1.5;
-float3 bbaN = normalize((bbaInvView * (bbaFin ? scn_node.normalTransform * float4(in.bbaFurNormal, 0.0) : float4(_surface.normal, 0.0))).xyz);
+bool bbaStrandPass = bbaFur.x > 1.5;
+float3 bbaN = normalize((bbaInvView * (bbaStrandPass ? scn_node.normalTransform * float4(in.bbaFurNormal, 0.0) : float4(_surface.normal, 0.0))).xyz);
 
 BbaMaterial bbaMat;
 bbaMat.base = float4(_surface.diffuse.rgb * bbaTint.rgb, _surface.diffuse.a * bbaTint.a);
@@ -118,26 +120,44 @@ bbaBd.clipFlipY = -1.0;
 bbaBd.available = bbaHasBackdrop;
 
 BbaShaded bbaOut = bbaShade(bbaMat, bbaSurf, bbaLights, bbaBd, bbaBackdrop);
-// Strand cubes per pixel, for bbaFurStrand's fade to the pile's average (taken outside any branch). The smaller
-// screen axis: where the skin turns away, one axis foreshortens, but strands seen side-on there still read.
-float bbaFootprint = min(length(dfdx(in.bbaFurBase.xyz)), length(dfdy(in.bbaFurBase.xyz))) * bbaFur.z;
+// Strand cubes per pixel, for bbaFurStrand's fade to the pile's average (taken outside any branch). The larger
+// screen axis: where the skin turns away, one axis foreshortens and strands there would only sparkle, so the pile
+// averages toward the outline and the outline strands draw the wisps instead.
+float bbaFootprint = max(length(dfdx(in.bbaFurBase.xyz)), length(dfdy(in.bbaFurBase.xyz))) * bbaFur.z;
+// This fragment's pixel position (the GL gl_FragCoord.xy, counted from the top).
+float2 bbaFrag = bbaBd.screenUv / max(scn_frame.inverseResolution, float2(1e-6));
 if (bbaFur.y > 0.0) {
   float bbaFurT = bbaFurPass ? clamp(in.bbaFurBase.w, 0.0, 1.0) : 0.0;
-  if (bbaFurT > 0.0 || bbaFin) {
-    BbaFurSample bbaStrand = bbaFurStrand(in.bbaFurBase.xyz, normalize(in.bbaFurNormal), in.bbaFinAxis, bbaFurT, bbaFur.z, bbaFurLook.x, bbaFootprint);
-    float bbaCoverage = bbaStrand.coverage * (bbaFin ? bbaFurFinFade(dot(bbaN, bbaSurf.V)) : 1.0);
+  float bbaNDotV = dot(bbaN, bbaSurf.V);
+  float bbaCoverage = 1.0;
+  float bbaBrightness = 1.0;
+  if (bbaStrandPass) {
+    bbaCoverage = in.bbaFurFade.x * bbaFurOutlineFade(bbaNDotV);
+  } else if (bbaFurT > 0.0) {
+    // Each pixel looks up the pile at its shell's height nudged by up to half a shell (interleaved gradient noise),
+    // so strand tips end between shells and the shells' layering never shows as steps or rings.
+    // GL counts gl_FragCoord from the bottom row, so the noise is read there too.
+    float2 bbaFragGl = float2(bbaFrag.x, 1.0 / max(scn_frame.inverseResolution.y, 1e-6) - bbaFrag.y);
+    float bbaNoise = fract(52.9829189 * fract(dot(bbaFragGl, float2(0.06711056, 0.00583715))));
+    float bbaLookT = clamp(bbaFurT + (bbaNoise - 0.5) * in.bbaFurFade.y, 0.0, 1.0);
+    BbaFurSample bbaPile = bbaFurStrand(in.bbaFurBase.xyz, normalize(in.bbaFurNormal), bbaLookT, bbaFur.z, bbaFurLook.x, bbaFurLook.z, 1.0 - abs(bbaNDotV), bbaFootprint);
+    bbaCoverage = bbaPile.coverage * in.bbaFurFade.x;
+    bbaBrightness = bbaPile.brightness;
+  }
+  if (bbaStrandPass || bbaFurT > 0.0) {
     if (bbaCoverage < 0.004) discard_fragment();
-    bbaOut.color *= bbaStrand.brightness;
+    bbaOut.color *= bbaBrightness;
     float bbaDirLen2 = dot(in.bbaFurDir, in.bbaFurDir);
     if (bbaDirLen2 > 1.0e-12) {
-      bbaOut.color += bbaFurHighlight(bbaMat, in.bbaFurDir * rsqrt(bbaDirLen2), bbaN, bbaSurf.V, bbaLights, bbaStrand.brightness);
+      bbaOut.color += bbaFurHighlight(bbaMat, in.bbaFurDir * rsqrt(bbaDirLen2), bbaN, bbaSurf.V, bbaLights, bbaBrightness);
     }
     bbaOut.alpha *= bbaCoverage;
   }
-  bbaOut.color *= bbaFurOcclusion(bbaFurT);
+  // Outline strands stand clear of the pile, so they are lit like its upper half.
+  float bbaLightT = bbaStrandPass ? 0.5 + 0.5 * bbaFurT : bbaFurT;
+  bbaOut.color *= bbaFurOcclusion(bbaLightT) * bbaFurSelfShadow(bbaN, bbaLights, bbaLightT);
 }
 float3 bbaDisplay = bbaToneMap(bbaOut.color, bbaView.x);
-float2 bbaFrag = bbaBd.screenUv / max(scn_frame.inverseResolution, float2(1e-6));
 float3 bbaEncodedFur = clamp(bbaLinearToSrgb(bbaDisplay) + float3(bbaDither8(bbaFrag)), float3(0.0), float3(1.0));
 if (bbaOutputMode > 0.5) {
   _output.color = float4(bbaDisplay * bbaOut.alpha, bbaOut.alpha);
@@ -146,14 +166,21 @@ if (bbaOutputMode > 0.5) {
   _output.color = float4(bbaSrgbToLinear(bbaEncoded * bbaOut.alpha), bbaOut.alpha);
 }
 if (bbaFurPass && bbaOutputMode < 0.5) {
-  // Fur passes. GL blends encoded values, e·a + (1 − a)·dst; SceneKit blends in linear light, so neither form below is
-  // exact everywhere. Shells mostly cover fur of their own color: the .multiply half keeps 1 − alpha of what's
-  // beneath and the .add half adds the color premultiplied in linear light, exact over a pile of color e. Fins mostly
-  // stand on silhouettes over the clear drawable (which the host composites, as the browser does the web canvas):
-  // they premultiply in the encoded domain like translucent surfaces, exact there. They draw in one pass blended by
-  // this alpha (the fin geometry modifier is #pragma transparent): fins overlap edge-on by the hundred, and separate
-  // .multiply and .add halves would add up the colors of all of them.
-  _output.color = bbaFin
-    ? float4(bbaSrgbToLinear(bbaEncodedFur * bbaOut.alpha), bbaOut.alpha)
-    : (bbaFur.w > 0.5 ? float4(1.0 - bbaOut.alpha) : float4(bbaSrgbToLinear(bbaEncodedFur) * bbaOut.alpha, bbaOut.alpha));
+  // Fur passes. GL blends encoded values, e·a + (1 − a)·dst; SceneKit blends in linear light, where that blend is a
+  // curve in dst: from lin(e·a) over the clear drawable to lin(e) over a pile of the shell's own color e. A shell's
+  // .multiply half (keeping k of what's beneath, per channel) and .add half (adding c) can only draw a line through
+  // it, dst·k + c, so c sits 70% of the way from the curve's tangent at the pile, lin(e)·a (too bright where the coat
+  // thins over the background), to its chord, lin(e·a) (too dark through the stacked shells), and k = 1 − c / lin(e)
+  // keeps every choice exact over the pile. Outline strands mostly stand on the outline over the clear drawable
+  // (which the host composites, as the browser does the web canvas): they premultiply in the encoded domain like
+  // translucent surfaces, exact there. They draw in one pass blended by this alpha (the strand geometry modifier is
+  // #pragma transparent): strands overlap by the thousand, and separate .multiply and .add halves would add up the
+  // colors of all of them.
+  float3 bbaFurLin = bbaSrgbToLinear(bbaEncodedFur);
+  float3 bbaFurLinCover = bbaSrgbToLinear(bbaEncodedFur * bbaOut.alpha);
+  float3 bbaFurAdd = mix(bbaFurLin * bbaOut.alpha, bbaFurLinCover, 0.7);
+  float3 bbaFurKeep = 1.0 - select(float3(bbaOut.alpha), bbaFurAdd / max(bbaFurLin, float3(1.0e-6)), bbaFurLin > float3(1.0e-6));
+  _output.color = bbaStrandPass
+    ? float4(bbaFurLinCover, bbaOut.alpha)
+    : (bbaFur.w > 0.5 ? float4(bbaFurKeep, 1.0 - bbaOut.alpha) : float4(bbaFurAdd, bbaOut.alpha));
 }

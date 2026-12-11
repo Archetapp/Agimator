@@ -603,6 +603,10 @@ export const scene3dCommands: Command[] = [
       furDamping: { type: "number", doc: "Fur damping 0..1: how quickly the coat stops swinging (default 0.35)", optional: true },
       furFlow: { type: "number", doc: "Groomed lean 0..1 along the flow direction (0 = straight out; default 0)", optional: true },
       furFlowRotation: { type: "number", doc: "Groom direction rotation in radians from UV u (default 0)", optional: true },
+      furComb: { type: "number", doc: "Comb the coat downhill 0..1 so it lies flat like plush (default 0)", optional: true },
+      furSeam: { type: "number", doc: "Pile lengths over which fur fades where another piece meets the surface (default 1; 0 = off)", optional: true },
+      furCurl: { type: "number", doc: "Strand curl 0..1 (0 = straight, 1 = lamb's-wool curls; default 0.25)", optional: true },
+      furStrands: { type: "number", doc: "Soft outline strand wisps 0..1 around the coat's silhouette (0 = none; default 0.5)", optional: true },
       anisotropy: { type: "number", doc: "Stretched highlights along the surface tangent 0..1 (brushed metal, satin, hair)", optional: true },
       anisotropyRotation: { type: "number", doc: "Anisotropy direction rotation in radians (0 = along UV u)", optional: true },
       transmission: { type: "number", doc: "Optical glass transmission 0..1 (refracts background/scene behind mesh)", optional: true },
@@ -634,7 +638,7 @@ export const scene3dCommands: Command[] = [
         for (const key of [
           "color", "roughness", "metalness", "emissiveIntensity", "opacity", "clearcoat", "iridescence",
           "sheen", "sheenRoughness", "fur", "furDensity", "furClump", "furStiffness", "furDamping", "furFlow",
-          "furFlowRotation", "anisotropy", "anisotropyRotation",
+          "furFlowRotation", "furComb", "furSeam", "furCurl", "furStrands", "anisotropy", "anisotropyRotation",
           "transmission", "ior", "thickness", "dispersion", "attenuationDistance", "doubleSided",
         ] as const) {
           if (args[key] !== undefined) mat[key] = args[key]!;

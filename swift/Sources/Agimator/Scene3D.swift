@@ -207,6 +207,14 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
   public let furFlow: BBANumberOrString?
   /// Comb direction around the normal in radians (0 = along the mesh's UV u axis).
   public let furFlowRotation: BBANumberOrString?
+  /// In [0, 1]: combs the fur downhill in the scene's starting pose, so it lies flat (default 0).
+  public let furComb: BBANumberOrString?
+  /// Pile lengths over which fur shortens where another piece cuts into the surface (default 1; 0 = off).
+  public let furSeam: BBANumberOrString?
+  /// In [0, 1]: winds each strand around its path (default 0.25).
+  public let furCurl: BBANumberOrString?
+  /// In [0, 1]: soft outline strands around the coat (default 0.5; 0 = none).
+  public let furStrands: BBANumberOrString?
   /// Specular stretch along the surface tangent in [0, 1] (brushed metal, satin, hair).
   public let anisotropy: BBANumberOrString?
   /// Anisotropy direction rotation around the normal, radians (0 = along UV u).
@@ -246,6 +254,10 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
       furDamping: obj["furDamping"]?.numberOrString,
       furFlow: obj["furFlow"]?.numberOrString,
       furFlowRotation: obj["furFlowRotation"]?.numberOrString,
+      furComb: obj["furComb"]?.numberOrString,
+      furSeam: obj["furSeam"]?.numberOrString,
+      furCurl: obj["furCurl"]?.numberOrString,
+      furStrands: obj["furStrands"]?.numberOrString,
       anisotropy: obj["anisotropy"]?.numberOrString,
       anisotropyRotation: obj["anisotropyRotation"]?.numberOrString,
       transmission: obj["transmission"]?.numberOrString,
@@ -283,6 +295,10 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
       furDamping: furDamping ?? base.furDamping,
       furFlow: furFlow ?? base.furFlow,
       furFlowRotation: furFlowRotation ?? base.furFlowRotation,
+      furComb: furComb ?? base.furComb,
+      furSeam: furSeam ?? base.furSeam,
+      furCurl: furCurl ?? base.furCurl,
+      furStrands: furStrands ?? base.furStrands,
       anisotropy: anisotropy ?? base.anisotropy,
       anisotropyRotation: anisotropyRotation ?? base.anisotropyRotation,
       transmission: transmission ?? base.transmission,
@@ -554,6 +570,10 @@ public struct BBAScene3DMaterial: Sendable {
   public let furDamping: Double
   public let furFlow: Double
   public let furFlowRotation: Double
+  public let furComb: Double
+  public let furSeam: Double
+  public let furCurl: Double
+  public let furStrands: Double
   public let anisotropy: Double
   public let anisotropyRotation: Double
   public let transmission: Double
@@ -1733,6 +1753,10 @@ public enum BBAScene3DEvaluator {
       furDamping: min(1.0, max(0.0, try evalScalar(m.furDamping, scope: scope, fallback: base?.furDamping ?? 0.35))),
       furFlow: min(1.0, max(0.0, try evalScalar(m.furFlow, scope: scope, fallback: base?.furFlow ?? 0.0))),
       furFlowRotation: try evalScalar(m.furFlowRotation, scope: scope, fallback: base?.furFlowRotation ?? 0.0),
+      furComb: min(1.0, max(0.0, try evalScalar(m.furComb, scope: scope, fallback: base?.furComb ?? 0.0))),
+      furSeam: max(0.0, try evalScalar(m.furSeam, scope: scope, fallback: base?.furSeam ?? 1.0)),
+      furCurl: min(1.0, max(0.0, try evalScalar(m.furCurl, scope: scope, fallback: base?.furCurl ?? 0.25))),
+      furStrands: min(1.0, max(0.0, try evalScalar(m.furStrands, scope: scope, fallback: base?.furStrands ?? 0.5))),
       anisotropy: min(1.0, max(0.0, try evalScalar(m.anisotropy, scope: scope, fallback: base?.anisotropy ?? 0.0))),
       anisotropyRotation: try evalScalar(m.anisotropyRotation, scope: scope, fallback: base?.anisotropyRotation ?? 0.0),
       transmission: min(1.0, max(0.0, try evalScalar(m.transmission, scope: scope, fallback: base?.transmission ?? 0.0))),

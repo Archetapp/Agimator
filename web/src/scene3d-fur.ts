@@ -241,83 +241,6 @@ function clamp01(x: number): number {
   return Math.min(1, Math.max(0, x));
 }
 
-/** Fin geometry for a furry mesh (spec/scene3d.md §4.1, Fur fins): one quad standing on every edge of the mesh. */
-export interface Scene3DFurFins {
-  positions: Float32Array;
-  normals: Float32Array;
-  uvs: Float32Array;
-  tangents: Float32Array;
-  /** Per vertex: (unit local edge direction, height in the pile: 0 at the root, 1 at the tip). */
-  fin: Float32Array;
-  indices: Uint16Array | Uint32Array;
-}
-
-/**
- * Builds silhouette fins for a triangle mesh: every edge (welded by position, so UV seams get one fin) becomes a quad
- * of four vertices, two at the root and two at the tip, each copying the position, normal, UV and tangent of the
- * edge's end it stands on. The vertex stage lifts the tips along the bent strands as it lifts shells, and the
- * fragment stage shows a fin only where the skin turns away from the camera. Edges are visited in triangle order,
- * so every runtime builds the same fins.
- */
-export function buildScene3DFurFins(
-  positions: ArrayLike<number>,
-  normals: ArrayLike<number>,
-  uvs: ArrayLike<number>,
-  tangents: ArrayLike<number>,
-  indices: ArrayLike<number>,
-): Scene3DFurFins {
-  const key = (i: number) => `${Math.round(positions[i * 3]! * 1e5)},${Math.round(positions[i * 3 + 1]! * 1e5)},${Math.round(positions[i * 3 + 2]! * 1e5)}`;
-  const seen = new Set<string>();
-  const edges: Array<[number, number]> = [];
-  for (let t = 0; t + 2 < indices.length; t += 3) {
-    for (let e = 0; e < 3; e++) {
-      const a = indices[t + e]!;
-      const b = indices[t + ((e + 1) % 3)]!;
-      const ka = key(a);
-      const kb = key(b);
-      if (ka === kb) continue;
-      const id = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      edges.push([a, b]);
-    }
-  }
-  const n = edges.length * 4;
-  const out: Scene3DFurFins = {
-    positions: new Float32Array(n * 3),
-    normals: new Float32Array(n * 3),
-    uvs: new Float32Array(n * 2),
-    tangents: new Float32Array(n * 3),
-    fin: new Float32Array(n * 4),
-    indices: n > 65535 ? new Uint32Array(edges.length * 6) : new Uint16Array(edges.length * 6),
-  };
-  edges.forEach(([a, b], e) => {
-    const dx = positions[b * 3]! - positions[a * 3]!;
-    const dy = positions[b * 3 + 1]! - positions[a * 3 + 1]!;
-    const dz = positions[b * 3 + 2]! - positions[a * 3 + 2]!;
-    const len = Math.hypot(dx, dy, dz) || 1;
-    // Root a, root b, tip b, tip a.
-    const corners: Array<[number, number]> = [[a, 0], [b, 0], [b, 1], [a, 1]];
-    corners.forEach(([src, h], c) => {
-      const v = e * 4 + c;
-      for (let k = 0; k < 3; k++) {
-        out.positions[v * 3 + k] = positions[src * 3 + k]!;
-        out.normals[v * 3 + k] = normals[src * 3 + k]!;
-        out.tangents[v * 3 + k] = tangents[src * 3 + k] ?? 0;
-      }
-      out.uvs[v * 2] = uvs[src * 2] ?? 0;
-      out.uvs[v * 2 + 1] = uvs[src * 2 + 1] ?? 0;
-      out.fin[v * 4] = dx / len;
-      out.fin[v * 4 + 1] = dy / len;
-      out.fin[v * 4 + 2] = dz / len;
-      out.fin[v * 4 + 3] = h;
-    });
-    const base = e * 4;
-    out.indices.set([base, base + 1, base + 2, base, base + 2, base + 3], e * 6);
-  });
-  return out;
-}
-
 /** Shells drawn over a furry surface: one per ~1.25 px of projected pile, from 16 up to 32 (every runtime). */
 export const SCENE3D_FUR_MIN_SHELLS = 16;
 export const SCENE3D_FUR_MAX_SHELLS = 32;
@@ -330,4 +253,393 @@ export const SCENE3D_FUR_MAX_SHELLS = 32;
 export function scene3dFurShellCount(pileLength: number, distance: number, fovDeg: number, viewportHeight: number): number {
   const pixels = (pileLength * viewportHeight) / (2 * Math.tan((fovDeg * Math.PI) / 360) * Math.max(distance, 1e-3));
   return Math.min(SCENE3D_FUR_MAX_SHELLS, Math.max(SCENE3D_FUR_MIN_SHELLS, Math.round(pixels / 1.25)));
+}
+
+// MARK: - Groom (spec/scene3d.md §4.1, Fur groom)
+
+/**
+ * A solid the fur of other nodes stops at (scene3dFurColliders): an ellipsoid (sphere, waveSphere), a box (box,
+ * roundedBoard), a y-axis cylinder or a torus around y, in its node's world placement.
+ */
+export interface Scene3DFurCollider {
+  node: string;
+  kind: "ellipsoid" | "box" | "cylinder" | "torus";
+  /** World → the node's local space (the inverse of its world matrix). */
+  inverse: Float64Array;
+  /** World length of the node's local x, y and z axes. */
+  scale: Vec3;
+  /** Local size: ellipsoid radii, box half extents, cylinder (radius, half height, 0), torus (radius, tube radius, 0). */
+  size: Vec3;
+}
+
+/** Minimal shape of a scene node that scene3dFurColliders reads. */
+export interface Scene3DFurColliderNode {
+  name: string;
+  type: string;
+  radius: number;
+  radiusXY: number;
+  radiusZ: number;
+  width: number;
+  height: number;
+  depth: number;
+  tubeRadius: number;
+  children: ReadonlyArray<Scene3DFurColliderNode>;
+}
+
+/**
+ * The solids fur stops at: every sphere, waveSphere, box, roundedBoard, cylinder and torus node, placed by its world
+ * matrix (column-major, from scene3dNodeWorldMatrices) in the scene's starting pose. Other shapes are ignored.
+ */
+export function scene3dFurColliders(
+  nodes: ReadonlyArray<Scene3DFurColliderNode>,
+  worlds: ReadonlyMap<string, ArrayLike<number>>,
+): Scene3DFurCollider[] {
+  const out: Scene3DFurCollider[] = [];
+  const walk = (node: Scene3DFurColliderNode) => {
+    const world = worlds.get(node.name);
+    let kind: Scene3DFurCollider["kind"] | null = null;
+    let size: Vec3 = [0, 0, 0];
+    switch (node.type) {
+      case "sphere":
+        kind = "ellipsoid";
+        size = [node.radius, node.radius, node.radius];
+        break;
+      case "waveSphere":
+        kind = "ellipsoid";
+        size = [node.radiusXY, node.radiusXY, node.radiusZ];
+        break;
+      case "box":
+      case "roundedBoard":
+        kind = "box";
+        size = [node.width * 0.5, node.height * 0.5, node.depth * 0.5];
+        break;
+      case "cylinder":
+        kind = "cylinder";
+        size = [node.radius, node.height * 0.5, 0];
+        break;
+      case "torus":
+        kind = "torus";
+        size = [node.radius, node.tubeRadius, 0];
+        break;
+    }
+    if (kind && world) {
+      const inverse = invertMat4(world);
+      if (inverse) {
+        out.push({
+          node: node.name,
+          kind,
+          inverse,
+          scale: [Math.hypot(world[0]!, world[1]!, world[2]!), Math.hypot(world[4]!, world[5]!, world[6]!), Math.hypot(world[8]!, world[9]!, world[10]!)],
+          size,
+        });
+      }
+    }
+    for (const child of node.children) walk(child);
+  };
+  for (const node of nodes) walk(node);
+  return out;
+}
+
+/**
+ * Approximate signed world distance from (x, y, z) to a collider's surface (negative inside): the point is taken
+ * into the node's local space, its axes are stretched back to world lengths, and the shape's distance is measured
+ * there (exact for boxes, cylinders and tori under uniform scale; Quilez's bound for ellipsoids).
+ */
+export function scene3dFurColliderDistance(c: Scene3DFurCollider, x: number, y: number, z: number): number {
+  const m = c.inverse;
+  const lx = (m[0]! * x + m[4]! * y + m[8]! * z + m[12]!) * c.scale[0];
+  const ly = (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!) * c.scale[1];
+  const lz = (m[2]! * x + m[6]! * y + m[10]! * z + m[14]!) * c.scale[2];
+  switch (c.kind) {
+    case "ellipsoid": {
+      const rx = Math.max(c.size[0] * c.scale[0], 1e-9), ry = Math.max(c.size[1] * c.scale[1], 1e-9), rz = Math.max(c.size[2] * c.scale[2], 1e-9);
+      const k0 = Math.hypot(lx / rx, ly / ry, lz / rz);
+      const k1 = Math.hypot(lx / (rx * rx), ly / (ry * ry), lz / (rz * rz));
+      return k1 > 1e-12 ? (k0 * (k0 - 1)) / k1 : -Math.min(rx, ry, rz);
+    }
+    case "box": {
+      const qx = Math.abs(lx) - c.size[0] * c.scale[0];
+      const qy = Math.abs(ly) - c.size[1] * c.scale[1];
+      const qz = Math.abs(lz) - c.size[2] * c.scale[2];
+      return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0);
+    }
+    case "cylinder": {
+      const r = c.size[0] * (c.scale[0] + c.scale[2]) * 0.5;
+      const dx = Math.hypot(lx, lz) - r;
+      const dy = Math.abs(ly) - c.size[1] * c.scale[1];
+      return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0);
+    }
+    case "torus": {
+      const s = (c.scale[0] + c.scale[1] + c.scale[2]) / 3;
+      return Math.hypot(Math.hypot(lx, lz) - c.size[0] * s, ly) - c.size[1] * s;
+    }
+  }
+}
+
+/** Smoothstep on [e0, e1], as GLSL's. */
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = clamp01((x - e0) / (e1 - e0));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Bakes a furry mesh's groom: per vertex (local comb direction, length scale), from the node's world matrix `world`
+ * in the scene's starting pose.
+ *   - Comb: world down (0, −1, 0) laid onto the skin's tangent plane, in the node's local space. It is as long as the
+ *     slope is steep: 1 on a vertical side, 0 on a top or bottom, where combed fur would have nowhere to lie. The
+ *     material's furComb sets how strongly the vertex stage bends strands along it.
+ *   - Length: 1, falling smoothly to 0 within `seam` world units of any other collider (scene3dFurColliders), so fur
+ *     shortens into the places another piece cuts into the surface instead of poking through it. 0 turns seams off.
+ */
+export function buildScene3DFurGroom(
+  positions: ArrayLike<number>,
+  normals: ArrayLike<number>,
+  world: ArrayLike<number>,
+  colliders: ReadonlyArray<Scene3DFurCollider>,
+  self: string,
+  seam: number,
+  comb = 0,
+): Float32Array {
+  const n = Math.floor(positions.length / 3);
+  const out = new Float32Array(n * 4);
+  const inv = invertMat4(world);
+  const others = seam > 0 ? colliders.filter((c) => c.node !== self) : [];
+  for (let i = 0; i < n; i++) {
+    const px = positions[i * 3]!, py = positions[i * 3 + 1]!, pz = positions[i * 3 + 2]!;
+    const nx = normals[i * 3]!, ny = normals[i * 3 + 1]!, nz = normals[i * 3 + 2]!;
+    // World normal: the inverse transpose of the world matrix applied to the local normal.
+    let wx = 0, wy = 0, wz = 0;
+    if (inv) {
+      wx = inv[0]! * nx + inv[1]! * ny + inv[2]! * nz;
+      wy = inv[4]! * nx + inv[5]! * ny + inv[6]! * nz;
+      wz = inv[8]! * nx + inv[9]! * ny + inv[10]! * nz;
+    }
+    const wl = Math.hypot(wx, wy, wz);
+    let cx = 0, cy = 0, cz = 0;
+    if (wl > 1e-12 && inv) {
+      wx /= wl; wy /= wl; wz /= wl;
+      // Down minus its normal part: the steepest-descent direction on the skin, |c| = sin of the slope.
+      const dn = -wy;
+      const gx = -wx * dn, gy = -1 - wy * dn, gz = -wz * dn;
+      const gl = Math.hypot(gx, gy, gz);
+      if (gl > 1e-6) {
+        // Into local space, then rescaled to the slope's strength.
+        let lx = inv[0]! * gx + inv[4]! * gy + inv[8]! * gz;
+        let ly = inv[1]! * gx + inv[5]! * gy + inv[9]! * gz;
+        let lz = inv[2]! * gx + inv[6]! * gy + inv[10]! * gz;
+        const ll = Math.hypot(lx, ly, lz);
+        if (ll > 1e-12) {
+          lx /= ll; ly /= ll; lz /= ll;
+          cx = lx * gl; cy = ly * gl; cz = lz * gl;
+        }
+      }
+    }
+    let len = 1;
+    if (others.length > 0) {
+      const x = world[0]! * px + world[4]! * py + world[8]! * pz + world[12]!;
+      const y = world[1]! * px + world[5]! * py + world[9]! * pz + world[13]!;
+      const z = world[2]! * px + world[6]! * py + world[10]! * pz + world[14]!;
+      // The strand's groomed direction: the normal leaning down the slope by furComb, as the vertex stage bends it.
+      let sx = wx, sy = wy, sz = wz;
+      if (comb > 0 && wl > 1e-12 && inv) {
+        const dn = -wy;
+        sx += -wx * dn * comb; sy += (-1 - wy * dn) * comb; sz += -wz * dn * comb;
+        const sl = Math.hypot(sx, sy, sz);
+        sx /= sl; sy /= sl; sz /= sl;
+      }
+      len = wl > 1e-12 && inv ? scene3dFurFreeLength(others, x, y, z, sx, sy, sz, seam) : 1;
+    }
+    out[i * 4] = cx;
+    out[i * 4 + 1] = cy;
+    out[i * 4 + 2] = cz;
+    out[i * 4 + 3] = len;
+  }
+  return out;
+}
+
+/** Samples along a strand in {@link scene3dFurFreeLength}. */
+export const SCENE3D_FUR_SEAM_STEPS = 8;
+
+/**
+ * How much of a strand rooted at world point (x, y, z), growing along unit world direction (nx, ny, nz), stays outside
+ * every collider, as a share of `reach` (the seam width): the strand is walked in {@link SCENE3D_FUR_SEAM_STEPS} steps
+ * and stops where it first enters another piece (the crossing interpolated linearly), then eased with a smoothstep.
+ * A root inside another piece gives 0. Where two pieces meet at a crease (a head on a body) the strands grow away
+ * from the other piece and keep their length; where a piece lies over the skin (a patch, a muzzle) they would run
+ * into it, and shorten.
+ */
+export function scene3dFurFreeLength(
+  colliders: ReadonlyArray<Scene3DFurCollider>, x: number, y: number, z: number, nx: number, ny: number, nz: number, reach: number,
+): number {
+  const dist = (px: number, py: number, pz: number) => {
+    let d = Infinity;
+    for (const c of colliders) d = Math.min(d, scene3dFurColliderDistance(c, px, py, pz));
+    return d;
+  };
+  let prev = dist(x, y, z);
+  if (prev <= 0) return 0;
+  for (let i = 1; i <= SCENE3D_FUR_SEAM_STEPS; i++) {
+    const s = (i / SCENE3D_FUR_SEAM_STEPS) * reach;
+    const d = dist(x + nx * s, y + ny * s, z + nz * s);
+    if (d <= 0) {
+      const free = (i - 1 + prev / (prev - d)) / SCENE3D_FUR_SEAM_STEPS;
+      return smoothstep(0, 1, free);
+    }
+    prev = d;
+  }
+  return 1;
+}
+
+/** Inverse of a column-major 4×4 matrix, or null when it is singular. */
+function invertMat4(m: ArrayLike<number>): Float64Array | null {
+  const a00 = m[0]!, a01 = m[1]!, a02 = m[2]!, a03 = m[3]!;
+  const a10 = m[4]!, a11 = m[5]!, a12 = m[6]!, a13 = m[7]!;
+  const a20 = m[8]!, a21 = m[9]!, a22 = m[10]!, a23 = m[11]!;
+  const a30 = m[12]!, a31 = m[13]!, a32 = m[14]!, a33 = m[15]!;
+  const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10;
+  const b03 = a01 * a12 - a02 * a11, b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12;
+  const b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30, b08 = a20 * a33 - a23 * a30;
+  const b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+  const det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+  if (Math.abs(det) < 1e-18) return null;
+  const id = 1 / det;
+  const o = new Float64Array(16);
+  o[0] = (a11 * b11 - a12 * b10 + a13 * b09) * id;
+  o[1] = (a02 * b10 - a01 * b11 - a03 * b09) * id;
+  o[2] = (a31 * b05 - a32 * b04 + a33 * b03) * id;
+  o[3] = (a22 * b04 - a21 * b05 - a23 * b03) * id;
+  o[4] = (a12 * b08 - a10 * b11 - a13 * b07) * id;
+  o[5] = (a00 * b11 - a02 * b08 + a03 * b07) * id;
+  o[6] = (a32 * b02 - a30 * b05 - a33 * b01) * id;
+  o[7] = (a20 * b05 - a22 * b02 + a23 * b01) * id;
+  o[8] = (a10 * b10 - a11 * b08 + a13 * b06) * id;
+  o[9] = (a01 * b08 - a00 * b10 - a03 * b06) * id;
+  o[10] = (a30 * b04 - a31 * b02 + a33 * b00) * id;
+  o[11] = (a21 * b02 - a20 * b04 - a23 * b00) * id;
+  o[12] = (a11 * b07 - a10 * b09 - a12 * b06) * id;
+  o[13] = (a00 * b09 - a01 * b07 + a02 * b06) * id;
+  o[14] = (a31 * b01 - a30 * b03 - a32 * b00) * id;
+  o[15] = (a20 * b03 - a21 * b01 + a22 * b00) * id;
+  return o;
+}
+
+// MARK: - Outline strands (spec/scene3d.md §4.1, Fur strands)
+
+/** Ribbon segments per outline strand. */
+export const SCENE3D_FUR_STRAND_SEGMENTS = 4;
+/** Most outline strands one mesh grows. */
+export const SCENE3D_FUR_MAX_STRANDS = 16000;
+
+/** Outline strand geometry: ribbons the vertex stage bends, curls and turns toward the camera. */
+export interface Scene3DFurStrands {
+  /** Per vertex: the root's local position, normal, UV and tangent (every vertex of a strand shares them). */
+  positions: Float32Array;
+  normals: Float32Array;
+  uvs: Float32Array;
+  tangents: Float32Array;
+  /** Per vertex: (side −1 or 1, height along the strand 0..1, seed 0..1, length scale). */
+  strand: Float32Array;
+  /** Per vertex: the root's groom, interpolated like its normal. */
+  groom: Float32Array;
+  indices: Uint16Array | Uint32Array;
+  count: number;
+}
+
+/**
+ * A uniform hash of two integers into [0, 1) (murmur3's finalizer over a mix of both), in exact 32-bit integer
+ * arithmetic, so every runtime draws the same strands.
+ */
+export function scene3dFurHash(a: number, b: number): number {
+  let h = Math.imul(a | 0, 0x9e3779b1) ^ Math.imul((b + 0x632be5ab) | 0, 0x85ebca77);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  h = Math.imul(h, 0x297a2d39);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+/**
+ * Seeds outline strands over a furry mesh: (density / 3)² strands per local unit², carried from triangle to
+ * triangle in index order so small triangles still get their share, at hashed points (scene3dFurHash of the
+ * triangle and the strand's index in it). Each strand is a ribbon of SCENE3D_FUR_STRAND_SEGMENTS segments whose
+ * vertices all sit at the root; the vertex stage lifts them along the bent strand. Its seed sets its curl phase,
+ * and its length scale (0.55 to 1) varies the outline.
+ */
+export function buildScene3DFurStrands(
+  positions: ArrayLike<number>,
+  normals: ArrayLike<number>,
+  uvs: ArrayLike<number>,
+  tangents: ArrayLike<number>,
+  indices: ArrayLike<number>,
+  density: number,
+  groom?: ArrayLike<number>,
+): Scene3DFurStrands {
+  const rate = (density / 3) * (density / 3);
+  type Root = { tri: number; a: number; b: number; c: number; u: number; v: number; w: number; seed: number; length: number };
+  const roots: Root[] = [];
+  let carry = 0;
+  for (let t = 0, tri = 0; t + 2 < indices.length && roots.length < SCENE3D_FUR_MAX_STRANDS; t += 3, tri++) {
+    const a = indices[t]!, b = indices[t + 1]!, c = indices[t + 2]!;
+    const ex = positions[b * 3]! - positions[a * 3]!, ey = positions[b * 3 + 1]! - positions[a * 3 + 1]!, ez = positions[b * 3 + 2]! - positions[a * 3 + 2]!;
+    const fx = positions[c * 3]! - positions[a * 3]!, fy = positions[c * 3 + 1]! - positions[a * 3 + 1]!, fz = positions[c * 3 + 2]! - positions[a * 3 + 2]!;
+    const area = 0.5 * Math.hypot(ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx);
+    carry += area * rate;
+    const count = Math.floor(carry);
+    carry -= count;
+    for (let k = 0; k < count && roots.length < SCENE3D_FUR_MAX_STRANDS; k++) {
+      const r1 = Math.sqrt(scene3dFurHash(tri, k * 4));
+      const r2 = scene3dFurHash(tri, k * 4 + 1);
+      roots.push({
+        tri, a, b, c,
+        u: 1 - r1, v: r1 * (1 - r2), w: r1 * r2,
+        seed: scene3dFurHash(tri, k * 4 + 2),
+        length: 0.55 + 0.45 * scene3dFurHash(tri, k * 4 + 3),
+      });
+    }
+  }
+  const rows = SCENE3D_FUR_STRAND_SEGMENTS + 1;
+  const perStrand = rows * 2;
+  const n = roots.length * perStrand;
+  const out: Scene3DFurStrands = {
+    positions: new Float32Array(n * 3),
+    normals: new Float32Array(n * 3),
+    uvs: new Float32Array(n * 2),
+    tangents: new Float32Array(n * 3),
+    strand: new Float32Array(n * 4),
+    groom: new Float32Array(n * 4),
+    indices: n > 65535 ? new Uint32Array(roots.length * SCENE3D_FUR_STRAND_SEGMENTS * 6) : new Uint16Array(roots.length * SCENE3D_FUR_STRAND_SEGMENTS * 6),
+    count: roots.length,
+  };
+  const lerp3 = (src: ArrayLike<number>, r: Root, k: number) =>
+    (src[r.a * 3 + k] ?? 0) * r.u + (src[r.b * 3 + k] ?? 0) * r.v + (src[r.c * 3 + k] ?? 0) * r.w;
+  roots.forEach((r, s) => {
+    const p: Vec3 = [lerp3(positions, r, 0), lerp3(positions, r, 1), lerp3(positions, r, 2)];
+    const nn = normalize([lerp3(normals, r, 0), lerp3(normals, r, 1), lerp3(normals, r, 2)]);
+    const tg: Vec3 = [lerp3(tangents, r, 0), lerp3(tangents, r, 1), lerp3(tangents, r, 2)];
+    const uv = [
+      (uvs[r.a * 2] ?? 0) * r.u + (uvs[r.b * 2] ?? 0) * r.v + (uvs[r.c * 2] ?? 0) * r.w,
+      (uvs[r.a * 2 + 1] ?? 0) * r.u + (uvs[r.b * 2 + 1] ?? 0) * r.v + (uvs[r.c * 2 + 1] ?? 0) * r.w,
+    ];
+    const g = [0, 0, 0, 1];
+    if (groom) {
+      for (let k = 0; k < 4; k++) g[k] = groom[r.a * 4 + k]! * r.u + groom[r.b * 4 + k]! * r.v + groom[r.c * 4 + k]! * r.w;
+    }
+    for (let row = 0; row < rows; row++) {
+      for (let side = 0; side < 2; side++) {
+        const v = s * perStrand + row * 2 + side;
+        out.positions.set(p, v * 3);
+        out.normals.set(nn, v * 3);
+        out.tangents.set(tg, v * 3);
+        out.uvs.set(uv, v * 2);
+        out.strand.set([side === 0 ? -1 : 1, row / SCENE3D_FUR_STRAND_SEGMENTS, r.seed, r.length], v * 4);
+        out.groom.set(g, v * 4);
+      }
+    }
+    for (let seg = 0; seg < SCENE3D_FUR_STRAND_SEGMENTS; seg++) {
+      const v0 = s * perStrand + seg * 2;
+      out.indices.set([v0, v0 + 1, v0 + 3, v0, v0 + 3, v0 + 2], (s * SCENE3D_FUR_STRAND_SEGMENTS + seg) * 6);
+    }
+  });
+  return out;
 }

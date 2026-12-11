@@ -20,13 +20,15 @@ enum BBAScene3DShaderSource {
 //   bbaPbr = (roughness, metalness, opacity, clearcoat); bbaLobes = (iridescence, sheen, sheenRoughness, anisotropy);
 //   bbaSheenColor = (linear sheen color, anisotropyRotation); bbaGlass = (transmission, ior, thickness, dispersion);
 //   bbaAtten = (linear attenuation color, attenuation distance); bbaFur = (fur pass: 0 the surface, 1 a shell, 2 the
-//   fins; pile length; density; multiply) and bbaFurLook = (clump, 0, 0, 0), the GL entry point's uFur and uFurLook.
+//   outline strands; pile length; density; multiply) and bbaFurLook = (clump, 0, curl, comb), the GL entry point's
+//   uFur and uFurLook; uFurLook.y, 1 / the node's shell count, arrives per geometry in the bbaFurFade varying.
 //   SceneKit blends a material by its shader's alpha only when a modifier declares #pragma transparent (otherwise it
 //   scales the destination by 1 − transparency), so each fur shell draws twice: a .multiply pass (bbaFur.w = 1) that
-//   keeps what's beneath, then an .add pass of the premultiplied color, which together give the GL passes'
-//   (ONE, ONE_MINUS_SRC_ALPHA) blend. The fins draw once, from a #pragma transparent geometry modifier.
-//   Shells and fins are lifted and bent by the fur geometry modifier (scene3d.scn-geometry.metal), which hands the
-//   pile height and the strand's frame over in the varyings below (zero, and unread, on every other geometry).
+//   keeps part of what's beneath, then an .add pass of the premultiplied color, which together approach the GL
+//   passes' (ONE, ONE_MINUS_SRC_ALPHA) blend (see the end of the body). The outline strands draw once, from a #pragma transparent geometry modifier.
+//   Shells and strands are lifted and bent by the fur geometry modifier (scene3d.scn-geometry.metal), which hands the
+//   pile height, the strand's frame and the fur's opacity over in the varyings below (zero, and unread, on every
+//   other geometry).
 //   bbaView = (view transform: 0 none, 1 pbrNeutral, 2 agx, 3 aces2; dither on 1 / off 0; unused; unused).
 #pragma arguments
 float4 bbaTint;
@@ -56,7 +58,7 @@ float3 bbaLightCol3;
 float4 bbaFurBase;
 float3 bbaFurNormal;
 float3 bbaFurDir;
-float3 bbaFinAxis;
+float2 bbaFurFade;
 #pragma declaration
 static float4 bbaTexLod(texture2d<float> tex, float2 uv, float lod) {
   constexpr sampler bbaLinearMipSampler(filter::linear, mip_filter::linear, address::clamp_to_edge);
@@ -100,8 +102,10 @@ constant float BBA_SPECULAR_AA_VARIANCE = 0.15;
 constant float BBA_SPECULAR_AA_MAX = 0.2;
 // Light reaching the skin under a fur pile (bbaFurOcclusion at the roots).
 constant float BBA_FUR_ROOT = 0.45;
-// Strength of the strand highlights on fur shells and fins (bbaFurHighlight).
-constant float BBA_FUR_SHINE = 0.35;
+// Strength of the strand highlights on fur shells and outline strands (bbaFurHighlight).
+constant float BBA_FUR_SHINE = 0.3;
+// Light reaching the roots on the side of a coat turned from the key light (bbaFurSelfShadow).
+constant float BBA_FUR_SHADOW = 0.6;
 // Opaque dielectric reflectance at normal incidence (4%, the common value for plastics, paint and skin).
 constant float BBA_DIELECTRIC_F0 = 0.04;
 // Scales the refracted backdrop seen through glass. The backdrop holds displayed (exposed, view-transformed) linear
@@ -559,31 +563,35 @@ struct BbaFurSample {
 
 // One strand column of the cube cell of strand space p (seed picks which of the cube's strands): x = its coverage
 // of the fragment, y = its brightness jitter. The strand stands along the normal through a random point of the
-// cube's middle, with a random height (times heightScale) and a radius that tapers toward its tip; it leans toward a
-// random direction across the normal (less as clump grows) and toward its tuft (gather, more as clump grows), more
-// toward its tip. Distance is measured across the normal (and across a fin's plane, finAxis), so the surface finds
-// the strand wherever it crosses the cube.
-static float2 bbaFurColumn(float3 p, float3 cell, float3 seed, float3 baseN, float3 finAxis, float t, float heightScale, float3 gather, float k) {
+// cube's middle. Its height (times heightScale) runs from 0.3 to 1, most strands short and a few long, and it
+// tapers to a soft tip. It leans toward a random direction across the normal (less as clump grows) and toward its
+// tuft (gather, more as clump grows), more toward its tip, and winds around that path as curl grows. Distance is
+// measured across the normal, so the surface finds the strand wherever it crosses the cube.
+static float2 bbaFurColumn(float3 p, float3 cell, float3 seed, float3 baseN, float t, float heightScale, float3 gather, float k, float curl) {
   float3 h = bbaHash33(cell + seed);
   float3 h2 = bbaHash33(cell + seed + float3(19.19, 7.31, 3.77));
   float3 center = float3(0.2) + h * 0.6;
-  float height = (0.55 + 0.45 * h2.x) * heightScale;
-  float radius = 0.3 * (1.0 - 0.8 * clamp(t / max(height, 0.01), 0.0, 1.0));
+  float height = (0.3 + 0.7 * h2.x * h2.x) * heightScale;
+  float rise = clamp(t / max(height, 0.01), 0.0, 1.0);
+  float radius = 0.3 * (1.0 - 0.85 * rise);
   float3 lean = bbaHash33(cell + seed + float3(5.17, 11.3, 23.9)) - float3(0.5);
   lean = lean - baseN * dot(lean, baseN);
-  float3 off = fract(p) - center - (lean * (0.8 * (1.0 - k)) + gather * (0.4 * k)) * (t * t);
+  float a = 6.2832 * (h2.z + t * (0.5 + curl));
+  float3 wind = (lean * cos(a) + cross(baseN, lean) * sin(a)) * (curl * 0.9 * t);
+  float3 off = fract(p) - center - (lean * (0.8 * (1.0 - k)) + gather * (0.4 * k)) * (t * t) - wind;
   float3 across = off - baseN * dot(off, baseN);
-  across = across - finAxis * dot(across, finAxis);
   float d = length(across);
-  float body = 1.0 - smoothstep(radius * 0.55, radius, d);
-  float tip = 1.0 - smoothstep(height - 0.08, height, t);
+  float body = 1.0 - smoothstep(radius * 0.5, radius, d);
+  float tip = 1.0 - smoothstep(height * 0.65, height, t);
   float2 r;
-  // A fin shows the strands of every cube along its edge side by side; keeping half of them keeps it a fringe of
-  // separate strands instead of a solid sheet.
-  float keep = dot(finAxis, finAxis) > 0.5 ? step(h2.z, 0.5) : 1.0;
-  r.x = body * tip * keep;
+  r.x = body * tip;
   r.y = 0.82 + 0.36 * h2.y;
   return r;
+}
+
+// The share of strands of a column (bbaFurColumn) whose height scale is h that reach height t.
+static float bbaFurReach(float t, float h) {
+  return 1.0 - sqrt(clamp((t / max(h, 0.01) - 0.3) / 0.7, 0.0, 1.0));
 }
 
 // The pile at the point whose unextruded local position is basePos (unit local normal baseN), at height t. Space is
@@ -592,22 +600,23 @@ static float2 bbaFurColumn(float3 p, float3 cell, float3 seed, float3 baseN, flo
 // through as a grid of gaps. The strands stay near their cubes, so no neighbor needs a lookup.
 //   - clump in [0, 1] gathers guard strands into tufts: cubes 4 strands wide each pick a tuft center; strands lean
 //     toward it and grow shorter with distance from it, and each tuft gets its own brightness.
-//   - finAxis is the unit local normal of a silhouette fin's plane (zero on shells): a fin is a slice through the
-//     pile, so every strand along it shows, wherever it sits across the slice.
-//   - footprint is strand cubes per pixel (the entry point's screen-space derivative of basePos × density). Where
-//     strands would be thinner than a few pixels they would only flicker as grain, so coverage fades to the pile's
-//     average there, keeping the tufts, the tapering toward the tips and the fuzzy silhouette.
-static BbaFurSample bbaFurStrand(float3 basePos, float3 baseN, float3 finAxis, float t, float density, float clump, float footprint) {
+//   - curl in [0, 1] winds every guard strand around its path.
+//   - grazing in [0, 1] is how far the skin turns from the camera (1 − |n · v|): there the undercoat grows taller
+//     and fuller, so the coat thickens toward the outline instead of showing the skin's edge through it.
+//   - footprint is strand cubes per pixel (the entry point's screen-space derivative of basePos × density). Strands
+//     resolve where cubes are 5 px or more. Where they would be thinner than about 1.5 px they would only flicker
+//     as grain, so coverage fades to the pile's average there, keeping the tufts, the tapering toward the tips and
+//     the soft outline.
+static BbaFurSample bbaFurStrand(float3 basePos, float3 baseN, float t, float density, float clump, float curl, float grazing, float footprint) {
   // Strand space is turned off the local axes (a fixed rotation), so the cubes never line up with the faces people
   // look at head-on (a sphere's poles, a box's sides) and the strands show no grid there.
   float3 q = basePos * density;
   float3 p = float3(dot(q, float3(0.8536, 0.1464, -0.5)), dot(q, float3(0.1464, 0.8536, 0.5)), dot(q, float3(0.5, -0.5, 0.7071)));
-  float3 baseNr = float3(dot(baseN, float3(0.8536, 0.1464, -0.5)), dot(baseN, float3(0.1464, 0.8536, 0.5)), dot(baseN, float3(0.5, -0.5, 0.7071)));
-  float3 finAxisR = float3(dot(finAxis, float3(0.8536, 0.1464, -0.5)), dot(finAxis, float3(0.1464, 0.8536, 0.5)), dot(finAxis, float3(0.5, -0.5, 0.7071)));
-  baseN = baseNr;
-  finAxis = finAxisR;
+  baseN = float3(dot(baseN, float3(0.8536, 0.1464, -0.5)), dot(baseN, float3(0.1464, 0.8536, 0.5)), dot(baseN, float3(0.5, -0.5, 0.7071)));
   float3 cell = floor(p);
   float k = clamp(clump, 0.0, 1.0);
+  float c = clamp(curl, 0.0, 1.0);
+  float g = clamp(grazing, 0.0, 1.0);
 
   // The tuft: its center in a cube 4 strands wide, and how far across the normal this cube roots from it.
   float3 cp = p * 0.25;
@@ -618,29 +627,27 @@ static BbaFurSample bbaFurStrand(float3 basePos, float3 baseN, float3 finAxis, f
   float tuftDist = length(toTuft);
   float3 gather = tuftDist > 1.0e-4 ? toTuft / tuftDist : float3(0.0);
   float tuftHeight = 1.0 - k * 0.7 * smoothstep(0.08, 0.6, tuftDist);
+  float underHeight = 0.45 + 0.3 * g * g;
 
-  float2 a = bbaFurColumn(p, cell, float3(0.0), baseN, finAxis, t, tuftHeight, gather, k);
-  float2 b = bbaFurColumn(p, cell, float3(71.3, 29.9, 53.1), baseN, finAxis, t, tuftHeight, gather, k);
+  float2 a = bbaFurColumn(p, cell, float3(0.0), baseN, t, tuftHeight, gather, k, c);
+  float2 b = bbaFurColumn(p, cell, float3(71.3, 29.9, 53.1), baseN, t, tuftHeight, gather, k, c);
   float3 pu = p * 2.0;
-  float2 u = bbaFurColumn(pu, floor(pu), float3(13.7, 89.1, 37.3), baseN, finAxis, t, 0.4, float3(0.0), 0.0);
+  float2 u = bbaFurColumn(pu, floor(pu), float3(13.7, 89.1, 37.3), baseN, t, underHeight, float3(0.0), 0.0, c * 0.5);
+  float under = clamp(u.x * (1.0 + g), 0.0, 1.0);
   float guard = 1.0 - (1.0 - a.x) * (1.0 - b.x);
-  float cover = 1.0 - (1.0 - guard) * (1.0 - u.x);
-  float lit = a.x * a.y + b.x * b.y + u.x * u.y * 0.85;
-  float weight = a.x + b.x + u.x;
+  float cover = 1.0 - (1.0 - guard) * (1.0 - under);
+  float lit = a.x * a.y + b.x * b.y + under * u.y * 0.85;
+  float weight = a.x + b.x + under;
   float jitter = weight > 1.0e-4 ? lit / weight : 1.0;
 
-  // The pile's average at this height and tuft: each strand's share of its cube times the chance it reaches t. A fin
-  // slice sees a strand's width, not its area.
-  bool fin = dot(finAxis, finAxis) > 0.5;
-  float reachGuard = clamp((tuftHeight - t) / (0.45 * tuftHeight) + 0.0, 0.0, 1.0);
-  float reachUnder = clamp((0.4 - t) / 0.18, 0.0, 1.0);
-  float rg = 0.3 * (1.0 - 0.8 * clamp(t / max(tuftHeight, 0.01), 0.0, 1.0));
-  float ru = 0.3 * (1.0 - 0.8 * clamp(t / 0.4, 0.0, 1.0));
-  float shareGuard = fin ? rg * 0.8 : BBA_PI * rg * rg * 0.7;
-  float shareUnder = fin ? ru * 0.4 : BBA_PI * ru * ru * 0.7 * 0.25;
-  float avgGuard = 1.0 - (1.0 - clamp(shareGuard, 0.0, 1.0) * reachGuard) * (1.0 - clamp(shareGuard, 0.0, 1.0) * reachGuard);
-  float avg = 1.0 - (1.0 - avgGuard) * (1.0 - clamp(shareUnder * 4.0, 0.0, 1.0) * reachUnder);
-  float lod = smoothstep(0.3, 0.8, footprint);
+  // The pile's average at this height and tuft: each strand's share of its cube times the chance it reaches t.
+  float rg = 0.3 * (1.0 - 0.85 * clamp(t / max(0.6 * tuftHeight, 0.01), 0.0, 1.0));
+  float ru = 0.3 * (1.0 - 0.85 * clamp(t / max(0.6 * underHeight, 0.01), 0.0, 1.0));
+  float shareGuard = clamp(BBA_PI * rg * rg * 0.6 * bbaFurReach(t, tuftHeight), 0.0, 1.0);
+  float shareUnder = clamp(BBA_PI * ru * ru * 0.6 * bbaFurReach(t, underHeight) * (1.0 + g), 0.0, 1.0);
+  float avgGuard = 1.0 - (1.0 - shareGuard) * (1.0 - shareGuard);
+  float avg = 1.0 - (1.0 - avgGuard) * (1.0 - shareUnder);
+  float lod = smoothstep(0.2, 0.45, footprint);
   float tuftShade = 1.0 + k * 0.3 * (th.y - 0.5);
 
   BbaFurSample r;
@@ -669,7 +676,7 @@ static float3 bbaFurLightHighlight(float3 T, float3 N, float3 V, float3 dir, flo
   return col * facing * facing * (float3(s1) + tint * (s2 * 0.6));
 }
 
-// Strand highlights on a fur shell or fin (spec/scene3d.md §4.1, Fur): T is the strand's unit world direction, N the
+// Strand highlights on a fur shell or outline strand (spec/scene3d.md §4.1, Fur): T is the strand's unit world direction, N the
 // skin's normal, sparkle the strand's brightness jitter. Rough fur spreads them wide and dim; sleek fur keeps them
 // tight and bright, and they slide along the coat as it moves. Scaled by BBA_EXPOSURE like bbaShade's result.
 static float3 bbaFurHighlight(BbaMaterial mat, float3 T, float3 N, float3 V, BbaLights lights, float sparkle) {
@@ -684,10 +691,18 @@ static float3 bbaFurHighlight(BbaMaterial mat, float3 T, float3 N, float3 V, Bba
   return sum * (BBA_FUR_SHINE * mix(1.0, 0.25, r) * sparkle * BBA_EXPOSURE);
 }
 
-// How much of a silhouette fin shows: fins fill the gaps between shells where the skin turns away from the camera
-// (n_dot_v near 0) and vanish where shells already read.
-static float bbaFurFinFade(float nDotV) {
-  return 1.0 - smoothstep(0.04, 0.18, abs(nDotV));
+// How much an outline strand shows (spec/scene3d.md §4.1, Fur strands): strands fringe the coat where the skin
+// turns away from the camera (n · v near 0) and vanish where it faces the camera, where the shells already read.
+static float bbaFurOutlineFade(float nDotV) {
+  return 1.0 - smoothstep(0.12, 0.5, abs(nDotV));
+}
+
+// Light reaching height t of the pile from the key light (the first directional light): on the side of the coat
+// turned from it, strands shade one another, most at the roots. Gives the coat volume beyond the skin's own shading.
+static float bbaFurSelfShadow(float3 N, BbaLights lights, float t) {
+  if (dot(lights.col0, lights.col0) <= 0.0) return 1.0;
+  float lit = clamp(dot(N, -lights.dir0) * 0.6 + 0.4, 0.0, 1.0);
+  return mix(mix(BBA_FUR_SHADOW, 1.0, lit), 1.0, t * t);
 }
 
 static BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBackdrop bd, texture2d<float> backdrop) {
@@ -867,11 +882,11 @@ static BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBa
 #pragma body
 float4x4 bbaInvView = scn_frame.inverseViewTransform;
 float3 bbaWorld = (bbaInvView * float4(_surface.position, 1.0)).xyz;
-// Fur fins are two-sided slices through the pile: their normal is the skin's whichever side faces the camera, so it
-// comes from the varying (SceneKit flips _surface.normal on the back faces of double-sided materials).
+// Outline strands are two-sided ribbons: their normal is the skin's whichever side faces the camera, so it comes from
+// the varying (SceneKit flips _surface.normal on the back faces of double-sided materials).
 bool bbaFurPass = bbaFur.x > 0.5;
-bool bbaFin = bbaFur.x > 1.5;
-float3 bbaN = normalize((bbaInvView * (bbaFin ? scn_node.normalTransform * float4(in.bbaFurNormal, 0.0) : float4(_surface.normal, 0.0))).xyz);
+bool bbaStrandPass = bbaFur.x > 1.5;
+float3 bbaN = normalize((bbaInvView * (bbaStrandPass ? scn_node.normalTransform * float4(in.bbaFurNormal, 0.0) : float4(_surface.normal, 0.0))).xyz);
 
 BbaMaterial bbaMat;
 bbaMat.base = float4(_surface.diffuse.rgb * bbaTint.rgb, _surface.diffuse.a * bbaTint.a);
@@ -926,26 +941,44 @@ bbaBd.clipFlipY = -1.0;
 bbaBd.available = bbaHasBackdrop;
 
 BbaShaded bbaOut = bbaShade(bbaMat, bbaSurf, bbaLights, bbaBd, bbaBackdrop);
-// Strand cubes per pixel, for bbaFurStrand's fade to the pile's average (taken outside any branch). The smaller
-// screen axis: where the skin turns away, one axis foreshortens, but strands seen side-on there still read.
-float bbaFootprint = min(length(dfdx(in.bbaFurBase.xyz)), length(dfdy(in.bbaFurBase.xyz))) * bbaFur.z;
+// Strand cubes per pixel, for bbaFurStrand's fade to the pile's average (taken outside any branch). The larger
+// screen axis: where the skin turns away, one axis foreshortens and strands there would only sparkle, so the pile
+// averages toward the outline and the outline strands draw the wisps instead.
+float bbaFootprint = max(length(dfdx(in.bbaFurBase.xyz)), length(dfdy(in.bbaFurBase.xyz))) * bbaFur.z;
+// This fragment's pixel position (the GL gl_FragCoord.xy, counted from the top).
+float2 bbaFrag = bbaBd.screenUv / max(scn_frame.inverseResolution, float2(1e-6));
 if (bbaFur.y > 0.0) {
   float bbaFurT = bbaFurPass ? clamp(in.bbaFurBase.w, 0.0, 1.0) : 0.0;
-  if (bbaFurT > 0.0 || bbaFin) {
-    BbaFurSample bbaStrand = bbaFurStrand(in.bbaFurBase.xyz, normalize(in.bbaFurNormal), in.bbaFinAxis, bbaFurT, bbaFur.z, bbaFurLook.x, bbaFootprint);
-    float bbaCoverage = bbaStrand.coverage * (bbaFin ? bbaFurFinFade(dot(bbaN, bbaSurf.V)) : 1.0);
+  float bbaNDotV = dot(bbaN, bbaSurf.V);
+  float bbaCoverage = 1.0;
+  float bbaBrightness = 1.0;
+  if (bbaStrandPass) {
+    bbaCoverage = in.bbaFurFade.x * bbaFurOutlineFade(bbaNDotV);
+  } else if (bbaFurT > 0.0) {
+    // Each pixel looks up the pile at its shell's height nudged by up to half a shell (interleaved gradient noise),
+    // so strand tips end between shells and the shells' layering never shows as steps or rings.
+    // GL counts gl_FragCoord from the bottom row, so the noise is read there too.
+    float2 bbaFragGl = float2(bbaFrag.x, 1.0 / max(scn_frame.inverseResolution.y, 1e-6) - bbaFrag.y);
+    float bbaNoise = fract(52.9829189 * fract(dot(bbaFragGl, float2(0.06711056, 0.00583715))));
+    float bbaLookT = clamp(bbaFurT + (bbaNoise - 0.5) * in.bbaFurFade.y, 0.0, 1.0);
+    BbaFurSample bbaPile = bbaFurStrand(in.bbaFurBase.xyz, normalize(in.bbaFurNormal), bbaLookT, bbaFur.z, bbaFurLook.x, bbaFurLook.z, 1.0 - abs(bbaNDotV), bbaFootprint);
+    bbaCoverage = bbaPile.coverage * in.bbaFurFade.x;
+    bbaBrightness = bbaPile.brightness;
+  }
+  if (bbaStrandPass || bbaFurT > 0.0) {
     if (bbaCoverage < 0.004) discard_fragment();
-    bbaOut.color *= bbaStrand.brightness;
+    bbaOut.color *= bbaBrightness;
     float bbaDirLen2 = dot(in.bbaFurDir, in.bbaFurDir);
     if (bbaDirLen2 > 1.0e-12) {
-      bbaOut.color += bbaFurHighlight(bbaMat, in.bbaFurDir * rsqrt(bbaDirLen2), bbaN, bbaSurf.V, bbaLights, bbaStrand.brightness);
+      bbaOut.color += bbaFurHighlight(bbaMat, in.bbaFurDir * rsqrt(bbaDirLen2), bbaN, bbaSurf.V, bbaLights, bbaBrightness);
     }
     bbaOut.alpha *= bbaCoverage;
   }
-  bbaOut.color *= bbaFurOcclusion(bbaFurT);
+  // Outline strands stand clear of the pile, so they are lit like its upper half.
+  float bbaLightT = bbaStrandPass ? 0.5 + 0.5 * bbaFurT : bbaFurT;
+  bbaOut.color *= bbaFurOcclusion(bbaLightT) * bbaFurSelfShadow(bbaN, bbaLights, bbaLightT);
 }
 float3 bbaDisplay = bbaToneMap(bbaOut.color, bbaView.x);
-float2 bbaFrag = bbaBd.screenUv / max(scn_frame.inverseResolution, float2(1e-6));
 float3 bbaEncodedFur = clamp(bbaLinearToSrgb(bbaDisplay) + float3(bbaDither8(bbaFrag)), float3(0.0), float3(1.0));
 if (bbaOutputMode > 0.5) {
   _output.color = float4(bbaDisplay * bbaOut.alpha, bbaOut.alpha);
@@ -954,51 +987,72 @@ if (bbaOutputMode > 0.5) {
   _output.color = float4(bbaSrgbToLinear(bbaEncoded * bbaOut.alpha), bbaOut.alpha);
 }
 if (bbaFurPass && bbaOutputMode < 0.5) {
-  // Fur passes. GL blends encoded values, e·a + (1 − a)·dst; SceneKit blends in linear light, so neither form below is
-  // exact everywhere. Shells mostly cover fur of their own color: the .multiply half keeps 1 − alpha of what's
-  // beneath and the .add half adds the color premultiplied in linear light, exact over a pile of color e. Fins mostly
-  // stand on silhouettes over the clear drawable (which the host composites, as the browser does the web canvas):
-  // they premultiply in the encoded domain like translucent surfaces, exact there. They draw in one pass blended by
-  // this alpha (the fin geometry modifier is #pragma transparent): fins overlap edge-on by the hundred, and separate
-  // .multiply and .add halves would add up the colors of all of them.
-  _output.color = bbaFin
-    ? float4(bbaSrgbToLinear(bbaEncodedFur * bbaOut.alpha), bbaOut.alpha)
-    : (bbaFur.w > 0.5 ? float4(1.0 - bbaOut.alpha) : float4(bbaSrgbToLinear(bbaEncodedFur) * bbaOut.alpha, bbaOut.alpha));
+  // Fur passes. GL blends encoded values, e·a + (1 − a)·dst; SceneKit blends in linear light, where that blend is a
+  // curve in dst: from lin(e·a) over the clear drawable to lin(e) over a pile of the shell's own color e. A shell's
+  // .multiply half (keeping k of what's beneath, per channel) and .add half (adding c) can only draw a line through
+  // it, dst·k + c, so c sits 70% of the way from the curve's tangent at the pile, lin(e)·a (too bright where the coat
+  // thins over the background), to its chord, lin(e·a) (too dark through the stacked shells), and k = 1 − c / lin(e)
+  // keeps every choice exact over the pile. Outline strands mostly stand on the outline over the clear drawable
+  // (which the host composites, as the browser does the web canvas): they premultiply in the encoded domain like
+  // translucent surfaces, exact there. They draw in one pass blended by this alpha (the strand geometry modifier is
+  // #pragma transparent): strands overlap by the thousand, and separate .multiply and .add halves would add up the
+  // colors of all of them.
+  float3 bbaFurLin = bbaSrgbToLinear(bbaEncodedFur);
+  float3 bbaFurLinCover = bbaSrgbToLinear(bbaEncodedFur * bbaOut.alpha);
+  float3 bbaFurAdd = mix(bbaFurLin * bbaOut.alpha, bbaFurLinCover, 0.7);
+  float3 bbaFurKeep = 1.0 - select(float3(bbaOut.alpha), bbaFurAdd / max(bbaFurLin, float3(1.0e-6)), bbaFurLin > float3(1.0e-6));
+  _output.color = bbaStrandPass
+    ? float4(bbaFurLinCover, bbaOut.alpha)
+    : (bbaFur.w > 0.5 ? float4(bbaFurKeep, 1.0 - bbaOut.alpha) : float4(bbaFurAdd, bbaOut.alpha));
 }
 """#
 
   /// spec/shaders/scene3d.scn-geometry.metal with the fur library (spec/shaders/scene3d-fur.glsl) translated to
-  /// Metal: set on every fur shell geometry, it lifts the surface along its bent strands.
+  /// Metal: set on every fur shell geometry, it lifts the surface along its bent, groomed strands.
   static let furShellGeometryModifier = #"""
 // Canonical Scene3D fur vertex stage for iOS/macOS: a SceneKit `.geometry` shader modifier (Metal) set on every fur
-// shell and fin geometry (BBAScene3DGraph.syncFurShells), the counterpart of the fur block of scene3d.vert.glsl.
-// "npm run shaders" translates spec/shaders/scene3d-fur.glsl to Metal at the include line and writes two variants to
-// swift/Sources/Agimator/Generated/Scene3DShaderSource.swift: furShellGeometryModifier (this file) and
-// furFinGeometryModifier, which reads each fin vertex's (unit local edge direction, height in the pile 0 or 1), the
-// GL entry point's aFin, from texture coordinate channels 1 (x, y) and 2 (z, height) instead of zero, and declares
-// #pragma transparent, so SceneKit blends the fins by the fragment modifier's alpha in a single pass.
+// shell and outline strand geometry (BBAScene3DGraph.syncFurShells), the counterpart of the fur block of
+// scene3d.vert.glsl. "npm run shaders" translates spec/shaders/scene3d-fur.glsl to Metal at the include line and writes
+// two variants to swift/Sources/Agimator/Generated/Scene3DShaderSource.swift: furShellGeometryModifier (this file)
+// and furStrandGeometryModifier, which reads each strand vertex's (side −1 or 1, height along the strand 0..1, seed,
+// length scale), the GL entry point's aStrand, from texture coordinate channels 3 (side, height) and 4 (seed, length
+// scale) instead of the constant below, and declares #pragma transparent, so SceneKit blends the strands by the
+// fragment modifier's alpha in a single pass.
 //
-// The arguments live on each shell's and fin's own SCNGeometry, so every furry node bends with its own motion:
-//   bbaFurShell = (shell t, pile length, fin pass 1 / else 0, 0) as the GL entry point's uFur (t, length, -, fin);
+// Every fur geometry carries the groom (§4.1, Fur groom), the GL aGroom (local comb direction, length scale), in
+// texture coordinate channels 1 (comb x, y) and 2 (comb z, length): SceneKit has no free-form vertex attributes for
+// shader modifiers, a color source would tint the diffuse color, and the tangent channel carries the skin's tangent.
+//
+// The arguments live on each shell's and strand geometry's own SCNGeometry, so every furry node bends with its own
+// motion:
+//   bbaFurShell = (shell t, pile length, strand pass 1 / else 0, density) as the GL entry point's uFur (t, length,
+//   density, strand) reordered;
 //   bbaFurBend, bbaFurSwirl, bbaFurWind = the GL uFurBend, uFurSwirl, uFurWind (BbaFurMotion, packed four to an
-//   argument: SceneKit spends one Metal buffer per argument).
+//   argument: SceneKit spends one Metal buffer per argument);
+//   bbaFurStyle = (0, 0, curl, comb), the GL uFurLook's vertex-stage half;
+//   bbaFurStrand = on strands the GL uFurStrand (amount, the screen's height in radians per pixel, the node's world
+//   scale), and w = 1 / the shell count on shells, the GL uFurLook.y, which the fragment stage reads from bbaFurFade.
+// The camera position (the GL uCamPos) is the inverse view transform's translation.
 // The varyings carry what the GL vertex stage passes the fragment stage (scene3d.scn-fragment.metal declares the same
 // ones): the unextruded local position and the pile height t (vFurPos, vFurT), the unit local skin normal
-// (vFurNormal), the strand's world direction (vFurDir) and a fin's local plane normal (vFinAxis, zero on shells).
+// (vFurNormal), the strand's world direction (vFurDir), and the fur's opacity with the shell step (vFurFade,
+// uFurLook.y).
 #pragma arguments
 float4 bbaFurShell;
 float4 bbaFurBend;
 float4 bbaFurSwirl;
 float4 bbaFurWind;
+float4 bbaFurStyle;
+float4 bbaFurStrand;
 #pragma varyings
 float4 bbaFurBase;
 float3 bbaFurNormal;
 float3 bbaFurDir;
-float3 bbaFinAxis;
+float2 bbaFurFade;
 #pragma declaration
 // ---- spec/shaders/scene3d-fur.glsl ----
-// Canonical Scene3D fur motion library (spec/scene3d.md §4.1, Fur motion): where a fur shell or fin vertex sits once
-// its strand bends under gravity, wind, combing and the object's own motion. npm run shaders inlines it into the
+// Canonical Scene3D fur motion library (spec/scene3d.md §4.1, Fur motion): where a fur shell or outline strand vertex
+// sits once its strand bends under gravity, wind, combing and the object's own motion. npm run shaders inlines it into the
 // GLSL ES 3.00 vertex shader for web and Android (scene3d.vert.glsl) and translates it to Metal for the iOS SceneKit
 // geometry modifier (scene3d.scn-geometry.metal). Same portable subset as scene3d-shading.glsl.
 //
@@ -1021,9 +1075,11 @@ struct BbaFurMotion {
   // Gust ripple: the extra bend a ripple crest adds, and its phase (radians), advanced with time.
   float3 gust;
   float phase;
-  // Comb: strength and rotation (radians) around the normal from the surface's UV u direction.
+  // Comb along the UV: strength and rotation (radians) around the normal from the surface's UV u direction.
   float flow;
   float flowRotation;
+  // Comb downhill: strength of the groom's per-vertex comb direction (scene3dFurGroom).
+  float comb;
 };
 
 // The comb direction at a root with unit normal n and UV tangent t (zero without usable UVs): t rotated by rotation
@@ -1039,8 +1095,8 @@ static float3 bbaFurFlowDirection(float3 n, float3 t, float rotation) {
   return tp * cos(rotation) + bp * sin(rotation);
 }
 
-// The bend of the strand rooted at local position p (unit normal n, UV tangent t).
-static float3 bbaFurBendAt(BbaFurMotion m, float3 p, float3 n, float3 t) {
+// The bend of the strand rooted at local position p (unit normal n, UV tangent t, groom comb direction comb).
+static float3 bbaFurBendAt(BbaFurMotion m, float3 p, float3 n, float3 t, float3 comb) {
   float3 d = m.bend + cross(m.swirl, p);
   float g2 = dot(m.gust, m.gust);
   if (g2 > 1.0e-10) {
@@ -1049,6 +1105,9 @@ static float3 bbaFurBendAt(BbaFurMotion m, float3 p, float3 n, float3 t) {
   }
   if (m.flow > 0.0) {
     d += bbaFurFlowDirection(n, t, m.flowRotation) * m.flow;
+  }
+  if (m.comb > 0.0) {
+    d += (comb - n * dot(n, comb)) * m.comb;
   }
   return d / (1.0 + length(d) / BBA_FUR_MAX_BEND);
 }
@@ -1072,19 +1131,31 @@ static float3 bbaFurStrandPoint(float3 p, float3 n, float3 d, float t, float len
 static float3 bbaFurStrandDirection(float3 n, float3 d, float t) {
   return normalize(bbaFurLean(n, d, 2.0 * t));
 }
+
+// Sideways offset, in pile lengths, of height s along an outline strand with seed in [0, 1): a curled strand winds
+// around its bent path about half a turn plus curl turns along its length, the winding widening toward its tip.
+// Curl 0 keeps it straight.
+static float3 bbaFurCurl(float3 n, float3 t, float seed, float s, float curl) {
+  float3 u = bbaFurFlowDirection(n, t, seed * 6.2832);
+  float3 v = cross(n, u);
+  float a = 6.2832 * (seed + s * (0.5 + curl));
+  return (u * cos(a) + v * sin(a)) * (curl * 0.25 * s);
+}
 // ---- end spec/shaders/scene3d-fur.glsl ----
 #pragma body
-float4 bbaFinData = float4(0.0);
+float4 bbaStrandData = float4(0.0, 0.0, 0.0, 1.0);
+float4 bbaGroom = float4(_geometry.texcoords[1], _geometry.texcoords[2]);
 float3 bbaLp = _geometry.position.xyz;
 float3 bbaLn = normalize(_geometry.normal);
 float3 bbaLt = _geometry.tangent.xyz;
-bool bbaFin = bbaFurShell.z > 0.5;
-float bbaFurT = bbaFin ? bbaFinData.w : bbaFurShell.x;
+bool bbaStrand = bbaFurShell.z > 0.5;
+float bbaFurT = bbaStrand ? bbaStrandData.y : bbaFurShell.x;
+float bbaGroomLength = clamp(bbaGroom.w, 0.0, 1.0);
 out.bbaFurBase = float4(bbaLp, bbaFurT);
 out.bbaFurNormal = bbaLn;
 out.bbaFurDir = float3(0.0);
-out.bbaFinAxis = float3(0.0);
-if (bbaFurShell.y > 0.0 && (bbaFurT > 0.0 || bbaFin)) {
+float bbaFade = smoothstep(0.0, 0.25, bbaGroomLength);
+if (bbaFurShell.y > 0.0 && (bbaFurT > 0.0 || bbaStrand)) {
   BbaFurMotion bbaMotion;
   bbaMotion.bend = bbaFurBend.xyz;
   bbaMotion.swirl = bbaFurSwirl.xyz;
@@ -1092,50 +1163,83 @@ if (bbaFurShell.y > 0.0 && (bbaFurT > 0.0 || bbaFin)) {
   bbaMotion.phase = bbaFurWind.w;
   bbaMotion.flow = bbaFurSwirl.w;
   bbaMotion.flowRotation = bbaFurBend.w;
-  float3 bbaBend = bbaFurBendAt(bbaMotion, bbaLp, bbaLn, bbaLt);
+  bbaMotion.comb = bbaFurStyle.w;
+  float3 bbaBend = bbaFurBendAt(bbaMotion, bbaLp, bbaLn, bbaLt, bbaGroom.xyz);
+  float bbaLen = bbaFurShell.y * bbaGroomLength * (bbaStrand ? bbaStrandData.w : 1.0);
   out.bbaFurDir = (scn_node.modelTransform * float4(bbaFurStrandDirection(bbaLn, bbaBend, bbaFurT), 0.0)).xyz;
-  if (bbaFin) {
-    float3 bbaAxis = cross(bbaFinData.xyz, bbaLn);
-    float bbaAxisLen = length(bbaAxis);
-    out.bbaFinAxis = bbaAxisLen > 1e-6 ? bbaAxis / bbaAxisLen : float3(0.0);
+  bbaLp = bbaFurStrandPoint(bbaLp, bbaLn, bbaBend, bbaFurT, bbaLen);
+  if (bbaStrand) {
+    bbaLp += bbaFurCurl(bbaLn, bbaLt, bbaStrandData.z, bbaFurT, bbaFurStyle.z) * bbaLen;
   }
-  _geometry.position = float4(bbaFurStrandPoint(bbaLp, bbaLn, bbaBend, bbaFurT, bbaFurShell.y), 1.0);
 }
+if (bbaStrand && bbaFurShell.y > 0.0) {
+  // A ribbon turned to face the camera, as wide as a fine strand (0.12 of a strand cube, tapering toward the tip) but
+  // never under a pixel: a strand thinner than that fades out instead of breaking up. The offset is found in world
+  // space, as GL does, and taken back into the node's local space.
+  float3 bbaWorld = (scn_node.modelTransform * float4(bbaLp, 1.0)).xyz;
+  float3 bbaToCam = scn_frame.inverseViewTransform[3].xyz - bbaWorld;
+  float bbaDist = max(length(bbaToCam), 1.0e-6);
+  float3 bbaSide = cross(out.bbaFurDir, bbaToCam / bbaDist);
+  float bbaSideLen = length(bbaSide);
+  bbaSide = bbaSideLen > 1.0e-6 ? bbaSide / bbaSideLen : float3(0.0);
+  float bbaWidth = 0.12 * (1.0 - 0.7 * bbaFurT) * bbaFurStrand.z / max(bbaFurShell.w, 1.0);
+  float bbaHalfPixel = 0.5 * bbaDist * bbaFurStrand.y;
+  float bbaHalfWidth = max(bbaWidth, bbaHalfPixel);
+  bbaLp += (scn_node.inverseModelTransform * float4(bbaSide * (bbaStrandData.x * bbaHalfWidth), 0.0)).xyz;
+  bbaFade *= bbaFurStrand.x * (bbaWidth / bbaHalfWidth) * (1.0 - bbaFurT * bbaFurT);
+}
+_geometry.position = float4(bbaLp, 1.0);
+out.bbaFurFade = float2(bbaFade, bbaFurStrand.w);
 """#
 
-  /// The same modifier for fur fins: it reads each fin vertex's edge direction and height from texture coordinate
-  /// channels 1 and 2, and is #pragma transparent, so SceneKit blends the fins by their shader's alpha.
-  static let furFinGeometryModifier = #"""
+  /// The same modifier for outline strands: it reads each strand vertex's side, height, seed and length scale from
+  /// texture coordinate channels 3 and 4, and is #pragma transparent, so SceneKit blends the strands by their shader's
+  /// alpha.
+  static let furStrandGeometryModifier = #"""
 // Canonical Scene3D fur vertex stage for iOS/macOS: a SceneKit `.geometry` shader modifier (Metal) set on every fur
-// shell and fin geometry (BBAScene3DGraph.syncFurShells), the counterpart of the fur block of scene3d.vert.glsl.
-// "npm run shaders" translates spec/shaders/scene3d-fur.glsl to Metal at the include line and writes two variants to
-// swift/Sources/Agimator/Generated/Scene3DShaderSource.swift: furShellGeometryModifier (this file) and
-// furFinGeometryModifier, which reads each fin vertex's (unit local edge direction, height in the pile 0 or 1), the
-// GL entry point's aFin, from texture coordinate channels 1 (x, y) and 2 (z, height) instead of zero, and declares
-// #pragma transparent, so SceneKit blends the fins by the fragment modifier's alpha in a single pass.
+// shell and outline strand geometry (BBAScene3DGraph.syncFurShells), the counterpart of the fur block of
+// scene3d.vert.glsl. "npm run shaders" translates spec/shaders/scene3d-fur.glsl to Metal at the include line and writes
+// two variants to swift/Sources/Agimator/Generated/Scene3DShaderSource.swift: furShellGeometryModifier (this file)
+// and furStrandGeometryModifier, which reads each strand vertex's (side −1 or 1, height along the strand 0..1, seed,
+// length scale), the GL entry point's aStrand, from texture coordinate channels 3 (side, height) and 4 (seed, length
+// scale) instead of the constant below, and declares #pragma transparent, so SceneKit blends the strands by the
+// fragment modifier's alpha in a single pass.
 //
-// The arguments live on each shell's and fin's own SCNGeometry, so every furry node bends with its own motion:
-//   bbaFurShell = (shell t, pile length, fin pass 1 / else 0, 0) as the GL entry point's uFur (t, length, -, fin);
+// Every fur geometry carries the groom (§4.1, Fur groom), the GL aGroom (local comb direction, length scale), in
+// texture coordinate channels 1 (comb x, y) and 2 (comb z, length): SceneKit has no free-form vertex attributes for
+// shader modifiers, a color source would tint the diffuse color, and the tangent channel carries the skin's tangent.
+//
+// The arguments live on each shell's and strand geometry's own SCNGeometry, so every furry node bends with its own
+// motion:
+//   bbaFurShell = (shell t, pile length, strand pass 1 / else 0, density) as the GL entry point's uFur (t, length,
+//   density, strand) reordered;
 //   bbaFurBend, bbaFurSwirl, bbaFurWind = the GL uFurBend, uFurSwirl, uFurWind (BbaFurMotion, packed four to an
-//   argument: SceneKit spends one Metal buffer per argument).
+//   argument: SceneKit spends one Metal buffer per argument);
+//   bbaFurStyle = (0, 0, curl, comb), the GL uFurLook's vertex-stage half;
+//   bbaFurStrand = on strands the GL uFurStrand (amount, the screen's height in radians per pixel, the node's world
+//   scale), and w = 1 / the shell count on shells, the GL uFurLook.y, which the fragment stage reads from bbaFurFade.
+// The camera position (the GL uCamPos) is the inverse view transform's translation.
 // The varyings carry what the GL vertex stage passes the fragment stage (scene3d.scn-fragment.metal declares the same
 // ones): the unextruded local position and the pile height t (vFurPos, vFurT), the unit local skin normal
-// (vFurNormal), the strand's world direction (vFurDir) and a fin's local plane normal (vFinAxis, zero on shells).
+// (vFurNormal), the strand's world direction (vFurDir), and the fur's opacity with the shell step (vFurFade,
+// uFurLook.y).
 #pragma transparent
 #pragma arguments
 float4 bbaFurShell;
 float4 bbaFurBend;
 float4 bbaFurSwirl;
 float4 bbaFurWind;
+float4 bbaFurStyle;
+float4 bbaFurStrand;
 #pragma varyings
 float4 bbaFurBase;
 float3 bbaFurNormal;
 float3 bbaFurDir;
-float3 bbaFinAxis;
+float2 bbaFurFade;
 #pragma declaration
 // ---- spec/shaders/scene3d-fur.glsl ----
-// Canonical Scene3D fur motion library (spec/scene3d.md §4.1, Fur motion): where a fur shell or fin vertex sits once
-// its strand bends under gravity, wind, combing and the object's own motion. npm run shaders inlines it into the
+// Canonical Scene3D fur motion library (spec/scene3d.md §4.1, Fur motion): where a fur shell or outline strand vertex
+// sits once its strand bends under gravity, wind, combing and the object's own motion. npm run shaders inlines it into the
 // GLSL ES 3.00 vertex shader for web and Android (scene3d.vert.glsl) and translates it to Metal for the iOS SceneKit
 // geometry modifier (scene3d.scn-geometry.metal). Same portable subset as scene3d-shading.glsl.
 //
@@ -1158,9 +1262,11 @@ struct BbaFurMotion {
   // Gust ripple: the extra bend a ripple crest adds, and its phase (radians), advanced with time.
   float3 gust;
   float phase;
-  // Comb: strength and rotation (radians) around the normal from the surface's UV u direction.
+  // Comb along the UV: strength and rotation (radians) around the normal from the surface's UV u direction.
   float flow;
   float flowRotation;
+  // Comb downhill: strength of the groom's per-vertex comb direction (scene3dFurGroom).
+  float comb;
 };
 
 // The comb direction at a root with unit normal n and UV tangent t (zero without usable UVs): t rotated by rotation
@@ -1176,8 +1282,8 @@ static float3 bbaFurFlowDirection(float3 n, float3 t, float rotation) {
   return tp * cos(rotation) + bp * sin(rotation);
 }
 
-// The bend of the strand rooted at local position p (unit normal n, UV tangent t).
-static float3 bbaFurBendAt(BbaFurMotion m, float3 p, float3 n, float3 t) {
+// The bend of the strand rooted at local position p (unit normal n, UV tangent t, groom comb direction comb).
+static float3 bbaFurBendAt(BbaFurMotion m, float3 p, float3 n, float3 t, float3 comb) {
   float3 d = m.bend + cross(m.swirl, p);
   float g2 = dot(m.gust, m.gust);
   if (g2 > 1.0e-10) {
@@ -1186,6 +1292,9 @@ static float3 bbaFurBendAt(BbaFurMotion m, float3 p, float3 n, float3 t) {
   }
   if (m.flow > 0.0) {
     d += bbaFurFlowDirection(n, t, m.flowRotation) * m.flow;
+  }
+  if (m.comb > 0.0) {
+    d += (comb - n * dot(n, comb)) * m.comb;
   }
   return d / (1.0 + length(d) / BBA_FUR_MAX_BEND);
 }
@@ -1209,19 +1318,31 @@ static float3 bbaFurStrandPoint(float3 p, float3 n, float3 d, float t, float len
 static float3 bbaFurStrandDirection(float3 n, float3 d, float t) {
   return normalize(bbaFurLean(n, d, 2.0 * t));
 }
+
+// Sideways offset, in pile lengths, of height s along an outline strand with seed in [0, 1): a curled strand winds
+// around its bent path about half a turn plus curl turns along its length, the winding widening toward its tip.
+// Curl 0 keeps it straight.
+static float3 bbaFurCurl(float3 n, float3 t, float seed, float s, float curl) {
+  float3 u = bbaFurFlowDirection(n, t, seed * 6.2832);
+  float3 v = cross(n, u);
+  float a = 6.2832 * (seed + s * (0.5 + curl));
+  return (u * cos(a) + v * sin(a)) * (curl * 0.25 * s);
+}
 // ---- end spec/shaders/scene3d-fur.glsl ----
 #pragma body
-float4 bbaFinData = float4(_geometry.texcoords[1], _geometry.texcoords[2]);
+float4 bbaStrandData = float4(_geometry.texcoords[3], _geometry.texcoords[4]);
+float4 bbaGroom = float4(_geometry.texcoords[1], _geometry.texcoords[2]);
 float3 bbaLp = _geometry.position.xyz;
 float3 bbaLn = normalize(_geometry.normal);
 float3 bbaLt = _geometry.tangent.xyz;
-bool bbaFin = bbaFurShell.z > 0.5;
-float bbaFurT = bbaFin ? bbaFinData.w : bbaFurShell.x;
+bool bbaStrand = bbaFurShell.z > 0.5;
+float bbaFurT = bbaStrand ? bbaStrandData.y : bbaFurShell.x;
+float bbaGroomLength = clamp(bbaGroom.w, 0.0, 1.0);
 out.bbaFurBase = float4(bbaLp, bbaFurT);
 out.bbaFurNormal = bbaLn;
 out.bbaFurDir = float3(0.0);
-out.bbaFinAxis = float3(0.0);
-if (bbaFurShell.y > 0.0 && (bbaFurT > 0.0 || bbaFin)) {
+float bbaFade = smoothstep(0.0, 0.25, bbaGroomLength);
+if (bbaFurShell.y > 0.0 && (bbaFurT > 0.0 || bbaStrand)) {
   BbaFurMotion bbaMotion;
   bbaMotion.bend = bbaFurBend.xyz;
   bbaMotion.swirl = bbaFurSwirl.xyz;
@@ -1229,14 +1350,32 @@ if (bbaFurShell.y > 0.0 && (bbaFurT > 0.0 || bbaFin)) {
   bbaMotion.phase = bbaFurWind.w;
   bbaMotion.flow = bbaFurSwirl.w;
   bbaMotion.flowRotation = bbaFurBend.w;
-  float3 bbaBend = bbaFurBendAt(bbaMotion, bbaLp, bbaLn, bbaLt);
+  bbaMotion.comb = bbaFurStyle.w;
+  float3 bbaBend = bbaFurBendAt(bbaMotion, bbaLp, bbaLn, bbaLt, bbaGroom.xyz);
+  float bbaLen = bbaFurShell.y * bbaGroomLength * (bbaStrand ? bbaStrandData.w : 1.0);
   out.bbaFurDir = (scn_node.modelTransform * float4(bbaFurStrandDirection(bbaLn, bbaBend, bbaFurT), 0.0)).xyz;
-  if (bbaFin) {
-    float3 bbaAxis = cross(bbaFinData.xyz, bbaLn);
-    float bbaAxisLen = length(bbaAxis);
-    out.bbaFinAxis = bbaAxisLen > 1e-6 ? bbaAxis / bbaAxisLen : float3(0.0);
+  bbaLp = bbaFurStrandPoint(bbaLp, bbaLn, bbaBend, bbaFurT, bbaLen);
+  if (bbaStrand) {
+    bbaLp += bbaFurCurl(bbaLn, bbaLt, bbaStrandData.z, bbaFurT, bbaFurStyle.z) * bbaLen;
   }
-  _geometry.position = float4(bbaFurStrandPoint(bbaLp, bbaLn, bbaBend, bbaFurT, bbaFurShell.y), 1.0);
 }
+if (bbaStrand && bbaFurShell.y > 0.0) {
+  // A ribbon turned to face the camera, as wide as a fine strand (0.12 of a strand cube, tapering toward the tip) but
+  // never under a pixel: a strand thinner than that fades out instead of breaking up. The offset is found in world
+  // space, as GL does, and taken back into the node's local space.
+  float3 bbaWorld = (scn_node.modelTransform * float4(bbaLp, 1.0)).xyz;
+  float3 bbaToCam = scn_frame.inverseViewTransform[3].xyz - bbaWorld;
+  float bbaDist = max(length(bbaToCam), 1.0e-6);
+  float3 bbaSide = cross(out.bbaFurDir, bbaToCam / bbaDist);
+  float bbaSideLen = length(bbaSide);
+  bbaSide = bbaSideLen > 1.0e-6 ? bbaSide / bbaSideLen : float3(0.0);
+  float bbaWidth = 0.12 * (1.0 - 0.7 * bbaFurT) * bbaFurStrand.z / max(bbaFurShell.w, 1.0);
+  float bbaHalfPixel = 0.5 * bbaDist * bbaFurStrand.y;
+  float bbaHalfWidth = max(bbaWidth, bbaHalfPixel);
+  bbaLp += (scn_node.inverseModelTransform * float4(bbaSide * (bbaStrandData.x * bbaHalfWidth), 0.0)).xyz;
+  bbaFade *= bbaFurStrand.x * (bbaWidth / bbaHalfWidth) * (1.0 - bbaFurT * bbaFurT);
+}
+_geometry.position = float4(bbaLp, 1.0);
+out.bbaFurFade = float2(bbaFade, bbaFurStrand.w);
 """#
 }

@@ -1666,6 +1666,18 @@
               "furFlowRotation": {
                 "$ref": "#/$defs/scalar"
               },
+              "furComb": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furSeam": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furCurl": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furStrands": {
+                "$ref": "#/$defs/scalar"
+              },
               "anisotropy": {
                 "$ref": "#/$defs/scalar"
               },

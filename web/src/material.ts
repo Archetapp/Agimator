@@ -53,6 +53,10 @@ export const MATERIAL_FIELDS: readonly MaterialFieldInfo[] = [
   { name: "furDamping", kind: "scalar", group: "fur", default: 0.35, min: 0, max: 1, doc: "How fast the coat stops swinging after the object moves: low = wobbly plush, high = dense felt" },
   { name: "furFlow", kind: "scalar", group: "fur", default: 0, min: 0, max: 1, doc: "Combs the coat in one direction across the surface (the nap); 0 = strands lean at random" },
   { name: "furFlowRotation", kind: "scalar", group: "fur", default: 0, uiMin: -3.1416, uiMax: 3.1416, doc: "Comb direction around the normal, in radians (0 = along the UV u axis, like anisotropyRotation)" },
+  { name: "furComb", kind: "scalar", group: "fur", default: 0, min: 0, max: 1, doc: "Combs the coat downhill so it lies flat the way plush does, on every part the same way; 0 = strands stand out" },
+  { name: "furSeam", kind: "scalar", group: "fur", default: 1, min: 0, uiMax: 3, doc: "Shortens the fur, over this many pile lengths, where another piece cuts into the surface, so seams don't poke through; 0 = off" },
+  { name: "furCurl", kind: "scalar", group: "fur", default: 0.25, min: 0, max: 1, doc: "Winds each strand around its path: 0 = straight, 1 = curly (lamb's wool)" },
+  { name: "furStrands", kind: "scalar", group: "fur", default: 0.5, min: 0, max: 1, doc: "Soft wisps of real strands around the coat's outline: 0 = none, 1 = a full fringe" },
   { name: "emissive", kind: "color", group: "emission", default: "#000000", doc: "Self-illumination color" },
   { name: "emissiveIntensity", kind: "scalar", group: "emission", default: 0, min: 0, uiMax: 10, doc: "Emissive strength (1 when emissive is set and this is not)" },
   { name: "opacity", kind: "scalar", group: "opacity", default: 1, min: 0, max: 1, doc: "Alpha coverage; below 1 renders in the translucent pass" },
@@ -105,6 +109,10 @@ export interface ThemeMaterialToken {
   furDamping?: number;
   furFlow?: number;
   furFlowRotation?: number;
+  furComb?: number;
+  furSeam?: number;
+  furCurl?: number;
+  furStrands?: number;
   anisotropy?: number;
   anisotropyRotation?: number;
   transmission?: number;

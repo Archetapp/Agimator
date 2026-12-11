@@ -1,5 +1,5 @@
-// Canonical Scene3D fur motion library (spec/scene3d.md §4.1, Fur motion): where a fur shell or fin vertex sits once
-// its strand bends under gravity, wind, combing and the object's own motion. npm run shaders inlines it into the
+// Canonical Scene3D fur motion library (spec/scene3d.md §4.1, Fur motion): where a fur shell or outline strand vertex
+// sits once its strand bends under gravity, wind, combing and the object's own motion. npm run shaders inlines it into the
 // GLSL ES 3.00 vertex shader for web and Android (scene3d.vert.glsl) and translates it to Metal for the iOS SceneKit
 // geometry modifier (scene3d.scn-geometry.metal). Same portable subset as scene3d-shading.glsl.
 //
@@ -22,9 +22,11 @@ struct BbaFurMotion {
   // Gust ripple: the extra bend a ripple crest adds, and its phase (radians), advanced with time.
   vec3 gust;
   float phase;
-  // Comb: strength and rotation (radians) around the normal from the surface's UV u direction.
+  // Comb along the UV: strength and rotation (radians) around the normal from the surface's UV u direction.
   float flow;
   float flowRotation;
+  // Comb downhill: strength of the groom's per-vertex comb direction (scene3dFurGroom).
+  float comb;
 };
 
 // The comb direction at a root with unit normal n and UV tangent t (zero without usable UVs): t rotated by rotation
@@ -40,8 +42,8 @@ vec3 bbaFurFlowDirection(vec3 n, vec3 t, float rotation) {
   return tp * cos(rotation) + bp * sin(rotation);
 }
 
-// The bend of the strand rooted at local position p (unit normal n, UV tangent t).
-vec3 bbaFurBendAt(BbaFurMotion m, vec3 p, vec3 n, vec3 t) {
+// The bend of the strand rooted at local position p (unit normal n, UV tangent t, groom comb direction comb).
+vec3 bbaFurBendAt(BbaFurMotion m, vec3 p, vec3 n, vec3 t, vec3 comb) {
   vec3 d = m.bend + cross(m.swirl, p);
   float g2 = dot(m.gust, m.gust);
   if (g2 > 1.0e-10) {
@@ -50,6 +52,9 @@ vec3 bbaFurBendAt(BbaFurMotion m, vec3 p, vec3 n, vec3 t) {
   }
   if (m.flow > 0.0) {
     d += bbaFurFlowDirection(n, t, m.flowRotation) * m.flow;
+  }
+  if (m.comb > 0.0) {
+    d += (comb - n * dot(n, comb)) * m.comb;
   }
   return d / (1.0 + length(d) / BBA_FUR_MAX_BEND);
 }
@@ -72,4 +77,14 @@ vec3 bbaFurStrandPoint(vec3 p, vec3 n, vec3 d, float t, float len) {
 // highlights (bbaFurHighlight).
 vec3 bbaFurStrandDirection(vec3 n, vec3 d, float t) {
   return normalize(bbaFurLean(n, d, 2.0 * t));
+}
+
+// Sideways offset, in pile lengths, of height s along an outline strand with seed in [0, 1): a curled strand winds
+// around its bent path about half a turn plus curl turns along its length, the winding widening toward its tip.
+// Curl 0 keeps it straight.
+vec3 bbaFurCurl(vec3 n, vec3 t, float seed, float s, float curl) {
+  vec3 u = bbaFurFlowDirection(n, t, seed * 6.2832);
+  vec3 v = cross(n, u);
+  float a = 6.2832 * (seed + s * (0.5 + curl));
+  return (u * cos(a) + v * sin(a)) * (curl * 0.25 * s);
 }

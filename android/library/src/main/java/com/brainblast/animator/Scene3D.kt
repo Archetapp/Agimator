@@ -206,6 +206,14 @@ data class RawScene3DMaterial(
     val furFlow: Json? = null,
     /** Comb direction around the normal in radians (0 = along the mesh's UV u axis). */
     val furFlowRotation: Json? = null,
+    /** In [0, 1]: combs the fur downhill in the scene's starting pose, so it lies flat (default 0). */
+    val furComb: Json? = null,
+    /** Pile lengths over which fur shortens where another piece cuts into the surface (default 1; 0 = off). */
+    val furSeam: Json? = null,
+    /** In [0, 1]: winds each strand around its path (default 0.25). */
+    val furCurl: Json? = null,
+    /** In [0, 1]: soft outline strands around the coat (default 0.5; 0 = none). */
+    val furStrands: Json? = null,
     /** Specular stretch along the surface tangent in [0, 1] (brushed metal, satin, hair). */
     val anisotropy: Json? = null,
     /** Anisotropy direction rotation around the normal, radians (0 = along UV u). */
@@ -245,6 +253,10 @@ data class RawScene3DMaterial(
         furDamping = furDamping ?: base.furDamping,
         furFlow = furFlow ?: base.furFlow,
         furFlowRotation = furFlowRotation ?: base.furFlowRotation,
+        furComb = furComb ?: base.furComb,
+        furSeam = furSeam ?: base.furSeam,
+        furCurl = furCurl ?: base.furCurl,
+        furStrands = furStrands ?: base.furStrands,
         anisotropy = anisotropy ?: base.anisotropy,
         anisotropyRotation = anisotropyRotation ?: base.anisotropyRotation,
         transmission = transmission ?: base.transmission,
@@ -287,6 +299,10 @@ data class RawScene3DMaterial(
             furDamping = obj["furDamping"],
             furFlow = obj["furFlow"],
             furFlowRotation = obj["furFlowRotation"],
+            furComb = obj["furComb"],
+            furSeam = obj["furSeam"],
+            furCurl = obj["furCurl"],
+            furStrands = obj["furStrands"],
             anisotropy = obj["anisotropy"],
             anisotropyRotation = obj["anisotropyRotation"],
             transmission = obj["transmission"],
@@ -1237,6 +1253,10 @@ data class Scene3DMaterial(
     val furDamping: Double = 0.35,
     val furFlow: Double = 0.0,
     val furFlowRotation: Double = 0.0,
+    val furComb: Double = 0.0,
+    val furSeam: Double = 1.0,
+    val furCurl: Double = 0.25,
+    val furStrands: Double = 0.5,
     val anisotropy: Double = 0.0,
     val anisotropyRotation: Double = 0.0,
     val transmission: Double = 0.0,
@@ -1635,6 +1655,10 @@ object Scene3DEvaluator {
                 furDamping = evalScalar(m.furDamping, scope, 0.35).coerceIn(0.0, 1.0),
                 furFlow = evalScalar(m.furFlow, scope, 0.0).coerceIn(0.0, 1.0),
                 furFlowRotation = evalScalar(m.furFlowRotation, scope, 0.0),
+                furComb = evalScalar(m.furComb, scope, 0.0).coerceIn(0.0, 1.0),
+                furSeam = max(0.0, evalScalar(m.furSeam, scope, 1.0)),
+                furCurl = evalScalar(m.furCurl, scope, 0.25).coerceIn(0.0, 1.0),
+                furStrands = evalScalar(m.furStrands, scope, 0.5).coerceIn(0.0, 1.0),
                 anisotropy = min(1.0, max(0.0, evalScalar(m.anisotropy, scope, 0.0))),
                 anisotropyRotation = evalScalar(m.anisotropyRotation, scope, 0.0),
                 transmission = min(1.0, max(0.0, evalScalar(m.transmission, scope, 0.0))),

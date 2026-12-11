@@ -149,67 +149,338 @@ public enum BBAScene3DFur {
     return min(maxShells, max(minShells, Int(jsRound(pixels / 1.25))))
   }
 
-  /// Fin geometry for a furry mesh (spec/scene3d.md §4.1, Fur fins): one quad standing on every edge of the mesh.
-  public struct Fins: Sendable, Equatable {
+  // MARK: Groom (spec/scene3d.md §4.1, Fur groom)
+
+  /// A solid the fur of other nodes stops at (web `Scene3DFurCollider`): an ellipsoid (sphere, waveSphere), a box (box,
+  /// roundedBoard), a y-axis cylinder or a torus around y, in its node's world placement.
+  public struct Collider: Sendable, Equatable {
+    public enum Kind: String, Sendable { case ellipsoid, box, cylinder, torus }
+    public var node: String
+    public var kind: Kind
+    /// World → the node's local space (the inverse of its world matrix), column-major.
+    public var inverse: [Double]
+    /// World length of the node's local x, y and z axes.
+    public var scale: SIMD3<Double>
+    /// Local size: ellipsoid radii, box half extents, cylinder (radius, half height, 0), torus (radius, tube radius, 0).
+    public var size: SIMD3<Double>
+  }
+
+  /// The solids fur stops at (web `scene3dFurColliders`): every sphere, waveSphere, box, roundedBoard, cylinder and
+  /// torus node, placed by its world matrix (column-major, from `BBAScene3DEvaluator.nodeWorldMatrices`) in the scene's
+  /// starting pose, in depth-first document order. Other shapes are ignored.
+  public static func colliders(nodes: [BBAScene3DNode], worlds: [String: [Double]]) -> [Collider] {
+    var out: [Collider] = []
+    func walk(_ node: BBAScene3DNode) {
+      var kind: Collider.Kind?
+      var size = SIMD3<Double>(0, 0, 0)
+      switch node.type {
+      case .sphere:
+        kind = .ellipsoid
+        size = SIMD3(node.radius, node.radius, node.radius)
+      case .waveSphere:
+        kind = .ellipsoid
+        size = SIMD3(node.radiusXY, node.radiusXY, node.radiusZ)
+      case .box, .roundedBoard:
+        kind = .box
+        size = SIMD3(node.width * 0.5, node.height * 0.5, node.depth * 0.5)
+      case .cylinder:
+        kind = .cylinder
+        size = SIMD3(node.radius, node.height * 0.5, 0)
+      case .torus:
+        kind = .torus
+        size = SIMD3(node.radius, node.tubeRadius, 0)
+      default:
+        break
+      }
+      if let kind, let world = worlds[node.name], let inverse = invertMat4(world) {
+        out.append(Collider(
+          node: node.name, kind: kind, inverse: inverse,
+          scale: SIMD3(hypot3(world[0], world[1], world[2]), hypot3(world[4], world[5], world[6]), hypot3(world[8], world[9], world[10])),
+          size: size))
+      }
+      for child in node.children { walk(child) }
+    }
+    for node in nodes { walk(node) }
+    return out
+  }
+
+  /// Approximate signed world distance from `p` to a collider's surface (negative inside), as web
+  /// `scene3dFurColliderDistance`: the point is taken into the node's local space, its axes are stretched back to
+  /// world lengths, and the shape's distance is measured there.
+  public static func colliderDistance(_ c: Collider, _ x: Double, _ y: Double, _ z: Double) -> Double {
+    let m = c.inverse
+    let lx = (m[0] * x + m[4] * y + m[8] * z + m[12]) * c.scale.x
+    let ly = (m[1] * x + m[5] * y + m[9] * z + m[13]) * c.scale.y
+    let lz = (m[2] * x + m[6] * y + m[10] * z + m[14]) * c.scale.z
+    switch c.kind {
+    case .ellipsoid:
+      let rx = max(c.size.x * c.scale.x, 1e-9), ry = max(c.size.y * c.scale.y, 1e-9), rz = max(c.size.z * c.scale.z, 1e-9)
+      let k0 = hypot3(lx / rx, ly / ry, lz / rz)
+      let k1 = hypot3(lx / (rx * rx), ly / (ry * ry), lz / (rz * rz))
+      return k1 > 1e-12 ? (k0 * (k0 - 1)) / k1 : -min(rx, ry, rz)
+    case .box:
+      let qx = abs(lx) - c.size.x * c.scale.x
+      let qy = abs(ly) - c.size.y * c.scale.y
+      let qz = abs(lz) - c.size.z * c.scale.z
+      return hypot3(max(qx, 0), max(qy, 0), max(qz, 0)) + min(max(qx, qy, qz), 0)
+    case .cylinder:
+      let r = c.size.x * (c.scale.x + c.scale.z) * 0.5
+      let dx = hypot3(lx, lz, 0) - r
+      let dy = abs(ly) - c.size.y * c.scale.y
+      return hypot3(max(dx, 0), max(dy, 0), 0) + min(max(dx, dy), 0)
+    case .torus:
+      let s = (c.scale.x + c.scale.y + c.scale.z) / 3
+      return hypot3(hypot3(lx, lz, 0) - c.size.x * s, ly, 0) - c.size.y * s
+    }
+  }
+
+  /// Bakes a furry mesh's groom (web `buildScene3DFurGroom`): per vertex (local comb direction, length scale), from
+  /// the node's world matrix `world` (column-major) in the scene's starting pose.
+  ///   - Comb: world down (0, −1, 0) laid onto the skin's tangent plane, in the node's local space, as long as the
+  ///     slope is steep (1 on a vertical side, 0 on a top or bottom).
+  ///   - Length: how much of the strand, walked `seam` world units out along its groomed direction (the world normal
+  ///     leaning down the slope by `comb`, the material's furComb), stays outside every other collider
+  ///     (`freeLength`). 0 turns seams off.
+  public static func buildGroom(
+    positions: [Double], normals: [Double], world: [Double], colliders: [Collider], node: String, seam: Double,
+    comb: Double = 0
+  ) -> [Float] {
+    let n = positions.count / 3
+    var out = [Float](repeating: 0, count: n * 4)
+    let inv = invertMat4(world)
+    let others = seam > 0 ? colliders.filter { $0.node != node } : []
+    for i in 0..<n {
+      let px = positions[i * 3], py = positions[i * 3 + 1], pz = positions[i * 3 + 2]
+      let nx = normals[i * 3], ny = normals[i * 3 + 1], nz = normals[i * 3 + 2]
+      // World normal: the inverse transpose of the world matrix applied to the local normal.
+      var wx = 0.0, wy = 0.0, wz = 0.0
+      if let inv {
+        wx = inv[0] * nx + inv[1] * ny + inv[2] * nz
+        wy = inv[4] * nx + inv[5] * ny + inv[6] * nz
+        wz = inv[8] * nx + inv[9] * ny + inv[10] * nz
+      }
+      let wl = hypot3(wx, wy, wz)
+      var cx = 0.0, cy = 0.0, cz = 0.0
+      if wl > 1e-12, let inv {
+        wx /= wl; wy /= wl; wz /= wl
+        // Down minus its normal part: the steepest-descent direction on the skin, |c| = sin of the slope.
+        let dn = -wy
+        let gx = -wx * dn, gy = -1 - wy * dn, gz = -wz * dn
+        let gl = hypot3(gx, gy, gz)
+        if gl > 1e-6 {
+          // Into local space, then rescaled to the slope's strength.
+          var lx = inv[0] * gx + inv[4] * gy + inv[8] * gz
+          var ly = inv[1] * gx + inv[5] * gy + inv[9] * gz
+          var lz = inv[2] * gx + inv[6] * gy + inv[10] * gz
+          let ll = hypot3(lx, ly, lz)
+          if ll > 1e-12 {
+            lx /= ll; ly /= ll; lz /= ll
+            cx = lx * gl; cy = ly * gl; cz = lz * gl
+          }
+        }
+      }
+      var len = 1.0
+      if !others.isEmpty {
+        let x = world[0] * px + world[4] * py + world[8] * pz + world[12]
+        let y = world[1] * px + world[5] * py + world[9] * pz + world[13]
+        let z = world[2] * px + world[6] * py + world[10] * pz + world[14]
+        // The strand's groomed direction: the normal leaning down the slope by furComb, as the vertex stage bends it.
+        var sx = wx, sy = wy, sz = wz
+        if comb > 0 && wl > 1e-12 && inv != nil {
+          let dn = -wy
+          sx += -wx * dn * comb; sy += (-1 - wy * dn) * comb; sz += -wz * dn * comb
+          let sl = hypot3(sx, sy, sz)
+          sx /= sl; sy /= sl; sz /= sl
+        }
+        len = wl > 1e-12 && inv != nil ? freeLength(colliders: others, x, y, z, sx, sy, sz, reach: seam) : 1
+      }
+      out[i * 4] = Float(cx)
+      out[i * 4 + 1] = Float(cy)
+      out[i * 4 + 2] = Float(cz)
+      out[i * 4 + 3] = Float(len)
+    }
+    return out
+  }
+
+  /// Samples along a strand in `freeLength`.
+  public static let seamSteps = 8
+
+  /// How much of a strand rooted at world point (x, y, z), growing along unit world normal (nx, ny, nz), stays outside
+  /// every collider, as a share of `reach` (the seam width), as web `scene3dFurFreeLength`: the strand is walked in
+  /// `seamSteps` steps and stops where it first enters another piece (the crossing interpolated linearly), then eased
+  /// with a smoothstep. A root inside another piece gives 0.
+  public static func freeLength(
+    colliders: [Collider], _ x: Double, _ y: Double, _ z: Double, _ nx: Double, _ ny: Double, _ nz: Double, reach: Double
+  ) -> Double {
+    func dist(_ px: Double, _ py: Double, _ pz: Double) -> Double {
+      var d = Double.infinity
+      for c in colliders { d = min(d, colliderDistance(c, px, py, pz)) }
+      return d
+    }
+    var prev = dist(x, y, z)
+    if prev <= 0 { return 0 }
+    for i in 1...seamSteps {
+      let s = (Double(i) / Double(seamSteps)) * reach
+      let d = dist(x + nx * s, y + ny * s, z + nz * s)
+      if d <= 0 {
+        let free = (Double(i - 1) + prev / (prev - d)) / Double(seamSteps)
+        return smoothstep(0, 1, free)
+      }
+      prev = d
+    }
+    return 1
+  }
+
+  /// Inverse of a column-major 4×4 matrix, or nil when it is singular (web `invertMat4`).
+  static func invertMat4(_ m: [Double]) -> [Double]? {
+    let a00 = m[0], a01 = m[1], a02 = m[2], a03 = m[3]
+    let a10 = m[4], a11 = m[5], a12 = m[6], a13 = m[7]
+    let a20 = m[8], a21 = m[9], a22 = m[10], a23 = m[11]
+    let a30 = m[12], a31 = m[13], a32 = m[14], a33 = m[15]
+    let b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10
+    let b03 = a01 * a12 - a02 * a11, b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12
+    let b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30, b08 = a20 * a33 - a23 * a30
+    let b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32
+    let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06
+    if abs(det) < 1e-18 { return nil }
+    let id = 1 / det
+    var o = [Double](repeating: 0, count: 16)
+    o[0] = (a11 * b11 - a12 * b10 + a13 * b09) * id
+    o[1] = (a02 * b10 - a01 * b11 - a03 * b09) * id
+    o[2] = (a31 * b05 - a32 * b04 + a33 * b03) * id
+    o[3] = (a22 * b04 - a21 * b05 - a23 * b03) * id
+    o[4] = (a12 * b08 - a10 * b11 - a13 * b07) * id
+    o[5] = (a00 * b11 - a02 * b08 + a03 * b07) * id
+    o[6] = (a32 * b02 - a30 * b05 - a33 * b01) * id
+    o[7] = (a20 * b05 - a22 * b02 + a23 * b01) * id
+    o[8] = (a10 * b10 - a11 * b08 + a13 * b06) * id
+    o[9] = (a01 * b08 - a00 * b10 - a03 * b06) * id
+    o[10] = (a30 * b04 - a31 * b02 + a33 * b00) * id
+    o[11] = (a21 * b02 - a20 * b04 - a23 * b00) * id
+    o[12] = (a11 * b07 - a10 * b09 - a12 * b06) * id
+    o[13] = (a00 * b09 - a01 * b07 + a02 * b06) * id
+    o[14] = (a31 * b01 - a30 * b03 - a32 * b00) * id
+    o[15] = (a20 * b03 - a21 * b01 + a22 * b00) * id
+    return o
+  }
+
+  // MARK: Outline strands (spec/scene3d.md §4.1, Fur strands)
+
+  /// Ribbon segments per outline strand.
+  public static let strandSegments = 4
+  /// Most outline strands one mesh grows.
+  public static let maxStrands = 16000
+
+  /// Outline strand geometry (web `Scene3DFurStrands`): ribbons the vertex stage bends, curls and turns toward the
+  /// camera.
+  public struct Strands: Sendable, Equatable {
+    /// Per vertex: the root's local position, normal, UV and tangent (every vertex of a strand shares them).
     public var positions: [Float] = []
     public var normals: [Float] = []
     public var uvs: [Float] = []
     public var tangents: [Float] = []
-    /// Per vertex: (unit local edge direction, height in the pile: 0 at the root, 1 at the tip).
-    public var fin: [Float] = []
+    /// Per vertex: (side −1 or 1, height along the strand 0..1, seed 0..1, length scale).
+    public var strand: [Float] = []
+    /// Per vertex: the root's groom, interpolated like its normal.
+    public var groom: [Float] = []
     public var indices: [UInt32] = []
+    public var count = 0
   }
 
-  /// Silhouette fins for a triangle mesh, exactly as web `buildScene3DFurFins`: every edge (welded by position, so UV
-  /// seams get one fin) becomes a quad of four vertices, two at the root and two at the tip, each copying the position,
-  /// normal, UV and tangent of the edge's end it stands on. Edges are visited in triangle order.
-  public static func buildFins(
-    positions: [Double], normals: [Double], uvs: [Double], tangents: [Double], indices: [Int]
-  ) -> Fins {
-    func key(_ i: Int) -> String {
-      "\(jsRoundInt(positions[i * 3] * 1e5)),\(jsRoundInt(positions[i * 3 + 1] * 1e5)),\(jsRoundInt(positions[i * 3 + 2] * 1e5))"
-    }
-    var seen = Set<String>()
-    var edges: [(Int, Int)] = []
-    var t = 0
-    while t + 2 < indices.count {
-      for e in 0..<3 {
-        let a = indices[t + e], b = indices[t + (e + 1) % 3]
-        let ka = key(a), kb = key(b)
-        if ka == kb { continue }
-        let id = ka < kb ? "\(ka)|\(kb)" : "\(kb)|\(ka)"
-        if !seen.insert(id).inserted { continue }
-        edges.append((a, b))
+  /// A uniform hash of two integers into [0, 1) (web `scene3dFurHash`: murmur3's finalizer over a mix of both), in
+  /// exact 32-bit integer arithmetic (wrapping multiplies, as JavaScript's Math.imul), so every runtime draws the same
+  /// strands.
+  public static func hash(_ a: Int, _ b: Int) -> Double {
+    let ua = UInt32(truncatingIfNeeded: a)
+    let ub = UInt32(truncatingIfNeeded: b &+ 0x632be5ab)
+    var h = (ua &* 0x9e3779b1) ^ (ub &* 0x85ebca77)
+    h ^= h >> 15
+    h = h &* 0x2c1b3c6d
+    h ^= h >> 12
+    h = h &* 0x297a2d39
+    h ^= h >> 15
+    return Double(h) / 4294967296
+  }
+
+  /// Seeds outline strands over a furry mesh, exactly as web `buildScene3DFurStrands`: (density / 3)² strands per local
+  /// unit², carried from triangle to triangle in index order, at hashed points (`hash` of the triangle and the strand's
+  /// index in it). Each strand is a ribbon of `strandSegments` segments whose vertices all sit at the root; the vertex
+  /// stage lifts them along the bent strand. Its seed sets its curl phase and its length scale (0.55 to 1) varies the
+  /// outline. `groom` (4 per vertex) is interpolated to each root; without one, roots get (0, 0, 0, 1).
+  public static func buildStrands(
+    positions: [Double], normals: [Double], uvs: [Double], tangents: [Double], indices: [Int], density: Double,
+    groom: [Float]? = nil
+  ) -> Strands {
+    struct Root { var a: Int, b: Int, c: Int, u: Double, v: Double, w: Double, seed: Double, length: Double }
+    let rate = (density / 3) * (density / 3)
+    var roots: [Root] = []
+    var carry = 0.0
+    var t = 0, tri = 0
+    while t + 2 < indices.count && roots.count < maxStrands {
+      let a = indices[t], b = indices[t + 1], c = indices[t + 2]
+      let ex = positions[b * 3] - positions[a * 3], ey = positions[b * 3 + 1] - positions[a * 3 + 1], ez = positions[b * 3 + 2] - positions[a * 3 + 2]
+      let fx = positions[c * 3] - positions[a * 3], fy = positions[c * 3 + 1] - positions[a * 3 + 1], fz = positions[c * 3 + 2] - positions[a * 3 + 2]
+      let area = 0.5 * hypot3(ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx)
+      carry += area * rate
+      let count = Int(carry.rounded(.down))
+      carry -= Double(count)
+      var k = 0
+      while k < count && roots.count < maxStrands {
+        let r1 = hash(tri, k * 4).squareRoot()
+        let r2 = hash(tri, k * 4 + 1)
+        roots.append(Root(
+          a: a, b: b, c: c, u: 1 - r1, v: r1 * (1 - r2), w: r1 * r2,
+          seed: hash(tri, k * 4 + 2), length: 0.55 + 0.45 * hash(tri, k * 4 + 3)))
+        k += 1
       }
       t += 3
+      tri += 1
     }
-    var out = Fins()
-    let n = edges.count * 4
+    let rows = strandSegments + 1
+    let perStrand = rows * 2
+    let n = roots.count * perStrand
+    var out = Strands()
+    out.count = roots.count
     out.positions.reserveCapacity(n * 3)
     out.normals.reserveCapacity(n * 3)
     out.tangents.reserveCapacity(n * 3)
     out.uvs.reserveCapacity(n * 2)
-    out.fin.reserveCapacity(n * 4)
-    out.indices.reserveCapacity(edges.count * 6)
-    for (e, (a, b)) in edges.enumerated() {
-      let dx = positions[b * 3] - positions[a * 3]
-      let dy = positions[b * 3 + 1] - positions[a * 3 + 1]
-      let dz = positions[b * 3 + 2] - positions[a * 3 + 2]
-      var len = (dx * dx + dy * dy + dz * dz).squareRoot()
-      if len == 0 { len = 1 }
-      // Root a, root b, tip b, tip a.
-      for (src, h) in [(a, 0.0), (b, 0.0), (b, 1.0), (a, 1.0)] {
-        for k in 0..<3 {
-          out.positions.append(Float(positions[src * 3 + k]))
-          out.normals.append(Float(normals[src * 3 + k]))
-          out.tangents.append(Float(src * 3 + k < tangents.count ? tangents[src * 3 + k] : 0))
-        }
-        out.uvs.append(Float(src * 2 < uvs.count ? uvs[src * 2] : 0))
-        out.uvs.append(Float(src * 2 + 1 < uvs.count ? uvs[src * 2 + 1] : 0))
-        out.fin += [Float(dx / len), Float(dy / len), Float(dz / len), Float(h)]
+    out.strand.reserveCapacity(n * 4)
+    out.groom.reserveCapacity(n * 4)
+    out.indices.reserveCapacity(roots.count * strandSegments * 6)
+    func at(_ src: [Double], _ i: Int) -> Double { i < src.count ? src[i] : 0 }
+    for (s, r) in roots.enumerated() {
+      func lerp3(_ src: [Double], _ k: Int) -> Double {
+        at(src, r.a * 3 + k) * r.u + at(src, r.b * 3 + k) * r.v + at(src, r.c * 3 + k) * r.w
       }
-      let base = UInt32(e * 4)
-      out.indices += [base, base + 1, base + 2, base, base + 2, base + 3]
+      let p = [lerp3(positions, 0), lerp3(positions, 1), lerp3(positions, 2)].map(Float.init)
+      let nn = normalize(SIMD3(lerp3(normals, 0), lerp3(normals, 1), lerp3(normals, 2)))
+      let nf = [Float(nn.x), Float(nn.y), Float(nn.z)]
+      let tg = [lerp3(tangents, 0), lerp3(tangents, 1), lerp3(tangents, 2)].map(Float.init)
+      let uv = [
+        Float(at(uvs, r.a * 2) * r.u + at(uvs, r.b * 2) * r.v + at(uvs, r.c * 2) * r.w),
+        Float(at(uvs, r.a * 2 + 1) * r.u + at(uvs, r.b * 2 + 1) * r.v + at(uvs, r.c * 2 + 1) * r.w),
+      ]
+      var g: [Float] = [0, 0, 0, 1]
+      if let groom {
+        for k in 0..<4 {
+          g[k] = Float(Double(groom[r.a * 4 + k]) * r.u + Double(groom[r.b * 4 + k]) * r.v + Double(groom[r.c * 4 + k]) * r.w)
+        }
+      }
+      for row in 0..<rows {
+        for side in 0..<2 {
+          out.positions += p
+          out.normals += nf
+          out.tangents += tg
+          out.uvs += uv
+          out.strand += [side == 0 ? -1 : 1, Float(Double(row) / Double(strandSegments)), Float(r.seed), Float(r.length)]
+          out.groom += g
+        }
+      }
+      for seg in 0..<strandSegments {
+        let v0 = UInt32(s * perStrand + seg * 2)
+        out.indices += [v0, v0 + 1, v0 + 3, v0, v0 + 3, v0 + 2]
+      }
     }
     return out
   }
@@ -267,6 +538,15 @@ public enum BBAScene3DFur {
 
   static func clamp01(_ x: Double) -> Double { min(1, max(0, x)) }
 
+  /// Smoothstep on [e0, e1], as GLSL's.
+  static func smoothstep(_ e0: Double, _ e1: Double, _ x: Double) -> Double {
+    let t = clamp01((x - e0) / (e1 - e0))
+    return t * t * (3 - 2 * t)
+  }
+
+  /// JavaScript's Math.hypot of three values.
+  static func hypot3(_ x: Double, _ y: Double, _ z: Double) -> Double { (x * x + y * y + z * z).squareRoot() }
+
   static func normalize(_ v: SIMD3<Double>) -> SIMD3<Double> {
     let l = (v * v).sum().squareRoot()
     return l > 1e-12 ? v / l : .zero
@@ -275,6 +555,46 @@ public enum BBAScene3DFur {
   /// JavaScript's Math.round (halves round up), so keys and counts agree with web.
   static func jsRound(_ x: Double) -> Double { (x + 0.5).rounded(.down) }
   static func jsRoundInt(_ x: Double) -> Int { Int(jsRound(x)) }
+}
+
+extension BBAScene3DEvaluator {
+  /// Every node's world matrix (column-major 4×4) in `pose`, keyed by node name (web `scene3dNodeWorldMatrices`): each
+  /// node's translate, rotate and scale composed under its parent's, as the renderers and `raycast` place it.
+  /// Invisible nodes are included.
+  public static func nodeWorldMatrices(_ scene: BBAScene3D, pose: BBAScene3DEvaluatedPose) -> [String: [Double]] {
+    func trs(_ t: BBAScene3DNodeTransform) -> [Double] {
+      let cx = cos(t.rotateX), sx = sin(t.rotateX)
+      let cy = cos(t.rotateY), sy = sin(t.rotateY)
+      let cz = cos(t.rotateZ), sz = sin(t.rotateZ)
+      let r00 = cz * cy, r01 = cz * sy * sx - sz * cx, r02 = cz * sy * cx + sz * sx
+      let r10 = sz * cy, r11 = sz * sy * sx + cz * cx, r12 = sz * sy * cx - cz * sx
+      let r20 = -sy, r21 = cy * sx, r22 = cy * cx
+      return [
+        r00 * t.scaleX, r10 * t.scaleX, r20 * t.scaleX, 0,
+        r01 * t.scaleY, r11 * t.scaleY, r21 * t.scaleY, 0,
+        r02 * t.scaleZ, r12 * t.scaleZ, r22 * t.scaleZ, 0,
+        t.translateX, t.translateY, t.translateZ, 1,
+      ]
+    }
+    func mul(_ a: [Double], _ b: [Double]) -> [Double] {
+      var o = [Double](repeating: 0, count: 16)
+      for c in 0..<4 {
+        for r in 0..<4 {
+          o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]
+        }
+      }
+      return o
+    }
+    var out: [String: [Double]] = [:]
+    func walk(_ node: BBAScene3DNode, _ parent: [Double]) {
+      let world = mul(parent, trs(pose.nodes[node.name] ?? node.base))
+      out[node.name] = world
+      for child in node.children { walk(child, world) }
+    }
+    let identity: [Double] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    for node in scene.nodes { walk(node, identity) }
+    return out
+  }
 }
 
 /// Fur motion state of every furry node of one renderer (web `Scene3DFurDynamics`).

@@ -28,6 +28,7 @@ import {
   evaluateScene3DIdleFrame,
   evaluateScene3DNodeMeshes,
   evaluateScene3DState,
+  scene3dNodeWorldMatrices,
   evaluateScene3DTransitionFrame,
   evaluateScene3DTransitionToPose,
   evaluateSubdividedPlaneMesh,
@@ -52,7 +53,15 @@ import {
 import type { Theme } from "./theme.js";
 import type { ColorResolver, Document, Frame, RGBA } from "./types.js";
 import { SCENE3D_FRAG_SRC, SCENE3D_VERT_SRC } from "./scene3d-shaders.js";
-import { buildScene3DFurFins, scene3dFurShellCount, Scene3DFurDynamics, type Scene3DFurMotionUniforms } from "./scene3d-fur.js";
+import {
+  buildScene3DFurGroom,
+  buildScene3DFurStrands,
+  scene3dFurColliders,
+  scene3dFurShellCount,
+  Scene3DFurDynamics,
+  type Scene3DFurCollider,
+  type Scene3DFurMotionUniforms,
+} from "./scene3d-fur.js";
 
 // MARK: - Minimal 4x4 Column-Major Matrix Math
 
@@ -1014,17 +1023,30 @@ interface GLSubMesh {
   wireIndexType?: number;
   count: number;
   materialSlot: number;
-  /** CPU copies of the vertex data, kept for building fur fins (§4.1, Fur fins) on first need. */
+  /** CPU copies of the vertex data, kept for baking a fur groom and growing outline strands on first need. */
   src?: SubMesh;
   tangents?: Float32Array;
-  /** Fur fins for this mesh, built on the first fur draw (null: the mesh gets none). */
-  fins?: GLFurFins | null;
+  /** The fur groom (§4.1, Fur groom) for this mesh, baked on its first fur draw; null when it gets none. */
+  groom?: GLFurGroom | null;
+  /** Outline strands (§4.1, Fur strands) for this mesh, grown on its first fur draw; null when it gets none. */
+  strands?: GLFurStrands | null;
 }
 
-/** A mesh's fur fins: their geometry plus the per-vertex aFin buffer. */
-interface GLFurFins {
+/** A mesh's baked fur groom: the per-vertex aGroom data and buffer, and the seam width it was baked for. */
+interface GLFurGroom {
+  seam: number;
+  /** The furComb it was baked for: strands are walked along their combed direction. */
+  comb: number;
+  data: Float32Array;
+  buf: WebGLBuffer;
+}
+
+/** A mesh's outline strands: their ribbon geometry plus its aStrand and aGroom buffers. */
+interface GLFurStrands {
+  key: string;
   mesh: GLSubMesh;
-  finBuf: WebGLBuffer;
+  strandBuf: WebGLBuffer;
+  groomBuf: WebGLBuffer;
 }
 
 export type Scene3DDebugMode = "shaded" | "normals" | "wireframe";
@@ -1077,6 +1099,9 @@ export interface Scene3DMaterialUniforms {
   uFurLength: number;
   uFurDensity: number;
   uFurClump: number;
+  uFurCurl: number;
+  uFurComb: number;
+  uFurStrands: number;
   uTransmission: number;
   uIor: number;
   uThickness: number;
@@ -1116,6 +1141,9 @@ export function scene3dMaterialUniforms(mat: Scene3DMaterial | undefined, color:
     uFurLength: scene3dMaterialHasFur(mat, color) ? mat!.fur : 0,
     uFurDensity: mat?.furDensity ?? 160,
     uFurClump: mat?.furClump ?? 0.4,
+    uFurCurl: mat?.furCurl ?? 0.25,
+    uFurComb: mat?.furComb ?? 0,
+    uFurStrands: mat?.furStrands ?? 0.5,
     uTransmission: mat?.transmission ?? 0,
     uIor: mat?.ior ?? 1.5,
     uThickness: mat?.thickness ?? 0.5,
@@ -1192,9 +1220,13 @@ export class Scene3DWebRenderer {
   private program: WebGLProgram | null = null;
   /** Height within the fur pile of the shell being drawn (0 = the surface itself). */
   private furShell = 0;
-  /** True while drawing fur fins (uFur.w). */
-  private furFin = false;
-  /** Motion uniforms of the furry node being drawn (shells and fins). */
+  /** 1 / the shell count of the furry mesh being drawn (uFurLook.y: the fragment stage's height dither). */
+  private furShellStep = 0;
+  /** While drawing outline strands: uFurStrand (amount, radians per pixel, node world scale, 0); null otherwise. */
+  private furStrand: [number, number, number, number] | null = null;
+  /** Node world matrices and colliders in the scene's starting pose, for baking fur grooms (§4.1, Fur groom). */
+  private furRest: { worlds: Map<string, Float64Array>; colliders: Scene3DFurCollider[] } | null = null;
+  /** Motion uniforms of the furry node being drawn (shells and outline strands). */
   private furMotion: Scene3DFurMotionUniforms | null = null;
   /** Per-node fur springs (scene3d-fur.ts). */
   private furDynamics = new Scene3DFurDynamics();
@@ -1511,12 +1543,14 @@ export class Scene3DWebRenderer {
     }
 
     // Pass 2b: fur (spec/scene3d.md §4.1, Fur) over the furry opaque surfaces just drawn, back to front: each mesh's
-    // shells from the skin out, then its silhouette fins. They blend and test depth without writing it, so strands
-    // never hide strands. Each node's strands bend with its fur motion (scene3d-fur.ts), stepped once per frame.
+    // shells from the skin out, then its outline strands. They blend and test depth without writing it, so strands
+    // never hide strands. Each node's strands bend with its fur motion (scene3d-fur.ts), stepped once per frame, and
+    // follow its groom, baked once from the scene's starting pose.
     const furQueue = opaqueQueue.filter((item) => (resolveNodeMat(item.node, item.sub.materialSlot)?.fur ?? 0) > 0);
     const furSeen = new Set<string>();
     if (furQueue.length > 0 && !this.probeTarget && debugMode !== "wireframe" && debugMode !== "normals") {
       const furTime = options.furTimeSec ?? (typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.001;
+      const radiansPerPixel = (2 * Math.tan((camFov * Math.PI) / 360)) / Math.max(1, this.canvas.height);
       furQueue.sort((a, b) => b.distSq - a.distSq);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1529,19 +1563,22 @@ export class Scene3DWebRenderer {
           + Math.hypot(item.world[4]!, item.world[5]!, item.world[6]!)
           + Math.hypot(item.world[8]!, item.world[9]!, item.world[10]!)) / 3;
         const shells = scene3dFurShellCount(mat.fur * worldScale, Math.sqrt(item.distSq), camFov, this.canvas.height);
+        const groom = this.furGroomFor(item.node, item.sub, mat);
         gl.enable(gl.CULL_FACE);
         gl.cullFace(gl.BACK);
+        this.furShellStep = 1 / shells;
         for (let shell = 1; shell <= shells; shell++) {
           this.furShell = shell / shells;
-          this.drawSubMesh(item.node, item.sub, item.world, false, pose);
+          this.drawSubMesh(item.node, item.sub, item.world, false, pose, groom ? { groom: groom.buf } : undefined);
         }
         this.furShell = 0;
-        const fins = this.furFinsFor(item.node, item.sub);
-        if (fins) {
+        this.furShellStep = 0;
+        const strands = mat.furStrands > 0 ? this.furStrandsFor(item.node, item.sub, mat, groom) : null;
+        if (strands) {
           gl.disable(gl.CULL_FACE);
-          this.furFin = true;
-          this.drawSubMesh(item.node, fins.mesh, item.world, false, pose, fins.finBuf);
-          this.furFin = false;
+          this.furStrand = [mat.furStrands, radiansPerPixel, worldScale, 0];
+          this.drawSubMesh(item.node, strands.mesh, item.world, false, pose, { strand: strands.strandBuf, groom: strands.groomBuf });
+          this.furStrand = null;
         }
       }
       this.furMotion = null;
@@ -1834,9 +1871,11 @@ export class Scene3DWebRenderer {
       gl.deleteBuffer(s.tanBuf);
       gl.deleteBuffer(s.idxBuf);
       if (s.wireBuf) gl.deleteBuffer(s.wireBuf);
-      if (s.fins) {
-        freeSub(s.fins.mesh);
-        gl.deleteBuffer(s.fins.finBuf);
+      if (s.groom) gl.deleteBuffer(s.groom.buf);
+      if (s.strands) {
+        freeSub(s.strands.mesh);
+        gl.deleteBuffer(s.strands.strandBuf);
+        gl.deleteBuffer(s.strands.groomBuf);
       }
     };
     for (const subs of this.meshes.values()) subs.forEach(freeSub);
@@ -2202,50 +2241,86 @@ export class Scene3DWebRenderer {
     };
   }
 
-  /** Deletes a mesh's buffers, its wireframe and its fur fins included. */
+  /** Deletes a mesh's buffers, its wireframe, fur groom and outline strands included. */
   private freeGLSubMesh(s: GLSubMesh): void {
     const gl = this.gl;
     if (!gl) return;
     for (const b of [s.posBuf, s.normBuf, s.uvBuf, s.tanBuf, s.idxBuf, s.wireBuf]) if (b) gl.deleteBuffer(b);
-    if (s.fins) {
-      this.freeGLSubMesh(s.fins.mesh);
-      gl.deleteBuffer(s.fins.finBuf);
+    if (s.groom) gl.deleteBuffer(s.groom.buf);
+    if (s.strands) {
+      this.freeGLSubMesh(s.strands.mesh);
+      gl.deleteBuffer(s.strands.strandBuf);
+      gl.deleteBuffer(s.strands.groomBuf);
     }
   }
 
   /**
-   * The fur fins of a mesh, built and uploaded on first need. GPU-deformed meshes (wave spheres and meshes conformed
-   * onto them) get none: their vertices are lattice coordinates, not positions, until the vertex stage runs.
+   * The fur groom of a mesh (§4.1, Fur groom), baked and uploaded on first need, and again when the material's seam
+   * width or comb changes. GPU-deformed meshes (wave spheres and meshes conformed onto them) get none: their vertices are
+   * lattice coordinates, not positions, until the vertex stage runs.
    */
-  private furFinsFor(node: Scene3DNode, sub: GLSubMesh): GLFurFins | null {
-    if (sub.fins !== undefined) return sub.fins;
-    sub.fins = null;
+  private furGroomFor(node: Scene3DNode, sub: GLSubMesh, mat: Scene3DMaterial): GLFurGroom | null {
     const gl = this.gl;
     if (!gl || !sub.src || this.gpuWaveNodes.has(node.name) || this.gpuConformNodes.has(node.name)) return null;
-    const f = buildScene3DFurFins(sub.src.positions, sub.src.normals, sub.src.uvs, sub.tangents ?? new Float32Array(0), sub.src.indices);
-    if (f.indices.length === 0) return null;
+    if (!this.furRest) {
+      const rest = evaluateScene3DState(this.scene, this.scene.initialState);
+      const worlds = scene3dNodeWorldMatrices(this.scene, rest);
+      this.furRest = { worlds, colliders: scene3dFurColliders(this.scene.nodes, worlds) };
+    }
+    const world = this.furRest.worlds.get(node.name);
+    if (!world) return null;
+    const restScale = (Math.hypot(world[0]!, world[1]!, world[2]!) + Math.hypot(world[4]!, world[5]!, world[6]!) + Math.hypot(world[8]!, world[9]!, world[10]!)) / 3;
+    const seam = mat.furSeam * mat.fur * restScale;
+    const comb = mat.furComb;
+    if (sub.groom && sub.groom.seam === seam && sub.groom.comb === comb) return sub.groom;
+    const data = buildScene3DFurGroom(sub.src.positions, sub.src.normals, world, this.furRest.colliders, node.name, seam, comb);
+    const buf = sub.groom?.buf ?? gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    sub.groom = { seam, comb, data, buf };
+    return sub.groom;
+  }
+
+  /**
+   * The outline strands of a mesh (§4.1, Fur strands), grown and uploaded on first need, and again when the density
+   * or groom changes. Like the groom, GPU-deformed meshes get none.
+   */
+  private furStrandsFor(node: Scene3DNode, sub: GLSubMesh, mat: Scene3DMaterial, groom: GLFurGroom | null): GLFurStrands | null {
+    const gl = this.gl;
+    if (!gl || !sub.src || !groom) return null;
+    const key = `${mat.furDensity}|${groom.seam}|${groom.comb}`;
+    if (sub.strands !== undefined && (sub.strands === null || sub.strands.key === key)) return sub.strands;
+    if (sub.strands) {
+      this.freeGLSubMesh(sub.strands.mesh);
+      gl.deleteBuffer(sub.strands.strandBuf);
+      gl.deleteBuffer(sub.strands.groomBuf);
+    }
+    sub.strands = null;
+    const f = buildScene3DFurStrands(sub.src.positions, sub.src.normals, sub.src.uvs, sub.tangents ?? new Float32Array(0), sub.src.indices, mat.furDensity, groom.data);
+    if (f.count === 0) return null;
     const buf = (data: ArrayBufferView, target: number) => {
       const b = gl.createBuffer()!;
       gl.bindBuffer(target, b);
       gl.bufferData(target, data as BufferSource, gl.STATIC_DRAW);
       return b;
     };
-    const indexType = f.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-    sub.fins = {
+    sub.strands = {
+      key,
       mesh: {
         posBuf: buf(f.positions, gl.ARRAY_BUFFER),
         normBuf: buf(f.normals, gl.ARRAY_BUFFER),
         uvBuf: buf(f.uvs, gl.ARRAY_BUFFER),
         tanBuf: buf(f.tangents, gl.ARRAY_BUFFER),
         idxBuf: buf(f.indices, gl.ELEMENT_ARRAY_BUFFER),
-        indexType,
+        indexType: f.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
         triIndices: f.indices,
         count: f.indices.length,
         materialSlot: sub.materialSlot,
       },
-      finBuf: buf(f.fin, gl.ARRAY_BUFFER),
+      strandBuf: buf(f.strand, gl.ARRAY_BUFFER),
+      groomBuf: buf(f.groom, gl.ARRAY_BUFFER),
     };
-    return sub.fins;
+    return sub.strands;
   }
 
   /** Whether fur is still moving (a swing settling or a wind blowing): hosts keep drawing frames while true. */
@@ -2316,7 +2391,7 @@ export class Scene3DWebRenderer {
     world: Mat4,
     wireframe: boolean,
     pose?: Scene3DEvaluatedPose,
-    finBuf?: WebGLBuffer,
+    furBufs?: { strand?: WebGLBuffer; groom?: WebGLBuffer },
   ): void {
     const gl = this.gl!;
     const prog = this.program!;
@@ -2351,8 +2426,9 @@ export class Scene3DWebRenderer {
     gl.uniform1f(this.loc("uSheenRoughness"), u.uSheenRoughness);
     gl.uniform1f(this.loc("uAnisotropy"), u.uAnisotropy);
     gl.uniform1f(this.loc("uAnisotropyRotation"), u.uAnisotropyRotation);
-    gl.uniform4f(this.loc("uFur"), u.uFurLength > 0 ? this.furShell : 0, u.uFurLength, u.uFurDensity, this.furFin ? 1 : 0);
-    gl.uniform4f(this.loc("uFurLook"), u.uFurClump, 0, 0, 0);
+    gl.uniform4f(this.loc("uFur"), u.uFurLength > 0 ? this.furShell : 0, u.uFurLength, u.uFurDensity, this.furStrand ? 1 : 0);
+    gl.uniform4f(this.loc("uFurLook"), u.uFurClump, this.furShellStep, u.uFurCurl, u.uFurComb);
+    gl.uniform4fv(this.loc("uFurStrand"), this.furStrand ?? [0, 0, 1, 0]);
     const motion = this.furMotion;
     gl.uniform4fv(this.loc("uFurBend"), motion?.bend ?? [0, 0, 0, 0]);
     gl.uniform4fv(this.loc("uFurSwirl"), motion?.swirl ?? [0, 0, 0, 0]);
@@ -2397,19 +2473,27 @@ export class Scene3DWebRenderer {
       gl.vertexAttribPointer(aTangent, 3, gl.FLOAT, false, 0, 0);
     }
 
-    // Fin draws feed aFin; every other draw leaves it the constant (0, 0, 0, 1), which the shader ignores.
-    const aFin = finBuf ? gl.getAttribLocation(prog, "aFin") : -1;
-    if (finBuf && aFin >= 0) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, finBuf);
-      gl.enableVertexAttribArray(aFin);
-      gl.vertexAttribPointer(aFin, 4, gl.FLOAT, false, 0, 0);
+    // Fur draws feed aStrand (outline strands) and aGroom; every other draw leaves them the constant (0, 0, 0, 1):
+    // no strand, no comb and a full-length pile.
+    const furAttribs: number[] = [];
+    for (const [name, b] of [["aStrand", furBufs?.strand], ["aGroom", furBufs?.groom]] as const) {
+      const loc = b ? gl.getAttribLocation(prog, name) : -1;
+      if (b && loc >= 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, b);
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, 0);
+        furAttribs.push(loc);
+      }
     }
 
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sub.idxBuf);
     gl.drawElements(gl.TRIANGLES, sub.count, sub.indexType, 0);
     // The shadow and sparkle draws don't bind tangents: leave them the constant zero (no stale buffer reads).
     if (aTangent >= 0) gl.disableVertexAttribArray(aTangent);
-    if (finBuf && aFin >= 0) gl.disableVertexAttribArray(aFin);
+    for (const loc of furAttribs) {
+      gl.disableVertexAttribArray(loc);
+      gl.vertexAttrib4f(loc, 0, 0, 0, 1);
+    }
 
     if (wireframe && !sub.wireBuf) this.buildWireBuffer(sub);
     if (wireframe && sub.wireBuf && sub.wireCount) {
