@@ -52,6 +52,7 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
   const activeAction = scene3dStage.action && actions.includes(scene3dStage.action) ? scene3dStage.action : (actions[0] ?? "");
 
   const declaredParams = isObject(raw.params) ? (raw.params as Record<string, JsonObject>) : {};
+  const declaredProps = isObject(rawScene.props) ? (rawScene.props as Record<string, JsonObject>) : {};
   const [paramValues, setParamValues] = useState<Record<string, number>>(() => {
     const out: Record<string, number> = {};
     for (const [k, spec] of Object.entries(declaredParams)) {
@@ -59,10 +60,20 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
     }
     return out;
   });
+  const [propValues, setPropValues] = useState<Record<string, string | number | boolean>>(() => {
+    const out: Record<string, string | number | boolean> = {};
+    for (const [k, spec] of Object.entries(declaredProps)) {
+      if (isObject(spec) && spec.default !== undefined && (typeof spec.default === "string" || typeof spec.default === "number" || typeof spec.default === "boolean")) {
+        out[k] = spec.default;
+      }
+    }
+    return out;
+  });
   const [lastEvent, setLastEvent] = useState<string | null>(null);
 
   const source = JSON.stringify(raw);
   const paramsKey = JSON.stringify(paramValues);
+  const propsKey = JSON.stringify(propValues);
 
   useEffect(() => {
     const next: Record<string, number> = {};
@@ -70,6 +81,13 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
       if (isObject(spec) && typeof spec.default === "number") next[k] = spec.default;
     }
     setParamValues(next);
+    const nextProps: Record<string, string | number | boolean> = {};
+    for (const [k, spec] of Object.entries(declaredProps)) {
+      if (isObject(spec) && spec.default !== undefined && (typeof spec.default === "string" || typeof spec.default === "number" || typeof spec.default === "boolean")) {
+        nextProps[k] = spec.default;
+      }
+    }
+    setPropValues(nextProps);
   }, [document.name]);
 
   const scrubPlan = useMemo(() => {
@@ -135,6 +153,7 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
 
     const controller = new WebScene3DController(doc as Document, canvas, {
       params: paramValues,
+      props: propValues,
       resolveColor: themeColorResolver(theme, appearance),
       interactive: true,
       onEvent: (emit) => {
@@ -166,6 +185,10 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
   useEffect(() => {
     controllerRef.current?.updateParams(paramValues);
   }, [paramsKey]);
+
+  useEffect(() => {
+    controllerRef.current?.setProps(propValues);
+  }, [propsKey]);
 
   useEffect(() => {
     if (scene3dStage.mode !== "pose") return;
@@ -348,6 +371,27 @@ export function Scene3DCanvas({ document }: { document: WorkspaceDocument }): Re
             <button className="chip" onClick={() => controllerRef.current?.snap(activeState)}>
               Reset Orbit
             </button>
+            {Object.entries(declaredProps).map(([propName, spec]) => {
+              if (!isObject(spec)) return null;
+              if (spec.type === "enum" && Array.isArray(spec.values)) {
+                return (
+                  <select
+                    key={propName}
+                    className="prop-select"
+                    title={propName}
+                    value={String(propValues[propName] ?? spec.default ?? spec.values[0] ?? "")}
+                    onChange={(e) => setPropValues((prev) => ({ ...prev, [propName]: e.target.value }))}
+                  >
+                    {spec.values.map((v) => (
+                      <option key={String(v)} value={String(v)}>
+                        {propName}: {String(v)}
+                      </option>
+                    ))}
+                  </select>
+                );
+              }
+              return null;
+            })}
           </>
         ) : null}
 

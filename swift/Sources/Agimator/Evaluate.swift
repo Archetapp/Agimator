@@ -37,6 +37,8 @@ extension BBATrack {
     switch (from, to) {
     case (.scalar(let a), .scalar(let b)):
       return .scalar(a + (b - a) * amount)
+    case (.path(let a), .path(let b)):
+      return .path(BBAPathData.interpolate(a, b, progress: amount))
     default:
       let a = from.components
       let b = to.components

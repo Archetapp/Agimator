@@ -56,7 +56,30 @@ internal object DocumentChecker {
             scene3d = scene3d,
         )
         val issues = checker.issues.toMutableList()
-        for (timelineName in document.timelines.keys) issues += Preparer.tryPrepare(document, timelineName).second
+        val scene3dTimelineDefaults = LinkedHashMap<String, MutableMap<String, Double>>()
+        document.scene3d?.let { s3d ->
+            for (action in s3d.actions.values) {
+                if (action.params.isNotEmpty()) {
+                    val map = scene3dTimelineDefaults.getOrPut(action.timeline) { LinkedHashMap() }
+                    for ((k, v) in action.params) {
+                        if (k !in map && v is Json.Num) map[k] = v.value
+                    }
+                }
+            }
+            for (tap in s3d.tapRules) {
+                val actName = tap.action ?: continue
+                val act = s3d.actions[actName] ?: continue
+                if (tap.params.isNotEmpty()) {
+                    val map = scene3dTimelineDefaults.getOrPut(act.timeline) { LinkedHashMap() }
+                    for ((k, v) in tap.params) {
+                        if (k !in map && v is Json.Num) map[k] = v.value
+                    }
+                }
+            }
+        }
+        for (timelineName in document.timelines.keys) {
+            issues += Preparer.tryPrepare(document, timelineName, params = scene3dTimelineDefaults[timelineName] ?: emptyMap()).second
+        }
         return if (issues.isEmpty()) document to emptyList() else null to issues
     }
 
@@ -99,6 +122,10 @@ internal object DocumentChecker {
             val cue = item.obj!!
             RawCue(cue["at"]!!, cue["emit"]!!.str!!, cue["value"])
         } ?: emptyList(),
+        params = raw["params"]?.obj?.map?.mapValues { (_, pVal) ->
+            val pObj = pVal.obj!!
+            RawParam(pObj["default"]!!.num!!, pObj["min"]?.num, pObj["max"]?.num)
+        } ?: emptyMap(),
     )
 
     private class Checker {
@@ -118,11 +145,11 @@ internal object DocumentChecker {
             if (raw["doc"] != null && raw["doc"] !is Json.Str) fail("$path.doc", "Must be text")
         }
 
-        fun params(raw: Json?) {
+        fun params(raw: Json?, pathPrefix: String = "params") {
             if (raw == null) return
-            val params = raw.obj ?: return fail("params", "Must be an object")
+            val params = raw.obj ?: return fail(pathPrefix, "Must be an object")
             for ((name, value) in params.map) {
-                val path = "params.$name"
+                val path = "$pathPrefix.$name"
                 if (!identifier.matches(name) || name in Expression.reservedNames) fail(path, "\"$name\" can't be a param name")
                 val param = value.obj
                 if (param == null || param["default"] !is Json.Num) {
@@ -215,8 +242,9 @@ internal object DocumentChecker {
 
         fun timeline(raw: Json, path: String) {
             val timeline = raw.obj ?: return fail(path, "Must be an object")
-            allowOnly(timeline, listOf("duration", "tracks", "cues", "doc"), path)
+            allowOnly(timeline, listOf("duration", "tracks", "cues", "params", "doc"), path)
             docField(timeline, path)
+            params(timeline["params"], "$path.params")
             if (!scalar(timeline["duration"])) fail("$path.duration", "Needs a duration in frames")
             if (timeline["tracks"] != null && timeline["tracks"] !is Json.Arr) fail("$path.tracks", "Must be a list")
             if (timeline["cues"] != null && timeline["cues"] !is Json.Arr) fail("$path.cues", "Must be a list")

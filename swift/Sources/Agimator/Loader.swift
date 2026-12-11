@@ -17,7 +17,24 @@ enum BBALoader {
     guard let document = checker.document(json) else { throw BBALoadError(issues: checker.issues) }
     var issues: [BBAIssue] = []
     for name in document.timelines.keys.sorted() {
-      issues += BBAPreparer.prepare(document, timeline: name, params: [:], resolveColor: nil).issues
+      var extraParams: [String: Double] = [:]
+      if let s3d = document.scene3d {
+        for act in s3d.actions.values where act.timeline == name {
+          if let ap = act.params {
+            for (k, v) in ap {
+              if case .number(let n) = v { extraParams[k] = n } else { extraParams[k] = 0 }
+            }
+          }
+        }
+        for tap in s3d.tapRules {
+          if let actName = tap.action, let act = s3d.actions[actName], act.timeline == name, let tp = tap.params {
+            for (k, v) in tp where extraParams[k] == nil {
+              if case .number(let n) = v { extraParams[k] = n } else { extraParams[k] = 0 }
+            }
+          }
+        }
+      }
+      issues += BBAPreparer.prepare(document, timeline: name, params: extraParams, resolveColor: nil).issues
     }
     guard issues.isEmpty else { throw BBALoadError(issues: issues) }
     return document
@@ -237,9 +254,10 @@ enum BBALoader {
         fail(path, "Must be an object")
         return nil
       }
-      allowOnly(object, ["duration", "tracks", "cues", "doc"], path)
+      allowOnly(object, ["duration", "tracks", "cues", "params", "doc"], path)
       let duration = object["duration"]?.numberOrString
       if duration == nil { fail("\(path).duration", "Needs a duration in frames") }
+      let tlParams = self.params(object["params"])
       if let tracks = object["tracks"], tracks.array == nil {
         fail("\(path).tracks", "Must be a list")
       }
@@ -251,7 +269,7 @@ enum BBALoader {
         cue($1, "\(path).cues[\($0)]")
       }
       guard let duration else { return nil }
-      return BBARawTimeline(duration: duration, tracks: tracks, cues: cues)
+      return BBARawTimeline(duration: duration, tracks: tracks, cues: cues, params: tlParams)
     }
 
     mutating func track(_ json: JSONValue, _ path: String) -> BBARawTrack? {

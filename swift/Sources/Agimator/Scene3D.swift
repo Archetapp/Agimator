@@ -35,6 +35,7 @@ public enum BBAScene3DNodeType: String, Sendable, Equatable {
   case plane
   case cylinder
   case sphere
+  case waveSphere
   case torus
   case lathe
   case extrude
@@ -56,6 +57,109 @@ public enum BBAScene3DChannel: String, Sendable, Equatable, CaseIterable {
   case rotateX, rotateY, rotateZ
   case scaleX, scaleY, scaleZ
   case peel, arch, curl, cornerCurl
+  case waveLobes = "wave.lobes"
+  case waveAmplitude = "wave.amplitude"
+  case wavePhase = "wave.phase"
+  case waveSecondaryLobes = "wave.secondaryLobes"
+  case waveSecondaryAmplitude = "wave.secondaryAmplitude"
+  case waveSecondaryPhase = "wave.secondaryPhase"
+}
+
+public struct BBARawScene3DWave: Sendable, Equatable {
+  public let lobes: BBANumberOrString?
+  public let amplitude: BBANumberOrString?
+  public let phase: BBANumberOrString?
+  public let secondaryLobes: BBANumberOrString?
+  public let secondaryAmplitude: BBANumberOrString?
+  public let secondaryPhase: BBANumberOrString?
+}
+
+public struct BBAScene3DWave: Sendable, Equatable {
+  public var lobes: Double
+  public var amplitude: Double
+  public var phase: Double
+  public var secondaryLobes: Double
+  public var secondaryAmplitude: Double
+  public var secondaryPhase: Double
+
+  public init(
+    lobes: Double = 6,
+    amplitude: Double = 0,
+    phase: Double = 0,
+    secondaryLobes: Double = 0,
+    secondaryAmplitude: Double = 0,
+    secondaryPhase: Double = 0
+  ) {
+    self.lobes = lobes
+    self.amplitude = amplitude
+    self.phase = phase
+    self.secondaryLobes = secondaryLobes
+    self.secondaryAmplitude = secondaryAmplitude
+    self.secondaryPhase = secondaryPhase
+  }
+}
+
+public struct BBARawScene3DComponentSync: Sendable, Equatable {
+  public let syncStateBool: Bool?
+  public let syncStateMap: [String: String]?
+  public let syncPropsBool: Bool?
+  public let syncPropsMap: [String: String]?
+  public let syncPointer: Bool
+  public let syncTimelineBool: Bool?
+  public let syncTimelineMap: [String: String]?
+  public let resolution: Int?
+}
+
+public struct BBARawScene3DProp: Sendable, Equatable {
+  public let type: String
+  public let values: [String]?
+  public let defaultValue: BBAPropValue?
+}
+
+public struct BBARawScene3DNodeOverride: Sendable, Equatable {
+  public let channels: [BBAScene3DChannel: BBANumberOrString]
+  public let morphWeights: [String: BBANumberOrString]
+  public let d: String?
+  public let materials: [String]?
+  public let visible: Bool?
+}
+
+public struct BBARawScene3DVariantOverride: Sendable, Equatable {
+  public let nodes: [String: BBARawScene3DNodeOverride]
+  public let materials: [String: BBARawScene3DMaterial]
+}
+
+public struct BBARawScene3DBinding: Sendable, Equatable {
+  public let target: String
+  public let prop: String
+  public let expr: BBANumberOrString
+  public let when: [String: BBAPropValue]?
+  public let motionString: String?
+  public let motionResponse: Double?
+  public let motionDamping: Double?
+  public let additive: Bool?
+}
+
+public struct BBARawScene3DPressRule: Sendable, Equatable {
+  public let whenState: [String]?
+  public let node: String?
+  public let minX: Double?
+  public let maxX: Double?
+  public let minY: Double?
+  public let maxY: Double?
+  public let state: String
+}
+
+public struct BBARawScene3DHoverConfig: Sendable, Equatable {
+  public let state: String?
+}
+
+public struct BBAScene3DRaycastHit: Sendable {
+  public let node: String
+  public let ancestors: [String]
+  public let distance: Double
+  public let point: BBAVec3
+  public let normal: BBAVec3
 }
 
 public struct BBARawScene3DCamera: Sendable, Equatable {
@@ -91,6 +195,7 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
   public let attenuationDistance: BBANumberOrString?
   public let wrap: String
   public let doubleSided: Bool
+  public let componentSync: BBARawScene3DComponentSync?
 }
 
 public struct BBARawScene3DNode: Sendable, Equatable {
@@ -106,6 +211,17 @@ public struct BBARawScene3DNode: Sendable, Equatable {
   public let height: BBANumberOrString?
   public let depth: BBANumberOrString?
   public let radius: BBANumberOrString?
+  public let radiusXY: BBANumberOrString?
+  public let radiusZ: BBANumberOrString?
+  public let latSegments: BBANumberOrString?
+  public let wave: BBARawScene3DWave?
+  public let morphTargetsVec3: [String: [BBARawVec3]]?
+  public let morphTargetsVec2: [String: [BBARawVec2]]?
+  public let morphWeights: [String: BBANumberOrString]?
+  public let conformTo: String?
+  public let conformOffset: BBANumberOrString?
+  public let tap: String?
+  public let pressedState: String?
   public let tubeRadius: BBANumberOrString?
   public let spineRadius: BBANumberOrString?
   public let outerRadius: BBANumberOrString?
@@ -143,6 +259,14 @@ public struct BBARawScene3DNode: Sendable, Equatable {
 public struct BBARawScene3DState: Sendable, Equatable {
   public let nodes: [String: [BBAScene3DChannel: BBANumberOrString]]
   public let nodeVisible: [String: Bool]
+  public let nodeD: [String: String]
+  public let nodeMorphWeights: [String: [String: BBANumberOrString]]
+  public let nodeMaterials: [String: [String]]
+  public let materials: [String: BBARawScene3DMaterial]
+  public let timeline: String?
+  public let speed: BBANumberOrString?
+  public let blendIn: BBABlendSpec?
+  public let blendOut: BBABlendSpec?
   public let cameraPosition: BBARawVec3?
   public let cameraLookAt: BBARawVec3?
   public let cameraFov: BBANumberOrString?
@@ -182,6 +306,10 @@ public struct BBARawScene3DAction: Sendable, Equatable {
   public let rockXProp: String?
   public let rockYProp: String?
   public let requireState: String?
+  public let params: [String: BBANumberOrString]?
+  public let blendIn: BBABlendSpec?
+  public let blendOut: BBABlendSpec?
+  public let then: String?
 }
 
 public struct BBARawScene3DIdle: Sendable, Equatable {
@@ -207,10 +335,15 @@ public struct BBARawScene3DOrbit: Sendable, Equatable {
 
 public struct BBARawScene3DTapRule: Sendable, Equatable {
   public let whenState: [String]?
+  public let node: String?
   public let minX: Double?
   public let maxX: Double?
+  public let minY: Double?
+  public let maxY: Double?
+  public let pressedState: String?
   public let transitionTo: String?
   public let action: String?
+  public let params: [String: BBANumberOrString]?
   public let emit: String?
 }
 
@@ -247,16 +380,21 @@ public struct BBARawScene3D: Sendable {
   public let camera: BBARawScene3DCamera?
   public let lights: [BBARawScene3DLight]
   public let materials: [String: BBARawScene3DMaterial]
+  public let props: [String: BBARawScene3DProp]
+  public let variants: [String: [String: BBARawScene3DVariantOverride]]
   public let nodes: [BBARawScene3DNode]
   public let initialState: String?
   public let states: [String: BBARawScene3DState]
   public let stateOrder: [String]
   public let transitions: [BBARawScene3DTransition]
   public let constraints: [BBARawScene3DConstraint]
+  public let bindings: [BBARawScene3DBinding]
   public let actions: [String: BBARawScene3DAction]
   public let idle: BBARawScene3DIdle?
   public let orbit: BBARawScene3DOrbit?
   public let tapRules: [BBARawScene3DTapRule]
+  public let pressRules: [BBARawScene3DPressRule]
+  public let hover: BBARawScene3DHoverConfig?
   public let flight: BBARawScene3DFlight?
   public let shadow: BBARawScene3DShadow?
 }
@@ -285,6 +423,7 @@ public struct BBAScene3DMaterial: Sendable {
   public let colorSlot: String?
   public let textureSlot: String?
   public let componentTexture: String?
+  public let componentSync: BBARawScene3DComponentSync?
   public let proceduralTexture: String?
   public let roughness: Double
   public let metalness: Double
@@ -318,6 +457,15 @@ public struct BBAScene3DNodeTransform: Sendable, Equatable {
   public var curl: Double = 0
   public var cornerCurl: Double = 0
   public var peelForward: Bool = true
+  public var waveLobes: Double = 0
+  public var waveAmplitude: Double = 0
+  public var wavePhase: Double = 0
+  public var waveSecondaryLobes: Double = 0
+  public var waveSecondaryAmplitude: Double = 0
+  public var waveSecondaryPhase: Double = 0
+  public var d: String? = nil
+  public var morphWeights: [String: Double] = [:]
+  public var materials: [String]? = nil
   public var visible: Bool
 
   public subscript(_ channel: BBAScene3DChannel) -> Double {
@@ -336,6 +484,12 @@ public struct BBAScene3DNodeTransform: Sendable, Equatable {
       case .arch: return arch
       case .curl: return curl
       case .cornerCurl: return cornerCurl
+      case .waveLobes: return waveLobes
+      case .waveAmplitude: return waveAmplitude
+      case .wavePhase: return wavePhase
+      case .waveSecondaryLobes: return waveSecondaryLobes
+      case .waveSecondaryAmplitude: return waveSecondaryAmplitude
+      case .waveSecondaryPhase: return waveSecondaryPhase
       }
     }
     set {
@@ -353,7 +507,27 @@ public struct BBAScene3DNodeTransform: Sendable, Equatable {
       case .arch: arch = newValue
       case .curl: curl = newValue
       case .cornerCurl: cornerCurl = newValue
+      case .waveLobes: waveLobes = newValue
+      case .waveAmplitude: waveAmplitude = newValue
+      case .wavePhase: wavePhase = newValue
+      case .waveSecondaryLobes: waveSecondaryLobes = newValue
+      case .waveSecondaryAmplitude: waveSecondaryAmplitude = newValue
+      case .waveSecondaryPhase: waveSecondaryPhase = newValue
       }
+    }
+  }
+
+  public func readChannel(_ name: String) -> Double {
+    if let ch = BBAScene3DChannel(rawValue: name) { return self[ch] }
+    if name.hasPrefix("morph.") { return morphWeights[String(name.dropFirst(6))] ?? 0 }
+    return 0
+  }
+
+  public mutating func writeChannel(_ name: String, value: Double) {
+    if let ch = BBAScene3DChannel(rawValue: name) {
+      self[ch] = value
+    } else if name.hasPrefix("morph.") {
+      morphWeights[String(name.dropFirst(6))] = value
     }
   }
 }
@@ -373,6 +547,17 @@ public struct BBAScene3DNode: Sendable {
   public let height: Double
   public let depth: Double
   public let radius: Double
+  public let radiusXY: Double
+  public let radiusZ: Double
+  public let latSegments: Int
+  public let wave: BBAScene3DWave?
+  public let morphTargetsVec3: [String: [BBAVec3]]
+  public let morphTargetsVec2: [String: [BBAVec2]]
+  public let conformTo: String?
+  public let conformOffset: Double
+  public let tap: String?
+  public let pressedState: String?
+  public let d: String?
   public let tubeRadius: Double
   public let spineRadius: Double
   public let outerRadius: Double
@@ -408,6 +593,11 @@ public struct BBAScene3DStatePose: Sendable {
   public let cameraPosition: BBAVec3
   public let cameraLookAt: BBAVec3
   public let cameraFov: Double
+  public let timeline: String?
+  public let speed: Double
+  public let blendIn: BBABlendSpec?
+  public let blendOut: BBABlendSpec?
+  public let materials: [String: BBAScene3DMaterial]?
 }
 
 public enum BBAScene3DConstraint: Sendable {
@@ -447,6 +637,7 @@ public struct BBAScene3DEvaluatedPose: Sendable {
   public var cameraLookAt: BBAVec3
   public var cameraFov: Double
   public var peel: BBAScene3DPeelState?
+  public var materials: [String: BBAScene3DMaterial]?
 }
 
 public struct BBAPeelingSheetMeshData: Sendable {
@@ -468,6 +659,8 @@ public struct BBAScene3D: Sendable {
   public let camera: BBAScene3DCamera
   public let lights: [BBAScene3DLight]
   public let materials: [String: BBAScene3DMaterial]
+  public let propDefs: [String: BBARawScene3DProp]
+  public let resolvedProps: [String: BBAPropValue]
   public let nodes: [BBAScene3DNode]
   public let nodeMap: [String: BBAScene3DNode]
   public let initialState: String
@@ -475,10 +668,13 @@ public struct BBAScene3D: Sendable {
   public let stateOrder: [String]
   public let transitions: [BBARawScene3DTransition]
   public let constraints: [BBAScene3DConstraint]
+  public let bindings: [BBARawScene3DBinding]
   public let actions: [String: BBARawScene3DAction]
   public let idle: BBAScene3DIdle?
   public let orbit: BBAScene3DOrbitConfig?
   public let tapRules: [BBARawScene3DTapRule]
+  public let pressRules: [BBARawScene3DPressRule]
+  public let hover: BBARawScene3DHoverConfig?
   public let flight: BBARawScene3DFlight?
   public let shadow: BBAScene3DShadow?
 }
@@ -496,8 +692,8 @@ extension BBARawScene3D {
       return nil
     }
     let allowedTop: Set<String> = [
-      "doc", "let", "environment", "backdrop", "camera", "lights", "materials", "nodes",
-      "initialState", "states", "transitions", "constraints", "actions", "idle", "interaction", "flight", "shadow",
+      "doc", "let", "environment", "backdrop", "camera", "lights", "materials", "props", "variants", "nodes",
+      "initialState", "states", "transitions", "constraints", "bindings", "actions", "idle", "interaction", "flight", "shadow",
     ]
     for key in root.keys.sorted() where !allowedTop.contains(key) {
       issues.append(BBAIssue(path: "scene3d.\(key)", message: "Unknown field \"\(key)\""))
@@ -574,6 +770,61 @@ extension BBARawScene3D {
       }
     }
 
+    func parseComponentSync(_ val: JSONValue?) -> BBARawScene3DComponentSync? {
+      guard let o = val?.object else { return nil }
+      let syncStateBool = o["syncState"]?.bool
+      let syncStateMap = o["syncState"]?.object?.compactMapValues(\.string)
+      let syncPropsBool = o["syncProps"]?.bool
+      let syncPropsMap = o["syncProps"]?.object?.compactMapValues(\.string)
+      let syncTimelineBool = o["syncTimeline"]?.bool
+      let syncTimelineMap = o["syncTimeline"]?.object?.compactMapValues(\.string)
+      return BBARawScene3DComponentSync(
+        syncStateBool: syncStateBool,
+        syncStateMap: syncStateMap,
+        syncPropsBool: syncPropsBool,
+        syncPropsMap: syncPropsMap,
+        syncPointer: o["syncPointer"]?.bool ?? false,
+        syncTimelineBool: syncTimelineBool,
+        syncTimelineMap: syncTimelineMap,
+        resolution: o["resolution"]?.number.map { Int($0.rounded()) }
+      )
+    }
+
+    func parseMaterialObj(_ obj: [String: JSONValue], path p: String) -> BBARawScene3DMaterial {
+      let wrap = obj["wrap"]?.string ?? "clamp"
+      if wrap != "clamp" && wrap != "repeat" {
+        issues.append(BBAIssue(path: "\(p).wrap", message: "Must be \"clamp\" or \"repeat\""))
+      }
+      return BBARawScene3DMaterial(
+        color: obj["color"]?.string,
+        texture: obj["texture"]?.string,
+        roughness: obj["roughness"]?.numberOrString,
+        metalness: obj["metalness"]?.numberOrString,
+        emissive: obj["emissive"]?.string,
+        emissiveIntensity: obj["emissiveIntensity"]?.numberOrString,
+        opacity: obj["opacity"]?.numberOrString,
+        clearcoat: obj["clearcoat"]?.numberOrString,
+        iridescence: obj["iridescence"]?.numberOrString,
+        transmission: obj["transmission"]?.numberOrString,
+        ior: obj["ior"]?.numberOrString,
+        thickness: obj["thickness"]?.numberOrString,
+        dispersion: obj["dispersion"]?.numberOrString,
+        attenuationColor: obj["attenuationColor"]?.string,
+        attenuationDistance: obj["attenuationDistance"]?.numberOrString,
+        wrap: wrap,
+        doubleSided: obj["doubleSided"]?.bool ?? false,
+        componentSync: parseComponentSync(obj["componentSync"])
+      )
+    }
+
+    func parsePropVal(_ j: JSONValue) -> BBAPropValue? {
+      if let s = j.string { return .text(s) }
+      if let b = j.bool { return .bool(b) }
+      if let n = j.number { return .number(n) }
+      if let arr = j.array { return .list(arr.compactMap(\.string)) }
+      return nil
+    }
+
     var materials: [String: BBARawScene3DMaterial] = [:]
     if let rawMats = root["materials"] {
       if let entries = rawMats.entries {
@@ -586,29 +837,7 @@ extension BBARawScene3D {
             issues.append(BBAIssue(path: p, message: "Must be an object"))
             continue
           }
-          let wrap = obj["wrap"]?.string ?? "clamp"
-          if wrap != "clamp" && wrap != "repeat" {
-            issues.append(BBAIssue(path: "\(p).wrap", message: "Must be \"clamp\" or \"repeat\""))
-          }
-          materials[name] = BBARawScene3DMaterial(
-            color: obj["color"]?.string,
-            texture: obj["texture"]?.string,
-            roughness: obj["roughness"]?.numberOrString,
-            metalness: obj["metalness"]?.numberOrString,
-            emissive: obj["emissive"]?.string,
-            emissiveIntensity: obj["emissiveIntensity"]?.numberOrString,
-            opacity: obj["opacity"]?.numberOrString,
-            clearcoat: obj["clearcoat"]?.numberOrString,
-            iridescence: obj["iridescence"]?.numberOrString,
-            transmission: obj["transmission"]?.numberOrString,
-            ior: obj["ior"]?.numberOrString,
-            thickness: obj["thickness"]?.numberOrString,
-            dispersion: obj["dispersion"]?.numberOrString,
-            attenuationColor: obj["attenuationColor"]?.string,
-            attenuationDistance: obj["attenuationDistance"]?.numberOrString,
-            wrap: wrap,
-            doubleSided: obj["doubleSided"]?.bool ?? false
-          )
+          materials[name] = parseMaterialObj(obj, path: p)
         }
       } else {
         issues.append(BBAIssue(path: "scene3d.materials", message: "Must be an object"))
@@ -720,6 +949,42 @@ extension BBARawScene3D {
           }
           return out
         }
+        let waveObj = obj["wave"]?.object
+        let rawWave: BBARawScene3DWave? = waveObj.map { w in
+          BBARawScene3DWave(
+            lobes: w["lobes"]?.numberOrString,
+            amplitude: w["amplitude"]?.numberOrString,
+            phase: w["phase"]?.numberOrString,
+            secondaryLobes: w["secondaryLobes"]?.numberOrString,
+            secondaryAmplitude: w["secondaryAmplitude"]?.numberOrString,
+            secondaryPhase: w["secondaryPhase"]?.numberOrString
+          )
+        }
+        var morphTargetsVec3: [String: [BBARawVec3]]? = nil
+        var morphTargetsVec2: [String: [BBARawVec2]]? = nil
+        if let mtEntries = obj["morphTargets"]?.entries {
+          if nodeType == .lathe {
+            var map: [String: [BBARawVec2]] = [:]
+            for (k, v) in mtEntries {
+              if let list = parseVec2List(v, "\(p).morphTargets.\(k)") { map[k] = list }
+            }
+            morphTargetsVec2 = map
+          } else {
+            var map: [String: [BBARawVec3]] = [:]
+            for (k, v) in mtEntries {
+              if let list = parseVec3List(v, "\(p).morphTargets.\(k)") { map[k] = list }
+            }
+            morphTargetsVec3 = map
+          }
+        }
+        var rawMorphWeights: [String: BBANumberOrString]? = nil
+        if let mwEntries = obj["morphWeights"]?.entries {
+          var map: [String: BBANumberOrString] = [:]
+          for (k, v) in mwEntries {
+            if let s = v.numberOrString { map[k] = s }
+          }
+          rawMorphWeights = map
+        }
         let children = obj["children"] != nil ? parseNodes(obj["children"], path: "\(p).children") : []
         result.append(BBARawScene3DNode(
           name: name,
@@ -734,6 +999,17 @@ extension BBARawScene3D {
           height: obj["height"]?.numberOrString,
           depth: obj["depth"]?.numberOrString,
           radius: obj["radius"]?.numberOrString,
+          radiusXY: obj["radiusXY"]?.numberOrString,
+          radiusZ: obj["radiusZ"]?.numberOrString,
+          latSegments: obj["latSegments"]?.numberOrString,
+          wave: rawWave,
+          morphTargetsVec3: morphTargetsVec3,
+          morphTargetsVec2: morphTargetsVec2,
+          morphWeights: rawMorphWeights,
+          conformTo: obj["conformTo"]?.string,
+          conformOffset: obj["conformOffset"]?.numberOrString,
+          tap: obj["tap"]?.string,
+          pressedState: obj["pressedState"]?.string,
           tubeRadius: obj["tubeRadius"]?.numberOrString,
           spineRadius: obj["spineRadius"]?.numberOrString,
           outerRadius: obj["outerRadius"]?.numberOrString,
@@ -776,6 +1052,93 @@ extension BBARawScene3D {
       issues.append(BBAIssue(path: "scene3d.nodes", message: "Needs at least one 3D node"))
     }
 
+    func parseNodeOverride(_ nObj: [(String, JSONValue)], path np: String) -> BBARawScene3DNodeOverride {
+      var chMap: [BBAScene3DChannel: BBANumberOrString] = [:]
+      var mwMap: [String: BBANumberOrString] = [:]
+      var dStr: String? = nil
+      var matList: [String]? = nil
+      var vis: Bool? = nil
+      for (chStr, chVal) in nObj {
+        if chStr == "visible" {
+          if let b = chVal.bool { vis = b }
+          else { issues.append(BBAIssue(path: "\(np).visible", message: "Must be a boolean")) }
+          continue
+        }
+        if chStr == "d" {
+          if let s = chVal.string { dStr = s }
+          else { issues.append(BBAIssue(path: "\(np).d", message: "Must be an SVG path string")) }
+          continue
+        }
+        if chStr == "materials" {
+          if let arr = chVal.array { matList = arr.compactMap(\.string) }
+          continue
+        }
+        if chStr == "morphWeights" {
+          if let entries = chVal.entries {
+            for (k, v) in entries {
+              if let s = v.numberOrString { mwMap[k] = s }
+            }
+          }
+          continue
+        }
+        if chStr.hasPrefix("morph."), let s = chVal.numberOrString {
+          mwMap[String(chStr.dropFirst(6))] = s
+          continue
+        }
+        guard let ch = BBAScene3DChannel(rawValue: chStr) else {
+          issues.append(BBAIssue(path: "\(np).\(chStr)", message: "Unknown channel \"\(chStr)\""))
+          continue
+        }
+        if let scalar = chVal.numberOrString {
+          chMap[ch] = scalar
+        } else {
+          issues.append(BBAIssue(path: "\(np).\(chStr)", message: "Must be a number or expression"))
+        }
+      }
+      return BBARawScene3DNodeOverride(channels: chMap, morphWeights: mwMap, d: dStr, materials: matList, visible: vis)
+    }
+
+    var propDefs: [String: BBARawScene3DProp] = [:]
+    if let propEntries = root["props"]?.entries {
+      for (propName, propVal) in propEntries {
+        guard let obj = propVal.object else { continue }
+        propDefs[propName] = BBARawScene3DProp(
+          type: obj["type"]?.string ?? "string",
+          values: obj["values"]?.array?.compactMap(\.string),
+          defaultValue: obj["default"].flatMap(parsePropVal)
+        )
+      }
+    }
+
+    var variants: [String: [String: BBARawScene3DVariantOverride]] = [:]
+    if let varEntries = root["variants"]?.entries {
+      for (propName, valMap) in varEntries {
+        guard let valEntries = valMap.entries else { continue }
+        var bucket: [String: BBARawScene3DVariantOverride] = [:]
+        for (propValName, ovVal) in valEntries {
+          guard let ovObj = ovVal.object else { continue }
+          var ovNodes: [String: BBARawScene3DNodeOverride] = [:]
+          if let nEntries = ovObj["nodes"]?.entries {
+            for (nName, nVal) in nEntries {
+              if let entries = nVal.entries {
+                ovNodes[nName] = parseNodeOverride(entries, path: "scene3d.variants.\(propName).\(propValName).nodes.\(nName)")
+              }
+            }
+          }
+          var ovMats: [String: BBARawScene3DMaterial] = [:]
+          if let mEntries = ovObj["materials"]?.entries {
+            for (mName, mVal) in mEntries {
+              if let mObj = mVal.object {
+                ovMats[mName] = parseMaterialObj(mObj, path: "scene3d.variants.\(propName).\(propValName).materials.\(mName)")
+              }
+            }
+          }
+          bucket[propValName] = BBARawScene3DVariantOverride(nodes: ovNodes, materials: ovMats)
+        }
+        variants[propName] = bucket
+      }
+    }
+
     var states: [String: BBARawScene3DState] = [:]
     var stateOrder: [String] = []
     if let rawStates = root["states"] {
@@ -791,40 +1154,46 @@ extension BBARawScene3D {
           }
           var nodePoses: [String: [BBAScene3DChannel: BBANumberOrString]] = [:]
           var nodeVis: [String: Bool] = [:]
+          var nodeD: [String: String] = [:]
+          var nodeMorphWeights: [String: [String: BBANumberOrString]] = [:]
+          var nodeMaterials: [String: [String]] = [:]
           if let rawSNodes = obj["nodes"]?.entries {
             for (nName, nVal) in rawSNodes {
               if !nodeNames.contains(nName) {
                 issues.append(BBAIssue(path: "\(p).nodes.\(nName)", message: "No node named \"\(nName)\""))
               }
               guard let nObj = nVal.entries else { continue }
-              var chMap: [BBAScene3DChannel: BBANumberOrString] = [:]
-              for (chStr, chVal) in nObj {
-                if chStr == "visible" {
-                  if let b = chVal.bool {
-                    nodeVis[nName] = b
-                  } else {
-                    issues.append(BBAIssue(path: "\(p).nodes.\(nName).visible", message: "Must be a boolean"))
-                  }
-                  continue
-                }
-                guard let ch = BBAScene3DChannel(rawValue: chStr) else {
-                  issues.append(BBAIssue(path: "\(p).nodes.\(nName).\(chStr)", message: "Unknown channel \"\(chStr)\""))
-                  continue
-                }
-                if let scalar = chVal.numberOrString {
-                  chMap[ch] = scalar
-                } else {
-                  issues.append(BBAIssue(path: "\(p).nodes.\(nName).\(chStr)", message: "Must be a number or expression"))
-                }
-              }
-              nodePoses[nName] = chMap
+              let ov = parseNodeOverride(nObj, path: "\(p).nodes.\(nName)")
+              nodePoses[nName] = ov.channels
+              if let v = ov.visible { nodeVis[nName] = v }
+              if let d = ov.d { nodeD[nName] = d }
+              if !ov.morphWeights.isEmpty { nodeMorphWeights[nName] = ov.morphWeights }
+              if let m = ov.materials { nodeMaterials[nName] = m }
             }
+          }
+          var stateMats: [String: BBARawScene3DMaterial] = [:]
+          if let mEntries = obj["materials"]?.entries {
+            for (mName, mVal) in mEntries {
+              if let mObj = mVal.object { stateMats[mName] = parseMaterialObj(mObj, path: "\(p).materials.\(mName)") }
+            }
+          }
+          let stTimeline = obj["timeline"]?.string
+          if let stTimeline, !timelines.contains(stTimeline) {
+            issues.append(BBAIssue(path: "\(p).timeline", message: "No timeline named \"\(stTimeline)\""))
           }
           let camObj = obj["camera"]?.object
           stateOrder.append(sName)
           states[sName] = BBARawScene3DState(
             nodes: nodePoses,
             nodeVisible: nodeVis,
+            nodeD: nodeD,
+            nodeMorphWeights: nodeMorphWeights,
+            nodeMaterials: nodeMaterials,
+            materials: stateMats,
+            timeline: stTimeline,
+            speed: obj["speed"]?.numberOrString,
+            blendIn: BBABlendSpec.from(obj["blendIn"]),
+            blendOut: BBABlendSpec.from(obj["blendOut"]),
             cameraPosition: parseVec3(camObj?["position"], path: "\(p).camera.position", issues: &issues),
             cameraLookAt: parseVec3(camObj?["lookAt"], path: "\(p).camera.lookAt", issues: &issues),
             cameraFov: camObj?["fov"]?.numberOrString
@@ -908,6 +1277,42 @@ extension BBARawScene3D {
       }
     }
 
+    var bindings: [BBARawScene3DBinding] = []
+    if let arr = root["bindings"]?.array {
+      for (i, item) in arr.enumerated() {
+        let p = "scene3d.bindings[\(i)]"
+        guard let obj = item.object,
+              let target = obj["target"]?.string ?? obj["node"]?.string,
+              let prop = obj["prop"]?.string ?? obj["field"]?.string,
+              let expr = obj["expr"]?.numberOrString else {
+          issues.append(BBAIssue(path: p, message: "Binding requires target, prop, and expr"))
+          continue
+        }
+        var whenMap: [String: BBAPropValue]? = nil
+        if let wEntries = obj["when"]?.entries {
+          var map: [String: BBAPropValue] = [:]
+          for (wk, wv) in wEntries {
+            if let pv = parsePropVal(wv) { map[wk] = pv }
+          }
+          whenMap = map
+        }
+        let motionVal = obj["motion"] ?? obj["spring"]
+        let motionString = motionVal?.string
+        let motionResponse = motionVal?.object?["response"]?.number
+        let motionDamping = motionVal?.object?["damping"]?.number
+        bindings.append(BBARawScene3DBinding(
+          target: target,
+          prop: prop,
+          expr: expr,
+          when: whenMap,
+          motionString: motionString,
+          motionResponse: motionResponse,
+          motionDamping: motionDamping,
+          additive: obj["additive"]?.bool
+        ))
+      }
+    }
+
     var actions: [String: BBARawScene3DAction] = [:]
     if let entries = root["actions"]?.entries {
       for (aName, val) in entries {
@@ -924,6 +1329,14 @@ extension BBARawScene3D {
         if let sheet, !nodeNames.contains(sheet) {
           issues.append(BBAIssue(path: "\(p).sheetNode", message: "No node named \"\(sheet)\""))
         }
+        var actParams: [String: BBANumberOrString]? = nil
+        if let pEntries = obj["params"]?.entries {
+          var map: [String: BBANumberOrString] = [:]
+          for (pk, pv) in pEntries {
+            if let s = pv.numberOrString { map[pk] = s }
+          }
+          actParams = map
+        }
         actions[aName] = BBARawScene3DAction(
           name: aName,
           timeline: tl,
@@ -934,7 +1347,11 @@ extension BBARawScene3D {
           rockNode: obj["rockNode"]?.string,
           rockXProp: obj["rockXProp"]?.string,
           rockYProp: obj["rockYProp"]?.string,
-          requireState: obj["requireState"]?.string
+          requireState: obj["requireState"]?.string,
+          params: actParams,
+          blendIn: BBABlendSpec.from(obj["blendIn"]),
+          blendOut: BBABlendSpec.from(obj["blendOut"]),
+          then: obj["then"]?.string
         )
       }
     }
@@ -957,6 +1374,8 @@ extension BBARawScene3D {
 
     var orbit: BBARawScene3DOrbit? = nil
     var tapRules: [BBARawScene3DTapRule] = []
+    var pressRules: [BBARawScene3DPressRule] = []
+    var hoverCfg: BBARawScene3DHoverConfig? = nil
     if let inter = root["interaction"]?.object {
       if let o = inter["orbit"]?.object, let target = o["target"]?.string {
         orbit = BBARawScene3DOrbit(
@@ -971,15 +1390,45 @@ extension BBARawScene3D {
       if let arr = inter["tap"]?.array {
         for item in arr {
           guard let o = item.object else { continue }
+          var tapParams: [String: BBANumberOrString]? = nil
+          if let pEntries = o["params"]?.entries {
+            var map: [String: BBANumberOrString] = [:]
+            for (pk, pv) in pEntries {
+              if let s = pv.numberOrString { map[pk] = s }
+            }
+            tapParams = map
+          }
           tapRules.append(BBARawScene3DTapRule(
             whenState: o["whenState"]?.array?.compactMap(\.string),
+            node: o["node"]?.string,
             minX: o["minX"]?.number,
             maxX: o["maxX"]?.number,
+            minY: o["minY"]?.number,
+            maxY: o["maxY"]?.number,
+            pressedState: o["pressedState"]?.string,
             transitionTo: o["transitionTo"]?.string,
             action: o["action"]?.string,
+            params: tapParams,
             emit: o["emit"]?.string
           ))
         }
+      }
+      if let arr = inter["press"]?.array {
+        for item in arr {
+          guard let o = item.object, let st = o["state"]?.string else { continue }
+          pressRules.append(BBARawScene3DPressRule(
+            whenState: o["whenState"]?.array?.compactMap(\.string),
+            node: o["node"]?.string,
+            minX: o["minX"]?.number,
+            maxX: o["maxX"]?.number,
+            minY: o["minY"]?.number,
+            maxY: o["maxY"]?.number,
+            state: st
+          ))
+        }
+      }
+      if let hObj = inter["hover"]?.object {
+        hoverCfg = BBARawScene3DHoverConfig(state: hObj["state"]?.string)
       }
     }
 
@@ -1017,16 +1466,21 @@ extension BBARawScene3D {
       camera: camera,
       lights: lights,
       materials: materials,
+      props: propDefs,
+      variants: variants,
       nodes: nodes,
       initialState: initialState,
       states: states,
       stateOrder: stateOrder,
       transitions: transitions,
       constraints: constraints,
+      bindings: bindings,
       actions: actions,
       idle: idle,
       orbit: orbit,
       tapRules: tapRules,
+      pressRules: pressRules,
+      hover: hoverCfg,
       flight: flight,
       shadow: shadow
     )
@@ -1051,6 +1505,7 @@ public enum BBAScene3DEvaluator {
   public static func prepare(
     _ document: BBADocument,
     params: [String: Double] = [:],
+    props: [String: BBAPropValue] = [:],
     resolveColor: BBAColorResolver? = nil,
     colorSlots: [String: BBARGBA] = [:]
   ) throws -> BBAScene3D {
@@ -1061,8 +1516,93 @@ public enum BBAScene3DEvaluator {
       raw,
       defaultParams: document.params,
       params: params,
+      props: props,
       resolveColor: resolveColor,
       colorSlots: colorSlots
+    )
+  }
+
+  public static func resolveProps(
+    _ propDefs: [String: BBARawScene3DProp],
+    supplied: [String: BBAPropValue] = [:]
+  ) -> [String: BBAPropValue] {
+    var out: [String: BBAPropValue] = [:]
+    for (k, def) in propDefs {
+      if let v = supplied[k] {
+        if def.type == "enum", let vals = def.values, !vals.contains(v.displayText) {
+          out[k] = def.defaultValue ?? vals.first.map(BBAPropValue.text) ?? .text("")
+        } else {
+          out[k] = v
+        }
+      } else if let d = def.defaultValue {
+        out[k] = d
+      } else if def.type == "enum" {
+        out[k] = def.values?.first.map(BBAPropValue.text) ?? .text("")
+      } else if def.type == "bool" {
+        out[k] = .bool(false)
+      } else if def.type == "number" {
+        out[k] = .number(0)
+      } else {
+        out[k] = .text("")
+      }
+    }
+    return out
+  }
+
+  private static func resolveMaterial(
+    name: String,
+    raw m: BBARawScene3DMaterial,
+    base: BBAScene3DMaterial?,
+    scope: [String: Double],
+    resolveColor: BBAColorResolver?,
+    colorSlots: [String: BBARGBA]
+  ) throws -> BBAScene3DMaterial {
+    let resolved: (rgba: BBARGBA, slot: String?)
+    if let cStr = m.color {
+      resolved = resolveSceneColor(cStr, resolveColor: resolveColor, colorSlots: colorSlots)
+    } else if let base {
+      resolved = (rgba: base.color, slot: base.colorSlot)
+    } else {
+      resolved = (rgba: (red: 1, green: 1, blue: 1, alpha: 1), slot: nil)
+    }
+    let emissiveRes = m.emissive != nil
+      ? resolveSceneColor(m.emissive, resolveColor: resolveColor, colorSlots: colorSlots).rgba
+      : (base?.emissive ?? (0.0, 0.0, 0.0, 1.0))
+    let attenRes = m.attenuationColor != nil
+      ? resolveSceneColor(m.attenuationColor, resolveColor: resolveColor, colorSlots: colorSlots).rgba
+      : (base?.attenuationColor ?? (1.0, 1.0, 1.0, 1.0))
+    let textureSlot = m.texture != nil
+      ? (m.texture!.hasPrefix("slot:") ? String(m.texture!.dropFirst(5)) : nil)
+      : base?.textureSlot
+    let componentTexture = m.texture != nil
+      ? (m.texture!.hasPrefix("component:") ? String(m.texture!.dropFirst(10)) : nil)
+      : base?.componentTexture
+    let procedural = m.texture != nil
+      ? (m.texture!.hasPrefix("procedural:") ? String(m.texture!.dropFirst(11)) : nil)
+      : base?.proceduralTexture
+    return BBAScene3DMaterial(
+      name: name,
+      color: resolved.rgba,
+      colorSlot: resolved.slot,
+      textureSlot: textureSlot,
+      componentTexture: componentTexture,
+      componentSync: m.componentSync ?? base?.componentSync,
+      proceduralTexture: procedural,
+      roughness: try evalScalar(m.roughness, scope: scope, fallback: base?.roughness ?? 0.5),
+      metalness: try evalScalar(m.metalness, scope: scope, fallback: base?.metalness ?? 0),
+      emissive: emissiveRes,
+      emissiveIntensity: max(0.0, try evalScalar(m.emissiveIntensity, scope: scope, fallback: m.emissive != nil ? 1.0 : (base?.emissiveIntensity ?? 0.0))),
+      opacity: min(1.0, max(0.0, try evalScalar(m.opacity, scope: scope, fallback: base?.opacity ?? 1.0))),
+      clearcoat: min(1.0, max(0.0, try evalScalar(m.clearcoat, scope: scope, fallback: base?.clearcoat ?? 0.0))),
+      iridescence: min(1.0, max(0.0, try evalScalar(m.iridescence, scope: scope, fallback: base?.iridescence ?? 0.0))),
+      transmission: min(1.0, max(0.0, try evalScalar(m.transmission, scope: scope, fallback: base?.transmission ?? 0.0))),
+      ior: min(2.5, max(1.0, try evalScalar(m.ior, scope: scope, fallback: base?.ior ?? 1.5))),
+      thickness: max(0.0, try evalScalar(m.thickness, scope: scope, fallback: base?.thickness ?? 0.5)),
+      dispersion: max(0.0, try evalScalar(m.dispersion, scope: scope, fallback: base?.dispersion ?? 0.0)),
+      attenuationColor: attenRes,
+      attenuationDistance: max(0.01, try evalScalar(m.attenuationDistance, scope: scope, fallback: base?.attenuationDistance ?? 2.5)),
+      wrap: m.wrap,
+      doubleSided: m.doubleSided || (base?.doubleSided ?? false)
     )
   }
 
@@ -1070,10 +1610,19 @@ public enum BBAScene3DEvaluator {
     _ raw: BBARawScene3D,
     defaultParams: [String: BBAParam] = [:],
     params: [String: Double] = [:],
+    props: [String: BBAPropValue] = [:],
     resolveColor: BBAColorResolver? = nil,
     colorSlots: [String: BBARGBA] = [:]
   ) throws -> BBAScene3D {
+    let resolvedProps = resolveProps(raw.props, supplied: props)
     var scope: [String: Double] = ["unit": 1]
+    for (k, v) in resolvedProps {
+      switch v {
+      case .number(let n): scope[k] = n
+      case .bool(let b): scope[k] = b ? 1 : 0
+      default: break
+      }
+    }
     for (k, p) in defaultParams { scope[k] = p.defaultValue }
     for (k, v) in params { scope[k] = v }
     for (k, expr) in raw.lets {
@@ -1101,39 +1650,18 @@ public enum BBAScene3DEvaluator {
 
     var materials: [String: BBAScene3DMaterial] = [:]
     for (name, m) in raw.materials {
-      let resolved = resolveSceneColor(m.color, resolveColor: resolveColor, colorSlots: colorSlots)
-      let emissiveRes = m.emissive != nil
-        ? resolveSceneColor(m.emissive, resolveColor: resolveColor, colorSlots: colorSlots).rgba
-        : (0.0, 0.0, 0.0, 1.0)
-      let attenRes = m.attenuationColor != nil
-        ? resolveSceneColor(m.attenuationColor, resolveColor: resolveColor, colorSlots: colorSlots).rgba
-        : (1.0, 1.0, 1.0, 1.0)
-      let textureSlot = m.texture?.hasPrefix("slot:") == true ? String(m.texture!.dropFirst(5)) : nil
-      let componentTexture = m.texture?.hasPrefix("component:") == true ? String(m.texture!.dropFirst(10)) : nil
-      let procedural = m.texture?.hasPrefix("procedural:") == true ? String(m.texture!.dropFirst(11)) : nil
-      materials[name] = BBAScene3DMaterial(
-        name: name,
-        color: resolved.rgba,
-        colorSlot: resolved.slot,
-        textureSlot: textureSlot,
-        componentTexture: componentTexture,
-        proceduralTexture: procedural,
-        roughness: try evalScalar(m.roughness, scope: scope, fallback: 0.5),
-        metalness: try evalScalar(m.metalness, scope: scope, fallback: 0),
-        emissive: emissiveRes,
-        emissiveIntensity: max(0.0, try evalScalar(m.emissiveIntensity, scope: scope, fallback: m.emissive != nil ? 1.0 : 0.0)),
-        opacity: min(1.0, max(0.0, try evalScalar(m.opacity, scope: scope, fallback: 1.0))),
-        clearcoat: min(1.0, max(0.0, try evalScalar(m.clearcoat, scope: scope, fallback: 0.0))),
-        iridescence: min(1.0, max(0.0, try evalScalar(m.iridescence, scope: scope, fallback: 0.0))),
-        transmission: min(1.0, max(0.0, try evalScalar(m.transmission, scope: scope, fallback: 0.0))),
-        ior: min(2.5, max(1.0, try evalScalar(m.ior, scope: scope, fallback: 1.5))),
-        thickness: max(0.0, try evalScalar(m.thickness, scope: scope, fallback: 0.5)),
-        dispersion: max(0.0, try evalScalar(m.dispersion, scope: scope, fallback: 0.0)),
-        attenuationColor: attenRes,
-        attenuationDistance: max(0.01, try evalScalar(m.attenuationDistance, scope: scope, fallback: 2.5)),
-        wrap: m.wrap,
-        doubleSided: m.doubleSided
-      )
+      materials[name] = try resolveMaterial(name: name, raw: m, base: nil, scope: scope, resolveColor: resolveColor, colorSlots: colorSlots)
+    }
+
+    var activeVariants: [BBARawScene3DVariantOverride] = []
+    for (propName, valMap) in raw.variants {
+      guard let propVal = resolvedProps[propName], let ov = valMap[propVal.displayText] else { continue }
+      activeVariants.append(ov)
+      for (mName, mPatch) in ov.materials {
+        if let existing = materials[mName] {
+          materials[mName] = try resolveMaterial(name: mName, raw: mPatch, base: existing, scope: scope, resolveColor: resolveColor, colorSlots: colorSlots)
+        }
+      }
     }
 
     var nodeMap: [String: BBAScene3DNode] = [:]
@@ -1161,34 +1689,108 @@ public enum BBAScene3DEvaluator {
           resolvedHoles = first.holes
         }
       }
+      let radius = try evalScalar(n.radius, scope: scope, fallback: n.type == .waveSphere ? 1.0 : 0.5)
+      let radiusXY = try evalScalar(n.radiusXY, scope: scope, fallback: radius)
+      let radiusZ = try evalScalar(n.radiusZ, scope: scope, fallback: radiusXY)
+      let segs = max(3, Int((try evalScalar(
+        n.segments,
+        scope: scope,
+        fallback: (n.type == .sphere || n.type == .waveSphere) ? 48 : (n.type == .torus || n.type == .lathe ? 64 : 72)
+      )).rounded()))
+      let latSegs = max(6, Int((try evalScalar(n.latSegments, scope: scope, fallback: Double(segs) * 0.67)).rounded()))
+      let wave: BBAScene3DWave? = (n.wave != nil || n.type == .waveSphere)
+        ? BBAScene3DWave(
+            lobes: try evalScalar(n.wave?.lobes, scope: scope, fallback: 6),
+            amplitude: try evalScalar(n.wave?.amplitude, scope: scope, fallback: 0),
+            phase: try evalScalar(n.wave?.phase, scope: scope, fallback: 0),
+            secondaryLobes: try evalScalar(n.wave?.secondaryLobes, scope: scope, fallback: 0),
+            secondaryAmplitude: try evalScalar(n.wave?.secondaryAmplitude, scope: scope, fallback: 0),
+            secondaryPhase: try evalScalar(n.wave?.secondaryPhase, scope: scope, fallback: 0)
+          )
+        : nil
+
+      var morphVec3: [String: [BBAVec3]] = [:]
+      if let rawM3 = n.morphTargetsVec3 {
+        for (k, list) in rawM3 {
+          morphVec3[k] = try list.map { try evalVec3($0, scope: scope, fallback: (0, 0, 0)) }
+        }
+      }
+      var morphVec2: [String: [BBAVec2]] = [:]
+      if let rawM2 = n.morphTargetsVec2 {
+        for (k, list) in rawM2 {
+          morphVec2[k] = try list.map { (try evalScalar($0.x, scope: scope, fallback: 0), try evalScalar($0.y, scope: scope, fallback: 0)) }
+        }
+      }
+      var initMorphWeights: [String: Double] = [:]
+      for k in morphVec3.keys { initMorphWeights[k] = 0 }
+      for k in morphVec2.keys { initMorphWeights[k] = 0 }
+      if let rawMW = n.morphWeights {
+        for (k, v) in rawMW { initMorphWeights[k] = try evalScalar(v, scope: scope, fallback: 0) }
+      }
+
+      var baseTransform = BBAScene3DNodeTransform(
+        translateX: pos.x, translateY: pos.y, translateZ: pos.z,
+        rotateX: rot.x, rotateY: rot.y, rotateZ: rot.z,
+        scaleX: scl.x, scaleY: scl.y, scaleZ: scl.z,
+        peel: try evalScalar(n.peel, scope: scope, fallback: 0),
+        arch: try evalScalar(n.arch, scope: scope, fallback: 0),
+        curl: try evalScalar(n.curl, scope: scope, fallback: 0),
+        cornerCurl: try evalScalar(n.cornerCurl, scope: scope, fallback: 0),
+        waveLobes: wave?.lobes ?? 0,
+        waveAmplitude: wave?.amplitude ?? 0,
+        wavePhase: wave?.phase ?? 0,
+        waveSecondaryLobes: wave?.secondaryLobes ?? 0,
+        waveSecondaryAmplitude: wave?.secondaryAmplitude ?? 0,
+        waveSecondaryPhase: wave?.secondaryPhase ?? 0,
+        d: n.d,
+        morphWeights: initMorphWeights,
+        materials: n.materials.isEmpty ? nil : n.materials,
+        visible: n.visible ?? true
+      )
+      var nodeMaterials = n.materials
+      for ov in activeVariants {
+        if let nOv = ov.nodes[n.name] {
+          for (ch, expr) in nOv.channels {
+            baseTransform[ch] = try evalScalar(expr, scope: scope, fallback: baseTransform[ch])
+          }
+          for (mk, mv) in nOv.morphWeights {
+            baseTransform.morphWeights[mk] = try evalScalar(mv, scope: scope, fallback: baseTransform.morphWeights[mk] ?? 0)
+          }
+          if let dStr = nOv.d { baseTransform.d = dStr }
+          if let vis = nOv.visible { baseTransform.visible = vis }
+          if let mList = nOv.materials {
+            baseTransform.materials = mList
+            nodeMaterials = mList
+          }
+        }
+      }
+
       let resolved = BBAScene3DNode(
         name: n.name,
         type: n.type,
-        base: BBAScene3DNodeTransform(
-          translateX: pos.x, translateY: pos.y, translateZ: pos.z,
-          rotateX: rot.x, rotateY: rot.y, rotateZ: rot.z,
-          scaleX: scl.x, scaleY: scl.y, scaleZ: scl.z,
-          peel: try evalScalar(n.peel, scope: scope, fallback: 0),
-          arch: try evalScalar(n.arch, scope: scope, fallback: 0),
-          curl: try evalScalar(n.curl, scope: scope, fallback: 0),
-          cornerCurl: try evalScalar(n.cornerCurl, scope: scope, fallback: 0),
-          visible: n.visible ?? true
-        ),
+        base: baseTransform,
         blendTrack: n.blendTrack ?? "x-pose",
         liftTrack: n.liftTrack,
         width: try evalScalar(n.width, scope: scope, fallback: 1),
         height: try evalScalar(n.height, scope: scope, fallback: 1),
         depth: try evalScalar(n.depth, scope: scope, fallback: 1),
-        radius: try evalScalar(n.radius, scope: scope, fallback: 0.5),
+        radius: radius,
+        radiusXY: radiusXY,
+        radiusZ: radiusZ,
+        latSegments: latSegs,
+        wave: wave,
+        morphTargetsVec3: morphVec3,
+        morphTargetsVec2: morphVec2,
+        conformTo: n.conformTo,
+        conformOffset: try evalScalar(n.conformOffset, scope: scope, fallback: 0.005),
+        tap: n.tap,
+        pressedState: n.pressedState,
+        d: n.d,
         tubeRadius: try evalScalar(n.tubeRadius, scope: scope, fallback: 0.12),
         spineRadius: try evalScalar(n.spineRadius, scope: scope, fallback: 0.05),
         outerRadius: try evalScalar(n.outerRadius, scope: scope, fallback: 0.15),
         chamferRadius: try evalScalar(n.chamferRadius, scope: scope, fallback: 0),
-        segments: max(3, Int((try evalScalar(
-          n.segments,
-          scope: scope,
-          fallback: n.type == .sphere ? 48 : (n.type == .torus || n.type == .lathe ? 64 : 72)
-        )).rounded())),
+        segments: segs,
         tubeSegments: max(3, Int((try evalScalar(n.tubeSegments, scope: scope, fallback: 28)).rounded())),
         flatShading: n.flatShading ?? (n.type == .mesh),
         profile: try (n.profile ?? []).map { (try evalScalar($0.x, scope: scope, fallback: 0), try evalScalar($0.y, scope: scope, fallback: 0)) },
@@ -1206,11 +1808,11 @@ public enum BBAScene3DEvaluator {
         speed: try evalScalar(n.speed, scope: scope, fallback: 1.4),
         vertices: try (n.vertices ?? []).map { try evalVec3($0, scope: scope, fallback: (0, 0, 0)) },
         faces: n.faces ?? [],
-        cols: max(1, Int((try evalScalar(n.cols, scope: scope, fallback: 22)).rounded())),
-        rows: max(1, Int((try evalScalar(n.rows, scope: scope, fallback: 14)).rounded())),
+        cols: max(1, Int((try evalScalar(n.cols, scope: scope, fallback: n.type == .plane ? 16 : 22)).rounded())),
+        rows: max(1, Int((try evalScalar(n.rows, scope: scope, fallback: n.type == .plane ? 16 : 14)).rounded())),
         maxAngle: try evalScalar(n.maxAngle, scope: scope, fallback: 140.0 * .pi / 180.0),
         curlBoost: try evalScalar(n.curlBoost, scope: scope, fallback: 0.58),
-        materials: n.materials,
+        materials: nodeMaterials,
         children: children
       )
       nodeMap[resolved.name] = resolved
@@ -1228,16 +1830,34 @@ public enum BBAScene3DEvaluator {
             t[ch] = try evalScalar(expr, scope: scope, fallback: t[ch])
           }
         }
-        if let vis = st.nodeVisible[nName] {
-          t.visible = vis
+        if let vis = st.nodeVisible[nName] { t.visible = vis }
+        if let dStr = st.nodeD[nName] { t.d = dStr }
+        if let mw = st.nodeMorphWeights[nName] {
+          for (k, v) in mw { t.morphWeights[k] = try evalScalar(v, scope: scope, fallback: t.morphWeights[k] ?? 0) }
         }
+        if let mList = st.nodeMaterials[nName] { t.materials = mList }
         sNodes[nName] = t
+      }
+      var stateMats: [String: BBAScene3DMaterial]? = nil
+      if !st.materials.isEmpty {
+        var mCopy = materials
+        for (mName, mPatch) in st.materials {
+          if let existing = materials[mName] {
+            mCopy[mName] = try resolveMaterial(name: mName, raw: mPatch, base: existing, scope: scope, resolveColor: resolveColor, colorSlots: colorSlots)
+          }
+        }
+        stateMats = mCopy
       }
       states[sName] = BBAScene3DStatePose(
         nodes: sNodes,
         cameraPosition: try evalVec3(st.cameraPosition, scope: scope, fallback: camera.position),
         cameraLookAt: try evalVec3(st.cameraLookAt, scope: scope, fallback: camera.lookAt),
-        cameraFov: try evalScalar(st.cameraFov, scope: scope, fallback: camera.fov)
+        cameraFov: try evalScalar(st.cameraFov, scope: scope, fallback: camera.fov),
+        timeline: st.timeline,
+        speed: max(0.05, try evalScalar(st.speed, scope: scope, fallback: 1.0)),
+        blendIn: st.blendIn,
+        blendOut: st.blendOut,
+        materials: stateMats
       )
     }
 
@@ -1322,6 +1942,8 @@ public enum BBAScene3DEvaluator {
       camera: camera,
       lights: lights,
       materials: materials,
+      propDefs: raw.props,
+      resolvedProps: resolvedProps,
       nodes: nodes,
       nodeMap: nodeMap,
       initialState: initialState,
@@ -1329,10 +1951,13 @@ public enum BBAScene3DEvaluator {
       stateOrder: raw.stateOrder,
       transitions: raw.transitions,
       constraints: constraints,
+      bindings: raw.bindings,
       actions: raw.actions,
       idle: idle,
       orbit: orbit,
       tapRules: raw.tapRules,
+      pressRules: raw.pressRules,
+      hover: raw.hover,
       flight: raw.flight,
       shadow: shadow
     )
@@ -1361,7 +1986,87 @@ public enum BBAScene3DEvaluator {
       cameraPosition: st?.cameraPosition ?? scene.camera.position,
       cameraLookAt: st?.cameraLookAt ?? scene.camera.lookAt,
       cameraFov: st?.cameraFov ?? scene.camera.fov,
-      peel: nil
+      peel: nil,
+      materials: st?.materials
+    )
+    return applyConstraints(scene, pose: pose)
+  }
+
+  private static func interpolateTransform(
+    _ s: BBAScene3DNodeTransform,
+    _ e: BBAScene3DNodeTransform,
+    _ t: Double,
+    lift: Double = 0
+  ) -> BBAScene3DNodeTransform {
+    func lerp(_ a: Double, _ b: Double, _ u: Double) -> Double { a + (b - a) * u }
+    var morphWeights: [String: Double] = [:]
+    let allKeys = Set(s.morphWeights.keys).union(e.morphWeights.keys)
+    for k in allKeys {
+      morphWeights[k] = lerp(s.morphWeights[k] ?? 0, e.morphWeights[k] ?? 0, t)
+    }
+    let morphedD: String?
+    if let sd = s.d, let ed = e.d {
+      morphedD = sd == ed ? ed : BBAPathData.interpolate(sd, ed, progress: t)
+    } else {
+      morphedD = t < 0.5 ? (s.d ?? e.d) : (e.d ?? s.d)
+    }
+    return BBAScene3DNodeTransform(
+      translateX: lerp(s.translateX, e.translateX, t),
+      translateY: lerp(s.translateY, e.translateY, t) + lift,
+      translateZ: lerp(s.translateZ, e.translateZ, t),
+      rotateX: lerp(s.rotateX, e.rotateX, t),
+      rotateY: lerp(s.rotateY, e.rotateY, t),
+      rotateZ: lerp(s.rotateZ, e.rotateZ, t),
+      scaleX: lerp(s.scaleX, e.scaleX, t),
+      scaleY: lerp(s.scaleY, e.scaleY, t),
+      scaleZ: lerp(s.scaleZ, e.scaleZ, t),
+      peel: lerp(s.peel, e.peel, t),
+      arch: lerp(s.arch, e.arch, t),
+      curl: lerp(s.curl, e.curl, t),
+      cornerCurl: lerp(s.cornerCurl, e.cornerCurl, t),
+      peelForward: e.peel >= s.peel,
+      waveLobes: lerp(s.waveLobes, e.waveLobes, t),
+      waveAmplitude: lerp(s.waveAmplitude, e.waveAmplitude, t),
+      wavePhase: lerp(s.wavePhase, e.wavePhase, t),
+      waveSecondaryLobes: lerp(s.waveSecondaryLobes, e.waveSecondaryLobes, t),
+      waveSecondaryAmplitude: lerp(s.waveSecondaryAmplitude, e.waveSecondaryAmplitude, t),
+      waveSecondaryPhase: lerp(s.waveSecondaryPhase, e.waveSecondaryPhase, t),
+      d: morphedD,
+      morphWeights: morphWeights,
+      materials: t < 0.5 ? (s.materials ?? e.materials) : (e.materials ?? s.materials),
+      visible: e.visible
+    )
+  }
+
+  public static func blendPoses(
+    _ scene: BBAScene3D,
+    from fromPose: BBAScene3DEvaluatedPose,
+    to toPose: BBAScene3DEvaluatedPose,
+    weight: Double
+  ) -> BBAScene3DEvaluatedPose {
+    let t = weight.isFinite ? weight : 1.0
+    func lerp(_ a: Double, _ b: Double, _ u: Double) -> Double { a + (b - a) * u }
+    var nodes: [String: BBAScene3DNodeTransform] = [:]
+    for (name, node) in scene.nodeMap {
+      let s = fromPose.nodes[name] ?? node.base
+      let e = toPose.nodes[name] ?? node.base
+      nodes[name] = interpolateTransform(s, e, t)
+    }
+    let pose = BBAScene3DEvaluatedPose(
+      nodes: nodes,
+      cameraPosition: (
+        lerp(fromPose.cameraPosition.x, toPose.cameraPosition.x, t),
+        lerp(fromPose.cameraPosition.y, toPose.cameraPosition.y, t),
+        lerp(fromPose.cameraPosition.z, toPose.cameraPosition.z, t)
+      ),
+      cameraLookAt: (
+        lerp(fromPose.cameraLookAt.x, toPose.cameraLookAt.x, t),
+        lerp(fromPose.cameraLookAt.y, toPose.cameraLookAt.y, t),
+        lerp(fromPose.cameraLookAt.z, toPose.cameraLookAt.z, t)
+      ),
+      cameraFov: lerp(fromPose.cameraFov, toPose.cameraFov, t),
+      peel: toPose.peel ?? fromPose.peel,
+      materials: toPose.materials ?? fromPose.materials
     )
     return applyConstraints(scene, pose: pose)
   }
@@ -1403,23 +2108,7 @@ public enum BBAScene3DEvaluator {
       let e = endState?.nodes[name] ?? node.base
       let t = frame[targetName]?[node.blendTrack]?.scalar ?? poseT
       let lift = node.liftTrack.flatMap { frame[targetName]?[$0]?.scalar } ?? 0.0
-      nodes[name] = BBAScene3DNodeTransform(
-        translateX: lerp(s.translateX, e.translateX, t),
-        translateY: lerp(s.translateY, e.translateY, t) + lift,
-        translateZ: lerp(s.translateZ, e.translateZ, t),
-        rotateX: lerp(s.rotateX, e.rotateX, t),
-        rotateY: lerp(s.rotateY, e.rotateY, t),
-        rotateZ: lerp(s.rotateZ, e.rotateZ, t),
-        scaleX: lerp(s.scaleX, e.scaleX, t),
-        scaleY: lerp(s.scaleY, e.scaleY, t),
-        scaleZ: lerp(s.scaleZ, e.scaleZ, t),
-        peel: lerp(s.peel, e.peel, t),
-        arch: lerp(s.arch, e.arch, t),
-        curl: lerp(s.curl, e.curl, t),
-        cornerCurl: lerp(s.cornerCurl, e.cornerCurl, t),
-        peelForward: e.peel >= s.peel,
-        visible: e.visible
-      )
+      nodes[name] = interpolateTransform(s, e, t, lift: lift)
     }
 
     let endCamPos = endState?.cameraPosition ?? scene.camera.position
@@ -1438,7 +2127,8 @@ public enum BBAScene3DEvaluator {
         lerp(startPose.cameraLookAt.z, endCamLook.z, poseT)
       ),
       cameraFov: lerp(startPose.cameraFov, endFov, poseT),
-      peel: nil
+      peel: nil,
+      materials: endState?.materials ?? startPose.materials
     )
     return applyConstraints(scene, pose: pose)
   }
@@ -1448,20 +2138,172 @@ public enum BBAScene3DEvaluator {
     nodes: inout [String: BBAScene3DNodeTransform],
     frame: BBAFrame
   ) {
-    let scaleChannels: Set<BBAScene3DChannel> = [.scaleX, .scaleY, .scaleZ]
     for (targetName, props) in frame {
       guard var node = nodes[targetName] else { continue }
       for (propName, value) in props {
-        guard let ch = BBAScene3DChannel(rawValue: propName),
-              let v = value.scalar, v.isFinite else { continue }
-        if scaleChannels.contains(ch) {
-          node[ch] *= v
-        } else {
-          node[ch] += v
+        if propName == "d", let dStr = value.pathString {
+          node.d = dStr
+          continue
+        }
+        guard let v = value.scalar, v.isFinite else { continue }
+        switch propName {
+        case "translateX", "x-translateX": node.translateX += v
+        case "translateY", "x-translateY": node.translateY += v
+        case "translateZ", "x-translateZ": node.translateZ += v
+        case "rotateX", "x-rotateX": node.rotateX += v
+        case "rotateY", "x-rotateY": node.rotateY += v
+        case "rotate", "rotateZ", "x-rotateZ": node.rotateZ += v
+        case "scale", "x-scale":
+          node.scaleX *= v; node.scaleY *= v; node.scaleZ *= v
+        case "scaleX", "x-scaleX": node.scaleX *= v
+        case "scaleY", "x-scaleY": node.scaleY *= v
+        case "scaleZ", "x-scaleZ": node.scaleZ *= v
+        case "peel", "x-peel": node.peel += v
+        case "arch", "x-arch": node.arch += v
+        case "curl", "x-curl": node.curl += v
+        case "cornerCurl", "x-cornerCurl": node.cornerCurl += v
+        case "wave.lobes": node.waveLobes = v
+        case "wave.amplitude": node.waveAmplitude = v
+        case "wave.phase": node.wavePhase = v
+        case "wave.secondaryLobes": node.waveSecondaryLobes = v
+        case "wave.secondaryAmplitude": node.waveSecondaryAmplitude = v
+        case "wave.secondaryPhase": node.waveSecondaryPhase = v
+        case "x-wavePhase": node.wavePhase += v
+        case "x-waveSecondaryPhase": node.waveSecondaryPhase += v
+        case "x-waveAmplitude": node.waveAmplitude += v
+        case "x-waveSecondaryAmplitude": node.waveSecondaryAmplitude += v
+        default:
+          if propName.hasPrefix("morph.") {
+            node.morphWeights[String(propName.dropFirst(6))] = v
+          }
         }
       }
       nodes[targetName] = node
     }
+  }
+
+  public static func resolveActionParams(
+    _ scene: BBAScene3D,
+    action: BBARawScene3DAction,
+    tapParams: [String: BBANumberOrString]? = nil,
+    runtimeParams: [String: Double] = [:]
+  ) -> [String: Double] {
+    var out: [String: Double] = [:]
+    if let ap = action.params {
+      for (k, v) in ap { out[k] = (try? evalScalar(v, scope: scene.scope, fallback: 0)) ?? 0 }
+    }
+    if let tp = tapParams {
+      for (k, v) in tp { out[k] = (try? evalScalar(v, scope: scene.scope, fallback: 0)) ?? 0 }
+    }
+    for (k, v) in runtimeParams { out[k] = v }
+    return out
+  }
+
+  public static func evaluateBindings(
+    _ scene: BBAScene3D,
+    basePose: BBAScene3DEvaluatedPose,
+    hovered: Bool = false,
+    pressed: Bool = false,
+    pointerX: Double = 0.5,
+    pointerY: Double = 0.5,
+    state: String? = nil,
+    inputs: [String: Bool] = [:],
+    dt: Double = 0,
+    springStates: inout [Int: BBABindingSpringState],
+    theme: BBATheme? = nil
+  ) -> (pose: BBAScene3DEvaluatedPose, settled: Bool) {
+    guard !scene.bindings.isEmpty else { return (basePose, true) }
+    var nodes = basePose.nodes
+    let stateName = state ?? scene.initialState
+    var allInputs = inputs
+    allInputs["hovered"] = hovered
+    allInputs["pressed"] = pressed
+
+    var scope = scene.scope
+    scope["pointerX"] = min(1, max(0, pointerX))
+    scope["pointerY"] = min(1, max(0, pointerY))
+    scope["hovered"] = hovered ? 1 : 0
+    scope["pressed"] = pressed ? 1 : 0
+    for (k, v) in allInputs where scope[k] == nil { scope[k] = v ? 1 : 0 }
+
+    let additiveDefaults: Set<String> = ["translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ"]
+    let multDefaults: Set<String> = ["scaleX", "scaleY", "scaleZ"]
+
+    var settled = true
+    for (idx, b) in scene.bindings.enumerated() {
+      guard var node = nodes[b.target] else { continue }
+      var matched = true
+      if let when = b.when {
+        for (wk, expected) in when {
+          if wk == "state" {
+            if expected.displayText != stateName { matched = false; break }
+          } else if let propVal = scene.resolvedProps[wk] {
+            if propVal != expected { matched = false; break }
+          } else {
+            let inp = allInputs[wk] ?? false
+            if expected != .bool(inp) { matched = false; break }
+          }
+        }
+      }
+      let mode: String
+      if b.additive == true { mode = "add" }
+      else if b.additive == false { mode = "replace" }
+      else if additiveDefaults.contains(b.prop) { mode = "add" }
+      else if multDefaults.contains(b.prop) { mode = "multiply" }
+      else { mode = "replace" }
+
+      let baseVal = node.readChannel(b.prop)
+      let restVal = mode == "add" ? 0.0 : (mode == "multiply" ? 1.0 : baseVal)
+      let rawTarget = matched ? ((try? evalScalar(b.expr, scope: scope, fallback: restVal)) ?? restVal) : restVal
+
+      var springSpec: JSONValue? = nil
+      if let ms = b.motionString {
+        springSpec = .string(ms)
+      } else if b.motionResponse != nil || b.motionDamping != nil {
+        var entries: [(String, JSONValue)] = []
+        if let r = b.motionResponse { entries.append(("response", .number(r))) }
+        if let d = b.motionDamping { entries.append(("damping", .number(d))) }
+        springSpec = .object(entries)
+      }
+      let springParams = BBAComponent.resolveBindingSpring(springSpec, theme: theme)
+      var applied = rawTarget
+      if let springParams {
+        var st = springStates[idx] ?? BBABindingSpringState(value: restVal, velocity: 0, engaging: matched)
+        if matched { st.engaging = true }
+        if st.engaging {
+          let step = BBAComponent.stepSpring(value: st.value, velocity: st.velocity, target: rawTarget, spring: springParams, dt: dt)
+          st.value = step.value
+          st.velocity = step.velocity
+          if !step.settled { settled = false }
+          else if !matched { st.engaging = false }
+          applied = st.value
+        } else {
+          applied = restVal
+        }
+        springStates[idx] = st
+      } else if !matched {
+        continue
+      }
+
+      if mode == "add" {
+        node.writeChannel(b.prop, value: baseVal + applied)
+      } else if mode == "multiply" {
+        node.writeChannel(b.prop, value: baseVal * applied)
+      } else if matched || (springParams != nil && springStates[idx]?.engaging == true) {
+        node.writeChannel(b.prop, value: applied)
+      }
+      nodes[b.target] = node
+    }
+
+    let pose = BBAScene3DEvaluatedPose(
+      nodes: nodes,
+      cameraPosition: basePose.cameraPosition,
+      cameraLookAt: basePose.cameraLookAt,
+      cameraFov: basePose.cameraFov,
+      peel: basePose.peel,
+      materials: basePose.materials
+    )
+    return (applyConstraints(scene, pose: pose), settled)
   }
 
   public static func evaluateActionFrame(
@@ -1502,7 +2344,8 @@ public enum BBAScene3DEvaluator {
       cameraPosition: basePose.cameraPosition,
       cameraLookAt: basePose.cameraLookAt,
       cameraFov: basePose.cameraFov,
-      peel: peelState
+      peel: peelState,
+      materials: basePose.materials
     )
     return applyConstraints(scene, pose: pose)
   }
@@ -1519,7 +2362,8 @@ public enum BBAScene3DEvaluator {
       cameraPosition: basePose.cameraPosition,
       cameraLookAt: basePose.cameraLookAt,
       cameraFov: basePose.cameraFov,
-      peel: basePose.peel
+      peel: basePose.peel,
+      materials: basePose.materials
     )
     return applyConstraints(scene, pose: pose)
   }
@@ -1568,16 +2412,82 @@ public enum BBAScene3DEvaluator {
     return pose
   }
 
+  private static func matchesPointerRule(
+    whenState: [String]?,
+    node: String?,
+    minX: Double?, maxX: Double?,
+    minY: Double?, maxY: Double?,
+    currentState: String,
+    normalizedX: Double,
+    normalizedY: Double,
+    hitChain: [String]
+  ) -> Bool {
+    if let states = whenState, !states.contains(currentState) { return false }
+    if let node, !hitChain.contains(node) { return false }
+    if let minX, normalizedX < minX { return false }
+    if let maxX, (maxX >= 1.0 ? normalizedX > maxX : normalizedX >= maxX) { return false }
+    if let minY, normalizedY < minY { return false }
+    if let maxY, (maxY >= 1.0 ? normalizedY > maxY : normalizedY >= maxY) { return false }
+    return true
+  }
+
   public static func matchTap(
     _ scene: BBAScene3D,
     currentState: String,
-    normalizedX: Double
+    normalizedX: Double,
+    normalizedY: Double = 0.5,
+    hitChain: [String] = []
   ) -> BBARawScene3DTapRule? {
     for rule in scene.tapRules {
-      if let states = rule.whenState, !states.contains(currentState) { continue }
-      if let minX = rule.minX, normalizedX < minX { continue }
-      if let maxX = rule.maxX, normalizedX >= maxX { continue }
-      return rule
+      if matchesPointerRule(
+        whenState: rule.whenState, node: rule.node,
+        minX: rule.minX, maxX: rule.maxX, minY: rule.minY, maxY: rule.maxY,
+        currentState: currentState, normalizedX: normalizedX, normalizedY: normalizedY, hitChain: hitChain
+      ) {
+        return rule
+      }
+    }
+    for nName in hitChain {
+      if let node = scene.nodeMap[nName], let tapName = node.tap {
+        if scene.actions[tapName] != nil {
+          return BBARawScene3DTapRule(whenState: nil, node: nName, minX: nil, maxX: nil, minY: nil, maxY: nil, pressedState: nil, transitionTo: nil, action: tapName, params: nil, emit: tapName)
+        }
+        if scene.states[tapName] != nil {
+          return BBARawScene3DTapRule(whenState: nil, node: nName, minX: nil, maxX: nil, minY: nil, maxY: nil, pressedState: nil, transitionTo: tapName, action: nil, params: nil, emit: tapName)
+        }
+        return BBARawScene3DTapRule(whenState: nil, node: nName, minX: nil, maxX: nil, minY: nil, maxY: nil, pressedState: nil, transitionTo: nil, action: nil, params: nil, emit: tapName)
+      }
+    }
+    return nil
+  }
+
+  public static func matchPress(
+    _ scene: BBAScene3D,
+    currentState: String,
+    normalizedX: Double,
+    normalizedY: Double = 0.5,
+    hitChain: [String] = []
+  ) -> String? {
+    for rule in scene.pressRules {
+      if matchesPointerRule(
+        whenState: rule.whenState, node: rule.node,
+        minX: rule.minX, maxX: rule.maxX, minY: rule.minY, maxY: rule.maxY,
+        currentState: currentState, normalizedX: normalizedX, normalizedY: normalizedY, hitChain: hitChain
+      ) {
+        return rule.state
+      }
+    }
+    for rule in scene.tapRules {
+      if let ps = rule.pressedState, matchesPointerRule(
+        whenState: rule.whenState, node: rule.node,
+        minX: rule.minX, maxX: rule.maxX, minY: rule.minY, maxY: rule.maxY,
+        currentState: currentState, normalizedX: normalizedX, normalizedY: normalizedY, hitChain: hitChain
+      ) {
+        return ps
+      }
+    }
+    for nName in hitChain {
+      if let ps = scene.nodeMap[nName]?.pressedState { return ps }
     }
     return nil
   }
@@ -1798,24 +2708,51 @@ public enum BBAScene3DEvaluator {
     )
   }
 
+  private static func applyColorModifiers(_ base: BBARGBA, modifiers: [Substring]) -> BBARGBA {
+    var brightness = 0.0
+    var saturation = 0.0
+    var alpha = 1.0
+    for word in modifiers {
+      if word.hasPrefix("brightness("), word.hasSuffix(")"), let v = Double(word.dropFirst(11).dropLast()) {
+        brightness += v
+      } else if word.hasPrefix("saturation("), word.hasSuffix(")"), let v = Double(word.dropFirst(11).dropLast()) {
+        saturation += v
+      } else if word.hasPrefix("alpha("), word.hasSuffix(")"), let v = Double(word.dropFirst(6).dropLast()) {
+        alpha *= v
+      }
+    }
+    let outA = min(1.0, max(0.0, base.alpha * alpha))
+    if brightness == 0 && saturation == 0 {
+      return (base.red, base.green, base.blue, outA)
+    }
+    let (h, s, v) = BBAColorRef.hsb(base.red, base.green, base.blue)
+    let (r, g, b) = BBAColorRef.rgb(h, min(1.0, max(0.0, s + saturation)), min(1.0, max(0.0, v + brightness)))
+    return (r, g, b, outA)
+  }
+
   public static func resolveSceneColor(
     _ raw: String?,
     resolveColor: BBAColorResolver?,
     colorSlots: [String: BBARGBA]
   ) -> (rgba: BBARGBA, slot: String?) {
     guard let raw else { return ((1, 1, 1, 1), nil) }
-    if raw.hasPrefix("slot:") {
-      let slot = String(raw.dropFirst(5))
-      return (colorSlots[slot] ?? (0.11, 0.10, 0.09, 1.0), slot)
+    let tokens = raw.split(whereSeparator: { $0.isWhitespace })
+    guard let head = tokens.first else { return ((1, 1, 1, 1), nil) }
+    let mods = Array(tokens.dropFirst())
+    if head.hasPrefix("slot:") {
+      let slot = String(head.dropFirst(5))
+      let base = colorSlots[slot] ?? (0.11, 0.10, 0.09, 1.0)
+      return (mods.isEmpty ? base : applyColorModifiers(base, modifiers: mods), slot)
     }
-    if raw.hasPrefix("token:"), let resolveColor {
+    if head.hasPrefix("token:"), let resolveColor {
       if let ref = BBAColorRef.parsed(raw) {
         let parts = ref.resolve(resolveColor)
         return ((parts[0], parts[1], parts[2], parts[3]), nil)
       }
     }
-    if raw.hasPrefix("#") {
-      return (parseHexRGBA(raw), nil)
+    if head.hasPrefix("#") {
+      let base = parseHexRGBA(String(head))
+      return (mods.isEmpty ? base : applyColorModifiers(base, modifiers: mods), nil)
     }
     return ((1, 1, 1, 1), nil)
   }
@@ -2790,5 +3727,404 @@ public enum BBAScene3DEvaluator {
     }
 
     return IndexedMesh(positions: pos, normals: norm, uvs: uv, indices: idx, materialSlot: 0)
+  }
+
+  // MARK: - Procedural 3D Wave Sphere, Morph Targets, Surface Conforming & Raycasting
+
+  public static func evaluateWaveSphereMesh(
+    radiusXY: Double,
+    radiusZ: Double,
+    wave: BBAScene3DWave,
+    segments: Int = 48,
+    latSegments: Int? = nil,
+    flatShading: Bool = false
+  ) -> IndexedMesh {
+    let lon = max(8, segments)
+    let lat = max(6, latSegments ?? Int((Double(lon) * 0.67).rounded()))
+    let stride = lon + 1
+    let vertCount = (lat + 1) * stride
+    var pos = [Double](repeating: 0, count: vertCount * 3)
+    var norm = [Double](repeating: 0, count: vertCount * 3)
+    var uv = [Double](repeating: 0, count: vertCount * 2)
+    var idx: [Int32] = []
+    idx.reserveCapacity(lat * lon * 6)
+
+    let rxyBase = max(0.001, radiusXY)
+    let rzBase = max(0.001, radiusZ)
+    let k1 = wave.lobes, a1 = wave.amplitude, p1 = wave.phase
+    let k2 = wave.secondaryLobes, a2 = wave.secondaryAmplitude, p2 = wave.secondaryPhase
+
+    func evalPos(_ theta: Double, _ phi: Double) -> BBAVec3 {
+      let st = sin(theta), ct = cos(theta)
+      let waveOff = a1 * cos(k1 * phi + p1) + a2 * cos(k2 * phi + p2)
+      let r = max(0.001, rxyBase + waveOff * st) * st
+      return (r * cos(phi), r * sin(phi), rzBase * ct)
+    }
+
+    for j in 0...lat {
+      let v = Double(j) / Double(lat)
+      let theta = v * .pi
+      for i in 0...lon {
+        let u = Double(i) / Double(lon)
+        let phi = u * .pi * 2.0
+        let vi = j * stride + i
+        let p = evalPos(theta, phi)
+        pos[vi * 3] = p.x; pos[vi * 3 + 1] = p.y; pos[vi * 3 + 2] = p.z
+        uv[vi * 2] = u; uv[vi * 2 + 1] = v
+        if j == 0 {
+          norm[vi * 3] = 0; norm[vi * 3 + 1] = 0; norm[vi * 3 + 2] = 1
+        } else if j == lat {
+          norm[vi * 3] = 0; norm[vi * 3 + 1] = 0; norm[vi * 3 + 2] = -1
+        } else {
+          let eps = 1e-4
+          let pThA = evalPos(max(0, theta - eps), phi)
+          let pThB = evalPos(min(.pi, theta + eps), phi)
+          let pPhA = evalPos(theta, phi - eps)
+          let pPhB = evalPos(theta, phi + eps)
+          let tx = pThB.x - pThA.x, ty = pThB.y - pThA.y, tz = pThB.z - pThA.z
+          let bx = pPhB.x - pPhA.x, by = pPhB.y - pPhA.y, bz = pPhB.z - pPhA.z
+          var nx = ty * bz - tz * by
+          var ny = tz * bx - tx * bz
+          var nz = tx * by - ty * bx
+          let len = sqrt(nx * nx + ny * ny + nz * nz)
+          if len > 1e-9 { nx /= len; ny /= len; nz /= len } else { nz = 1 }
+          norm[vi * 3] = nx; norm[vi * 3 + 1] = ny; norm[vi * 3 + 2] = nz
+        }
+      }
+    }
+
+    for j in 0..<lat {
+      for i in 0..<lon {
+        let a = Int32(j * stride + i)
+        let b = a + 1
+        let c = a + Int32(stride)
+        let d = c + 1
+        idx.append(contentsOf: [a, c, b, b, c, d])
+      }
+    }
+    let smooth = IndexedMesh(positions: pos, normals: norm, uvs: uv, indices: idx, materialSlot: 0)
+    return flatShading ? expandFlatTriangles(smooth) : smooth
+  }
+
+  public static func sampleWaveSphereSurface(
+    radiusXY: Double,
+    radiusZ: Double,
+    wave: BBAScene3DWave,
+    x: Double,
+    y: Double
+  ) -> (z: Double, normal: BBAVec3) {
+    let rxyBase = max(0.001, radiusXY)
+    let rzBase = max(0.001, radiusZ)
+    let rho = hypot(x, y)
+    let phi = rho > 1e-7 ? atan2(y, x) : 0.0
+    let waveOff = wave.amplitude * cos(wave.lobes * phi + wave.phase) + wave.secondaryAmplitude * cos(wave.secondaryLobes * phi + wave.secondaryPhase)
+    var s: Double
+    if abs(waveOff) < 1e-6 {
+      s = min(0.999, rho / rxyBase)
+    } else {
+      let disc = rxyBase * rxyBase + 4.0 * waveOff * rho
+      s = disc >= 0 ? (-rxyBase + sqrt(disc)) / (2.0 * waveOff) : rho / max(0.001, rxyBase + waveOff)
+      s = min(0.999, max(0.0, s))
+    }
+    let ct = sqrt(max(0.0, 1.0 - s * s))
+    let z = rzBase * ct
+    let rEq = max(0.001, rxyBase + waveOff * s)
+    var nx = x / (rEq * rEq)
+    var ny = y / (rEq * rEq)
+    var nz = ct / rzBase
+    let len = sqrt(nx * nx + ny * ny + nz * nz)
+    if len > 1e-9 { nx /= len; ny /= len; nz /= len } else { nz = 1 }
+    return (z, (nx, ny, nz))
+  }
+
+  public static func evaluateMorphedCustomMesh(
+    vertices: [BBAVec3],
+    faces: [[Int]],
+    morphTargets: [String: [BBAVec3]],
+    morphWeights: [String: Double],
+    flatShading: Bool = true
+  ) -> IndexedMesh {
+    let active = morphWeights.compactMap { (k, w) -> ([BBAVec3], Double)? in
+      guard w.isFinite, abs(w) >= 1e-6, let t = morphTargets[k], t.count == vertices.count else { return nil }
+      return (t, w)
+    }
+    if active.isEmpty { return evaluateCustomMesh(vertices: vertices, faces: faces, flatShading: flatShading) }
+    let blended: [BBAVec3] = vertices.enumerated().map { (i, v) in
+      var x = v.x, y = v.y, z = v.z
+      for (t, w) in active {
+        x += (t[i].x - v.x) * w
+        y += (t[i].y - v.y) * w
+        z += (t[i].z - v.z) * w
+      }
+      return (x, y, z)
+    }
+    return evaluateCustomMesh(vertices: blended, faces: faces, flatShading: flatShading)
+  }
+
+  public static func evaluateMorphedLatheMesh(
+    profile: [BBAVec2],
+    morphTargets: [String: [BBAVec2]],
+    morphWeights: [String: Double],
+    segments: Int = 64,
+    flatShading: Bool = false
+  ) -> IndexedMesh {
+    let active = morphWeights.compactMap { (k, w) -> ([BBAVec2], Double)? in
+      guard w.isFinite, abs(w) >= 1e-6, let t = morphTargets[k], t.count == profile.count else { return nil }
+      return (t, w)
+    }
+    if active.isEmpty { return evaluateLatheMesh(profile: profile, segments: segments, flatShading: flatShading) }
+    let blended: [BBAVec2] = profile.enumerated().map { (i, p) in
+      var r = p.x, y = p.y
+      for (t, w) in active {
+        r += (t[i].x - p.x) * w
+        y += (t[i].y - p.y) * w
+      }
+      return (max(0, r), y)
+    }
+    return evaluateLatheMesh(profile: blended, segments: segments, flatShading: flatShading)
+  }
+
+  public static func evaluateSubdividedPlaneMesh(width: Double, height: Double, cols: Int = 16, rows: Int = 16) -> IndexedMesh {
+    let c = max(1, cols), r = max(1, rows)
+    let hw = width * 0.5
+    var pos: [Double] = [], norm: [Double] = [], uv: [Double] = [], idx: [Int32] = []
+    let stride = Int32(c + 1)
+    for j in 0...r {
+      let v = Double(j) / Double(r)
+      let y = (0.5 - v) * height
+      for i in 0...c {
+        let u = Double(i) / Double(c)
+        pos.append(contentsOf: [-hw + u * width, y, 0])
+        norm.append(contentsOf: [0, 0, 1])
+        uv.append(contentsOf: [u, v])
+      }
+    }
+    for j in 0..<r {
+      for i in 0..<c {
+        let a = Int32(j) * stride + Int32(i)
+        let b = a + 1
+        let d = a + stride
+        let e = d + 1
+        idx.append(contentsOf: [a, d, b, b, d, e])
+      }
+    }
+    return IndexedMesh(positions: pos, normals: norm, uvs: uv, indices: idx, materialSlot: 0)
+  }
+
+  public static func evaluateConformedMesh(
+    _ mesh: IndexedMesh,
+    offsetXY: BBAVec2,
+    targetNode: BBAScene3DNode,
+    targetTransform: BBAScene3DNodeTransform,
+    conformOffset: Double = 0.005
+  ) -> IndexedMesh {
+    var pos = mesh.positions
+    var norm = mesh.normals
+    let vCount = pos.count / 3
+    let sxScale = targetTransform.scaleX != 0 ? targetTransform.scaleX : 1
+    let syScale = targetTransform.scaleY != 0 ? targetTransform.scaleY : 1
+    let wave = BBAScene3DWave(
+      lobes: targetTransform.waveLobes, amplitude: targetTransform.waveAmplitude, phase: targetTransform.wavePhase,
+      secondaryLobes: targetTransform.waveSecondaryLobes, secondaryAmplitude: targetTransform.waveSecondaryAmplitude, secondaryPhase: targetTransform.waveSecondaryPhase
+    )
+
+    for i in 0..<vCount {
+      let i3 = i * 3
+      let vx = pos[i3], vy = pos[i3 + 1], vz = pos[i3 + 2]
+      let sx = (vx + offsetXY.x) / sxScale
+      let sy = (vy + offsetXY.y) / syScale
+      let surfZ: Double
+      let surfN: BBAVec3
+      if targetNode.type == .waveSphere {
+        let s = sampleWaveSphereSurface(radiusXY: targetNode.radiusXY, radiusZ: targetNode.radiusZ, wave: wave, x: sx, y: sy)
+        surfZ = s.z * targetTransform.scaleZ
+        surfN = s.normal
+      } else if targetNode.type == .sphere {
+        let r = max(0.001, targetNode.radius)
+        let r2 = sx * sx + sy * sy
+        let z = r2 < r * r ? sqrt(r * r - r2) : 0
+        let l = max(1e-9, sqrt(sx * sx + sy * sy + z * z))
+        surfZ = z * targetTransform.scaleZ
+        surfN = (sx / l, sy / l, z / l)
+      } else {
+        surfZ = 0; surfN = (0, 0, 1)
+      }
+      let lift = vz + conformOffset
+      pos[i3] = vx + surfN.x * lift
+      pos[i3 + 1] = vy + surfN.y * lift
+      pos[i3 + 2] = surfZ + surfN.z * lift
+      let lnz = norm[i3 + 2]
+      if abs(lnz) > 0.85 {
+        let sign = lnz >= 0 ? 1.0 : -1.0
+        norm[i3] = surfN.x * sign; norm[i3 + 1] = surfN.y * sign; norm[i3 + 2] = surfN.z * sign
+      }
+    }
+    return IndexedMesh(positions: pos, normals: norm, uvs: mesh.uvs, indices: mesh.indices, materialSlot: mesh.materialSlot)
+  }
+
+  public static func evaluateNodeMeshes(_ scene: BBAScene3D, node: BBAScene3DNode, pose: BBAScene3DEvaluatedPose) -> [IndexedMesh] {
+    let t = pose.nodes[node.name] ?? node.base
+    var meshes: [IndexedMesh] = []
+    switch node.type {
+    case .waveSphere:
+      let w = BBAScene3DWave(
+        lobes: t.waveLobes, amplitude: t.waveAmplitude, phase: t.wavePhase,
+        secondaryLobes: t.waveSecondaryLobes, secondaryAmplitude: t.waveSecondaryAmplitude, secondaryPhase: t.waveSecondaryPhase
+      )
+      meshes = [evaluateWaveSphereMesh(radiusXY: node.radiusXY, radiusZ: node.radiusZ, wave: w, segments: node.segments, latSegments: node.latSegments, flatShading: node.flatShading)]
+    case .sphere:
+      meshes = [evaluateWaveSphereMesh(radiusXY: node.radius, radiusZ: node.radius, wave: BBAScene3DWave(lobes: 0, amplitude: 0), segments: node.segments, flatShading: node.flatShading)]
+    case .plane:
+      meshes = [node.conformTo != nil ? evaluateSubdividedPlaneMesh(width: node.width, height: node.height, cols: node.cols, rows: node.rows) : evaluateSubdividedPlaneMesh(width: node.width, height: node.height, cols: 1, rows: 1)]
+    case .box, .roundedBoard:
+      let hw = node.width * 0.5, hh = node.height * 0.5, hd = node.depth * 0.5
+      meshes = [evaluateCustomMesh(
+        vertices: [(-hw, -hh, hd), (hw, -hh, hd), (hw, hh, hd), (-hw, hh, hd), (-hw, -hh, -hd), (hw, -hh, -hd), (hw, hh, -hd), (-hw, hh, -hd)],
+        faces: [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]],
+        flatShading: true
+      )]
+    case .cylinder:
+      let r = node.radius, hh = node.height * 0.5
+      meshes = [evaluateLatheMesh(profile: [(0, -hh), (r, -hh), (r, hh), (0, hh)], segments: node.segments, flatShading: node.flatShading)]
+    case .torus:
+      let r = node.radius + node.tubeRadius
+      meshes = [evaluateWaveSphereMesh(radiusXY: r, radiusZ: node.tubeRadius, wave: BBAScene3DWave(lobes: 0, amplitude: 0), segments: max(12, min(24, node.segments)), flatShading: false)]
+    case .lathe:
+      let m = evaluateMorphedLatheMesh(profile: node.profile, morphTargets: node.morphTargetsVec2, morphWeights: t.morphWeights, segments: node.segments, flatShading: node.flatShading)
+      if !m.indices.isEmpty { meshes = [m] }
+    case .extrude:
+      var shapes = node.shapes
+      if let td = t.d, !td.isEmpty, td != node.d {
+        shapes = classifyExtrudeContours(parseSvgPathContours(td, curveSteps: node.curveSegments))
+      }
+      if !shapes.isEmpty {
+        meshes = evaluateExtrudeShapes(shapes: shapes, depth: node.depth, chamferRadius: node.chamferRadius, flatShading: node.flatShading, bevelSegments: node.bevelSegments, center: node.center, flipY: node.flipY).filter { !$0.indices.isEmpty }
+      }
+    case .tube:
+      let m = evaluateTubeMesh(path: node.path, radius: node.tubeRadius, segments: node.segments, tubeSegments: node.tubeSegments, closed: node.closed)
+      if !m.indices.isEmpty { meshes = [m] }
+    case .mesh:
+      let m = evaluateMorphedCustomMesh(vertices: node.vertices, faces: node.faces, morphTargets: node.morphTargetsVec3, morphWeights: t.morphWeights, flatShading: node.flatShading)
+      if !m.indices.isEmpty { meshes = [m] }
+    case .group, .sparkle, .peelingSheet:
+      break
+    }
+
+    if let targetName = node.conformTo, let targetNode = scene.nodeMap[targetName], targetNode.name != node.name, !meshes.isEmpty {
+      let targetT = pose.nodes[targetName] ?? targetNode.base
+      let offXY: BBAVec2 = (t.translateX - targetT.translateX, t.translateY - targetT.translateY)
+      meshes = meshes.map { evaluateConformedMesh($0, offsetXY: offXY, targetNode: targetNode, targetTransform: targetT, conformOffset: node.conformOffset) }
+    }
+    return meshes
+  }
+
+  public static func raycast(
+    _ scene: BBAScene3D,
+    pose: BBAScene3DEvaluatedPose,
+    normalizedX: Double,
+    normalizedY: Double,
+    aspect: Double = 1.0
+  ) -> BBAScene3DRaycastHit? {
+    let cam = pose.cameraPosition, look = pose.cameraLookAt
+    let tanHalf = tan((pose.cameraFov * .pi / 180.0) * 0.5)
+    var fx = look.x - cam.x, fy = look.y - cam.y, fz = look.z - cam.z
+    var fl = sqrt(fx * fx + fy * fy + fz * fz); if fl < 1e-9 { fl = 1 }
+    fx /= fl; fy /= fl; fz /= fl
+    var rx = -fz, ry = 0.0, rz = fx
+    let rl = sqrt(rx * rx + ry * ry + rz * rz)
+    if rl < 1e-6 { rx = 1; ry = 0; rz = 0 } else { rx /= rl; ry /= rl; rz /= rl }
+    let ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx
+
+    let ndcX = normalizedX * 2.0 - 1.0
+    let ndcY = 1.0 - normalizedY * 2.0
+    let dx0 = fx + rx * (ndcX * aspect * tanHalf) + ux * (ndcY * tanHalf)
+    let dy0 = fy + ry * (ndcX * aspect * tanHalf) + uy * (ndcY * tanHalf)
+    let dz0 = fz + rz * (ndcX * aspect * tanHalf) + uz * (ndcY * tanHalf)
+    let dl = max(1e-9, sqrt(dx0 * dx0 + dy0 * dy0 + dz0 * dz0))
+    let dir: BBAVec3 = (dx0 / dl, dy0 / dl, dz0 / dl)
+
+    func trs(_ t: BBAScene3DNodeTransform) -> [Double] {
+      let cx = cos(t.rotateX), sx = sin(t.rotateX)
+      let cy = cos(t.rotateY), sy = sin(t.rotateY)
+      let cz = cos(t.rotateZ), sz = sin(t.rotateZ)
+      let r00 = cz * cy, r01 = cz * sy * sx - sz * cx, r02 = cz * sy * cx + sz * sx
+      let r10 = sz * cy, r11 = sz * sy * sx + cz * cx, r12 = sz * sy * cx - cz * sx
+      let r20 = -sy, r21 = cy * sx, r22 = cy * cx
+      return [
+        r00 * t.scaleX, r10 * t.scaleX, r20 * t.scaleX, 0,
+        r01 * t.scaleY, r11 * t.scaleY, r21 * t.scaleY, 0,
+        r02 * t.scaleZ, r12 * t.scaleZ, r22 * t.scaleZ, 0,
+        t.translateX, t.translateY, t.translateZ, 1,
+      ]
+    }
+    func mul(_ a: [Double], _ b: [Double]) -> [Double] {
+      var o = [Double](repeating: 0, count: 16)
+      for c in 0..<4 {
+        for r in 0..<4 {
+          o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]
+        }
+      }
+      return o
+    }
+    func xform(_ m: [Double], _ x: Double, _ y: Double, _ z: Double) -> BBAVec3 {
+      (m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14])
+    }
+
+    var best: BBAScene3DRaycastHit? = nil
+    let ident: [Double] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+
+    func walk(_ node: BBAScene3DNode, _ parentMat: [Double], _ chain: [String]) {
+      let t = pose.nodes[node.name] ?? node.base
+      guard t.visible else { return }
+      let world = mul(parentMat, trs(t))
+      let nextChain = [node.name] + chain
+      if node.type != .group && node.type != .sparkle {
+        for m in evaluateNodeMeshes(scene, node: node, pose: pose) {
+          let vCount = m.positions.count / 3
+          if vCount == 0 || m.indices.count < 3 { continue }
+          var wPts: [BBAVec3] = []
+          wPts.reserveCapacity(vCount)
+          for i in 0..<vCount {
+            wPts.append(xform(world, m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2]))
+          }
+          var k = 0
+          while k + 2 < m.indices.count {
+            let v0 = wPts[Int(m.indices[k])], v1 = wPts[Int(m.indices[k + 1])], v2 = wPts[Int(m.indices[k + 2])]
+            k += 3
+            let e1x = v1.x - v0.x, e1y = v1.y - v0.y, e1z = v1.z - v0.z
+            let e2x = v2.x - v0.x, e2y = v2.y - v0.y, e2z = v2.z - v0.z
+            let hx = dir.y * e2z - dir.z * e2y
+            let hy = dir.z * e2x - dir.x * e2z
+            let hz = dir.x * e2y - dir.y * e2x
+            let a = e1x * hx + e1y * hy + e1z * hz
+            if abs(a) < 1e-8 { continue }
+            let f = 1.0 / a
+            let sx = cam.x - v0.x, sy = cam.y - v0.y, sz = cam.z - v0.z
+            let u = f * (sx * hx + sy * hy + sz * hz)
+            if u < 0 || u > 1 { continue }
+            let qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x
+            let v = f * (dir.x * qx + dir.y * qy + dir.z * qz)
+            if v < 0 || u + v > 1 { continue }
+            let dist = f * (e2x * qx + e2y * qy + e2z * qz)
+            if dist <= 1e-5 { continue }
+            if best == nil || dist < best!.distance {
+              var nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x
+              let nl = max(1e-9, sqrt(nx * nx + ny * ny + nz * nz))
+              nx /= nl; ny /= nl; nz /= nl
+              best = BBAScene3DRaycastHit(
+                node: node.name,
+                ancestors: nextChain,
+                distance: dist,
+                point: (cam.x + dir.x * dist, cam.y + dir.y * dist, cam.z + dir.z * dist),
+                normal: (nx, ny, nz)
+              )
+            }
+          }
+        }
+      }
+      for child in node.children { walk(child, world, nextChain) }
+    }
+    for root in scene.nodes { walk(root, ident, []) }
+    return best
   }
 }

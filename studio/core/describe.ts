@@ -144,6 +144,12 @@ function describeScene3D(scene: JsonObject, lines: string[]): void {
       lines.push(`- ${name}: ${parts.join(", ")}`);
     }
   }
+  if (isObject(scene.props)) {
+    lines.push("", `3D Props: ${Object.entries(scene.props).map(([k, v]) => `${k} ${show(v)}`).join(", ")}`);
+  }
+  if (isObject(scene.variants)) {
+    lines.push("", `3D Variants: ${Object.keys(scene.variants).join(", ")}`);
+  }
   lines.push("", "3D Nodes:");
   scene3dNodeLines(scene.nodes, 0, lines);
 
@@ -154,9 +160,16 @@ function describeScene3D(scene: JsonObject, lines: string[]): void {
       const nodeOverrides = isObject(st.nodes)
         ? Object.entries(st.nodes).map(([nName, ov]) => `${nName} ${show(ov)}`).join("; ")
         : "base";
+      const tlStr = typeof st.timeline === "string" ? `, timeline "${st.timeline}"` : "";
       const camStr = isObject(st.camera) ? `, camera ${show(st.camera)}` : "";
-      lines.push(`- ${name}: ${nodeOverrides || "base"}${camStr}`);
+      lines.push(`- ${name}: ${nodeOverrides || "base"}${tlStr}${camStr}`);
     }
+  }
+  if (Array.isArray(scene.bindings) && scene.bindings.length > 0) {
+    lines.push("", "3D Bindings:");
+    scene.bindings.forEach((b, i) => {
+      if (isObject(b)) lines.push(`- [${i}] ${String(b.target ?? b.node)}.${String(b.prop ?? b.field)} = ${show(b.expr)}`);
+    });
   }
   if (Array.isArray(scene.transitions) && scene.transitions.length > 0) {
     lines.push("", "3D Transitions:");

@@ -4,7 +4,7 @@ import type { WorkspaceDocument } from "./workspace.js";
 
 const docArg = { type: "string", doc: "The scene3d document's name" } as const;
 
-const NODE_TYPES = ["group", "box", "roundedBoard", "plane", "cylinder", "sphere", "torus", "lathe", "extrude", "tube", "sparkle", "mesh", "peelingSheet"];
+const NODE_TYPES = ["group", "box", "roundedBoard", "plane", "cylinder", "sphere", "waveSphere", "torus", "lathe", "extrude", "tube", "sparkle", "mesh", "peelingSheet"];
 const LIGHT_TYPES = ["ambient", "directional"];
 const ENVIRONMENTS = ["studio", "warmJewelry", "dramaticDark", "softPastel"];
 const PRESETS = ["blank", "box", "coin", "card", "book"];
@@ -649,7 +649,17 @@ export const scene3dCommands: Command[] = [
       width: { type: "json", doc: "Width number or expression", optional: true },
       height: { type: "json", doc: "Height number or expression", optional: true },
       depth: { type: "json", doc: "Depth number or expression (box, roundedBoard, extrude)", optional: true },
-      radius: { type: "json", doc: "Radius for cylinder, sphere, or torus major ring", optional: true },
+      radius: { type: "json", doc: "Radius for cylinder, sphere, waveSphere, or torus major ring", optional: true },
+      radiusXY: { type: "json", doc: "Equatorial XY radius for waveSphere nodes", optional: true },
+      radiusZ: { type: "json", doc: "Front/back Z thickness radius for waveSphere nodes", optional: true },
+      latSegments: { type: "json", doc: "Latitudinal rings for waveSphere nodes", optional: true },
+      wave: { type: "json", doc: "Procedural two-harmonic wave config ({ lobes, amplitude, phase, secondaryLobes, secondaryAmplitude, secondaryPhase }) for waveSphere", optional: true },
+      morphTargets: { type: "json", doc: "Named blendshape targets for mesh or lathe nodes", optional: true },
+      morphWeights: { type: "json", doc: "Initial blendshape target weights", optional: true },
+      conformTo: { type: "string", doc: "Target node name whose curved front surface this node conforms to", optional: true },
+      conformOffset: { type: "json", doc: "Outward normal offset when conformTo is set (default 0.005)", optional: true },
+      tap: { type: "string", doc: "Shorthand action/event name fired when this node is raycast-tapped", optional: true },
+      pressedState: { type: "string", doc: "Anticipation state entered on pointer-down when this node is hit", optional: true },
       tubeRadius: { type: "json", doc: "Tube cross-section radius for torus or tube", optional: true },
       spineRadius: { type: "json", doc: "Spine corner radius for roundedBoard", optional: true },
       outerRadius: { type: "json", doc: "Outer corner radius for roundedBoard or peelingSheet", optional: true },
@@ -695,7 +705,8 @@ export const scene3dCommands: Command[] = [
         if (findNodeRecursive(nodes, name)) throw new CommandError(`Node "${name}" already exists`);
         const node: JsonObject = { name, type: String(args.type) };
         for (const key of [
-          "width", "height", "depth", "radius", "tubeRadius", "spineRadius", "outerRadius", "chamferRadius",
+          "width", "height", "depth", "radius", "radiusXY", "radiusZ", "latSegments", "wave", "morphTargets", "morphWeights", "conformTo", "conformOffset", "tap", "pressedState",
+          "tubeRadius", "spineRadius", "outerRadius", "chamferRadius",
           "segments", "tubeSegments", "flatShading", "profile", "points", "holes", "d", "bevelSegments", "curveSegments", "center", "flipY", "path", "closed", "size", "phase", "speed", "vertices", "faces",
           "cols", "rows", "maxAngle", "curlBoost", "peel", "arch", "curl", "cornerCurl",
           "materials", "position", "rotation", "scale", "visible", "blendTrack", "liftTrack",
@@ -724,7 +735,17 @@ export const scene3dCommands: Command[] = [
       width: { type: "json", doc: "Width number or expression", optional: true },
       height: { type: "json", doc: "Height number or expression", optional: true },
       depth: { type: "json", doc: "Depth number or expression", optional: true },
-      radius: { type: "json", doc: "Radius for cylinder, sphere, or torus major ring", optional: true },
+      radius: { type: "json", doc: "Radius for cylinder, sphere, waveSphere, or torus major ring", optional: true },
+      radiusXY: { type: "json", doc: "Equatorial XY radius for waveSphere nodes", optional: true },
+      radiusZ: { type: "json", doc: "Front/back Z thickness radius for waveSphere nodes", optional: true },
+      latSegments: { type: "json", doc: "Latitudinal rings for waveSphere nodes", optional: true },
+      wave: { type: "json", doc: "Procedural two-harmonic wave config ({ lobes, amplitude, phase, secondaryLobes, secondaryAmplitude, secondaryPhase }) for waveSphere", optional: true },
+      morphTargets: { type: "json", doc: "Named blendshape targets for mesh or lathe nodes", optional: true },
+      morphWeights: { type: "json", doc: "Initial blendshape target weights", optional: true },
+      conformTo: { type: "string", doc: "Target node name whose curved front surface this node conforms to", optional: true },
+      conformOffset: { type: "json", doc: "Outward normal offset when conformTo is set (default 0.005)", optional: true },
+      tap: { type: "string", doc: "Shorthand action/event name fired when this node is raycast-tapped", optional: true },
+      pressedState: { type: "string", doc: "Anticipation state entered on pointer-down when this node is hit", optional: true },
       tubeRadius: { type: "json", doc: "Tube cross-section radius for torus", optional: true },
       spineRadius: { type: "json", doc: "Spine radius for roundedBoard", optional: true },
       outerRadius: { type: "json", doc: "Outer radius for roundedBoard/peelingSheet", optional: true },
@@ -770,7 +791,8 @@ export const scene3dCommands: Command[] = [
         const hit = findNodeRecursive(nodes, name);
         if (!hit) throw new CommandError(`No node named "${name}"`);
         for (const key of [
-          "width", "height", "depth", "radius", "tubeRadius", "spineRadius", "outerRadius", "chamferRadius",
+          "width", "height", "depth", "radius", "radiusXY", "radiusZ", "latSegments", "wave", "morphTargets", "morphWeights", "conformTo", "conformOffset", "tap", "pressedState",
+          "tubeRadius", "spineRadius", "outerRadius", "chamferRadius",
           "segments", "tubeSegments", "flatShading", "profile", "points", "holes", "d", "bevelSegments", "curveSegments", "center", "flipY", "path", "closed", "size", "phase", "speed", "vertices", "faces",
           "cols", "rows", "maxAngle", "curlBoost", "peel", "arch", "curl", "cornerCurl",
           "materials", "position", "rotation", "scale", "visible",
@@ -816,7 +838,12 @@ export const scene3dCommands: Command[] = [
     args: {
       doc: docArg,
       state: { type: "string", doc: "State name, e.g. front, opened, or back" },
-      nodes: { type: "json", doc: "Map of nodeName -> partial { translateX/Y/Z, rotateX/Y/Z, scaleX/Y/Z, peel, arch, curl, cornerCurl, visible } overrides", optional: true },
+      nodes: { type: "json", doc: "Map of nodeName -> partial { translateX/Y/Z, rotateX/Y/Z, scaleX/Y/Z, peel, arch, curl, cornerCurl, wave.*, morph.*, d, materials, visible } overrides", optional: true },
+      materials: { type: "json", doc: "Optional per-state material overrides (or null to clear)", optional: true },
+      timeline: { type: "json", doc: "Optional per-state looping timeline name (or null to clear)", optional: true },
+      speed: { type: "number", doc: "Optional playback speed multiplier for state timeline", optional: true },
+      blendIn: { type: "json", doc: "Optional crossfade in duration (ms or token:motion.*) or null", optional: true },
+      blendOut: { type: "json", doc: "Optional crossfade out duration (ms or token:motion.*) or null", optional: true },
       camera: { type: "json", doc: "Optional camera overrides ({ fov, position, lookAt }) or null to clear", optional: true },
       setInitial: { type: "boolean", doc: "If true, sets scene3d.initialState to this state", optional: true },
     },
@@ -836,6 +863,13 @@ export const scene3dCommands: Command[] = [
           }
           state.nodes = nextNodes;
         }
+        if (args.materials === null) delete state.materials;
+        else if (isObject(args.materials)) state.materials = { ...(isObject(state.materials) ? (state.materials as JsonObject) : {}), ...args.materials };
+        for (const key of ["timeline", "blendIn", "blendOut"] as const) {
+          if (args[key] === null) delete state[key];
+          else if (args[key] !== undefined) state[key] = args[key]!;
+        }
+        if (typeof args.speed === "number") state.speed = args.speed;
         if (args.camera === null) delete state.camera;
         else if (isObject(args.camera)) state.camera = { ...(isObject(state.camera) ? (state.camera as JsonObject) : {}), ...args.camera };
         if (args.setInitial === true) scene.initialState = stateName;
@@ -1047,6 +1081,77 @@ export const scene3dCommands: Command[] = [
         for (const key of ["enabled", "opacity", "radius", "offsetY", "liftScale"] as const) {
           if (args[key] !== undefined) sh[key] = args[key]!;
         }
+      });
+    },
+  },
+  {
+    name: "scene3d.setProp",
+    title: "Set 3D prop",
+    area: "scene3d",
+    doc: "Adds, updates, or removes (when spec is null) an orthogonal prop definition in scene3d.props.",
+    args: {
+      doc: docArg,
+      name: { type: "string", doc: "Prop name (camelCase), e.g. body or palette" },
+      spec: { type: "json", doc: "Prop spec ({ type: 'enum'|'bool'|'number'|'string', values?, default, doc? }) or null to remove" },
+    },
+    run(context, args) {
+      const name = requireName(args.name, "prop");
+      editScene(context, args, (scene) => {
+        const props = isObject(scene.props) ? scene.props : (scene.props = {});
+        if (args.spec === null) {
+          delete props[name];
+          if (Object.keys(props).length === 0) delete scene.props;
+        } else if (isObject(args.spec)) {
+          props[name] = args.spec;
+        } else {
+          throw new CommandError("spec must be an object or null");
+        }
+      });
+    },
+  },
+  {
+    name: "scene3d.setVariant",
+    title: "Set 3D variant",
+    area: "scene3d",
+    doc: "Sets or clears (when override is null) a variant override for a prop value in scene3d.variants.",
+    args: {
+      doc: docArg,
+      prop: { type: "string", doc: "Prop name from scene3d.props" },
+      value: { type: "string", doc: "Prop value name" },
+      override: { type: "json", doc: "Override object ({ nodes?, materials? }) or null to remove" },
+    },
+    run(context, args) {
+      const prop = String(args.prop);
+      const val = String(args.value);
+      editScene(context, args, (scene) => {
+        const variants = isObject(scene.variants) ? scene.variants : (scene.variants = {});
+        const bucket = isObject(variants[prop]) ? (variants[prop] as JsonObject) : (variants[prop] = {});
+        if (args.override === null) {
+          delete bucket[val];
+          if (Object.keys(bucket).length === 0) delete variants[prop];
+          if (Object.keys(variants).length === 0) delete scene.variants;
+        } else if (isObject(args.override)) {
+          bucket[val] = args.override;
+        } else {
+          throw new CommandError("override must be an object or null");
+        }
+      });
+    },
+  },
+  {
+    name: "scene3d.setBindings",
+    title: "Set 3D reactive bindings",
+    area: "scene3d",
+    doc: "Replaces or clears (when bindings is null) scene3d.bindings for hover/pointer reactive motion.",
+    args: {
+      doc: docArg,
+      bindings: { type: "json", doc: "Array of binding objects ({ target, prop, expr, when?, motion?, additive? }) or null to clear" },
+    },
+    run(context, args) {
+      editScene(context, args, (scene) => {
+        if (args.bindings === null) delete scene.bindings;
+        else if (Array.isArray(args.bindings)) scene.bindings = args.bindings;
+        else throw new CommandError("bindings must be an array or null");
       });
     },
   },

@@ -5,6 +5,7 @@ object Sampler {
     private fun lerp(from: Value, to: Value, amount: Double): Value = when {
         from is Value.Scalar && to is Value.Scalar -> Value.Scalar(from.value + (to.value - from.value) * amount)
         from is Value.Vector && to is Value.Vector -> Value.Vector(from.parts.mapIndexed { index, part -> part + (to.parts[index] - part) * amount })
+        from is Value.Path && to is Value.Path -> Value.Path(PathData.interpolate(from.d, to.d, amount))
         else -> from
     }
 

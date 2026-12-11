@@ -3,6 +3,7 @@ package com.brainblast.animator
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.acos
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -12,6 +13,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tan
 
 // MARK: - Raw Scene3D structures (spec/scene3d.md)
 
@@ -30,6 +32,7 @@ enum class Scene3DNodeType(val wire: String) {
     Plane("plane"),
     Cylinder("cylinder"),
     Sphere("sphere"),
+    WaveSphere("waveSphere"),
     Torus("torus"),
     Lathe("lathe"),
     Extrude("extrude"),
@@ -47,12 +50,111 @@ enum class Scene3DChannel(val wire: String) {
     TranslateX("translateX"), TranslateY("translateY"), TranslateZ("translateZ"),
     RotateX("rotateX"), RotateY("rotateY"), RotateZ("rotateZ"),
     ScaleX("scaleX"), ScaleY("scaleY"), ScaleZ("scaleZ"),
-    Peel("peel"), Arch("arch"), Curl("curl"), CornerCurl("cornerCurl");
+    Peel("peel"), Arch("arch"), Curl("curl"), CornerCurl("cornerCurl"),
+    WaveLobes("wave.lobes"), WaveAmplitude("wave.amplitude"), WavePhase("wave.phase"),
+    WaveSecondaryLobes("wave.secondaryLobes"), WaveSecondaryAmplitude("wave.secondaryAmplitude"), WaveSecondaryPhase("wave.secondaryPhase");
 
     companion object {
         fun fromWire(value: String?): Scene3DChannel? = entries.firstOrNull { it.wire == value }
     }
 }
+
+data class RawScene3DWave(
+    val lobes: Json? = null,
+    val amplitude: Json? = null,
+    val phase: Json? = null,
+    val secondaryLobes: Json? = null,
+    val secondaryAmplitude: Json? = null,
+    val secondaryPhase: Json? = null,
+)
+
+data class Scene3DWave(
+    val lobes: Double = 6.0,
+    val amplitude: Double = 0.0,
+    val phase: Double = 0.0,
+    val secondaryLobes: Double = 0.0,
+    val secondaryAmplitude: Double = 0.0,
+    val secondaryPhase: Double = 0.0,
+)
+
+data class RawScene3DComponentSync(
+    val syncState: Json? = null,
+    val syncProps: Json? = null,
+    val syncPointer: Boolean = false,
+    val syncTimeline: Json? = null,
+    val resolution: Int? = null,
+)
+
+data class RawScene3DMaterialOverride(
+    val color: String? = null,
+    val roughness: Json? = null,
+    val metalness: Json? = null,
+    val emissive: String? = null,
+    val emissiveIntensity: Json? = null,
+    val opacity: Json? = null,
+    val clearcoat: Json? = null,
+    val iridescence: Json? = null,
+    val transmission: Json? = null,
+)
+
+data class RawScene3DMorphTarget(
+    val vertices: List<RawVec3>? = null,
+    val profile: List<RawVec2>? = null,
+)
+
+data class Scene3DMorphTarget(
+    val vertices: List<Vec3>? = null,
+    val profile: List<Vec2>? = null,
+)
+
+data class RawScene3DProp(
+    val type: String,
+    val defaultValue: Json,
+    val values: List<String>? = null,
+    val min: Double? = null,
+    val max: Double? = null,
+)
+
+data class RawScene3DVariantNodeOverride(
+    val channels: Map<Scene3DChannel, Json> = emptyMap(),
+    val visible: Boolean? = null,
+    val d: String? = null,
+    val morphWeights: Map<String, Json> = emptyMap(),
+    val materials: List<String>? = null,
+)
+
+data class RawScene3DVariantOverride(
+    val nodes: Map<String, RawScene3DVariantNodeOverride> = emptyMap(),
+    val materials: Map<String, RawScene3DMaterialOverride> = emptyMap(),
+)
+
+data class RawScene3DBinding(
+    val target: String,
+    val prop: String,
+    val value: Json,
+    val additive: Boolean? = null,
+    val motion: Json? = null,
+    val spring: Json? = null,
+    val whenConditions: Map<String, Json>? = null,
+)
+
+data class RawScene3DPressRule(
+    val whenState: List<String>? = null,
+    val node: String? = null,
+    val minX: Double? = null,
+    val maxX: Double? = null,
+    val minY: Double? = null,
+    val maxY: Double? = null,
+    val pressedState: String? = null,
+    val emit: String? = null,
+)
+
+data class RawScene3DHoverConfig(
+    val enabled: Boolean = true,
+    val state: String? = null,
+    val enterAction: String? = null,
+    val leaveAction: String? = null,
+)
 
 data class RawScene3DCamera(
     val fov: Json?,
@@ -87,6 +189,7 @@ data class RawScene3DMaterial(
     val attenuationDistance: Json? = null,
     val wrap: String,
     val doubleSided: Boolean,
+    val componentSync: RawScene3DComponentSync? = null,
 )
 
 data class RawScene3DNode(
@@ -102,6 +205,9 @@ data class RawScene3DNode(
     val height: Json?,
     val depth: Json?,
     val radius: Json?,
+    val radiusXY: Json? = null,
+    val radiusZ: Json? = null,
+    val wave: RawScene3DWave? = null,
     val tubeRadius: Json? = null,
     val spineRadius: Json?,
     val outerRadius: Json?,
@@ -124,6 +230,10 @@ data class RawScene3DNode(
     val speed: Json? = null,
     val vertices: List<RawVec3>? = null,
     val faces: List<List<Int>>? = null,
+    val morphTargets: Map<String, RawScene3DMorphTarget> = emptyMap(),
+    val morphWeights: Map<String, Json> = emptyMap(),
+    val conformTo: String? = null,
+    val conformOffset: Json? = null,
     val cols: Json?,
     val rows: Json?,
     val maxAngle: Json?,
@@ -133,12 +243,22 @@ data class RawScene3DNode(
     val curl: Json? = null,
     val cornerCurl: Json? = null,
     val materials: List<String>,
+    val tap: RawScene3DTapRule? = null,
+    val pressedState: String? = null,
     val children: List<RawScene3DNode>,
 )
 
 data class RawScene3DState(
     val nodes: Map<String, Map<Scene3DChannel, Json>>,
     val nodeVisible: Map<String, Boolean> = emptyMap(),
+    val nodeD: Map<String, String> = emptyMap(),
+    val nodeMorphWeights: Map<String, Map<String, Json>> = emptyMap(),
+    val nodeMaterials: Map<String, List<String>> = emptyMap(),
+    val materials: Map<String, RawScene3DMaterialOverride> = emptyMap(),
+    val timeline: String? = null,
+    val speed: Json? = null,
+    val blendIn: BlendSpec? = null,
+    val blendOut: BlendSpec? = null,
     val cameraPosition: RawVec3?,
     val cameraLookAt: RawVec3?,
     val cameraFov: Json?,
@@ -184,6 +304,10 @@ data class RawScene3DAction(
     val rockXProp: String?,
     val rockYProp: String?,
     val requireState: String?,
+    val params: Map<String, Json> = emptyMap(),
+    val blendIn: BlendSpec? = null,
+    val blendOut: BlendSpec? = null,
+    val then: String? = null,
 )
 
 data class RawScene3DIdle(
@@ -211,8 +335,13 @@ data class RawScene3DTapRule(
     val whenState: List<String>?,
     val minX: Double?,
     val maxX: Double?,
+    val minY: Double? = null,
+    val maxY: Double? = null,
+    val node: String? = null,
     val transitionTo: String?,
     val action: String?,
+    val params: Map<String, Json> = emptyMap(),
+    val pressedState: String? = null,
     val emit: String?,
 )
 
@@ -249,6 +378,9 @@ data class RawScene3D(
     val camera: RawScene3DCamera?,
     val lights: List<RawScene3DLight>,
     val materials: Map<String, RawScene3DMaterial>,
+    val props: Map<String, RawScene3DProp> = emptyMap(),
+    val variants: Map<String, Map<String, RawScene3DVariantOverride>> = emptyMap(),
+    val bindings: List<RawScene3DBinding> = emptyList(),
     val nodes: List<RawScene3DNode>,
     val initialState: String?,
     val states: Map<String, RawScene3DState>,
@@ -258,13 +390,15 @@ data class RawScene3D(
     val idle: RawScene3DIdle? = null,
     val orbit: RawScene3DOrbit?,
     val tapRules: List<RawScene3DTapRule>,
+    val pressRules: List<RawScene3DPressRule> = emptyList(),
+    val hover: RawScene3DHoverConfig? = null,
     val flight: RawScene3DFlight?,
     val shadow: RawScene3DShadow? = null,
 ) {
     companion object {
         private val identifier = Regex("^[a-z][A-Za-z0-9]*$")
         private val allowedTop = setOf(
-            "doc", "let", "environment", "backdrop", "camera", "lights", "materials", "nodes",
+            "doc", "let", "environment", "backdrop", "camera", "lights", "materials", "props", "variants", "bindings", "nodes",
             "initialState", "states", "transitions", "constraints", "actions", "idle", "interaction", "flight", "shadow",
         )
         private val allowedEnvironments = setOf("studio", "warmJewelry", "dramaticDark", "softPastel")
@@ -335,6 +469,15 @@ data class RawScene3D(
                     if (mObj == null) { issues += Issue(p, "Must be an object"); continue }
                     val wrap = mObj["wrap"]?.str ?: "clamp"
                     if (wrap != "clamp" && wrap != "repeat") issues += Issue("$p.wrap", "Must be \"clamp\" or \"repeat\"")
+                    val compSync = mObj["componentSync"]?.obj?.let { cs ->
+                        RawScene3DComponentSync(
+                            syncState = cs["syncState"],
+                            syncProps = cs["syncProps"],
+                            syncPointer = (cs["syncPointer"] as? Json.Bool)?.value ?: false,
+                            syncTimeline = cs["syncTimeline"],
+                            resolution = cs["resolution"]?.num?.roundToInt(),
+                        )
+                    }
                     materials[mName] = RawScene3DMaterial(
                         color = mObj["color"]?.str,
                         texture = mObj["texture"]?.str,
@@ -353,6 +496,7 @@ data class RawScene3D(
                         attenuationDistance = mObj["attenuationDistance"],
                         wrap = wrap,
                         doubleSided = (mObj["doubleSided"] as? Json.Bool)?.value ?: false,
+                        componentSync = compSync,
                     )
                 }
             }
@@ -408,6 +552,61 @@ data class RawScene3D(
                         val arr = rawVal?.arr ?: return null
                         return arr.mapNotNull { h -> parseVec2List(h)?.takeIf { it.size >= 3 } }
                     }
+                    val rawWave = obj["wave"]?.obj?.let { w ->
+                        RawScene3DWave(
+                            lobes = w["lobes"],
+                            amplitude = w["amplitude"],
+                            phase = w["phase"],
+                            secondaryLobes = w["secondaryLobes"],
+                            secondaryAmplitude = w["secondaryAmplitude"],
+                            secondaryPhase = w["secondaryPhase"],
+                        )
+                    }
+                    val rawMorphTargets = LinkedHashMap<String, RawScene3DMorphTarget>()
+                    obj["morphTargets"]?.obj?.map?.forEach { (mtName, mtVal) ->
+                        val mtObj = mtVal.obj
+                        if (mtObj != null) {
+                            rawMorphTargets[mtName] = RawScene3DMorphTarget(
+                                vertices = parseVec3List(mtObj["vertices"]),
+                                profile = parseVec2List(mtObj["profile"]),
+                            )
+                        } else if (mtVal is Json.Arr) {
+                            if (nType == Scene3DNodeType.Lathe) {
+                                rawMorphTargets[mtName] = RawScene3DMorphTarget(profile = parseVec2List(mtVal))
+                            } else {
+                                rawMorphTargets[mtName] = RawScene3DMorphTarget(vertices = parseVec3List(mtVal))
+                            }
+                        }
+                    }
+                    val rawMorphWeights = LinkedHashMap<String, Json>()
+                    obj["morphWeights"]?.obj?.map?.forEach { (mwName, mwVal) ->
+                        if (mwVal.isScalar) rawMorphWeights[mwName] = mwVal
+                    }
+                    val nodeTap = when (val rawTap = obj["tap"]) {
+                        is Json.Str -> RawScene3DTapRule(
+                            whenState = null,
+                            minX = null,
+                            maxX = null,
+                            node = name,
+                            transitionTo = null,
+                            action = rawTap.value,
+                            emit = rawTap.value,
+                        )
+                        is Json.Obj -> RawScene3DTapRule(
+                            whenState = rawTap["whenState"]?.arr?.mapNotNull { it.str },
+                            minX = rawTap["minX"]?.num,
+                            maxX = rawTap["maxX"]?.num,
+                            minY = rawTap["minY"]?.num,
+                            maxY = rawTap["maxY"]?.num,
+                            node = name,
+                            transitionTo = rawTap["transitionTo"]?.str,
+                            action = rawTap["action"]?.str,
+                            params = rawTap["params"]?.obj?.map ?: emptyMap(),
+                            pressedState = rawTap["pressedState"]?.str,
+                            emit = rawTap["emit"]?.str,
+                        )
+                        else -> null
+                    }
                     val children = if (obj["children"] != null) parseNodes(obj["children"], "$p.children") else emptyList()
                     out += RawScene3DNode(
                         name = name,
@@ -422,6 +621,9 @@ data class RawScene3D(
                         height = obj["height"],
                         depth = obj["depth"],
                         radius = obj["radius"],
+                        radiusXY = obj["radiusXY"],
+                        radiusZ = obj["radiusZ"],
+                        wave = rawWave,
                         tubeRadius = obj["tubeRadius"],
                         spineRadius = obj["spineRadius"],
                         outerRadius = obj["outerRadius"],
@@ -444,6 +646,10 @@ data class RawScene3D(
                         speed = obj["speed"],
                         vertices = parseVec3List(obj["vertices"]),
                         faces = parseFaces(obj["faces"]),
+                        morphTargets = rawMorphTargets,
+                        morphWeights = rawMorphWeights,
+                        conformTo = obj["conformTo"]?.str,
+                        conformOffset = obj["conformOffset"],
                         cols = obj["cols"],
                         rows = obj["rows"],
                         maxAngle = obj["maxAngle"],
@@ -453,6 +659,8 @@ data class RawScene3D(
                         curl = obj["curl"],
                         cornerCurl = obj["cornerCurl"],
                         materials = mats,
+                        tap = nodeTap,
+                        pressedState = obj["pressedState"]?.str,
                         children = children,
                     )
                 }
@@ -462,6 +670,89 @@ data class RawScene3D(
             val nodes = parseNodes(root["nodes"], "scene3d.nodes")
             if (nodes.isEmpty()) issues += Issue("scene3d.nodes", "Needs at least one 3D node")
 
+            fun parseMaterialOverride(obj: Json.Obj): RawScene3DMaterialOverride = RawScene3DMaterialOverride(
+                color = obj["color"]?.str,
+                roughness = obj["roughness"],
+                metalness = obj["metalness"],
+                emissive = obj["emissive"]?.str,
+                emissiveIntensity = obj["emissiveIntensity"],
+                opacity = obj["opacity"],
+                clearcoat = obj["clearcoat"],
+                iridescence = obj["iridescence"],
+                transmission = obj["transmission"],
+            )
+
+            val props = LinkedHashMap<String, RawScene3DProp>()
+            root["props"]?.obj?.map?.forEach { (propName, propVal) ->
+                val p = "scene3d.props.$propName"
+                if (!identifier.matches(propName)) issues += Issue(p, "\"$propName\" must be camelCase")
+                val pObj = propVal.obj ?: return@forEach
+                val pType = pObj["type"]?.str ?: ""
+                val defVal = pObj["default"]
+                if (defVal == null) { issues += Issue("$p.default", "Needs a default value"); return@forEach }
+                val values = pObj["values"]?.arr?.mapNotNull { it.str }
+                props[propName] = RawScene3DProp(
+                    type = pType,
+                    defaultValue = defVal,
+                    values = values,
+                    min = pObj["min"]?.num,
+                    max = pObj["max"]?.num,
+                )
+            }
+
+            val variants = LinkedHashMap<String, Map<String, RawScene3DVariantOverride>>()
+            root["variants"]?.obj?.map?.forEach { (propName, byValJson) ->
+                val byValMap = LinkedHashMap<String, RawScene3DVariantOverride>()
+                byValJson.obj?.map?.forEach { (valName, vJson) ->
+                    val vObj = vJson.obj ?: return@forEach
+                    val vNodes = LinkedHashMap<String, RawScene3DVariantNodeOverride>()
+                    vObj["nodes"]?.obj?.map?.forEach { (nName, nJson) ->
+                        val nObj = nJson.obj ?: return@forEach
+                        val chMap = LinkedHashMap<Scene3DChannel, Json>()
+                        var vis: Boolean? = null
+                        var dStr: String? = null
+                        val mWeights = LinkedHashMap<String, Json>()
+                        var nMats: List<String>? = null
+                        nObj.map.forEach { (k, v) ->
+                            when {
+                                k == "visible" -> vis = (v as? Json.Bool)?.value
+                                k == "d" -> dStr = v.str
+                                k == "materials" -> nMats = v.arr?.mapNotNull { it.str }
+                                k.startsWith("morph.") && v.isScalar -> mWeights[k.removePrefix("morph.")] = v
+                                k == "morphWeights" -> v.obj?.map?.forEach { (mk, mv) -> if (mv.isScalar) mWeights[mk] = mv }
+                                else -> Scene3DChannel.fromWire(k)?.let { if (v.isScalar) chMap[it] = v }
+                            }
+                        }
+                        vNodes[nName] = RawScene3DVariantNodeOverride(chMap, vis, dStr, mWeights, nMats)
+                    }
+                    val vMats = LinkedHashMap<String, RawScene3DMaterialOverride>()
+                    vObj["materials"]?.obj?.map?.forEach { (mName, mJson) ->
+                        mJson.obj?.let { vMats[mName] = parseMaterialOverride(it) }
+                    }
+                    byValMap[valName] = RawScene3DVariantOverride(vNodes, vMats)
+                }
+                variants[propName] = byValMap
+            }
+
+            val bindings = mutableListOf<RawScene3DBinding>()
+            root["bindings"]?.arr?.forEachIndexed { i, item ->
+                val p = "scene3d.bindings[$i]"
+                val bObj = item.obj ?: return@forEachIndexed
+                val target = bObj["target"]?.str ?: return@forEachIndexed
+                val prop = bObj["prop"]?.str ?: return@forEachIndexed
+                val value = bObj["expr"] ?: bObj["value"] ?: return@forEachIndexed
+                if (target !in nodeNames) issues += Issue("$p.target", "No node named \"$target\"")
+                bindings += RawScene3DBinding(
+                    target = target,
+                    prop = prop,
+                    value = value,
+                    additive = (bObj["additive"] as? Json.Bool)?.value,
+                    motion = bObj["motion"],
+                    spring = bObj["spring"],
+                    whenConditions = bObj["when"]?.obj?.map,
+                )
+            }
+
             val states = LinkedHashMap<String, RawScene3DState>()
             root["states"]?.obj?.map?.forEach { (sName, sVal) ->
                 val p = "scene3d.states.$sName"
@@ -469,27 +760,68 @@ data class RawScene3D(
                 val sObj = sVal.obj ?: return@forEach
                 val nodePoses = LinkedHashMap<String, Map<Scene3DChannel, Json>>()
                 val nodeVisible = LinkedHashMap<String, Boolean>()
+                val nodeD = LinkedHashMap<String, String>()
+                val nodeMorphWeights = LinkedHashMap<String, Map<String, Json>>()
+                val nodeMaterials = LinkedHashMap<String, List<String>>()
                 sObj["nodes"]?.obj?.map?.forEach { (nName, nVal) ->
                     if (nName !in nodeNames) issues += Issue("$p.nodes.$nName", "No node named \"$nName\"")
                     val chMap = LinkedHashMap<Scene3DChannel, Json>()
+                    val mwMap = LinkedHashMap<String, Json>()
                     nVal.obj?.map?.forEach { (chStr, chVal) ->
-                        if (chStr == "visible") {
-                            val bv = (chVal as? Json.Bool)?.value
-                            if (bv != null) nodeVisible[nName] = bv
-                            else issues += Issue("$p.nodes.$nName.visible", "Must be a boolean")
-                            return@forEach
+                        when {
+                            chStr == "visible" -> {
+                                val bv = (chVal as? Json.Bool)?.value
+                                if (bv != null) nodeVisible[nName] = bv
+                                else issues += Issue("$p.nodes.$nName.visible", "Must be a boolean")
+                            }
+                            chStr == "d" -> {
+                                val sv = chVal.str
+                                if (sv != null) nodeD[nName] = sv
+                                else issues += Issue("$p.nodes.$nName.d", "Must be a path string")
+                            }
+                            chStr == "materials" -> {
+                                val arr = chVal.arr?.mapNotNull { it.str }
+                                if (arr != null) nodeMaterials[nName] = arr
+                                else issues += Issue("$p.nodes.$nName.materials", "Must be a list of material names")
+                            }
+                            chStr == "morphWeights" -> {
+                                chVal.obj?.map?.forEach { (mk, mv) -> if (mv.isScalar) mwMap[mk] = mv }
+                            }
+                            chStr.startsWith("morph.") -> {
+                                if (chVal.isScalar) mwMap[chStr.removePrefix("morph.")] = chVal
+                                else issues += Issue("$p.nodes.$nName.$chStr", "Must be a number or expression")
+                            }
+                            else -> {
+                                val ch = Scene3DChannel.fromWire(chStr)
+                                if (ch == null) issues += Issue("$p.nodes.$nName.$chStr", "Unknown channel \"$chStr\"")
+                                else if (chVal.isScalar) chMap[ch] = chVal
+                                else issues += Issue("$p.nodes.$nName.$chStr", "Must be a number or expression")
+                            }
                         }
-                        val ch = Scene3DChannel.fromWire(chStr)
-                        if (ch == null) issues += Issue("$p.nodes.$nName.$chStr", "Unknown channel \"$chStr\"")
-                        else if (chVal.isScalar) chMap[ch] = chVal
-                        else issues += Issue("$p.nodes.$nName.$chStr", "Must be a number or expression")
                     }
                     nodePoses[nName] = chMap
+                    if (mwMap.isNotEmpty()) nodeMorphWeights[nName] = mwMap
+                }
+                val sMats = LinkedHashMap<String, RawScene3DMaterialOverride>()
+                sObj["materials"]?.obj?.map?.forEach { (mName, mJson) ->
+                    mJson.obj?.let { sMats[mName] = parseMaterialOverride(it) }
+                }
+                val sTimeline = sObj["timeline"]?.str
+                if (sTimeline != null && sTimeline !in timelines) {
+                    issues += Issue("$p.timeline", "No timeline named \"$sTimeline\"")
                 }
                 val camObj = sObj["camera"]?.obj
                 states[sName] = RawScene3DState(
                     nodes = nodePoses,
                     nodeVisible = nodeVisible,
+                    nodeD = nodeD,
+                    nodeMorphWeights = nodeMorphWeights,
+                    nodeMaterials = nodeMaterials,
+                    materials = sMats,
+                    timeline = sTimeline,
+                    speed = sObj["speed"],
+                    blendIn = BlendSpec.from(sObj["blendIn"]),
+                    blendOut = BlendSpec.from(sObj["blendOut"]),
                     cameraPosition = parseVec3(camObj?.get("position"), "$p.camera.position", issues),
                     cameraLookAt = parseVec3(camObj?.get("lookAt"), "$p.camera.lookAt", issues),
                     cameraFov = camObj?.get("fov"),
@@ -576,6 +908,10 @@ data class RawScene3D(
                     rockXProp = obj["rockXProp"]?.str,
                     rockYProp = obj["rockYProp"]?.str,
                     requireState = obj["requireState"]?.str,
+                    params = obj["params"]?.obj?.map ?: emptyMap(),
+                    blendIn = BlendSpec.from(obj["blendIn"]),
+                    blendOut = BlendSpec.from(obj["blendOut"]),
+                    then = obj["then"]?.str,
                 )
             }
 
@@ -591,6 +927,8 @@ data class RawScene3D(
 
             var orbit: RawScene3DOrbit? = null
             val tapRules = mutableListOf<RawScene3DTapRule>()
+            val pressRules = mutableListOf<RawScene3DPressRule>()
+            var hoverConfig: RawScene3DHoverConfig? = null
             root["interaction"]?.obj?.let { inter ->
                 inter["orbit"]?.obj?.let { o ->
                     val target = o["target"]?.str ?: return@let
@@ -609,10 +947,40 @@ data class RawScene3D(
                         whenState = o["whenState"]?.arr?.mapNotNull { it.str },
                         minX = o["minX"]?.num,
                         maxX = o["maxX"]?.num,
+                        minY = o["minY"]?.num,
+                        maxY = o["maxY"]?.num,
+                        node = o["node"]?.str,
                         transitionTo = o["transitionTo"]?.str,
                         action = o["action"]?.str,
+                        params = o["params"]?.obj?.map ?: emptyMap(),
+                        pressedState = o["pressedState"]?.str,
                         emit = o["emit"]?.str,
                     )
+                }
+                inter["press"]?.arr?.forEach { item ->
+                    val o = item.obj ?: return@forEach
+                    pressRules += RawScene3DPressRule(
+                        whenState = o["whenState"]?.arr?.mapNotNull { it.str },
+                        node = o["node"]?.str,
+                        minX = o["minX"]?.num,
+                        maxX = o["maxX"]?.num,
+                        minY = o["minY"]?.num,
+                        maxY = o["maxY"]?.num,
+                        pressedState = o["state"]?.str ?: o["pressedState"]?.str,
+                        emit = o["emit"]?.str,
+                    )
+                }
+                inter["hover"]?.let { hVal ->
+                    when (hVal) {
+                        is Json.Bool -> hoverConfig = RawScene3DHoverConfig(enabled = hVal.value)
+                        is Json.Obj -> hoverConfig = RawScene3DHoverConfig(
+                            enabled = (hVal["enabled"] as? Json.Bool)?.value ?: true,
+                            state = hVal["state"]?.str,
+                            enterAction = hVal["enterAction"]?.str,
+                            leaveAction = hVal["leaveAction"]?.str,
+                        )
+                        else -> Unit
+                    }
                 }
             }
 
@@ -647,6 +1015,9 @@ data class RawScene3D(
                 camera = camera,
                 lights = lights,
                 materials = materials,
+                props = props,
+                variants = variants,
+                bindings = bindings,
                 nodes = nodes,
                 initialState = initialState,
                 states = states,
@@ -656,6 +1027,8 @@ data class RawScene3D(
                 idle = idle,
                 orbit = orbit,
                 tapRules = tapRules,
+                pressRules = pressRules,
+                hover = hoverConfig,
                 flight = flight,
                 shadow = shadow,
             )
@@ -701,6 +1074,7 @@ data class Scene3DMaterial(
     val attenuationDistance: Double = 2.5,
     val wrap: String,
     val doubleSided: Boolean,
+    val componentSync: RawScene3DComponentSync? = null,
 )
 
 data class Scene3DNodeTransform(
@@ -717,9 +1091,23 @@ data class Scene3DNodeTransform(
     var arch: Double = 0.0,
     var curl: Double = 0.0,
     var cornerCurl: Double = 0.0,
+    var waveLobes: Double = 6.0,
+    var waveAmplitude: Double = 0.0,
+    var wavePhase: Double = 0.0,
+    var waveSecondaryLobes: Double = 0.0,
+    var waveSecondaryAmplitude: Double = 0.0,
+    var waveSecondaryPhase: Double = 0.0,
+    var d: String? = null,
+    var morphWeights: MutableMap<String, Double> = LinkedHashMap(),
+    var materials: List<String>? = null,
     var peelForward: Boolean = true,
     var visible: Boolean = true,
 ) {
+    fun deepCopy(): Scene3DNodeTransform = copy(
+        morphWeights = LinkedHashMap(morphWeights),
+        materials = materials?.toList(),
+    )
+
     operator fun get(ch: Scene3DChannel): Double = when (ch) {
         Scene3DChannel.TranslateX -> translateX
         Scene3DChannel.TranslateY -> translateY
@@ -734,6 +1122,12 @@ data class Scene3DNodeTransform(
         Scene3DChannel.Arch -> arch
         Scene3DChannel.Curl -> curl
         Scene3DChannel.CornerCurl -> cornerCurl
+        Scene3DChannel.WaveLobes -> waveLobes
+        Scene3DChannel.WaveAmplitude -> waveAmplitude
+        Scene3DChannel.WavePhase -> wavePhase
+        Scene3DChannel.WaveSecondaryLobes -> waveSecondaryLobes
+        Scene3DChannel.WaveSecondaryAmplitude -> waveSecondaryAmplitude
+        Scene3DChannel.WaveSecondaryPhase -> waveSecondaryPhase
     }
 
     operator fun set(ch: Scene3DChannel, value: Double) {
@@ -751,7 +1145,29 @@ data class Scene3DNodeTransform(
             Scene3DChannel.Arch -> arch = value
             Scene3DChannel.Curl -> curl = value
             Scene3DChannel.CornerCurl -> cornerCurl = value
+            Scene3DChannel.WaveLobes -> waveLobes = value
+            Scene3DChannel.WaveAmplitude -> waveAmplitude = value
+            Scene3DChannel.WavePhase -> wavePhase = value
+            Scene3DChannel.WaveSecondaryLobes -> waveSecondaryLobes = value
+            Scene3DChannel.WaveSecondaryAmplitude -> waveSecondaryAmplitude = value
+            Scene3DChannel.WaveSecondaryPhase -> waveSecondaryPhase = value
         }
+    }
+
+    fun getChannel(prop: String): Double? {
+        if (prop.startsWith("morph.")) return morphWeights[prop.removePrefix("morph.")] ?: 0.0
+        val ch = Scene3DChannel.fromWire(prop) ?: return null
+        return get(ch)
+    }
+
+    fun setChannel(prop: String, value: Double): Boolean {
+        if (prop.startsWith("morph.")) {
+            morphWeights[prop.removePrefix("morph.")] = value
+            return true
+        }
+        val ch = Scene3DChannel.fromWire(prop) ?: return false
+        set(ch, value)
+        return true
     }
 }
 
@@ -770,6 +1186,9 @@ data class Scene3DNode(
     val height: Double,
     val depth: Double,
     val radius: Double,
+    val radiusXY: Double = 0.5,
+    val radiusZ: Double = 0.5,
+    val wave: Scene3DWave = Scene3DWave(),
     val tubeRadius: Double = 0.12,
     val spineRadius: Double,
     val outerRadius: Double,
@@ -781,6 +1200,7 @@ data class Scene3DNode(
     val points: List<Vec2> = emptyList(),
     val holes: List<List<Vec2>> = emptyList(),
     val shapes: List<Scene3DExtrudeShape> = emptyList(),
+    val d: String? = null,
     val bevelSegments: Int = 6,
     val curveSegments: Int = 12,
     val center: Boolean = false,
@@ -792,16 +1212,27 @@ data class Scene3DNode(
     val speed: Double = 1.4,
     val vertices: List<Vec3> = emptyList(),
     val faces: List<List<Int>> = emptyList(),
+    val morphTargets: Map<String, Scene3DMorphTarget> = emptyMap(),
+    val conformTo: String? = null,
+    val conformOffset: Double = 0.0,
     val cols: Int,
     val rows: Int,
     val maxAngle: Double,
     val curlBoost: Double,
     val materials: List<String>,
+    val tap: RawScene3DTapRule? = null,
+    val pressedState: String? = null,
+    val parentName: String? = null,
     val children: List<Scene3DNode>,
 )
 
 data class Scene3DStatePose(
     val nodes: Map<String, Scene3DNodeTransform>,
+    val materials: Map<String, Scene3DMaterial> = emptyMap(),
+    val timeline: String? = null,
+    val speed: Double = 1.0,
+    val blendIn: BlendSpec? = null,
+    val blendOut: BlendSpec? = null,
     val cameraPosition: Vec3,
     val cameraLookAt: Vec3,
     val cameraFov: Double,
@@ -837,6 +1268,22 @@ data class Scene3DEvaluatedPose(
     var cameraLookAt: Vec3,
     var cameraFov: Double,
     var peel: Scene3DPeelState? = null,
+    var materials: MutableMap<String, Scene3DMaterial>? = null,
+)
+
+data class Scene3DMeshData(
+    val positions: DoubleArray,
+    val normals: DoubleArray,
+    val uvs: DoubleArray,
+    val indices: IntArray,
+    val materialSlot: Int = 0,
+)
+
+data class Scene3DRaycastHit(
+    val node: String,
+    val distance: Double,
+    val point: Vec3,
+    val chain: List<String>,
 )
 
 data class PeelingSheetMeshData(
@@ -858,6 +1305,10 @@ data class Scene3D(
     val camera: Scene3DCamera,
     val lights: List<Scene3DLight>,
     val materials: Map<String, Scene3DMaterial>,
+    val props: Map<String, RawScene3DProp> = emptyMap(),
+    val resolvedProps: Map<String, Json> = emptyMap(),
+    val variants: Map<String, Map<String, RawScene3DVariantOverride>> = emptyMap(),
+    val bindings: List<RawScene3DBinding> = emptyList(),
     val nodes: List<Scene3DNode>,
     val nodeMap: Map<String, Scene3DNode>,
     val initialState: String,
@@ -868,6 +1319,8 @@ data class Scene3D(
     val idle: Scene3DIdle? = null,
     val orbit: Scene3DOrbitConfig?,
     val tapRules: List<RawScene3DTapRule>,
+    val pressRules: List<RawScene3DPressRule> = emptyList(),
+    val hover: RawScene3DHoverConfig? = null,
     val flight: RawScene3DFlight?,
     val shadow: Scene3DShadow? = null,
 )
@@ -875,17 +1328,69 @@ data class Scene3D(
 // MARK: - Evaluator (matches web/src/scene3d.ts)
 
 object Scene3DEvaluator {
+    fun resolveProps(raw: RawScene3D, overrides: Map<String, Json> = emptyMap()): Map<String, Json> {
+        val out = LinkedHashMap<String, Json>()
+        for ((name, decl) in raw.props) {
+            val cand = overrides[name] ?: decl.defaultValue
+            val resolved = when (decl.type) {
+                "enum" -> if (cand is Json.Str && (decl.values == null || cand.value in decl.values)) cand else decl.defaultValue
+                "boolean" -> if (cand is Json.Bool) cand else decl.defaultValue
+                "number" -> {
+                    val v = cand.num ?: decl.defaultValue.num ?: 0.0
+                    val clamped = v.let { x -> decl.min?.let { max(it, x) } ?: x }
+                        .let { x -> decl.max?.let { min(it, x) } ?: x }
+                    Json.Num(clamped)
+                }
+                else -> cand
+            }
+            out[name] = resolved
+        }
+        return out
+    }
+
+    private fun applyMaterialOverride(
+        base: Scene3DMaterial,
+        ov: RawScene3DMaterialOverride,
+        scope: Map<String, Double>,
+        resolveColor: ColorResolver?,
+        colorSlots: Map<String, List<Double>>,
+    ): Scene3DMaterial {
+        val colorRes = ov.color?.let { resolveColorSpec(it, resolveColor, colorSlots) }
+        val emRes = ov.emissive?.let { resolveColorSpec(it, resolveColor, colorSlots).first }
+        return base.copy(
+            color = colorRes?.first ?: base.color,
+            colorSlot = if (ov.color != null) colorRes?.second else base.colorSlot,
+            roughness = ov.roughness?.let { evalScalar(it, scope, base.roughness) } ?: base.roughness,
+            metalness = ov.metalness?.let { evalScalar(it, scope, base.metalness) } ?: base.metalness,
+            emissive = emRes ?: base.emissive,
+            emissiveIntensity = ov.emissiveIntensity?.let { max(0.0, evalScalar(it, scope, base.emissiveIntensity)) } ?: base.emissiveIntensity,
+            opacity = ov.opacity?.let { evalScalar(it, scope, base.opacity).coerceIn(0.0, 1.0) } ?: base.opacity,
+            clearcoat = ov.clearcoat?.let { evalScalar(it, scope, base.clearcoat).coerceIn(0.0, 1.0) } ?: base.clearcoat,
+            iridescence = ov.iridescence?.let { evalScalar(it, scope, base.iridescence).coerceIn(0.0, 1.0) } ?: base.iridescence,
+            transmission = ov.transmission?.let { evalScalar(it, scope, base.transmission).coerceIn(0.0, 1.0) } ?: base.transmission,
+        )
+    }
+
     fun prepare(
         document: Document,
         params: Map<String, Double> = emptyMap(),
         resolveColor: ColorResolver? = null,
         colorSlots: Map<String, List<Double>> = emptyMap(),
+        props: Map<String, Json> = emptyMap(),
     ): Scene3D {
         val raw = document.scene3d ?: throw PrepareException(listOf(Issue("scene3d", "Document has no scene3d")))
+        val resolvedProps = resolveProps(raw, props)
         val scope = LinkedHashMap<String, Double>()
         scope["unit"] = 1.0
         for ((k, p) in document.params) scope[k] = p.default
         for ((k, v) in params) scope[k] = v
+        for ((k, v) in resolvedProps) {
+            when (v) {
+                is Json.Num -> scope[k] = v.value
+                is Json.Bool -> scope[k] = if (v.value) 1.0 else 0.0
+                else -> Unit
+            }
+        }
         for ((k, expr) in raw.lets) scope[k] = evalScalar(expr, scope, 0.0)
 
         val camera = Scene3DCamera(
@@ -937,15 +1442,36 @@ object Scene3DEvaluator {
                 attenuationDistance = max(0.01, evalScalar(m.attenuationDistance, scope, 2.5)),
                 wrap = m.wrap,
                 doubleSided = m.doubleSided,
+                componentSync = m.componentSync,
             )
         }
 
+        // Apply active variant material overrides
+        val activeVariants = mutableListOf<RawScene3DVariantOverride>()
+        for ((propName, byVal) in raw.variants) {
+            val pVal = resolvedProps[propName] ?: continue
+            val key = when (pVal) {
+                is Json.Str -> pVal.value
+                is Json.Bool -> if (pVal.value) "true" else "false"
+                is Json.Num -> if (pVal.value == pVal.value.toLong().toDouble()) pVal.value.toLong().toString() else pVal.value.toString()
+                else -> continue
+            }
+            byVal[key]?.let { ov ->
+                activeVariants += ov
+                for ((mName, mOv) in ov.materials) {
+                    materials[mName]?.let { baseMat ->
+                        materials[mName] = applyMaterialOverride(baseMat, mOv, scope, resolveColor, colorSlots)
+                    }
+                }
+            }
+        }
+
         val nodeMap = LinkedHashMap<String, Scene3DNode>()
-        fun resolveNode(n: RawScene3DNode): Scene3DNode {
+        fun resolveNode(n: RawScene3DNode, parentName: String?): Scene3DNode {
             val pos = evalVec3(n.position, scope, Vec3(0.0, 0.0, 0.0))
             val rot = evalVec3(n.rotation, scope, Vec3(0.0, 0.0, 0.0))
             val scl = evalVec3(n.scale, scope, Vec3(1.0, 1.0, 1.0))
-            val children = n.children.map(::resolveNode)
+            val children = n.children.map { resolveNode(it, n.name) }
             val curveSegs = evalScalar(n.curveSegments, scope, 12.0).roundToInt().coerceIn(4, 96)
             val bevelSegs = evalScalar(n.bevelSegments, scope, 6.0).roundToInt().coerceIn(1, 24)
             val resolvedPoints: List<Vec2>
@@ -969,25 +1495,72 @@ object Scene3DEvaluator {
                     resolvedShapes = emptyList()
                 }
             }
+            val radiusVal = evalScalar(n.radius, scope, 0.5)
+            val radiusXYVal = evalScalar(n.radiusXY, scope, radiusVal)
+            val radiusZVal = evalScalar(n.radiusZ, scope, radiusXYVal)
+            val waveVal = Scene3DWave(
+                lobes = evalScalar(n.wave?.lobes, scope, 6.0),
+                amplitude = evalScalar(n.wave?.amplitude, scope, 0.0),
+                phase = evalScalar(n.wave?.phase, scope, 0.0),
+                secondaryLobes = evalScalar(n.wave?.secondaryLobes, scope, 0.0),
+                secondaryAmplitude = evalScalar(n.wave?.secondaryAmplitude, scope, 0.0),
+                secondaryPhase = evalScalar(n.wave?.secondaryPhase, scope, 0.0),
+            )
+            val resolvedMorphTargets = LinkedHashMap<String, Scene3DMorphTarget>()
+            for ((mtName, mtRaw) in n.morphTargets) {
+                resolvedMorphTargets[mtName] = Scene3DMorphTarget(
+                    vertices = mtRaw.vertices?.map { evalVec3(it, scope, Vec3(0.0, 0.0, 0.0)) },
+                    profile = mtRaw.profile?.map { Vec2(evalScalar(it.x, scope, 0.0), evalScalar(it.y, scope, 0.0)) },
+                )
+            }
+            val baseMorphWeights = LinkedHashMap<String, Double>()
+            for ((mwName, mwRaw) in n.morphWeights) baseMorphWeights[mwName] = evalScalar(mwRaw, scope, 0.0)
+            val baseTransform = Scene3DNodeTransform(
+                translateX = pos.x, translateY = pos.y, translateZ = pos.z,
+                rotateX = rot.x, rotateY = rot.y, rotateZ = rot.z,
+                scaleX = scl.x, scaleY = scl.y, scaleZ = scl.z,
+                peel = evalScalar(n.peel, scope, 0.0),
+                arch = evalScalar(n.arch, scope, 0.0),
+                curl = evalScalar(n.curl, scope, 0.0),
+                cornerCurl = evalScalar(n.cornerCurl, scope, 0.0),
+                waveLobes = waveVal.lobes,
+                waveAmplitude = waveVal.amplitude,
+                wavePhase = waveVal.phase,
+                waveSecondaryLobes = waveVal.secondaryLobes,
+                waveSecondaryAmplitude = waveVal.secondaryAmplitude,
+                waveSecondaryPhase = waveVal.secondaryPhase,
+                d = n.d,
+                morphWeights = baseMorphWeights,
+                visible = n.visible ?: true,
+            )
+            var resolvedNodeMaterials = n.materials
+            for (ov in activeVariants) {
+                ov.nodes[n.name]?.let { nOv ->
+                    nOv.channels.forEach { (ch, expr) -> baseTransform[ch] = evalScalar(expr, scope, baseTransform[ch]) }
+                    nOv.visible?.let { baseTransform.visible = it }
+                    nOv.d?.let { baseTransform.d = it }
+                    nOv.morphWeights.forEach { (mk, mv) -> baseTransform.morphWeights[mk] = evalScalar(mv, scope, 0.0) }
+                    nOv.materials?.let {
+                        resolvedNodeMaterials = it
+                        baseTransform.materials = it
+                    }
+                }
+            }
+            val defaultCols = if (n.type == Scene3DNodeType.Plane) 1.0 else 22.0
+            val defaultRows = if (n.type == Scene3DNodeType.Plane) 1.0 else 14.0
             val resolved = Scene3DNode(
                 name = n.name,
                 type = n.type,
-                base = Scene3DNodeTransform(
-                    translateX = pos.x, translateY = pos.y, translateZ = pos.z,
-                    rotateX = rot.x, rotateY = rot.y, rotateZ = rot.z,
-                    scaleX = scl.x, scaleY = scl.y, scaleZ = scl.z,
-                    peel = evalScalar(n.peel, scope, 0.0),
-                    arch = evalScalar(n.arch, scope, 0.0),
-                    curl = evalScalar(n.curl, scope, 0.0),
-                    cornerCurl = evalScalar(n.cornerCurl, scope, 0.0),
-                    visible = n.visible ?: true,
-                ),
+                base = baseTransform,
                 blendTrack = n.blendTrack ?: "x-pose",
                 liftTrack = n.liftTrack,
                 width = evalScalar(n.width, scope, 1.0),
                 height = evalScalar(n.height, scope, 1.0),
                 depth = evalScalar(n.depth, scope, 1.0),
-                radius = evalScalar(n.radius, scope, 0.5),
+                radius = radiusVal,
+                radiusXY = radiusXYVal,
+                radiusZ = radiusZVal,
+                wave = waveVal,
                 tubeRadius = evalScalar(n.tubeRadius, scope, 0.12),
                 spineRadius = evalScalar(n.spineRadius, scope, 0.05),
                 outerRadius = evalScalar(n.outerRadius, scope, 0.15),
@@ -998,7 +1571,7 @@ object Scene3DEvaluator {
                         n.segments,
                         scope,
                         when (n.type) {
-                            Scene3DNodeType.Sphere -> 48.0
+                            Scene3DNodeType.Sphere, Scene3DNodeType.WaveSphere -> 48.0
                             Scene3DNodeType.Torus, Scene3DNodeType.Lathe -> 64.0
                             else -> 72.0
                         },
@@ -1010,6 +1583,7 @@ object Scene3DEvaluator {
                 points = resolvedPoints,
                 holes = resolvedHoles,
                 shapes = resolvedShapes,
+                d = n.d,
                 bevelSegments = bevelSegs,
                 curveSegments = curveSegs,
                 center = n.center ?: false,
@@ -1021,29 +1595,49 @@ object Scene3DEvaluator {
                 speed = evalScalar(n.speed, scope, 1.4),
                 vertices = n.vertices.orEmpty().map { evalVec3(it, scope, Vec3(0.0, 0.0, 0.0)) },
                 faces = n.faces.orEmpty(),
-                cols = max(1, evalScalar(n.cols, scope, 22.0).roundToInt()),
-                rows = max(1, evalScalar(n.rows, scope, 14.0).roundToInt()),
+                morphTargets = resolvedMorphTargets,
+                conformTo = n.conformTo,
+                conformOffset = evalScalar(n.conformOffset, scope, 0.0),
+                cols = max(1, evalScalar(n.cols, scope, defaultCols).roundToInt()),
+                rows = max(1, evalScalar(n.rows, scope, defaultRows).roundToInt()),
                 maxAngle = evalScalar(n.maxAngle, scope, 140.0 * PI / 180.0),
                 curlBoost = evalScalar(n.curlBoost, scope, 0.58),
-                materials = n.materials,
+                materials = resolvedNodeMaterials,
+                tap = n.tap,
+                pressedState = n.pressedState,
+                parentName = parentName,
                 children = children,
             )
             nodeMap[resolved.name] = resolved
             return resolved
         }
-        val nodes = raw.nodes.map(::resolveNode)
+        val nodes = raw.nodes.map { resolveNode(it, null) }
 
         val states = LinkedHashMap<String, Scene3DStatePose>()
         for ((sName, st) in raw.states) {
             val sNodes = LinkedHashMap<String, Scene3DNodeTransform>()
             for ((nName, node) in nodeMap) {
-                val t = node.base.copy()
+                val t = node.base.deepCopy()
                 st.nodes[nName]?.forEach { (ch, expr) -> t[ch] = evalScalar(expr, scope, t[ch]) }
                 st.nodeVisible[nName]?.let { t.visible = it }
+                st.nodeD[nName]?.let { t.d = it }
+                st.nodeMorphWeights[nName]?.forEach { (mk, mv) -> t.morphWeights[mk] = evalScalar(mv, scope, 0.0) }
+                st.nodeMaterials[nName]?.let { t.materials = it }
                 sNodes[nName] = t
+            }
+            val sMats = LinkedHashMap<String, Scene3DMaterial>()
+            for ((mName, mOv) in st.materials) {
+                materials[mName]?.let { baseMat ->
+                    sMats[mName] = applyMaterialOverride(baseMat, mOv, scope, resolveColor, colorSlots)
+                }
             }
             states[sName] = Scene3DStatePose(
                 nodes = sNodes,
+                materials = sMats,
+                timeline = st.timeline,
+                speed = max(0.05, evalScalar(st.speed, scope, 1.0)),
+                blendIn = st.blendIn,
+                blendOut = st.blendOut,
                 cameraPosition = evalVec3(st.cameraPosition, scope, camera.position),
                 cameraLookAt = evalVec3(st.cameraLookAt, scope, camera.lookAt),
                 cameraFov = evalScalar(st.cameraFov, scope, camera.fov),
@@ -1124,6 +1718,10 @@ object Scene3DEvaluator {
             camera = camera,
             lights = lights,
             materials = materials,
+            props = raw.props,
+            resolvedProps = resolvedProps,
+            variants = raw.variants,
+            bindings = raw.bindings,
             nodes = nodes,
             nodeMap = nodeMap,
             initialState = raw.initialState ?: states.keys.firstOrNull() ?: "",
@@ -1134,6 +1732,8 @@ object Scene3DEvaluator {
             idle = idle,
             orbit = orbit,
             tapRules = raw.tapRules,
+            pressRules = raw.pressRules,
+            hover = raw.hover,
             flight = raw.flight,
             shadow = shadow,
         )
@@ -1143,9 +1743,9 @@ object Scene3DEvaluator {
         val st = scene.states[state]
         val nodes = LinkedHashMap<String, Scene3DNodeTransform>()
         if (st != null) {
-            for ((k, v) in st.nodes) nodes[k] = v.copy()
+            for ((k, v) in st.nodes) nodes[k] = v.deepCopy()
         } else {
-            for ((k, n) in scene.nodeMap) nodes[k] = n.base.copy()
+            for ((k, n) in scene.nodeMap) nodes[k] = n.base.deepCopy()
         }
         val orbit = scene.orbit
         if (orbit != null && (orbitYaw != 0.0 || orbitPitch != 0.0)) {
@@ -1154,11 +1754,82 @@ object Scene3DEvaluator {
                 t.rotateX = min(orbit.maxPitch, max(orbit.minPitch, t.rotateX + orbitPitch))
             }
         }
+        val stateMats = st?.materials?.takeIf { it.isNotEmpty() }?.let { LinkedHashMap(it) }
         val pose = Scene3DEvaluatedPose(
             nodes = nodes,
             cameraPosition = st?.cameraPosition ?: scene.camera.position,
             cameraLookAt = st?.cameraLookAt ?: scene.camera.lookAt,
             cameraFov = st?.cameraFov ?: scene.camera.fov,
+            materials = stateMats,
+        )
+        return applyConstraints(scene, pose)
+    }
+
+    fun blendPoses(
+        scene: Scene3D,
+        from: Scene3DEvaluatedPose,
+        to: Scene3DEvaluatedPose,
+        weight: Double,
+    ): Scene3DEvaluatedPose {
+        val t = weight.coerceIn(0.0, 1.0)
+        fun lerp(a: Double, b: Double) = a + (b - a) * t
+        val nodes = LinkedHashMap<String, Scene3DNodeTransform>()
+        for ((name, node) in scene.nodeMap) {
+            val s = from.nodes[name] ?: node.base
+            val e = to.nodes[name] ?: node.base
+            val mw = LinkedHashMap<String, Double>()
+            val allKeys = LinkedHashSet<String>()
+            allKeys.addAll(s.morphWeights.keys)
+            allKeys.addAll(e.morphWeights.keys)
+            for (k in allKeys) mw[k] = lerp(s.morphWeights[k] ?: 0.0, e.morphWeights[k] ?: 0.0)
+            val blendedD = when {
+                s.d != null && e.d != null && s.d != e.d -> PathData.interpolate(s.d!!, e.d!!, t)
+                t >= 0.5 -> e.d ?: s.d
+                else -> s.d ?: e.d
+            }
+            nodes[name] = Scene3DNodeTransform(
+                translateX = lerp(s.translateX, e.translateX),
+                translateY = lerp(s.translateY, e.translateY),
+                translateZ = lerp(s.translateZ, e.translateZ),
+                rotateX = lerp(s.rotateX, e.rotateX),
+                rotateY = lerp(s.rotateY, e.rotateY),
+                rotateZ = lerp(s.rotateZ, e.rotateZ),
+                scaleX = lerp(s.scaleX, e.scaleX),
+                scaleY = lerp(s.scaleY, e.scaleY),
+                scaleZ = lerp(s.scaleZ, e.scaleZ),
+                peel = lerp(s.peel, e.peel),
+                arch = lerp(s.arch, e.arch),
+                curl = lerp(s.curl, e.curl),
+                cornerCurl = lerp(s.cornerCurl, e.cornerCurl),
+                waveLobes = lerp(s.waveLobes, e.waveLobes),
+                waveAmplitude = lerp(s.waveAmplitude, e.waveAmplitude),
+                wavePhase = lerp(s.wavePhase, e.wavePhase),
+                waveSecondaryLobes = lerp(s.waveSecondaryLobes, e.waveSecondaryLobes),
+                waveSecondaryAmplitude = lerp(s.waveSecondaryAmplitude, e.waveSecondaryAmplitude),
+                waveSecondaryPhase = lerp(s.waveSecondaryPhase, e.waveSecondaryPhase),
+                d = blendedD,
+                morphWeights = mw,
+                materials = if (t >= 0.5) (e.materials ?: s.materials) else (s.materials ?: e.materials),
+                peelForward = e.peelForward,
+                visible = if (t >= 0.5) e.visible else s.visible,
+            )
+        }
+        val mats = if (t >= 0.5) to.materials?.let { LinkedHashMap(it) } else from.materials?.let { LinkedHashMap(it) }
+        val pose = Scene3DEvaluatedPose(
+            nodes = nodes,
+            cameraPosition = Vec3(
+                lerp(from.cameraPosition.x, to.cameraPosition.x),
+                lerp(from.cameraPosition.y, to.cameraPosition.y),
+                lerp(from.cameraPosition.z, to.cameraPosition.z),
+            ),
+            cameraLookAt = Vec3(
+                lerp(from.cameraLookAt.x, to.cameraLookAt.x),
+                lerp(from.cameraLookAt.y, to.cameraLookAt.y),
+                lerp(from.cameraLookAt.z, to.cameraLookAt.z),
+            ),
+            cameraFov = lerp(from.cameraFov, to.cameraFov),
+            peel = if (t >= 0.5) to.peel else from.peel,
+            materials = mats,
         )
         return applyConstraints(scene, pose)
     }
@@ -1192,6 +1863,16 @@ object Scene3DEvaluator {
             val e = endState?.nodes?.get(name) ?: node.base
             val t = frame[targetName]?.get(node.blendTrack)?.scalar ?: poseT
             val lift = node.liftTrack?.let { frame[targetName]?.get(it)?.scalar } ?: 0.0
+            val mw = LinkedHashMap<String, Double>()
+            val allKeys = LinkedHashSet<String>()
+            allKeys.addAll(s.morphWeights.keys)
+            allKeys.addAll(e.morphWeights.keys)
+            for (k in allKeys) mw[k] = lerp(s.morphWeights[k] ?: 0.0, e.morphWeights[k] ?: 0.0, t)
+            val blendedD = when {
+                s.d != null && e.d != null && s.d != e.d -> PathData.interpolate(s.d!!, e.d!!, t)
+                t >= 0.5 -> e.d ?: s.d
+                else -> s.d ?: e.d
+            }
             nodes[name] = Scene3DNodeTransform(
                 translateX = lerp(s.translateX, e.translateX, t),
                 translateY = lerp(s.translateY, e.translateY, t) + lift,
@@ -1206,6 +1887,15 @@ object Scene3DEvaluator {
                 arch = lerp(s.arch, e.arch, t),
                 curl = lerp(s.curl, e.curl, t),
                 cornerCurl = lerp(s.cornerCurl, e.cornerCurl, t),
+                waveLobes = lerp(s.waveLobes, e.waveLobes, t),
+                waveAmplitude = lerp(s.waveAmplitude, e.waveAmplitude, t),
+                wavePhase = lerp(s.wavePhase, e.wavePhase, t),
+                waveSecondaryLobes = lerp(s.waveSecondaryLobes, e.waveSecondaryLobes, t),
+                waveSecondaryAmplitude = lerp(s.waveSecondaryAmplitude, e.waveSecondaryAmplitude, t),
+                waveSecondaryPhase = lerp(s.waveSecondaryPhase, e.waveSecondaryPhase, t),
+                d = blendedD,
+                morphWeights = mw,
+                materials = if (t >= 0.5) (e.materials ?: s.materials) else (s.materials ?: e.materials),
                 peelForward = e.peel >= s.peel,
                 visible = e.visible,
             )
@@ -1213,6 +1903,7 @@ object Scene3DEvaluator {
         val endCam = endState?.cameraPosition ?: scene.camera.position
         val endLook = endState?.cameraLookAt ?: scene.camera.lookAt
         val endFov = endState?.cameraFov ?: scene.camera.fov
+        val mats = if (poseT >= 0.5) endState?.materials?.takeIf { it.isNotEmpty() }?.let { LinkedHashMap(it) } else startPose.materials?.let { LinkedHashMap(it) }
         val pose = Scene3DEvaluatedPose(
             nodes = nodes,
             cameraPosition = Vec3(
@@ -1226,6 +1917,7 @@ object Scene3DEvaluator {
                 lerp(startPose.cameraLookAt.z, endLook.z, poseT),
             ),
             cameraFov = lerp(startPose.cameraFov, endFov, poseT),
+            materials = mats,
         )
         return applyConstraints(scene, pose)
     }
@@ -1238,6 +1930,17 @@ object Scene3DEvaluator {
         for ((targetName, props) in frame) {
             val node = nodes[targetName] ?: continue
             for ((propName, value) in props) {
+                if (propName == "d") {
+                    value.pathString?.let { node.d = it }
+                    continue
+                }
+                if (propName.startsWith("morph.")) {
+                    val v = value.scalar ?: continue
+                    if (!v.isFinite()) continue
+                    val key = propName.removePrefix("morph.")
+                    node.morphWeights[key] = v
+                    continue
+                }
                 val ch = Scene3DChannel.fromWire(propName) ?: continue
                 val v = value.scalar ?: continue
                 if (!v.isFinite()) continue
@@ -1247,6 +1950,116 @@ object Scene3DEvaluator {
         }
     }
 
+    fun resolveActionParams(
+        scene: Scene3D,
+        action: RawScene3DAction,
+        callParams: Map<String, Double> = emptyMap(),
+    ): Map<String, Double> {
+        val out = LinkedHashMap<String, Double>()
+        for ((k, rawVal) in action.params) {
+            out[k] = evalScalar(rawVal, scene.scope, 0.0)
+        }
+        for ((k, v) in callParams) {
+            if (v.isFinite()) out[k] = v
+        }
+        return out
+    }
+
+    fun evaluateBindings(
+        scene: Scene3D,
+        basePose: Scene3DEvaluatedPose,
+        state: String,
+        pointer: PointerLocation = PointerLocation(0.5, 0.5),
+        hovered: Boolean = false,
+        pressed: Boolean = false,
+        dtSeconds: Double = 0.0,
+        springStates: MutableMap<Int, BindingSpringState>? = null,
+        theme: AnimatorTheme? = null,
+    ): Pair<Scene3DEvaluatedPose, Boolean> {
+        if (scene.bindings.isEmpty()) return basePose to true
+        val nodes = LinkedHashMap<String, Scene3DNodeTransform>()
+        for ((k, v) in basePose.nodes) nodes[k] = v.deepCopy()
+
+        val scope = LinkedHashMap(scene.scope)
+        scope["pointerX"] = if (pointer.x.isFinite()) pointer.x.coerceIn(0.0, 1.0) else 0.5
+        scope["pointerY"] = if (pointer.y.isFinite()) pointer.y.coerceIn(0.0, 1.0) else 0.5
+        scope["hovered"] = if (hovered) 1.0 else 0.0
+        scope["pressed"] = if (pressed) 1.0 else 0.0
+
+        val additiveDefault = setOf("translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "wave.phase", "wave.secondaryPhase")
+        val multDefault = setOf("scaleX", "scaleY", "scaleZ")
+        var allSettled = true
+
+        scene.bindings.forEachIndexed { idx, binding ->
+            val node = nodes[binding.target] ?: return@forEachIndexed
+            val matches = binding.whenConditions?.all { (k, expected) ->
+                when (k) {
+                    "state" -> expected.str == state
+                    "hovered" -> (expected as? Json.Bool)?.value == hovered
+                    "pressed" -> (expected as? Json.Bool)?.value == pressed
+                    else -> {
+                        val actual = scene.resolvedProps[k]
+                        when {
+                            actual is Json.Str && expected is Json.Str -> actual.value == expected.value
+                            actual is Json.Bool && expected is Json.Bool -> actual.value == expected.value
+                            actual is Json.Num && expected is Json.Num -> actual.value == expected.value
+                            else -> false
+                        }
+                    }
+                }
+            } ?: true
+
+            val mode = when {
+                binding.additive == true -> "add"
+                binding.additive == false -> "replace"
+                binding.prop in additiveDefault -> "add"
+                binding.prop in multDefault -> "multiply"
+                else -> "replace"
+            }
+
+            val restTarget = when (mode) {
+                "add" -> 0.0
+                "multiply" -> 1.0
+                else -> node.getChannel(binding.prop) ?: 0.0
+            }
+            val rawTarget = if (matches) evalScalar(binding.value, scope, restTarget) else restTarget
+            val springSpec = binding.spring ?: binding.motion
+            val springParams = ComponentBindings.resolveBindingSpring(springSpec, theme)
+            val finalVal: Double
+            if (springParams != null && springStates != null) {
+                val st = springStates.getOrPut(idx) { BindingSpringState(value = restTarget, velocity = 0.0, engaging = false) }
+                val (nv, nvel, settled) = ComponentBindings.stepSpring(st.value, st.velocity, rawTarget, springParams, dtSeconds)
+                st.value = nv
+                st.velocity = nvel
+                st.engaging = matches
+                if (!settled) allSettled = false
+                finalVal = nv
+            } else {
+                finalVal = rawTarget
+            }
+
+            if (matches || (springParams != null && springStates != null)) {
+                val cur = node.getChannel(binding.prop) ?: 0.0
+                val updated = when (mode) {
+                    "add" -> cur + finalVal
+                    "multiply" -> cur * finalVal
+                    else -> finalVal
+                }
+                node.setChannel(binding.prop, updated)
+            }
+        }
+
+        val pose = Scene3DEvaluatedPose(
+            nodes = nodes,
+            cameraPosition = basePose.cameraPosition,
+            cameraLookAt = basePose.cameraLookAt,
+            cameraFov = basePose.cameraFov,
+            peel = basePose.peel,
+            materials = basePose.materials?.let { LinkedHashMap(it) },
+        )
+        return applyConstraints(scene, pose) to allSettled
+    }
+
     fun evaluateActionFrame(
         scene: Scene3D,
         basePose: Scene3DEvaluatedPose,
@@ -1254,7 +2067,7 @@ object Scene3DEvaluator {
         frame: Map<String, Map<String, Value>>,
     ): Scene3DEvaluatedPose {
         val nodes = LinkedHashMap<String, Scene3DNodeTransform>()
-        for ((k, v) in basePose.nodes) nodes[k] = v.copy()
+        for ((k, v) in basePose.nodes) nodes[k] = v.deepCopy()
         applyTimelineFrame(nodes, frame)
         action.rockNode?.let { rn ->
             nodes[rn]?.let { rock ->
@@ -1278,6 +2091,7 @@ object Scene3DEvaluator {
             cameraLookAt = basePose.cameraLookAt,
             cameraFov = basePose.cameraFov,
             peel = peelState,
+            materials = basePose.materials?.let { LinkedHashMap(it) },
         )
         return applyConstraints(scene, pose)
     }
@@ -1288,7 +2102,7 @@ object Scene3DEvaluator {
         frame: Map<String, Map<String, Value>>,
     ): Scene3DEvaluatedPose {
         val nodes = LinkedHashMap<String, Scene3DNodeTransform>()
-        for ((k, v) in basePose.nodes) nodes[k] = v.copy()
+        for ((k, v) in basePose.nodes) nodes[k] = v.deepCopy()
         applyTimelineFrame(nodes, frame)
         val pose = Scene3DEvaluatedPose(
             nodes = nodes,
@@ -1296,6 +2110,7 @@ object Scene3DEvaluator {
             cameraLookAt = basePose.cameraLookAt,
             cameraFov = basePose.cameraFov,
             peel = basePose.peel,
+            materials = basePose.materials?.let { LinkedHashMap(it) },
         )
         return applyConstraints(scene, pose)
     }
@@ -1547,14 +2362,637 @@ object Scene3DEvaluator {
         return pose
     }
 
-    fun matchTap(scene: Scene3D, currentState: String, normalizedX: Double): RawScene3DTapRule? {
+    fun matchTap(
+        scene: Scene3D,
+        currentState: String,
+        normalizedX: Double,
+        normalizedY: Double? = null,
+        hitNodeOrChain: List<String> = emptyList(),
+    ): RawScene3DTapRule? {
         for (rule in scene.tapRules) {
             if (rule.whenState != null && currentState !in rule.whenState) continue
-            if (rule.minX != null && normalizedX < rule.minX) continue
-            if (rule.maxX != null && normalizedX >= rule.maxX) continue
+            if (rule.node != null) {
+                if (rule.node !in hitNodeOrChain) continue
+            } else {
+                if (rule.minX != null && normalizedX < rule.minX) continue
+                if (rule.maxX != null && normalizedX >= rule.maxX) continue
+                if (normalizedY != null) {
+                    if (rule.minY != null && normalizedY < rule.minY) continue
+                    if (rule.maxY != null && normalizedY >= rule.maxY) continue
+                }
+            }
             return rule
         }
+        // Fallback: node-level shorthand `tap` along the hit ancestor chain (closest node first)
+        for (nodeName in hitNodeOrChain) {
+            val tap = scene.nodeMap[nodeName]?.tap ?: continue
+            if (tap.whenState != null && currentState !in tap.whenState) continue
+            return tap
+        }
         return null
+    }
+
+    fun matchPress(
+        scene: Scene3D,
+        currentState: String,
+        normalizedX: Double,
+        normalizedY: Double? = null,
+        hitNodeOrChain: List<String> = emptyList(),
+    ): RawScene3DPressRule? {
+        for (rule in scene.pressRules) {
+            if (rule.whenState != null && currentState !in rule.whenState) continue
+            if (rule.node != null) {
+                if (rule.node !in hitNodeOrChain) continue
+            } else {
+                if (rule.minX != null && normalizedX < rule.minX) continue
+                if (rule.maxX != null && normalizedX >= rule.maxX) continue
+                if (normalizedY != null) {
+                    if (rule.minY != null && normalizedY < rule.minY) continue
+                    if (rule.maxY != null && normalizedY >= rule.maxY) continue
+                }
+            }
+            return rule
+        }
+        // Fallback: pressedState from matching tap rule or node
+        val tap = matchTap(scene, currentState, normalizedX, normalizedY, hitNodeOrChain)
+        if (tap?.pressedState != null) {
+            return RawScene3DPressRule(
+                whenState = tap.whenState,
+                node = tap.node,
+                minX = tap.minX,
+                maxX = tap.maxX,
+                minY = tap.minY,
+                maxY = tap.maxY,
+                pressedState = tap.pressedState,
+            )
+        }
+        for (nodeName in hitNodeOrChain) {
+            val ps = scene.nodeMap[nodeName]?.pressedState
+            if (ps != null) return RawScene3DPressRule(node = nodeName, pressedState = ps)
+        }
+        return null
+    }
+
+    // MARK: - WaveSphere, Morphs, ConformTo & Raycast
+
+    fun sampleWaveSphereSurface(
+        radiusXY: Double,
+        radiusZ: Double,
+        wave: Scene3DWave,
+        theta: Double,
+        phi: Double,
+    ): Pair<Vec3, Vec3> {
+        val sinT = sin(theta)
+        val cosT = cos(theta)
+        val cosP = cos(phi)
+        val sinP = sin(phi)
+
+        val waveOff = wave.amplitude * cos(wave.lobes * phi + wave.phase) +
+            wave.secondaryAmplitude * cos(wave.secondaryLobes * phi + wave.secondaryPhase)
+        val rBase = max(0.001, radiusXY + waveOff * sinT)
+        val rXY = rBase * sinT
+        val pos = Vec3(rXY * cosP, rXY * sinP, radiusZ * cosT)
+
+        val dWaveDPhi = -wave.amplitude * wave.lobes * sin(wave.lobes * phi + wave.phase) -
+            wave.secondaryAmplitude * wave.secondaryLobes * sin(wave.secondaryLobes * phi + wave.secondaryPhase)
+        val drXYDTheta = radiusXY * cosT + 2.0 * waveOff * sinT * cosT
+        val drXYDPhi = dWaveDPhi * sinT * sinT
+
+        val tx = drXYDTheta * cosP
+        val ty = drXYDTheta * sinP
+        val tz = -radiusZ * sinT
+
+        val px = drXYDPhi * cosP - rXY * sinP
+        val py = drXYDPhi * sinP + rXY * cosP
+        val pz = 0.0
+
+        val nx = ty * pz - tz * py
+        val ny = tz * px - tx * pz
+        val nz = tx * py - ty * px
+        val nLen = sqrt(nx * nx + ny * ny + nz * nz)
+        val normal = if (nLen > 1e-8) Vec3(nx / nLen, ny / nLen, nz / nLen)
+        else Vec3(0.0, 0.0, if (cosT >= 0.0) 1.0 else -1.0)
+        return pos to normal
+    }
+
+    fun evaluateWaveSphereMesh(
+        radiusXY: Double,
+        radiusZ: Double,
+        wave: Scene3DWave,
+        segments: Int = 48,
+        rings: Int = 32,
+    ): Scene3DMeshData {
+        val segs = max(6, segments)
+        val ringCount = max(4, rings)
+        val stride = segs + 1
+        val vCount = (ringCount + 1) * stride
+        val positions = DoubleArray(vCount * 3)
+        val normals = DoubleArray(vCount * 3)
+        val uvs = DoubleArray(vCount * 2)
+
+        for (j in 0..ringCount) {
+            val v = j.toDouble() / ringCount.toDouble()
+            val theta = v * PI
+            for (i in 0..segs) {
+                val u = i.toDouble() / segs.toDouble()
+                val phi = u * 2.0 * PI
+                val (pos, norm) = sampleWaveSphereSurface(radiusXY, radiusZ, wave, theta, phi)
+                val idx = j * stride + i
+                positions[idx * 3] = pos.x
+                positions[idx * 3 + 1] = pos.y
+                positions[idx * 3 + 2] = pos.z
+                normals[idx * 3] = norm.x
+                normals[idx * 3 + 1] = norm.y
+                normals[idx * 3 + 2] = norm.z
+                uvs[idx * 2] = u
+                uvs[idx * 2 + 1] = v
+            }
+        }
+
+        val indices = IntArray(ringCount * segs * 6)
+        var k = 0
+        for (j in 0 until ringCount) {
+            for (i in 0 until segs) {
+                val a = j * stride + i
+                val b = a + 1
+                val c = (j + 1) * stride + i
+                val d = c + 1
+                indices[k++] = a; indices[k++] = c; indices[k++] = b
+                indices[k++] = b; indices[k++] = c; indices[k++] = d
+            }
+        }
+        return Scene3DMeshData(positions, normals, uvs, indices, 0)
+    }
+
+    fun evaluateMorphedCustomMesh(
+        baseVertices: List<Vec3>,
+        faces: List<List<Int>>,
+        morphTargets: Map<String, Scene3DMorphTarget> = emptyMap(),
+        morphWeights: Map<String, Double> = emptyMap(),
+        flatShading: Boolean = true,
+    ): Scene3DMeshData {
+        val blended = baseVertices.mapIndexed { idx, base ->
+            var x = base.x; var y = base.y; var z = base.z
+            for ((name, weight) in morphWeights) {
+                if (weight == 0.0) continue
+                val tv = morphTargets[name]?.vertices?.getOrNull(idx) ?: continue
+                x += (tv.x - base.x) * weight
+                y += (tv.y - base.y) * weight
+                z += (tv.z - base.z) * weight
+            }
+            Vec3(x, y, z)
+        }
+        val posList = ArrayList<Double>()
+        val normList = ArrayList<Double>()
+        val uvList = ArrayList<Double>()
+        val idxList = ArrayList<Int>()
+        for (face in faces) {
+            if (face.size < 3) continue
+            val v0 = blended.getOrNull(face[0]) ?: continue
+            for (k in 1 until face.size - 1) {
+                val v1 = blended.getOrNull(face[k]) ?: continue
+                val v2 = blended.getOrNull(face[k + 1]) ?: continue
+                val e1x = v1.x - v0.x; val e1y = v1.y - v0.y; val e1z = v1.z - v0.z
+                val e2x = v2.x - v0.x; val e2y = v2.y - v0.y; val e2z = v2.z - v0.z
+                var nx = e1y * e2z - e1z * e2y
+                var ny = e1z * e2x - e1x * e2z
+                var nz = e1x * e2y - e1y * e2x
+                val len = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6)
+                nx /= len; ny /= len; nz /= len
+                val baseIdx = posList.size / 3
+                for (v in listOf(v0, v1, v2)) {
+                    posList += v.x; posList += v.y; posList += v.z
+                    normList += nx; normList += ny; normList += nz
+                    uvList += 0.0; uvList += 0.0
+                }
+                idxList += baseIdx; idxList += baseIdx + 1; idxList += baseIdx + 2
+            }
+        }
+        return Scene3DMeshData(posList.toDoubleArray(), normList.toDoubleArray(), uvList.toDoubleArray(), idxList.toIntArray(), 0)
+    }
+
+    fun evaluateMorphedLatheMesh(
+        baseProfile: List<Vec2>,
+        morphTargets: Map<String, Scene3DMorphTarget> = emptyMap(),
+        morphWeights: Map<String, Double> = emptyMap(),
+        segments: Int = 64,
+    ): Scene3DMeshData {
+        if (baseProfile.size < 2) return Scene3DMeshData(DoubleArray(0), DoubleArray(0), DoubleArray(0), IntArray(0), 0)
+        val blended = baseProfile.mapIndexed { idx, base ->
+            var x = base.x; var y = base.y
+            for ((name, weight) in morphWeights) {
+                if (weight == 0.0) continue
+                val tp = morphTargets[name]?.profile?.getOrNull(idx) ?: continue
+                x += (tp.x - base.x) * weight
+                y += (tp.y - base.y) * weight
+            }
+            Vec2(max(0.0, x), y)
+        }
+        val segs = max(3, segments)
+        val rings = blended.size
+        val stride = segs + 1
+        val vCount = rings * stride
+        val positions = DoubleArray(vCount * 3)
+        val normals = DoubleArray(vCount * 3)
+        val uvs = DoubleArray(vCount * 2)
+        for (j in 0 until rings) {
+            val r = blended[j].x
+            val y = blended[j].y
+            val prev = blended[max(0, j - 1)]
+            val next = blended[min(rings - 1, j + 1)]
+            val dr = next.x - prev.x
+            val dy = next.y - prev.y
+            val l = hypot(dr, dy).coerceAtLeast(1e-6)
+            val nr = dy / l
+            val ny = -dr / l
+            val v = j.toDouble() / max(1, rings - 1).toDouble()
+            for (i in 0..segs) {
+                val u = i.toDouble() / segs.toDouble()
+                val a = u * 2.0 * PI
+                val c = cos(a); val s = sin(a)
+                val idx = j * stride + i
+                positions[idx * 3] = r * c
+                positions[idx * 3 + 1] = y
+                positions[idx * 3 + 2] = r * s
+                normals[idx * 3] = nr * c
+                normals[idx * 3 + 1] = ny
+                normals[idx * 3 + 2] = nr * s
+                uvs[idx * 2] = u
+                uvs[idx * 2 + 1] = v
+            }
+        }
+        val indices = IntArray((rings - 1) * segs * 6)
+        var k = 0
+        for (j in 0 until rings - 1) {
+            for (i in 0 until segs) {
+                val a = j * stride + i
+                val b = a + 1
+                val c = (j + 1) * stride + i
+                val d = c + 1
+                indices[k++] = a; indices[k++] = c; indices[k++] = b
+                indices[k++] = b; indices[k++] = c; indices[k++] = d
+            }
+        }
+        return Scene3DMeshData(positions, normals, uvs, indices, 0)
+    }
+
+    fun evaluateSubdividedPlaneMesh(width: Double, height: Double, cols: Int = 1, rows: Int = 1): Scene3DMeshData {
+        val c = max(1, cols)
+        val r = max(1, rows)
+        val stride = c + 1
+        val vCount = (r + 1) * stride
+        val positions = DoubleArray(vCount * 3)
+        val normals = DoubleArray(vCount * 3)
+        val uvs = DoubleArray(vCount * 2)
+        for (j in 0..r) {
+            val v = j.toDouble() / r.toDouble()
+            val y = (v - 0.5) * height
+            for (i in 0..c) {
+                val u = i.toDouble() / c.toDouble()
+                val x = (u - 0.5) * width
+                val idx = j * stride + i
+                positions[idx * 3] = x
+                positions[idx * 3 + 1] = y
+                positions[idx * 3 + 2] = 0.0
+                normals[idx * 3] = 0.0
+                normals[idx * 3 + 1] = 0.0
+                normals[idx * 3 + 2] = 1.0
+                uvs[idx * 2] = u
+                uvs[idx * 2 + 1] = 1.0 - v
+            }
+        }
+        val indices = IntArray(c * r * 6)
+        var k = 0
+        for (j in 0 until r) {
+            for (i in 0 until c) {
+                val a = j * stride + i
+                val b = a + 1
+                val cc = (j + 1) * stride + i
+                val d = cc + 1
+                indices[k++] = a; indices[k++] = b; indices[k++] = cc
+                indices[k++] = b; indices[k++] = d; indices[k++] = cc
+            }
+        }
+        return Scene3DMeshData(positions, normals, uvs, indices, 0)
+    }
+
+    fun evaluateConformedMesh(
+        source: Scene3DMeshData,
+        hostNode: Scene3DNode,
+        hostTransform: Scene3DNodeTransform,
+        conformOffset: Double,
+    ): Scene3DMeshData {
+        val nVerts = source.positions.size / 3
+        val outPos = DoubleArray(source.positions.size)
+        val outNorm = DoubleArray(source.normals.size)
+
+        val wave = Scene3DWave(
+            lobes = hostTransform.waveLobes,
+            amplitude = hostTransform.waveAmplitude,
+            phase = hostTransform.wavePhase,
+            secondaryLobes = hostTransform.waveSecondaryLobes,
+            secondaryAmplitude = hostTransform.waveSecondaryAmplitude,
+            secondaryPhase = hostTransform.waveSecondaryPhase,
+        )
+        val rx = if (hostNode.type == Scene3DNodeType.WaveSphere) hostNode.radiusXY else hostNode.radius
+        val rz = if (hostNode.type == Scene3DNodeType.WaveSphere) hostNode.radiusZ else hostNode.radius
+
+        for (i in 0 until nVerts) {
+            val lx = source.positions[i * 3]
+            val ly = source.positions[i * 3 + 1]
+            val lz = source.positions[i * 3 + 2]
+            val lnx = source.normals[i * 3]
+            val lny = source.normals[i * 3 + 1]
+            val lnz = source.normals[i * 3 + 2]
+
+            val (surfPt, surfNorm) = when (hostNode.type) {
+                Scene3DNodeType.WaveSphere, Scene3DNodeType.Sphere -> {
+                    val radial = hypot(lx, ly)
+                    val phi = atan2(ly, lx)
+                    val waveOff = if (hostNode.type == Scene3DNodeType.WaveSphere) {
+                        wave.amplitude * cos(wave.lobes * phi + wave.phase) +
+                            wave.secondaryAmplitude * cos(wave.secondaryLobes * phi + wave.secondaryPhase)
+                    } else 0.0
+                    val approxR = max(0.05, rx + waveOff)
+                    val sinT = (radial / approxR).coerceIn(0.0, 0.999)
+                    val theta = kotlin.math.asin(sinT)
+                    if (hostNode.type == Scene3DNodeType.WaveSphere) {
+                        sampleWaveSphereSurface(rx, rz, wave, theta, phi)
+                    } else {
+                        val cosT = cos(theta)
+                        val pt = Vec3(rx * sinT * cos(phi), rx * sinT * sin(phi), rz * cosT)
+                        val nl = sqrt(pt.x * pt.x + pt.y * pt.y + pt.z * pt.z).coerceAtLeast(1e-6)
+                        pt to Vec3(pt.x / nl, pt.y / nl, pt.z / nl)
+                    }
+                }
+                Scene3DNodeType.Cylinder -> {
+                    val r = max(0.05, hostNode.radius)
+                    val angle = lx / r
+                    val pt = Vec3(r * sin(angle), ly, r * cos(angle))
+                    pt to Vec3(sin(angle), 0.0, cos(angle))
+                }
+                else -> Vec3(lx, ly, 0.0) to Vec3(0.0, 0.0, 1.0)
+            }
+
+            val disp = conformOffset + lz
+            outPos[i * 3] = surfPt.x + surfNorm.x * disp
+            outPos[i * 3 + 1] = surfPt.y + surfNorm.y * disp
+            outPos[i * 3 + 2] = surfPt.z + surfNorm.z * disp
+
+            // Blend local normal onto surface frame
+            val bx = surfNorm.x * lnz + lnx
+            val by = surfNorm.y * lnz + lny
+            val bz = surfNorm.z * lnz
+            val bl = sqrt(bx * bx + by * by + bz * bz).coerceAtLeast(1e-6)
+            outNorm[i * 3] = bx / bl
+            outNorm[i * 3 + 1] = by / bl
+            outNorm[i * 3 + 2] = bz / bl
+        }
+        return Scene3DMeshData(outPos, outNorm, source.uvs.copyOf(), source.indices.copyOf(), source.materialSlot)
+    }
+
+    fun evaluateNodeMeshes(scene: Scene3D, pose: Scene3DEvaluatedPose, nodeName: String): List<Scene3DMeshData> {
+        val node = scene.nodeMap[nodeName] ?: return emptyList()
+        val t = pose.nodes[nodeName] ?: node.base
+        val baseMeshes: List<Scene3DMeshData> = when (node.type) {
+            Scene3DNodeType.WaveSphere -> {
+                val wave = Scene3DWave(
+                    lobes = t.waveLobes, amplitude = t.waveAmplitude, phase = t.wavePhase,
+                    secondaryLobes = t.waveSecondaryLobes, secondaryAmplitude = t.waveSecondaryAmplitude, secondaryPhase = t.waveSecondaryPhase,
+                )
+                listOf(evaluateWaveSphereMesh(node.radiusXY, node.radiusZ, wave, node.segments, max(12, node.segments * 2 / 3)))
+            }
+            Scene3DNodeType.Sphere -> {
+                listOf(evaluateWaveSphereMesh(node.radius, node.radius, Scene3DWave(), min(node.segments, 32), max(8, min(node.segments, 32) * 2 / 3)))
+            }
+            Scene3DNodeType.Plane -> {
+                listOf(evaluateSubdividedPlaneMesh(node.width, node.height, node.cols, node.rows))
+            }
+            Scene3DNodeType.Box, Scene3DNodeType.RoundedBoard -> {
+                val hw = node.width * 0.5; val hh = node.height * 0.5; val hd = node.depth * 0.5
+                val verts = listOf(
+                    Vec3(-hw, -hh, hd), Vec3(hw, -hh, hd), Vec3(hw, hh, hd), Vec3(-hw, hh, hd),
+                    Vec3(-hw, -hh, -hd), Vec3(hw, -hh, -hd), Vec3(hw, hh, -hd), Vec3(-hw, hh, -hd),
+                )
+                val faces = listOf(
+                    listOf(0, 1, 2, 3), listOf(5, 4, 7, 6), listOf(1, 5, 6, 2),
+                    listOf(4, 0, 3, 7), listOf(3, 2, 6, 7), listOf(4, 5, 1, 0),
+                )
+                listOf(evaluateMorphedCustomMesh(verts, faces))
+            }
+            Scene3DNodeType.Cylinder -> {
+                val hh = node.height * 0.5
+                val prof = listOf(Vec2(0.0, -hh), Vec2(node.radius, -hh), Vec2(node.radius, hh), Vec2(0.0, hh))
+                listOf(evaluateMorphedLatheMesh(prof, segments = min(node.segments, 32)))
+            }
+            Scene3DNodeType.Torus -> {
+                val r = node.radius + node.tubeRadius
+                listOf(evaluateWaveSphereMesh(r, node.tubeRadius, Scene3DWave(), 24, 14))
+            }
+            Scene3DNodeType.Lathe -> {
+                listOf(evaluateMorphedLatheMesh(node.profile, node.morphTargets, t.morphWeights, min(node.segments, 48)))
+            }
+            Scene3DNodeType.Mesh -> {
+                listOf(evaluateMorphedCustomMesh(node.vertices, node.faces, node.morphTargets, t.morphWeights, node.flatShading))
+            }
+            Scene3DNodeType.Extrude -> {
+                val activeD = t.d ?: node.d
+                val shapes = if (activeD != null && activeD.isNotBlank() && activeD != node.d) {
+                    classifyExtrudeContours(parseSvgPathContours(activeD, node.curveSegments))
+                } else if (node.shapes.isNotEmpty()) node.shapes
+                else listOf(Scene3DExtrudeShape(node.points, node.holes))
+                val nonEmpty = shapes.filter { it.outer.size >= 3 }
+                if (nonEmpty.isEmpty()) emptyList()
+                else {
+                    val hd = max(node.depth, 0.002) * 0.5
+                    fun mapPt(p: Vec2) = if (node.flipY) Vec2(p.x, -p.y) else p
+                    var minX = Double.POSITIVE_INFINITY; var maxX = Double.NEGATIVE_INFINITY
+                    var minY = Double.POSITIVE_INFINITY; var maxY = Double.NEGATIVE_INFINITY
+                    for (sh in nonEmpty) for (raw in sh.outer) {
+                        val p = mapPt(raw)
+                        minX = min(minX, p.x); maxX = max(maxX, p.x)
+                        minY = min(minY, p.y); maxY = max(maxY, p.y)
+                    }
+                    val cx = if (node.center) (minX + maxX) * 0.5 else 0.0
+                    val cy = if (node.center) (minY + maxY) * 0.5 else 0.0
+                    val posList = ArrayList<Double>()
+                    val normList = ArrayList<Double>()
+                    val uvList = ArrayList<Double>()
+                    val idxList = ArrayList<Int>()
+                    for (sh in nonEmpty) {
+                        val outer = sh.outer.map { val m = mapPt(it); Vec2(m.x - cx, m.y - cy) }
+                        val n = outer.size
+                        for (i in 1 until n - 1) {
+                            val a = outer[0]; val b = outer[i]; val cPt = outer[i + 1]
+                            val bi = posList.size / 3
+                            for (pt in listOf(Vec3(a.x, a.y, hd), Vec3(b.x, b.y, hd), Vec3(cPt.x, cPt.y, hd))) {
+                                posList += pt.x; posList += pt.y; posList += pt.z
+                                normList += 0.0; normList += 0.0; normList += 1.0
+                                uvList += 0.0; uvList += 0.0
+                            }
+                            idxList += bi; idxList += bi + 1; idxList += bi + 2
+                            val bi2 = posList.size / 3
+                            for (pt in listOf(Vec3(a.x, a.y, -hd), Vec3(cPt.x, cPt.y, -hd), Vec3(b.x, b.y, -hd))) {
+                                posList += pt.x; posList += pt.y; posList += pt.z
+                                normList += 0.0; normList += 0.0; normList += -1.0
+                                uvList += 0.0; uvList += 0.0
+                            }
+                            idxList += bi2; idxList += bi2 + 1; idxList += bi2 + 2
+                        }
+                    }
+                    listOf(Scene3DMeshData(posList.toDoubleArray(), normList.toDoubleArray(), uvList.toDoubleArray(), idxList.toIntArray(), 0))
+                }
+            }
+            Scene3DNodeType.PeelingSheet -> {
+                val peel = pose.peel
+                val isActive = peel != null && peel.active && peel.sheetNode == node.name
+                val mesh = evaluatePeelingSheetMesh(
+                    node.width, node.height, node.outerRadius,
+                    min(node.cols, 12), min(node.rows, 8),
+                    node.maxAngle, node.curlBoost,
+                    if (isActive) peel.progress else t.peel,
+                    if (isActive) peel.forward else t.peelForward,
+                    t.arch, t.curl, t.cornerCurl,
+                )
+                listOf(Scene3DMeshData(mesh.positions, mesh.normals, mesh.uvs, mesh.frontIndices, 0))
+            }
+            else -> emptyList()
+        }
+
+        val hostName = node.conformTo ?: return baseMeshes
+        val hostNode = scene.nodeMap[hostName] ?: return baseMeshes
+        val hostTransform = pose.nodes[hostName] ?: hostNode.base
+        return baseMeshes.map { evaluateConformedMesh(it, hostNode, hostTransform, node.conformOffset) }
+    }
+
+    private fun evalTrsMat4(t: Scene3DNodeTransform): DoubleArray {
+        val cx = cos(t.rotateX); val sx = sin(t.rotateX)
+        val cy = cos(t.rotateY); val sy = sin(t.rotateY)
+        val cz = cos(t.rotateZ); val sz = sin(t.rotateZ)
+        val r00 = cz * cy; val r01 = cz * sy * sx - sz * cx; val r02 = cz * sy * cx + sz * sx
+        val r10 = sz * cy; val r11 = sz * sy * sx + cz * cx; val r12 = sz * sy * cx - cz * sx
+        val r20 = -sy; val r21 = cy * sx; val r22 = cy * cx
+        return doubleArrayOf(
+            r00 * t.scaleX, r10 * t.scaleX, r20 * t.scaleX, 0.0,
+            r01 * t.scaleY, r11 * t.scaleY, r21 * t.scaleY, 0.0,
+            r02 * t.scaleZ, r12 * t.scaleZ, r22 * t.scaleZ, 0.0,
+            t.translateX, t.translateY, t.translateZ, 1.0,
+        )
+    }
+
+    private fun evalMulMat4(a: DoubleArray, b: DoubleArray): DoubleArray {
+        val out = DoubleArray(16)
+        for (c in 0..3) {
+            for (r in 0..3) {
+                out[c * 4 + r] =
+                    a[0 * 4 + r] * b[c * 4 + 0] +
+                    a[1 * 4 + r] * b[c * 4 + 1] +
+                    a[2 * 4 + r] * b[c * 4 + 2] +
+                    a[3 * 4 + r] * b[c * 4 + 3]
+            }
+        }
+        return out
+    }
+
+    private fun evalXformPt(m: DoubleArray, x: Double, y: Double, z: Double): Vec3 = Vec3(
+        m[0] * x + m[4] * y + m[8] * z + m[12],
+        m[1] * x + m[5] * y + m[9] * z + m[13],
+        m[2] * x + m[6] * y + m[10] * z + m[14],
+    )
+
+    private fun rayTriangleIntersect(
+        ro: Vec3, rd: Vec3,
+        v0: Vec3, v1: Vec3, v2: Vec3,
+    ): Double? {
+        val e1x = v1.x - v0.x; val e1y = v1.y - v0.y; val e1z = v1.z - v0.z
+        val e2x = v2.x - v0.x; val e2y = v2.y - v0.y; val e2z = v2.z - v0.z
+        val hx = rd.y * e2z - rd.z * e2y
+        val hy = rd.z * e2x - rd.x * e2z
+        val hz = rd.x * e2y - rd.y * e2x
+        val a = e1x * hx + e1y * hy + e1z * hz
+        if (abs(a) < 1e-8) return null
+        val f = 1.0 / a
+        val sx = ro.x - v0.x; val sy = ro.y - v0.y; val sz = ro.z - v0.z
+        val u = f * (sx * hx + sy * hy + sz * hz)
+        if (u < 0.0 || u > 1.0) return null
+        val qx = sy * e1z - sz * e1y
+        val qy = sz * e1x - sx * e1z
+        val qz = sx * e1y - sy * e1x
+        val v = f * (rd.x * qx + rd.y * qy + rd.z * qz)
+        if (v < 0.0 || u + v > 1.0) return null
+        val t = f * (e2x * qx + e2y * qy + e2z * qz)
+        return if (t > 1e-4) t else null
+    }
+
+    fun raycast(
+        scene: Scene3D,
+        pose: Scene3DEvaluatedPose,
+        normalizedX: Double,
+        normalizedY: Double,
+        aspect: Double = 1.0,
+    ): Scene3DRaycastHit? {
+        val cam = pose.cameraPosition
+        val look = pose.cameraLookAt
+        val fx = look.x - cam.x; val fy = look.y - cam.y; val fz = look.z - cam.z
+        val fl = sqrt(fx * fx + fy * fy + fz * fz).coerceAtLeast(1e-6)
+        val fdx = fx / fl; val fdy = fy / fl; val fdz = fz / fl
+        // right = normalize(forward x up)
+        val rx0 = fdy * 0.0 - fdz * 1.0
+        val ry0 = fdz * 0.0 - fdx * 0.0
+        val rz0 = fdx * 1.0 - fdy * 0.0
+        val rl = sqrt(rx0 * rx0 + ry0 * ry0 + rz0 * rz0).coerceAtLeast(1e-6)
+        val rdx = rx0 / rl; val rdy = ry0 / rl; val rdz = rz0 / rl
+        // true up = right x forward
+        val udx = rdy * fdz - rdz * fdy
+        val udy = rdz * fdx - rdx * fdz
+        val udz = rdx * fdy - rdy * fdx
+
+        val tanHalf = tan((pose.cameraFov * PI / 180.0) * 0.5)
+        val ndcX = normalizedX * 2.0 - 1.0
+        val ndcY = 1.0 - normalizedY * 2.0
+        val dx0 = fdx + rdx * (ndcX * aspect * tanHalf) + udx * (ndcY * tanHalf)
+        val dy0 = fdy + rdy * (ndcX * aspect * tanHalf) + udy * (ndcY * tanHalf)
+        val dz0 = fdz + rdz * (ndcX * aspect * tanHalf) + udz * (ndcY * tanHalf)
+        val dl = sqrt(dx0 * dx0 + dy0 * dy0 + dz0 * dz0).coerceAtLeast(1e-6)
+        val rd = Vec3(dx0 / dl, dy0 / dl, dz0 / dl)
+
+        var bestDist = Double.POSITIVE_INFINITY
+        var bestNode: String? = null
+        var bestChain: List<String> = emptyList()
+
+        fun walk(node: Scene3DNode, parentMat: DoubleArray, ancestors: List<String>) {
+            val t = pose.nodes[node.name] ?: node.base
+            if (!t.visible) return
+            val world = evalMulMat4(parentMat, evalTrsMat4(t))
+            val chain = listOf(node.name) + ancestors
+            val meshes = evaluateNodeMeshes(scene, pose, node.name)
+            for (mesh in meshes) {
+                var k = 0
+                while (k + 2 < mesh.indices.size) {
+                    val i0 = mesh.indices[k] * 3
+                    val i1 = mesh.indices[k + 1] * 3
+                    val i2 = mesh.indices[k + 2] * 3
+                    val v0 = evalXformPt(world, mesh.positions[i0], mesh.positions[i0 + 1], mesh.positions[i0 + 2])
+                    val v1 = evalXformPt(world, mesh.positions[i1], mesh.positions[i1 + 1], mesh.positions[i1 + 2])
+                    val v2 = evalXformPt(world, mesh.positions[i2], mesh.positions[i2 + 1], mesh.positions[i2 + 2])
+                    val hitT = rayTriangleIntersect(cam, rd, v0, v1, v2)
+                    if (hitT != null && hitT < bestDist) {
+                        bestDist = hitT
+                        bestNode = node.name
+                        bestChain = chain
+                    }
+                    k += 3
+                }
+            }
+            for (child in node.children) walk(child, world, chain)
+        }
+
+        val identity = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+        for (root in scene.nodes) walk(root, identity, emptyList())
+
+        val hitName = bestNode ?: return null
+        val pt = Vec3(cam.x + rd.x * bestDist, cam.y + rd.y * bestDist, cam.z + rd.z * bestDist)
+        return Scene3DRaycastHit(hitName, bestDist, pt, bestChain)
     }
 
     fun peelAngle(
@@ -1750,27 +3188,53 @@ object Scene3DEvaluator {
             evalScalar(raw.z, scope, fallback.z),
         )
 
-    private fun resolveColorSpec(
+    private val colorModifierRegex = Regex("^(brightness|saturation|alpha)\\(([-+]?(?:\\d+\\.\\d*|\\.\\d+|\\d+))\\)$")
+
+    private fun applyColorModifiers(rgba: List<Double>, modifiers: List<String>): List<Double> {
+        if (modifiers.isEmpty()) return rgba
+        var bright = 0.0; var sat = 0.0; var alphaMul = 1.0
+        for (mod in modifiers) {
+            val m = colorModifierRegex.matchEntire(mod) ?: continue
+            val v = m.groupValues[2].toDoubleOrNull() ?: continue
+            when (m.groupValues[1]) {
+                "brightness" -> bright += v
+                "saturation" -> sat += v
+                "alpha" -> alphaMul *= v
+            }
+        }
+        val baseA = rgba.getOrElse(3) { 1.0 }
+        if (bright == 0.0 && sat == 0.0) return listOf(rgba[0], rgba[1], rgba[2], (baseA * alphaMul).coerceIn(0.0, 1.0))
+        val (h, s, b) = ColorRef.hsb(rgba[0], rgba[1], rgba[2])
+        val (r, g, bl) = ColorRef.rgb(h, (s + sat).coerceIn(0.0, 1.0), (b + bright).coerceIn(0.0, 1.0))
+        return listOf(r, g, bl, (baseA * alphaMul).coerceIn(0.0, 1.0))
+    }
+
+    fun resolveColorSpec(
         raw: String?,
         resolveColor: ColorResolver?,
         colorSlots: Map<String, List<Double>>,
     ): Pair<List<Double>, String?> {
         if (raw == null) return listOf(1.0, 1.0, 1.0, 1.0) to null
-        if (raw.startsWith("slot:")) {
-            val slot = raw.removePrefix("slot:")
-            return (colorSlots[slot] ?: listOf(0.11, 0.10, 0.09, 1.0)) to slot
+        val parts = raw.trim().split(Regex("\\s+"))
+        val head = parts.firstOrNull() ?: return listOf(1.0, 1.0, 1.0, 1.0) to null
+        val mods = parts.drop(1)
+        if (head.startsWith("slot:")) {
+            val slot = head.removePrefix("slot:")
+            val base = colorSlots[slot] ?: listOf(0.11, 0.10, 0.09, 1.0)
+            return applyColorModifiers(base, mods) to slot
         }
-        if (raw.startsWith("token:") && resolveColor != null) {
+        if (head.startsWith("token:") && resolveColor != null) {
             ColorRef.parse(raw)?.let { return it.resolve(resolveColor) to null }
         }
-        if (raw.startsWith("#")) {
-            val clean = raw.removePrefix("#").trim()
+        if (head.startsWith("#")) {
+            val clean = head.removePrefix("#").trim()
             val v = clean.toLongOrNull(16) ?: 0xFFFFFFL
-            return if (clean.length == 8) {
-                listOf(((v shr 24) and 0xFF) / 255.0, ((v shr 16) and 0xFF) / 255.0, ((v shr 8) and 0xFF) / 255.0, (v and 0xFF) / 255.0) to null
+            val base = if (clean.length == 8) {
+                listOf(((v shr 24) and 0xFF) / 255.0, ((v shr 16) and 0xFF) / 255.0, ((v shr 8) and 0xFF) / 255.0, (v and 0xFF) / 255.0)
             } else {
-                listOf(((v shr 16) and 0xFF) / 255.0, ((v shr 8) and 0xFF) / 255.0, (v and 0xFF) / 255.0, 1.0) to null
+                listOf(((v shr 16) and 0xFF) / 255.0, ((v shr 8) and 0xFF) / 255.0, (v and 0xFF) / 255.0, 1.0)
             }
+            return applyColorModifiers(base, mods) to null
         }
         return listOf(1.0, 1.0, 1.0, 1.0) to null
     }

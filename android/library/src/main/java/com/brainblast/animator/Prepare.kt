@@ -34,9 +34,11 @@ object Preparer {
     ): Pair<Timeline?, List<Issue>> {
         val raw = document.timelines[timelineName] ?: return null to listOf(Issue("timelines", "No timeline named \"$timelineName\""))
         val scope = baseScope(document)
+        for ((name, param) in raw.params) scope[name] = param.default
         val work = Work(resolveColor)
+        val allowScene3DParams = document.scene3d != null
         for ((name, value) in params) {
-            if (name !in scope) work.issues += Issue("params.$name", "The file declares no param \"$name\"")
+            if (name !in scope && !allowScene3DParams) work.issues += Issue("params.$name", "The file declares no param \"$name\"")
             else scope[name] = value
         }
         val path = "timelines.$timelineName"
@@ -70,7 +72,7 @@ object Preparer {
             val stacks = composition != null && composition != Composition.Replace
             if (id in seen && !stacks) work.issues += Issue(trackPath, "\"$id\" replaces its value, so only one track may animate it")
             seen += id
-            work.track(rawTrack, scope, trackPath, duration)?.let { tracks += it }
+            work.track(rawTrack, scope, trackPath, duration, allowScene3DProps = rawTrack.target in scene3dNodes)?.let { tracks += it }
         }
 
         val cues = mutableListOf<Cue>()
@@ -97,8 +99,9 @@ object Preparer {
     }
 
     /** The kind of value a property holds; custom `x-` properties take theirs from the first key. */
-    fun kindOf(track: RawTrack): ValueKind? {
+    fun kindOf(track: RawTrack, allowScene3DProps: Boolean = false): ValueKind? {
         Properties.all[track.prop]?.let { return it.kind }
+        if (allowScene3DProps) Properties.scene3DTrackKind(track.prop)?.let { return it }
         if (!Properties.isCustom(track.prop)) return null
         val first = track.keys.firstOrNull()?.value
         if (first is Json.Arr) return ValueKind.Point
@@ -155,6 +158,15 @@ object Preparer {
                     if (numbers.all { it != null }) Value.Vector(numbers.map { it!! }) else null
                 }
             }
+            ValueKind.Path -> {
+                val text = raw.str
+                if (text == null || text.isBlank() || PathData.parse(text).commands.isEmpty()) {
+                    issues += Issue(path, "Path keys must be valid SVG path data")
+                    null
+                } else {
+                    Value.Path(text)
+                }
+            }
             ValueKind.Scalar -> when {
                 raw is Json.Arr -> null.also { issues += Issue(path, "Expected a single number, not a list") }
                 raw.str?.startsWith("token:") == true -> null.also { issues += Issue(path, "A color token can't animate a number property") }
@@ -162,8 +174,8 @@ object Preparer {
             }
         }
 
-        fun track(raw: RawTrack, scope: Map<String, Double>, path: String, duration: Double): Track? {
-            val kind = kindOf(raw) ?: return null.also { issues += Issue("$path.prop", "Unknown property \"${raw.prop}\"; custom ones start with \"x-\"") }
+        fun track(raw: RawTrack, scope: Map<String, Double>, path: String, duration: Double, allowScene3DProps: Boolean = false): Track? {
+            val kind = kindOf(raw, allowScene3DProps) ?: return null.also { issues += Issue("$path.prop", "Unknown property \"${raw.prop}\"; custom ones start with \"x-\"") }
             val holdOnly = Properties.all[raw.prop]?.holdOnly == true
             val keys = mutableListOf<Key>()
             raw.keys.forEachIndexed { index, rawKey ->

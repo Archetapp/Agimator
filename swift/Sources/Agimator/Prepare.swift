@@ -12,10 +12,18 @@ public enum BBAValue: Sendable, Equatable {
   case vector([Double])
   /// Strokes, each a flat `[x, y, width, …]` list in fractions of the node's box.
   case strokes([[Double]])
+  /// Animated SVG path data string (`d`).
+  case path(String)
 
-  /// The value as a number, or nil for points and colors.
+  /// The value as a number, or nil for points, colors, strokes, and paths.
   public var scalar: Double? {
     if case .scalar(let value) = self { return value }
+    return nil
+  }
+
+  /// The value as an SVG path string, or nil.
+  public var pathString: String? {
+    if case .path(let d) = self { return d }
     return nil
   }
 
@@ -25,6 +33,7 @@ public enum BBAValue: Sendable, Equatable {
     case .scalar(let value): return [value]
     case .vector(let parts): return parts
     case .strokes(let strokes): return strokes.flatMap { $0 }
+    case .path: return []
     }
   }
 }
@@ -94,11 +103,16 @@ enum BBAPreparer {
     }
     var scope: [String: Double] = ["unit": 1]
     for (key, param) in doc.params { scope[key] = param.defaultValue }
+    for (key, param) in raw.params { scope[key] = param.defaultValue }
     var work = Work(scope: scope, resolveColor: resolveColor ?? placeholderColor)
     for (key, value) in params.sorted(by: { $0.key < $1.key }) {
       if work.scope[key] == nil {
-        work.issues.append(
-          BBAIssue(path: "params.\(key)", message: "The file declares no param \"\(key)\""))
+        if doc.scene3d != nil {
+          work.scope[key] = value
+        } else {
+          work.issues.append(
+            BBAIssue(path: "params.\(key)", message: "The file declares no param \"\(key)\""))
+        }
       } else {
         work.scope[key] = value
       }
@@ -136,7 +150,9 @@ enum BBAPreparer {
         work.fail(trackPath, "\"\(id)\" replaces its value, so only one track may animate it")
       }
       seen.insert(id)
-      if let track = work.track(rawTrack, trackPath, duration: duration) { tracks.append(track) }
+      if let track = work.track(rawTrack, trackPath, duration: duration, allowScene3DProps: scene3DNodeNames.contains(rawTrack.target)) {
+        tracks.append(track)
+      }
     }
 
     var cues: [BBACue] = []
@@ -192,6 +208,16 @@ enum BBAPreparer {
 
     mutating func value(_ raw: BBARawValue, kind: BBAValueKind, _ path: String) -> BBAValue? {
       switch (kind, raw) {
+      case (.path, .single(.string(let text))):
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.first == "M" || trimmed.first == "m" else {
+          fail(path, "Path data must be a valid SVG path string starting with M/m")
+          return nil
+        }
+        return .path(text)
+      case (.path, _):
+        fail(path, "Path data must be a valid SVG path string")
+        return nil
       case (.strokes, .single(.string(let text))):
         do {
           return .strokes(try BBAStrokes.parse(text))
@@ -228,8 +254,8 @@ enum BBAPreparer {
       }
     }
 
-    mutating func track(_ raw: BBARawTrack, _ path: String, duration: Double) -> BBATrack? {
-      guard let kind = BBAProperties.kind(of: raw) else {
+    mutating func track(_ raw: BBARawTrack, _ path: String, duration: Double, allowScene3DProps: Bool = false) -> BBATrack? {
+      guard let kind = BBAProperties.kind(of: raw, allowScene3DProps: allowScene3DProps) else {
         fail("\(path).prop", "Unknown property \"\(raw.prop)\"; custom ones start with \"x-\"")
         return nil
       }

@@ -40,13 +40,16 @@ class Scene3DController(
     private val resolveColor: ColorResolver? = null,
     private val colorSlots: MutableMap<String, List<Double>> = LinkedHashMap(),
     private val imageSlots: MutableMap<String, ImageBitmap> = LinkedHashMap(),
+    props: Map<String, Json> = emptyMap(),
     private val onEvent: ((String) -> Unit)? = null,
     private val onCue: ((String, Double?) -> Unit)? = null,
 ) {
+    private val allParams: Map<String, Double> = params
     private val timelineParams: Map<String, Double> =
         params.filterKeys { it == "unit" || it in document.params }
+    private val currentProps: MutableMap<String, Json> = LinkedHashMap(props)
 
-    var scene: Scene3D = Scene3DEvaluator.prepare(document, params, resolveColor, colorSlots)
+    var scene: Scene3D = Scene3DEvaluator.prepare(document, params, resolveColor, colorSlots, currentProps)
         private set
 
     var currentState: String by mutableStateOf(scene.initialState)
@@ -54,6 +57,12 @@ class Scene3DController(
 
     var currentPose: Scene3DEvaluatedPose by mutableStateOf(Scene3DEvaluator.evaluateState(scene, scene.initialState))
         private set
+
+    fun setProps(newProps: Map<String, Json>) {
+        currentProps.putAll(newProps)
+        scene = Scene3DEvaluator.prepare(document, allParams, resolveColor, colorSlots, currentProps)
+        currentPose = Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch)
+    }
 
     private var orbitYaw = 0.0
     private var orbitPitch = 0.0
@@ -111,31 +120,51 @@ class Scene3DController(
         }
     }
 
-    fun runAction(name: String, onComplete: (() -> Unit)? = null) {
+    fun runAction(
+        name: String,
+        actionParams: Map<String, Double> = emptyMap(),
+        onComplete: (() -> Unit)? = null,
+    ) {
         val action = scene.actions[name] ?: return
         if (action.requireState != null && currentState != action.requireState) return
         actionJob?.cancel()
 
-        val basePose = Scene3DEvaluator.evaluateState(scene, currentState)
-        val prepared = Preparer.prepare(document, action.timeline, params = timelineParams, resolveColor = resolveColor ?: Preparer.defaultColors(document))
+        val startPose = currentPose
+        val basePose = Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch)
+        val mergedParams = LinkedHashMap(timelineParams).apply {
+            putAll(Scene3DEvaluator.resolveActionParams(scene, action, actionParams))
+        }
+        val prepared = Preparer.prepare(document, action.timeline, params = mergedParams, resolveColor = resolveColor ?: Preparer.defaultColors(document))
+        val blendInCfg = ComponentBindings.resolveBlendConfig(action.blendIn, document.theme)
         actionJob = scope.launch {
             var startNanos = -1L
             var prevFrame = -1.0
             while (true) {
-                val frame = withFrameNanos { nanos ->
+                val elapsedSec = withFrameNanos { nanos ->
                     if (startNanos < 0L) startNanos = nanos
-                    ((nanos - startNanos) / 1_000_000_000.0) * prepared.fps
+                    (nanos - startNanos) / 1_000_000_000.0
                 }
+                val frame = elapsedSec * prepared.fps
                 val clamped = min(frame, prepared.duration)
                 for (cue in Sampler.cuesBetween(prepared, prevFrame, clamped)) {
                     onCue?.invoke(cue.emit, cue.value)
                 }
                 prevFrame = clamped
                 val sampled = Sampler.timeline(prepared, clamped)
-                currentPose = Scene3DEvaluator.evaluateActionFrame(scene, basePose, action, sampled)
+                val targetPose = Scene3DEvaluator.evaluateActionFrame(scene, basePose, action, sampled)
+                currentPose = if (blendInCfg != null && blendInCfg.durationMs > 0.0 && elapsedSec * 1000.0 < blendInCfg.durationMs) {
+                    val w = blendInCfg.easing.progress((elapsedSec * 1000.0) / blendInCfg.durationMs, blendInCfg.durationMs / 1000.0)
+                    Scene3DEvaluator.blendPoses(scene, startPose, targetPose, w)
+                } else {
+                    targetPose
+                }
                 if (clamped >= prepared.duration) break
             }
-            currentPose = basePose
+            if (action.then != null && action.then != "resumeStateTimeline" && action.then in scene.states) {
+                transition(action.then)
+            } else {
+                currentPose = basePose
+            }
             onComplete?.invoke()
         }
     }
@@ -148,15 +177,28 @@ class Scene3DController(
         currentPose = Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch)
     }
 
-    fun handleTap(normalizedX: Double) {
-        val rule = Scene3DEvaluator.matchTap(scene, currentState, normalizedX) ?: return
+    fun handleTap(normalizedX: Double, normalizedY: Double? = null, aspect: Double = 1.0) {
+        val hitChain = if (normalizedY != null) {
+            Scene3DEvaluator.raycast(scene, currentPose, normalizedX, normalizedY, aspect)?.chain ?: emptyList()
+        } else emptyList()
+        val rule = Scene3DEvaluator.matchTap(scene, currentState, normalizedX, normalizedY, hitChain) ?: return
         rule.transitionTo?.let { transition(it) }
-        rule.action?.let { runAction(it) }
+        rule.action?.let { actName ->
+            val callParams = LinkedHashMap<String, Double>()
+            for ((k, v) in rule.params) {
+                when (v) {
+                    is Json.Num -> callParams[k] = v.value
+                    is Json.Str -> try { callParams[k] = Expression.evaluate(v.value, scene.scope) } catch (_: Exception) {}
+                    else -> Unit
+                }
+            }
+            runAction(actName, callParams)
+        }
         rule.emit?.let { onEvent?.invoke(it) }
     }
 
     internal fun colorForMaterial(matName: String?): List<Double> {
-        val mat = matName?.let { scene.materials[it] } ?: return listOf(0.95, 0.93, 0.88, 1.0)
+        val mat = matName?.let { currentPose.materials?.get(it) ?: scene.materials[it] } ?: return listOf(0.95, 0.93, 0.88, 1.0)
         val base = mat.colorSlot?.let { colorSlots[it] } ?: mat.color
         val alpha = (base.getOrElse(3) { 1.0 } * mat.opacity * (1.0 - mat.transmission * 0.45)).coerceIn(0.15, 1.0)
         return if (mat.transmission > 0.001) {
@@ -217,7 +259,9 @@ fun AnimatorScene3D(
             .pointerInput(controller) {
                 detectTapGestures { offset ->
                     val normX = (offset.x / max(size.width, 1)).toDouble()
-                    controller.handleTap(normX)
+                    val normY = (offset.y / max(size.height, 1)).toDouble()
+                    val aspect = size.width.toDouble() / max(size.height, 1).toDouble()
+                    controller.handleTap(normX, normY, aspect)
                 }
             },
     ) {
@@ -284,6 +328,37 @@ fun AnimatorScene3D(
             val t = pose.nodes[node.name] ?: node.base
             if (!t.visible) return
             val world = mulMat4(parentMat, trsMat4(t))
+            val nodeMats = t.materials ?: node.materials
+
+            if (node.type == Scene3DNodeType.WaveSphere || node.conformTo != null || (t.morphWeights.isNotEmpty() && (node.type == Scene3DNodeType.Mesh || node.type == Scene3DNodeType.Lathe))) {
+                val meshes = Scene3DEvaluator.evaluateNodeMeshes(scene, pose, node.name)
+                val c = controller.colorForMaterial(nodeMats.firstOrNull())
+                for (mesh in meshes) {
+                    var k = 0
+                    while (k + 2 < mesh.indices.size) {
+                        val i0 = mesh.indices[k] * 3
+                        val i1 = mesh.indices[k + 1] * 3
+                        val i2 = mesh.indices[k + 2] * 3
+                        val w0 = transformPoint(world, Vec3(mesh.positions[i0], mesh.positions[i0 + 1], mesh.positions[i0 + 2]))
+                        val w1 = transformPoint(world, Vec3(mesh.positions[i1], mesh.positions[i1 + 1], mesh.positions[i1 + 2]))
+                        val w2 = transformPoint(world, Vec3(mesh.positions[i2], mesh.positions[i2 + 1], mesh.positions[i2 + 2]))
+                        val wn = transformNormal(world, Vec3(mesh.normals[i0], mesh.normals[i0 + 1], mesh.normals[i0 + 2]))
+                        val s0 = project(w0.x, w0.y, w0.z)
+                        val s1 = project(w1.x, w1.y, w1.z)
+                        val s2 = project(w2.x, w2.y, w2.z)
+                        if (s0 != null && s1 != null && s2 != null) {
+                            tris += ProjectedTri(
+                                s0.first, s0.second, s1.first, s1.second, s2.first, s2.second,
+                                (s0.third + s1.third + s2.third) / 3.0,
+                                shade(c, wn.x, wn.y, wn.z),
+                            )
+                        }
+                        k += 3
+                    }
+                }
+                for (child in node.children) walk(child, world)
+                return
+            }
 
             when (node.type) {
                 Scene3DNodeType.Box, Scene3DNodeType.RoundedBoard -> {

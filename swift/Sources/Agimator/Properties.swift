@@ -6,6 +6,7 @@ public enum BBAValueKind: Sendable, Equatable {
   case color
   case point
   case strokes
+  case path
 }
 
 /// How an animated value combines with the target's resting state, and with
@@ -56,9 +57,30 @@ public enum BBAProperties {
     return name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
   }
 
+  private static let scene3DExtraScalars: Set<String> = [
+    "translateZ", "rotateZ", "scaleZ",
+    "peel", "arch", "curl", "cornerCurl",
+    "wave.lobes", "wave.amplitude", "wave.phase",
+    "wave.secondaryLobes", "wave.secondaryAmplitude", "wave.secondaryPhase",
+  ]
+
+  static func scene3DTrackKind(_ prop: String) -> BBAValueKind? {
+    if prop == "d" { return .path }
+    if scene3DExtraScalars.contains(prop) { return .scalar }
+    if prop.hasPrefix("morph."), prop.count > 6 {
+      let rest = prop.dropFirst(6)
+      if let first = rest.first, first.isASCII, first.isLowercase,
+         rest.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) {
+        return .scalar
+      }
+    }
+    return nil
+  }
+
   /// The kind of value a track holds; custom `x-` properties take theirs from the first key.
-  static func kind(of track: BBARawTrack) -> BBAValueKind? {
+  static func kind(of track: BBARawTrack, allowScene3DProps: Bool = false) -> BBAValueKind? {
     if let known = all[track.prop] { return known.kind }
+    if allowScene3DProps, let s3d = scene3DTrackKind(track.prop) { return s3d }
     guard isCustom(track.prop) else { return nil }
     switch track.keys.first?.value {
     case .list: return .point

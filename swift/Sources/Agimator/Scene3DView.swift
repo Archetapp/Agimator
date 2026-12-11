@@ -135,9 +135,12 @@ public enum BBAScene3DShapeFactory {
       mat.clearCoatRoughness.contents = CGFloat(0.04)
     }
     if transmission > 0.001 {
-      mat.transparencyMode = .dualLayer
+      mat.transparencyMode = .aOne
+      mat.writesToDepthBuffer = true
+      mat.readsFromDepthBuffer = true
+      mat.cullMode = .back
       mat.fresnelExponent = max(1.0, ior)
-      mat.transparency = max(0.15, opacity)
+      mat.transparency = 1.0
       if let backdropImage {
         mat.setValue(SCNMaterialProperty(contents: backdropImage), forKey: "bbaBackdrop")
       }
@@ -147,6 +150,9 @@ public enum BBAScene3DShapeFactory {
       mat.setValue(Float(thickness), forKey: "bbaThickness")
       mat.setValue(Float(dispersion), forKey: "bbaDispersion")
       mat.setValue(Float(attenuationDistance), forKey: "bbaAttenDist")
+      mat.setValue(Float(roughness), forKey: "bbaRoughness")
+      mat.setValue(Float(opacity), forKey: "bbaOpacity")
+      mat.setValue(Float(clearcoat), forKey: "bbaClearcoat")
       mat.setValue(
         SCNVector3(Float(attenuationColor.red), Float(attenuationColor.green), Float(attenuationColor.blue)),
         forKey: "bbaAttenColor"
@@ -160,6 +166,9 @@ public enum BBAScene3DShapeFactory {
         uniform float bbaThickness;
         uniform float bbaDispersion;
         uniform float bbaAttenDist;
+        uniform float bbaRoughness;
+        uniform float bbaOpacity;
+        uniform float bbaClearcoat;
         uniform float3 bbaAttenColor;
         uniform float bbaHasBackdrop;
         uniform float bbaIridescence;
@@ -170,42 +179,83 @@ public enum BBAScene3DShapeFactory {
           float3 V = normalize(_surface.view);
           float ndv = saturate(dot(N, V));
           float ior = clamp(bbaIor, 1.0, 2.5);
+          float thick = max(bbaThickness, 0.05);
+          float rough = clamp(bbaRoughness, 0.02, 1.0);
           float halfSpread = min((ior - 1.0) * 0.025 * max(bbaDispersion, 0.0), (ior - 1.0) * 0.85);
           float f0 = pow((ior - 1.0) / (ior + 1.0), 2.0);
           float fresnel = f0 + (1.0 - f0) * pow(1.0 - ndv, 5.0);
-          float3 refrR = refract(-V, N, 1.0 / max(1.001, ior - halfSpread));
-          float3 refrG = refract(-V, N, 1.0 / max(1.001, ior));
-          float3 refrB = refract(-V, N, 1.0 / max(1.001, ior + halfSpread));
-          if (dot(refrR, refrR) < 0.0001) refrR = reflect(-V, N);
-          if (dot(refrG, refrG) < 0.0001) refrG = reflect(-V, N);
-          if (dot(refrB, refrB) < 0.0001) refrB = reflect(-V, N);
-          float3 transmitted = float3(0.08, 0.10, 0.14);
+          float3 darkGlass = float3(0.045, 0.055, 0.075);
+
+          float3 transmitted = darkGlass;
+          float refractedCov = 0.0;
+          float unbentCov = 0.0;
+
           if (bbaHasBackdrop > 0.5) {
             constexpr sampler s(filter::linear, address::clamp_to_edge);
-            float2 baseUv = _surface.diffuseTexcoord;
-            float dispScale = max(bbaThickness, 0.05) * 0.14;
-            float2 uvR = clamp(baseUv + refrR.xy * dispScale, float2(0.002), float2(0.998));
-            float2 uvG = clamp(baseUv + refrG.xy * dispScale, float2(0.002), float2(0.998));
-            float2 uvB = clamp(baseUv + refrB.xy * dispScale, float2(0.002), float2(0.998));
+            float4 curClip = scn_frame.projectionTransform * float4(_surface.position, 1.0);
+            float2 screenUv = clamp((curClip.xy / max(abs(curClip.w), 0.001)) * float2(0.5, -0.5) + 0.5, float2(0.002), float2(0.998));
+            unbentCov = bbaBackdrop.sample(s, screenUv).a;
+
+            float2 invRes = scn_frame.inverseResolution;
+            float blurPx = (rough * 18.0 + 0.75) * max(invRes.x, invRes.y);
+
+            // Compute start/end refracted UV for directional tangent blur
+            float3 rStart = refract(-V, N, 1.0 / max(1.001, ior - halfSpread));
+            if (dot(rStart, rStart) < 0.0001) rStart = reflect(-V, N);
+            float4 cStart = scn_frame.projectionTransform * float4(_surface.position + rStart * thick, 1.0);
+            float2 uvStart = clamp((cStart.xy / max(abs(cStart.w), 0.001)) * float2(0.5, -0.5) + 0.5, float2(0.002), float2(0.998));
+
+            float3 rEnd = refract(-V, N, 1.0 / max(1.001, ior + halfSpread));
+            if (dot(rEnd, rEnd) < 0.0001) rEnd = reflect(-V, N);
+            float4 cEnd = scn_frame.projectionTransform * float4(_surface.position + rEnd * thick, 1.0);
+            float2 uvEnd = clamp((cEnd.xy / max(abs(cEnd.w), 0.001)) * float2(0.5, -0.5) + 0.5, float2(0.002), float2(0.998));
+
+            float2 bandStep = (uvEnd - uvStart) * (1.0 / 6.0);
+            float stepLen = length(bandStep);
+            float2 dispDir = stepLen > 0.018 ? bandStep * (0.018 / stepLen) : bandStep;
+
+            float4 bands[7];
+            float iorList[7] = {
+              max(1.001, ior - halfSpread),
+              max(1.001, ior - halfSpread * 0.66),
+              max(1.001, ior - halfSpread * 0.33),
+              ior,
+              ior + halfSpread * 0.33,
+              ior + halfSpread * 0.66,
+              ior + halfSpread
+            };
+            for (int bi = 0; bi < 7; bi++) {
+              float3 refr = refract(-V, N, 1.0 / iorList[bi]);
+              if (dot(refr, refr) < 0.0001) refr = reflect(-V, N);
+              float4 clipExit = scn_frame.projectionTransform * float4(_surface.position + refr * thick, 1.0);
+              float2 uv = clamp((clipExit.xy / max(abs(clipExit.w), 0.001)) * float2(0.5, -0.5) + 0.5, float2(0.002), float2(0.998));
+              float4 t0 = bbaBackdrop.sample(s, uv);
+              float4 t1 = bbaBackdrop.sample(s, clamp(uv + dispDir * 0.38 + float2(blurPx, 0.0), float2(0.002), float2(0.998)));
+              float4 t2 = bbaBackdrop.sample(s, clamp(uv - dispDir * 0.38 + float2(-blurPx, 0.0), float2(0.002), float2(0.998)));
+              float4 t3 = bbaBackdrop.sample(s, clamp(uv + dispDir * 0.72 + float2(0.0, blurPx), float2(0.002), float2(0.998)));
+              float4 t4 = bbaBackdrop.sample(s, clamp(uv - dispDir * 0.72 + float2(0.0, -blurPx), float2(0.002), float2(0.998)));
+              float4 bg = t0 * 0.32 + (t1 + t2) * 0.20 + (t3 + t4) * 0.14;
+              bands[bi] = float4(mix(darkGlass, bg.rgb, bg.a), bg.a);
+              refractedCov = max(refractedCov, bg.a);
+            }
             transmitted = float3(
-              bbaBackdrop.sample(s, uvR).r,
-              bbaBackdrop.sample(s, uvG).g,
-              bbaBackdrop.sample(s, uvB).b
+              bands[0].r * 0.42 + bands[1].r * 0.36 + bands[2].r * 0.22,
+              bands[1].g * 0.12 + bands[2].g * 0.24 + bands[3].g * 0.32 + bands[4].g * 0.22 + bands[5].g * 0.10,
+              bands[4].b * 0.20 + bands[5].b * 0.38 + bands[6].b * 0.42
             );
-          } else {
-            float3 prism = float3(
-              0.5 + 0.5 * refrR.y,
-              0.5 + 0.5 * refrG.y,
-              0.5 + 0.5 * refrB.y
-            );
-            transmitted = mix(float3(0.08, 0.10, 0.14), prism, 0.55);
           }
-          float3 atten = pow(max(bbaAttenColor, float3(0.01)), float3(max(bbaThickness, 0.05) / max(bbaAttenDist, 0.01)));
+
+          float3 atten = pow(max(bbaAttenColor, float3(0.01)), float3(thick / max(bbaAttenDist, 0.01)));
           transmitted *= atten;
-          float rim = pow(1.0 - ndv, 2.4);
+          float rim = pow(1.0 - ndv, 2.2);
+          float3 specRefl = _output.color.rgb * (0.35 + 1.15 * fresnel) + float3(0.88, 0.93, 1.0) * rim * 0.28 * (0.4 + 0.6 * bbaClearcoat);
           float3 irid = (0.55 + 0.45 * cos((1.0 - ndv) * 6.2 + float3(0.0, 2.094, 4.188))) * rim * bbaIridescence * 0.35;
-          _output.color.rgb = mix(_output.color.rgb, transmitted * (1.0 - fresnel) + _output.color.rgb * fresnel + float3(0.88, 0.93, 1.0) * rim * 0.22 + irid, bbaTransmission);
-          _output.color.a = clamp(mix(_output.color.a, min(1.0, _output.color.a + rim * 0.25), bbaTransmission), 0.12, 1.0);
+          float3 finalRgb = transmitted * (1.0 - fresnel) + specRefl + irid;
+          _output.color.rgb = mix(_output.color.rgb, finalRgb, bbaTransmission);
+          float bodyA = clamp(mix(0.84, 0.98, clamp(fresnel * 1.8 + rim * 0.65, 0.0, 1.0)) * bbaOpacity, 0.2, 1.0);
+          float replaceUnbent = smoothstep(0.02, 0.12, unbentCov);
+          float refrBoost = clamp(refractedCov * 1.15, 0.0, 1.0);
+          _output.color.a = clamp(mix(_output.color.a, max(max(bodyA, refrBoost), replaceUnbent), bbaTransmission), 0.2, 1.0);
         }
         """
       ]
@@ -636,6 +686,14 @@ final class BBAScene3DGraph {
   private var textureSlotMaterials: [String: [SCNMaterial]] = [:]
   private var componentTextureMaterials: [String: [SCNMaterial]] = [:]
   private var lastSheetKeys: [String: String] = [:]
+  private var transmissiveMaterials: [SCNMaterial] = []
+  private var transmissiveNodes: [SCNNode] = []
+  private var transmissionRenderer: SCNRenderer?
+  private var transmissionColorTex: MTLTexture?
+  private var transmissionDepthTex: MTLTexture?
+  private var transmissionPixelSize: CGSize = .zero
+
+  var hasTransmissive: Bool { !transmissiveNodes.isEmpty }
 
   init() {
     scnScene.background.contents = BBAPlatformColor.clear
@@ -649,7 +707,11 @@ final class BBAScene3DGraph {
     textureSlotMaterials.removeAll()
     componentTextureMaterials.removeAll()
     lastSheetKeys.removeAll()
+    transmissiveMaterials.removeAll()
+    transmissiveNodes.removeAll()
     for child in scnScene.rootNode.childNodes { child.removeFromParentNode() }
+    scnScene.lightingEnvironment.contents = Self.studioEnvironmentImage(for: scene3d.environment)
+    scnScene.lightingEnvironment.intensity = scene3d.environment == .dramaticDark ? 1.35 : 1.0
 
     let camera = SCNCamera()
     camera.fieldOfView = CGFloat(scene3d.camera.fov)
@@ -697,6 +759,7 @@ final class BBAScene3DGraph {
         doubleSided: matSpec.doubleSided
       )
       scnMaterials[name] = mat
+      if matSpec.transmission > 0.001 { transmissiveMaterials.append(mat) }
       if let cSlot = matSpec.colorSlot { colorSlotMaterials[cSlot, default: []].append(mat) }
       if let tSlot = matSpec.textureSlot { textureSlotMaterials[tSlot, default: []].append(mat) }
       if let compSlot = matSpec.componentTexture { componentTextureMaterials[compSlot, default: []].append(mat) }
@@ -784,35 +847,56 @@ final class BBAScene3DGraph {
     }
 
     if let model = sceneModel {
-      for (name, spec) in model.nodeMap where spec.type == .peelingSheet {
+      for (name, spec) in model.nodeMap {
         guard let node = scnNodes[name] else { continue }
         let t = pose.nodes[name] ?? spec.base
-        let isActiveAction = (pose.peel?.active == true && pose.peel?.sheetNode == name)
-        let shouldShow = t.visible || isActiveAction
-        node.isHidden = !shouldShow
-        guard shouldShow else { continue }
-        let progress = isActiveAction ? (pose.peel?.progress ?? t.peel) : t.peel
-        let forward = isActiveAction ? (pose.peel?.forward ?? true) : t.peelForward
-        let key = "\(Int((progress * 2000).rounded())):\(forward):\(Int((t.arch * 2000).rounded())):\(Int((t.curl * 2000).rounded())):\(Int((t.cornerCurl * 2000).rounded()))"
-        if lastSheetKeys[name] != key {
-          lastSheetKeys[name] = key
-          let mesh = BBAScene3DEvaluator.evaluatePeelingSheetMesh(
-            width: spec.width,
-            height: spec.height,
-            outerRadius: spec.outerRadius,
-            cols: spec.cols,
-            rows: spec.rows,
-            maxAngle: spec.maxAngle,
-            curlBoost: spec.curlBoost,
-            progress: progress,
-            isForward: forward,
-            arch: t.arch,
-            curl: t.curl,
-            cornerCurl: t.cornerCurl
-          )
-          let frontMat = spec.materials.first.flatMap { scnMaterials[$0] } ?? SCNMaterial()
-          let backMat = (spec.materials.count > 1 ? scnMaterials[spec.materials[1]] : nil) ?? frontMat
-          node.geometry = BBAScene3DShapeFactory.peelingSheetGeometry(mesh: mesh, frontMaterial: frontMat, backMaterial: backMat)
+        if spec.type == .peelingSheet {
+          let isActiveAction = (pose.peel?.active == true && pose.peel?.sheetNode == name)
+          let shouldShow = t.visible || isActiveAction
+          node.isHidden = !shouldShow
+          guard shouldShow else { continue }
+          let progress = isActiveAction ? (pose.peel?.progress ?? t.peel) : t.peel
+          let forward = isActiveAction ? (pose.peel?.forward ?? true) : t.peelForward
+          let key = "\(Int((progress * 2000).rounded())):\(forward):\(Int((t.arch * 2000).rounded())):\(Int((t.curl * 2000).rounded())):\(Int((t.cornerCurl * 2000).rounded()))"
+          if lastSheetKeys[name] != key {
+            lastSheetKeys[name] = key
+            let mesh = BBAScene3DEvaluator.evaluatePeelingSheetMesh(
+              width: spec.width,
+              height: spec.height,
+              outerRadius: spec.outerRadius,
+              cols: spec.cols,
+              rows: spec.rows,
+              maxAngle: spec.maxAngle,
+              curlBoost: spec.curlBoost,
+              progress: progress,
+              isForward: forward,
+              arch: t.arch,
+              curl: t.curl,
+              cornerCurl: t.cornerCurl
+            )
+            let frontMat = spec.materials.first.flatMap { scnMaterials[$0] } ?? SCNMaterial()
+            let backMat = (spec.materials.count > 1 ? scnMaterials[spec.materials[1]] : nil) ?? frontMat
+            node.geometry = BBAScene3DShapeFactory.peelingSheetGeometry(mesh: mesh, frontMaterial: frontMat, backMaterial: backMat)
+          }
+        } else if t.visible && (spec.type == .waveSphere || spec.conformTo != nil || (spec.type == .extrude && t.d != nil) || ((spec.type == .mesh || spec.type == .lathe) && (!spec.morphTargetsVec3.isEmpty || !spec.morphTargetsVec2.isEmpty))) {
+          let morphKey = t.morphWeights.sorted(by: { $0.key < $1.key }).map { "\($0.key)=\(Int(($0.value * 1000).rounded()))" }.joined(separator: ",")
+          let targetKey: String
+          if let ct = spec.conformTo, let targetNode = model.nodeMap[ct] {
+            let tt = pose.nodes[ct] ?? targetNode.base
+            targetKey = "\(Int((tt.wavePhase * 1000).rounded())):\(Int((tt.waveAmplitude * 1000).rounded())):\(Int((tt.waveSecondaryPhase * 1000).rounded()))"
+          } else {
+            targetKey = ""
+          }
+          let key = "dyn:\(Int((t.wavePhase * 1000).rounded())):\(Int((t.waveAmplitude * 1000).rounded())):\(Int((t.waveSecondaryPhase * 1000).rounded())):\(Int((t.waveSecondaryAmplitude * 1000).rounded())):\(t.d ?? ""):\(morphKey):\(targetKey)"
+          if lastSheetKeys[name] != key {
+            lastSheetKeys[name] = key
+            let meshes = BBAScene3DEvaluator.evaluateNodeMeshes(model, node: spec, pose: pose)
+            if !meshes.isEmpty {
+              let matNames = (t.materials?.isEmpty == false ? t.materials! : spec.materials)
+              let mats = matNames.compactMap { scnMaterials[$0] }
+              node.geometry = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: meshes, materials: mats)
+            }
+          }
         }
       }
     }
@@ -878,6 +962,17 @@ final class BBAScene3DGraph {
       sph.segmentCount = max(8, spec.segments)
       if !mats.isEmpty { sph.materials = mats }
       node.geometry = sph
+    case .waveSphere:
+      let wave = spec.wave ?? BBAScene3DWave()
+      let mesh = BBAScene3DEvaluator.evaluateWaveSphereMesh(
+        radiusXY: spec.radiusXY,
+        radiusZ: spec.radiusZ,
+        wave: wave,
+        segments: spec.segments,
+        latSegments: spec.latSegments,
+        flatShading: spec.flatShading
+      )
+      node.geometry = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: [mesh], materials: mats)
     case .torus:
       let tor = SCNTorus(ringRadius: CGFloat(spec.radius), pipeRadius: CGFloat(spec.tubeRadius))
       tor.ringSegmentCount = max(3, spec.segments)
@@ -936,10 +1031,114 @@ final class BBAScene3DGraph {
     }
 
     scnNodes[spec.name] = node
+    if let scene3d = sceneModel,
+       spec.materials.contains(where: { (scene3d.materials[$0]?.transmission ?? 0) > 0.001 }) {
+      node.renderingOrder = 100
+      transmissiveNodes.append(node)
+    }
     for child in spec.children {
       node.addChildNode(buildNode(child))
     }
     return node
+  }
+
+  /// Renders all non-transmissive geometry into an offscreen Metal texture and binds it to transmissive glass materials.
+  func captureTransmissionTexture(device: MTLDevice?, commandQueue: MTLCommandQueue?, pixelSize: CGSize) {
+    guard hasTransmissive, let device, let commandQueue else { return }
+    let w = max(64, Int(pixelSize.width.rounded()))
+    let h = max(64, Int(pixelSize.height.rounded()))
+    if transmissionColorTex == nil || Int(transmissionPixelSize.width) != w || Int(transmissionPixelSize.height) != h {
+      let cDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+      cDesc.usage = [.renderTarget, .shaderRead]
+      cDesc.storageMode = .private
+      let dDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: w, height: h, mipmapped: false)
+      dDesc.usage = .renderTarget
+      dDesc.storageMode = .private
+      transmissionColorTex = device.makeTexture(descriptor: cDesc)
+      transmissionDepthTex = device.makeTexture(descriptor: dDesc)
+      transmissionPixelSize = CGSize(width: w, height: h)
+      if let cTex = transmissionColorTex {
+        let prop = SCNMaterialProperty(contents: cTex)
+        for mat in transmissiveMaterials {
+          mat.setValue(prop, forKey: "bbaBackdrop")
+          mat.setValue(Float(1.0), forKey: "bbaHasBackdrop")
+        }
+      }
+    }
+    guard let colorTex = transmissionColorTex, let depthTex = transmissionDepthTex else { return }
+    if transmissionRenderer == nil {
+      let r = SCNRenderer(device: device, options: nil)
+      r.scene = scnScene
+      r.autoenablesDefaultLighting = false
+      transmissionRenderer = r
+    }
+    guard let renderer = transmissionRenderer else { return }
+    renderer.pointOfView = cameraNode
+
+    let prevHidden = transmissiveNodes.map(\.isHidden)
+    SCNTransaction.begin()
+    SCNTransaction.disableActions = true
+    for n in transmissiveNodes { n.isHidden = true }
+    SCNTransaction.commit()
+
+    if let cmdBuf = commandQueue.makeCommandBuffer() {
+      let rpd = MTLRenderPassDescriptor()
+      rpd.colorAttachments[0].texture = colorTex
+      rpd.colorAttachments[0].loadAction = .clear
+      rpd.colorAttachments[0].storeAction = .store
+      rpd.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+      rpd.depthAttachment.texture = depthTex
+      rpd.depthAttachment.loadAction = .clear
+      rpd.depthAttachment.storeAction = .dontCare
+      rpd.depthAttachment.clearDepth = 1.0
+      renderer.render(
+        atTime: 0,
+        viewport: CGRect(x: 0, y: 0, width: w, height: h),
+        commandBuffer: cmdBuf,
+        passDescriptor: rpd
+      )
+      cmdBuf.commit()
+    }
+
+    SCNTransaction.begin()
+    SCNTransaction.disableActions = true
+    for (n, wasHidden) in zip(transmissiveNodes, prevHidden) { n.isHidden = wasHidden }
+    SCNTransaction.commit()
+  }
+
+  private static func studioEnvironmentImage(for env: BBAScene3DEnvironment) -> BBAPlatformImage? {
+    let w = 256, h = 128
+    guard let ctx = CGContext(
+      data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) else { return nil }
+    let bgColors: [CGColor]
+    switch env {
+    case .dramaticDark:
+      bgColors = [CGColor(red: 0.22, green: 0.27, blue: 0.40, alpha: 1), CGColor(red: 0.06, green: 0.08, blue: 0.13, alpha: 1)]
+    case .warmJewelry:
+      bgColors = [CGColor(red: 1.0, green: 0.94, blue: 0.84, alpha: 1), CGColor(red: 0.42, green: 0.33, blue: 0.22, alpha: 1)]
+    case .softPastel:
+      bgColors = [CGColor(red: 0.92, green: 0.90, blue: 0.98, alpha: 1), CGColor(red: 0.65, green: 0.60, blue: 0.68, alpha: 1)]
+    case .studio:
+      bgColors = [CGColor(red: 0.94, green: 0.95, blue: 0.98, alpha: 1), CGColor(red: 0.44, green: 0.42, blue: 0.38, alpha: 1)]
+    }
+    if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: bgColors as CFArray, locations: [0, 1]) {
+      ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: CGFloat(h)), end: CGPoint(x: 0, y: 0), options: [])
+    }
+    // Crisp studio softbox key & rim light strips for jewel-like glass edge reflections
+    ctx.setFillColor(red: 1.0, green: 0.99, blue: 0.96, alpha: 0.95)
+    ctx.fill(CGRect(x: 36, y: 82, width: 64, height: 24))
+    ctx.setFillColor(red: 0.78, green: 0.89, blue: 1.0, alpha: 0.88)
+    ctx.fill(CGRect(x: 168, y: 68, width: 52, height: 18))
+    ctx.setFillColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.72)
+    ctx.fill(CGRect(x: 92, y: 108, width: 96, height: 10))
+    guard let cg = ctx.makeImage() else { return nil }
+    #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+    return NSImage(cgImage: cg, size: NSSize(width: w, height: h))
+    #else
+    return UIImage(cgImage: cg)
+    #endif
   }
 }
 
@@ -984,15 +1183,54 @@ public final class BBAScene3DView: SCNView {
   public func configure(scene3d: BBAScene3D) {
     graph.configure(scene3d: scene3d)
     pointOfView = graph.cameraNode
+    captureTransmissionIfNeeded()
   }
 
-  public func updateParams(scene3d: BBAScene3D) { graph.updateParams(scene3d: scene3d) }
+  public func updateParams(scene3d: BBAScene3D) {
+    graph.updateParams(scene3d: scene3d)
+    captureTransmissionIfNeeded()
+  }
   public func setSlotColor(_ rgba: BBARGBA, for slot: String) { graph.setSlotColor(rgba, for: slot, force: false) }
   public func setSlotColorForce(_ rgba: BBARGBA, for slot: String) { graph.setSlotColor(rgba, for: slot, force: true) }
   public func setSlotImage(_ image: BBAPlatformImage?, for slot: String) { graph.setSlotImage(image, for: slot) }
   public func setComponentTexture(_ spec: BBAComponentTexture, for name: String) { graph.setComponentTexture(spec, for: name) }
-  public func applyPose(_ pose: BBAScene3DEvaluatedPose) { graph.applyPose(pose) }
+  public func applyPose(_ pose: BBAScene3DEvaluatedPose) {
+    graph.applyPose(pose)
+    captureTransmissionIfNeeded()
+  }
   public func resetPeelCache() { graph.resetPeelCache() }
+
+  #if canImport(UIKit)
+  public override func layoutSubviews() {
+    super.layoutSubviews()
+    captureTransmissionIfNeeded()
+  }
+  #elseif canImport(AppKit)
+  public override func layout() {
+    super.layout()
+    captureTransmissionIfNeeded()
+  }
+  #endif
+
+  private func captureTransmissionIfNeeded() {
+    guard graph.hasTransmissive else { return }
+    let scale: CGFloat
+    #if canImport(UIKit)
+    scale = window?.screen.scale ?? contentScaleFactor
+    #elseif canImport(AppKit)
+    scale = window?.backingScaleFactor ?? 2.0
+    #else
+    scale = 2.0
+    #endif
+    let pw = bounds.width * max(scale, 1.0)
+    let ph = bounds.height * max(scale, 1.0)
+    guard pw >= 16, ph >= 16 else { return }
+    graph.captureTransmissionTexture(
+      device: device,
+      commandQueue: commandQueue,
+      pixelSize: CGSize(width: pw, height: ph)
+    )
+  }
 }
 
 // MARK: - Interactive Scene3D Controller
@@ -1135,30 +1373,49 @@ public final class BBAScene3DController: ObservableObject {
     }
   }
 
-  public func runAction(_ name: String, onComplete: (() -> Void)? = nil) {
+  public func runAction(
+    _ name: String,
+    params runtimeParams: [String: Double] = [:],
+    onComplete: (() -> Void)? = nil
+  ) {
     guard let action = scene3d.actions[name] else { return }
     if let required = action.requireState, currentState != required { return }
     actionPlayer?.stop()
     actionPlayer = nil
 
     let basePose = BBAScene3DEvaluator.evaluateState(scene3d, state: currentState)
+    let startLivePose = currentPose
+    let mergedParams = timelineParams.merging(
+      BBAScene3DEvaluator.resolveActionParams(scene3d, action: action, runtimeParams: runtimeParams)
+    ) { _, new in new }
+    let blendIn = BBAComponent.resolveBlendConfig(action.blendIn, theme: document.theme)
+    let startTime = Date()
     do {
       let player = try BBAPlayer(
         document: document,
         timeline: action.timeline,
         layers: [:],
-        params: timelineParams,
+        params: mergedParams,
         scene: nil,
         resolveColor: resolveColor
       )
       player.onFrame { [weak self] frame, _ in
         guard let self else { return }
-        self.currentPose = BBAScene3DEvaluator.evaluateActionFrame(
+        var pose = BBAScene3DEvaluator.evaluateActionFrame(
           self.scene3d,
           basePose: basePose,
           action: action,
           frame: frame
         )
+        if let blendIn {
+          let elapsedMs = Date().timeIntervalSince(startTime) * 1000.0
+          let rawP = min(1.0, max(0.0, elapsedMs / blendIn.durationMs))
+          if rawP < 1.0 {
+            let w = blendIn.easing.progress(rawP, segmentSeconds: blendIn.durationMs / 1000.0)
+            pose = BBAScene3DEvaluator.blendPoses(self.scene3d, from: startLivePose, to: pose, weight: w)
+          }
+        }
+        self.currentPose = pose
         self.onPoseChanged?(self.currentPose)
       }
       for cue in document.timelines[action.timeline]?.cues ?? [] {
@@ -1171,8 +1428,14 @@ public final class BBAScene3DController: ObservableObject {
       player.onEnd { [weak self] in
         guard let self else { return }
         self.actionPlayer = nil
-        self.currentPose = basePose
-        self.onPoseChanged?(self.currentPose)
+        if action.then != "hold" {
+          if let nextState = action.then, nextState != "resumeStateTimeline", self.scene3d.states[nextState] != nil {
+            self.transition(to: nextState)
+          } else {
+            self.currentPose = basePose
+            self.onPoseChanged?(self.currentPose)
+          }
+        }
         onComplete?()
       }
       self.actionPlayer = player
@@ -1228,12 +1491,24 @@ public final class BBAScene3DController: ObservableObject {
     reapplyCurrentState()
   }
 
-  public func handleTap(normalizedX: Double) {
-    guard let rule = BBAScene3DEvaluator.matchTap(scene3d, currentState: currentState, normalizedX: normalizedX) else {
+  public func handleTap(normalizedX: Double, normalizedY: Double = 0.5, aspect: Double = 1.0) {
+    let hit = BBAScene3DEvaluator.raycast(scene3d, pose: currentPose, normalizedX: normalizedX, normalizedY: normalizedY, aspect: aspect)
+    guard let rule = BBAScene3DEvaluator.matchTap(
+      scene3d,
+      currentState: currentState,
+      normalizedX: normalizedX,
+      normalizedY: normalizedY,
+      hitChain: hit?.ancestors ?? []
+    ) else {
       return
     }
     if let to = rule.transitionTo { transition(to: to) }
-    if let action = rule.action { runAction(action) }
+    if let actionName = rule.action {
+      let params = scene3d.actions[actionName].map {
+        BBAScene3DEvaluator.resolveActionParams(scene3d, action: $0, tapParams: rule.params)
+      } ?? [:]
+      runAction(actionName, params: params)
+    }
     if let emit = rule.emit { onEvent?(emit) }
   }
 

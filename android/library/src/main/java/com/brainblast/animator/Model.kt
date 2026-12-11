@@ -22,7 +22,12 @@ data class RawTrack(val target: String, val prop: String, val keys: List<RawKey>
 data class RawCue(val at: Json, val emit: String, val value: Json?)
 
 /** A timeline as written in a file. */
-data class RawTimeline(val duration: Json, val tracks: List<RawTrack>, val cues: List<RawCue>)
+data class RawTimeline(
+    val duration: Json,
+    val tracks: List<RawTrack>,
+    val cues: List<RawCue>,
+    val params: Map<String, RawParam> = emptyMap(),
+)
 
 /** A rectangle or ellipse as written; `fill` holds one token, or several for emitter particles. */
 data class RawShape(val type: String, val width: Json, val height: Json, val cornerRadius: Json?, val fill: List<String>)
@@ -90,7 +95,7 @@ data class Document(
 }
 
 /** How a property's values are stored and interpolated. */
-enum class ValueKind { Scalar, Color, Point, Strokes }
+enum class ValueKind { Scalar, Color, Point, Strokes, Path }
 
 /** How an animated value combines with the target's resting state. */
 enum class Composition { Add, Multiply, Replace }
@@ -130,16 +135,35 @@ object Properties {
 
     /** True for `x-` properties the host interprets itself. */
     fun isCustom(prop: String): Boolean = custom.matches(prop)
+
+    private val scene3DScalarProps = setOf(
+        "translateZ", "rotateZ", "scaleZ",
+        "peel", "arch", "curl", "cornerCurl",
+        "wave.lobes", "wave.amplitude", "wave.phase",
+        "wave.secondaryLobes", "wave.secondaryAmplitude", "wave.secondaryPhase",
+    )
+    private val morphProp = Regex("^morph\\.[a-z][A-Za-z0-9]*$")
+
+    /** Additional property kinds supported on Scene3D node targets. */
+    fun scene3DTrackKind(prop: String): ValueKind? = when {
+        prop == "d" -> ValueKind.Path
+        prop in scene3DScalarProps || morphProp.matches(prop) -> ValueKind.Scalar
+        else -> null
+    }
 }
 
-/** A resolved value: a scalar, the components of a color (RGBA, 0 to 1) or point, or strokes. */
+/** A resolved value: a scalar, the components of a color (RGBA, 0 to 1) or point, strokes, or an SVG path string. */
 sealed class Value {
     data class Scalar(val value: Double) : Value()
     data class Vector(val parts: List<Double>) : Value()
     data class Strokes(val strokes: List<List<Double>>) : Value()
+    data class Path(val d: String) : Value()
 
     /** The scalar, or null for other kinds. */
     val scalar: Double? get() = (this as? Scalar)?.value
+
+    /** The SVG path string, or null for other kinds. */
+    val pathString: String? get() = (this as? Path)?.d
 }
 
 /** Turns a theme token path such as `shared.text.primary` into straight-alpha sRGB, 0 to 1. */

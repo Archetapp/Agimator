@@ -5,26 +5,39 @@ import test from "node:test";
 import {
   FlightStageController,
   analyzeScene3DPose,
+  blendScene3DPoses,
   checkDocument,
   classifyExtrudeContours,
+  evaluateConformedMesh,
   evaluateCustomMesh,
   evaluateExtrudeMesh,
   evaluateExtrudeShapes,
   evaluateLatheMesh,
+  evaluateMorphedCustomMesh,
+  evaluateMorphedLatheMesh,
   evaluatePeelingSheetMesh,
   evaluateScene3DActionFrame,
+  evaluateScene3DBindings,
   evaluateScene3DIdleFrame,
+  evaluateScene3DNodeMeshes,
   evaluateScene3DState,
   evaluateScene3DTransition,
+  evaluateSubdividedPlaneMesh,
   evaluateTorusMesh,
   evaluateTubeMesh,
+  evaluateWaveSphereMesh,
   loadDocument,
+  matchScene3DPress,
   matchScene3DTap,
   parseSvgPathContours,
   parseSvgPathToPolygon,
   prepareScene3D,
   prepareTimeline,
+  raycastScene3D,
+  resolveScene3DActionParams,
+  resolveScene3DColor,
   sampleTimeline,
+  sampleWaveSphereSurface,
   type Clock,
 } from "../src/index.js";
 
@@ -802,4 +815,375 @@ test("optical dispersive glass materials, backdrop, and compound SVG extrude wit
   assert.equal(scene.nodeMap.mark!.flipY, true);
   const analysis = analyzeScene3DPose(scene, evaluateScene3DState(scene, "rest"));
   assert.ok(analysis.nodes.mark!.triangles > 1000, "high-res beveled glass mark generates rich geometry");
+});
+
+test("scene3d Issue #18: waveSphere, morphs, conformTo, raycast, press/hover bindings, action params, props/variants, color modifiers & componentSync", async () => {
+  const smilePath = "M-0.25 0 Q0 -0.15 0.25 0 L0.22 -0.04 Q0 -0.18 -0.22 -0.04 Z";
+  const grinPath = "M-0.30 0.04 Q0 -0.26 0.30 0.04 L0.26 -0.02 Q0 -0.30 -0.26 -0.02 Z";
+
+  const rawDoc = {
+    agim: 0,
+    name: "orbi3dParity",
+    fps: 60,
+    targets: { transition: {} },
+    timelines: {
+      stateTransition: {
+        duration: 20,
+        tracks: [{ target: "transition", prop: "x-pose", keys: [[0, 0, "linear"], [20, 1]] }],
+      },
+      idleLoop: {
+        duration: 60,
+        tracks: [
+          { target: "blobBody", prop: "wave.phase", keys: [[0, 0, "linear"], [60, 6.283185307179586]] },
+          { target: "blobBody", prop: "wave.amplitude", keys: [[0, 0, "linear"], [30, 0.04], [60, 0]] },
+        ],
+      },
+      pokeReact: {
+        duration: 20,
+        params: { dir: { default: 1 } },
+        tracks: [
+          { target: "characterRoot", prop: "rotateY", keys: [[0, 0, "linear"], [10, "dir * 0.45"], [20, 0]] },
+          { target: "mouth", prop: "d", keys: [[0, smilePath, "linear"], [10, grinPath], [20, smilePath]] },
+          { target: "earMesh", prop: "morph.perk", keys: [[0, 0, "linear"], [10, 1], [20, 0]] },
+        ],
+      },
+    },
+    scene3d: {
+      camera: { fov: 35, near: 0.1, far: 50, position: [0, 0, 5], lookAt: [0, 0, 0] },
+      props: {
+        body: { type: "enum", values: ["blob", "round"], default: "blob" },
+        palette: { type: "enum", values: ["sky", "coral"], default: "sky" },
+      },
+      variants: {
+        body: {
+          blob: { nodes: { blobBody: { "wave.amplitude": 0.08, "wave.lobes": 6 } } },
+          round: { nodes: { blobBody: { "wave.amplitude": 0.0, "wave.lobes": 6 } } },
+        },
+        palette: {
+          sky: { materials: { bodyMat: { color: "#4da3ff" } } },
+          coral: { materials: { bodyMat: { color: "#ff6b6b saturation(0.1) brightness(-0.05)" } } },
+        },
+      },
+      materials: {
+        bodyMat: { color: "#4da3ff brightness(0.05)", roughness: 0.35 },
+        eyeMat: { color: "#1c2433", roughness: 0.2 },
+        blushMat: { color: "#ff7a90 alpha(0.75)", roughness: 0.5 },
+        faceDecal: {
+          color: "#ffffff",
+          texture: "component:orbiFace",
+          componentSync: { syncState: true, syncPointer: true, syncTimeline: true, resolution: 256 },
+        },
+      },
+      nodes: [
+        {
+          name: "characterRoot",
+          type: "group",
+          children: [
+            {
+              name: "blobBody",
+              type: "waveSphere",
+              radiusXY: 0.9,
+              radiusZ: 0.72,
+              segments: 36,
+              wave: { lobes: 6, amplitude: 0.08, phase: 0, secondaryLobes: 12, secondaryAmplitude: 0.015, secondaryPhase: 0.5 },
+              materials: ["bodyMat"],
+              pressedState: "squish",
+              tap: "poke",
+            },
+            {
+              name: "leftEye",
+              type: "sphere",
+              radius: 0.14,
+              position: [-0.28, 0.18, 0.85],
+              materials: ["eyeMat"],
+            },
+            {
+              name: "mouth",
+              type: "extrude",
+              position: [0, -0.22, 0],
+              d: smilePath,
+              depth: 0.04,
+              center: false,
+              conformTo: "blobBody",
+              conformOffset: 0.02,
+              materials: ["eyeMat"],
+            },
+            {
+              name: "facePatch",
+              type: "plane",
+              position: [0.32, -0.25, 0],
+              width: 0.2,
+              height: 0.16,
+              cols: 6,
+              rows: 4,
+              conformTo: "blobBody",
+              conformOffset: 0.01,
+              materials: ["faceDecal"],
+            },
+            {
+              name: "earMesh",
+              type: "mesh",
+              position: [0.6, 0.7, 0],
+              vertices: [[0, 0, 0], [0.2, 0, 0], [0.1, 0.3, 0]],
+              faces: [[0, 1, 2]],
+              morphTargets: { perk: [[0, 0, 0], [0.2, 0, 0], [0.1, 0.6, 0.1]] },
+              morphWeights: { perk: 0 },
+              materials: ["bodyMat"],
+            },
+            {
+              name: "hatLathe",
+              type: "lathe",
+              position: [0, 1.0, 0],
+              profile: [[0.0, 0.0], [0.3, 0.0], [0.05, 0.25]],
+              morphTargets: { tall: [[0.0, 0.0], [0.3, 0.0], [0.05, 0.55]] },
+              morphWeights: { tall: 0 },
+              segments: 16,
+              materials: ["bodyMat"],
+            },
+          ],
+        },
+      ],
+      initialState: "idle",
+      states: {
+        idle: {
+          timeline: "idleLoop",
+          speed: 1.0,
+          blendIn: 160,
+          blendOut: 120,
+          nodes: {
+            blobBody: { "wave.amplitude": 0.08 },
+            mouth: { d: smilePath },
+          },
+        },
+        squish: {
+          nodes: {
+            characterRoot: { scaleY: 0.85, scaleX: 1.12 },
+            mouth: { d: grinPath },
+            earMesh: { "morph.perk": 0.5 },
+          },
+          materials: { bodyMat: { color: "#6ec1ff" } },
+        },
+      },
+      transitions: [{ from: "*", to: "*", timeline: "stateTransition" }],
+      actions: {
+        poke: {
+          timeline: "pokeReact",
+          params: { dir: 1 },
+          blendIn: 80,
+          blendOut: 100,
+          then: "resumeStateTimeline",
+        },
+      },
+      bindings: [
+        {
+          target: "characterRoot",
+          prop: "rotateY",
+          expr: "(pointerX - 0.5) * 0.6",
+          additive: true,
+          spring: { response: 0.22, damping: 0.85 },
+          when: { hovered: true },
+        },
+        {
+          target: "blobBody",
+          prop: "wave.phase",
+          expr: "pointerX * 0.5",
+          additive: true,
+          when: { hovered: true },
+        },
+      ],
+      interaction: {
+        hover: { state: "idle" },
+        press: [{ node: "leftEye", state: "squish" }],
+        tap: [
+          { node: "leftEye", action: "poke", params: { dir: -1 }, emit: "eye.left" },
+          { whenState: ["idle"], minX: 0.0, maxX: 0.5, minY: 0.0, maxY: 0.5, emit: "quadrant.topLeft" },
+        ],
+      },
+    },
+  };
+
+  // 1. Validate & load document
+  const checked = checkDocument(rawDoc);
+  assert.deepEqual(checked.issues, [], `expected no issues, got: ${JSON.stringify(checked.issues)}`);
+  const doc = loadDocument(JSON.stringify(rawDoc));
+
+  // 2. Orthogonal props & variants + color modifiers + componentSync
+  const sceneSkyBlob = prepareScene3D(doc.scene3d!, {}, { defaultParams: doc.params });
+  const sceneCoralRound = prepareScene3D(doc.scene3d!, {}, { defaultParams: doc.params, props: { body: "round", palette: "coral" } });
+  approx(sceneSkyBlob.nodeMap.blobBody!.base.waveAmplitude, 0.08, "blob variant waveAmplitude");
+  approx(sceneCoralRound.nodeMap.blobBody!.base.waveAmplitude, 0.0, "round variant waveAmplitude");
+  assert.ok(sceneCoralRound.materials.bodyMat!.color[0]! > 0.85, "coral variant overrides bodyMat color");
+  assert.equal(sceneSkyBlob.materials.faceDecal!.componentSync?.syncState, true);
+  assert.equal(sceneSkyBlob.materials.faceDecal!.componentSync?.syncPointer, true);
+  assert.equal(sceneSkyBlob.materials.faceDecal!.componentSync?.resolution, 256);
+
+  // HSB/alpha color modifiers on #hex and slot:
+  const modHex = resolveScene3DColor("#ff8040 alpha(0.5) brightness(-0.1)");
+  approx(modHex.rgba[3]!, 0.5, "hex alpha modifier");
+  assert.ok(modHex.rgba[0]! < 1.0, "hex brightness modifier darkens");
+  const modSlot = resolveScene3DColor("slot:accent saturation(-0.2) alpha(0.8)", undefined, { accent: [0.8, 0.2, 0.2, 1] });
+  assert.equal(modSlot.slot, "accent");
+  approx(modSlot.rgba[3]!, 0.8, "slot alpha modifier");
+
+  // 3. WaveSphere mesh & pole smoothness
+  const frontPole = sampleWaveSphereSurface(0.9, 0.72, { lobes: 6, amplitude: 0.1, phase: 0, secondaryLobes: 0, secondaryAmplitude: 0, secondaryPhase: 0 }, 0, 0);
+  approx(frontPole.z, 0.72, "frontPole z");
+  approx(frontPole.normal[2], 1.0, "frontPole normal z");
+  const waveMesh = evaluateWaveSphereMesh(0.9, 0.72, { lobes: 6, amplitude: 0.1, phase: 0, secondaryLobes: 0, secondaryAmplitude: 0, secondaryPhase: 0 }, 24, 16);
+  assert.equal(waveMesh.positions.length, (16 + 1) * (24 + 1) * 3);
+  assert.equal(waveMesh.indices.length, 16 * 24 * 6);
+  // Equator vertex at j=8 (theta=pi/2), i=0 (phi=0): rXY = 0.9 + 0.1 * cos(0) = 1.0
+  const eqIdx = 8 * (24 + 1) + 0;
+  approx(waveMesh.positions[eqIdx * 3]!, 1.0, "equator cos(0)=1 adds amplitude");
+
+  // 4. ConformTo curved projection (extrude + subdivided plane decal onto waveSphere)
+  const idlePose = evaluateScene3DState(sceneSkyBlob, "idle");
+  const conformedDecal = evaluateConformedMesh(
+    evaluateSubdividedPlaneMesh(0.6, 0.4, 6, 4),
+    [0, 0],
+    sceneSkyBlob.nodeMap.blobBody!,
+    idlePose.nodes.blobBody!,
+    0.01,
+  );
+  // Center vertex (u=0.5, v=0.5 -> lx=0, ly=0) sits on front pole z = radiusZ + offset = 0.73
+  const centerIdx = 2 * 7 + 3;
+  approx(conformedDecal.positions[centerIdx * 3 + 2]!, 0.73, "conformed decal center z");
+  // Corner vertex curves backward on the spheroid (z < center z)
+  assert.ok(conformedDecal.positions[2]! < 0.73 - 0.02, "conformed decal corner wraps onto curved body");
+
+  // 5. MorphTargets (mesh & lathe) + extrude.d morphing
+  const morphedEar = evaluateMorphedCustomMesh(
+    sceneSkyBlob.nodeMap.earMesh!.vertices,
+    sceneSkyBlob.nodeMap.earMesh!.faces,
+    sceneSkyBlob.nodeMap.earMesh!.morphTargets,
+    { perk: 0.5 },
+  );
+  // Tip vertex (index 2) interpolates from y=0.3, z=0 to y=0.6, z=0.1 -> y=0.45, z=0.05
+  approx(morphedEar.positions[2 * 3 + 1]!, 0.45, "morphed ear tip y");
+  approx(morphedEar.positions[2 * 3 + 2]!, 0.05, "morphed ear tip z");
+  const morphedHat = evaluateMorphedLatheMesh(
+    sceneSkyBlob.nodeMap.hatLathe!.profile,
+    sceneSkyBlob.nodeMap.hatLathe!.morphTargets,
+    { tall: 1.0 },
+    16,
+  );
+  // Highest Y across morphed lathe mesh reaches y = 0.55
+  let maxHatY = -Infinity;
+  for (let i = 1; i < morphedHat.positions.length; i += 3) maxHatY = Math.max(maxHatY, morphedHat.positions[i]!);
+  approx(maxHatY, 0.55, "morphed lathe top y");
+
+  // State transition morphs mouth.d and earMesh.morph.perk
+  const transTl = prepareTimeline(doc, "stateTransition");
+  const midTrans = evaluateScene3DTransition(sceneSkyBlob, idlePose, "squish", transTl, 10);
+  assert.ok(midTrans.nodes.mouth!.d && midTrans.nodes.mouth!.d !== smilePath && midTrans.nodes.mouth!.d !== grinPath, "mouth.d smoothly morphs mid-transition");
+  approx(midTrans.nodes.earMesh!.morphWeights?.perk ?? 0, 0.25, "ear morph weight mid-transition");
+
+  // 6. 3D Node Raycast (closest-hit exclusive) + Tap/Press matching
+  // Ray straight at center hits blobBody (front pole at z=0.72)
+  const centerHit = raycastScene3D(sceneSkyBlob, idlePose, 0.5, 0.5, 1.0);
+  assert.equal(centerHit?.node, "blobBody");
+  assert.deepEqual(centerHit?.ancestors, ["blobBody", "characterRoot"]);
+  // Ray aimed at leftEye (-0.28, 0.18, 0.85) from camera (0, 0, 5), fov 35deg:
+  const tanHalf = Math.tan((35 * Math.PI) / 360);
+  const eyeNormX = 0.5 + (-0.28 / (5 - 0.99)) / (2 * tanHalf);
+  const eyeNormY = 0.5 - (0.18 / (5 - 0.99)) / (2 * tanHalf);
+  const eyeHit = raycastScene3D(sceneSkyBlob, idlePose, eyeNormX, eyeNormY, 1.0);
+  assert.equal(eyeHit?.node, "leftEye", "closest-hit exclusive picks leftEye in front of blobBody");
+  const eyeTap = matchScene3DTap(sceneSkyBlob, "idle", eyeNormX, eyeNormY, eyeHit!.ancestors);
+  assert.equal(eyeTap?.emit, "eye.left");
+  assert.equal(eyeTap?.params?.dir, -1);
+  const eyePress = matchScene3DPress(sceneSkyBlob, "idle", eyeNormX, eyeNormY, eyeHit!.ancestors);
+  assert.equal(eyePress, "squish");
+  // Center tap on blobBody falls back to node-level shorthand `tap` (and press to `pressedState`)
+  const bodyTap = matchScene3DTap(sceneSkyBlob, "idle", 0.5, 0.5, centerHit!.ancestors);
+  assert.equal(bodyTap?.action, "poke");
+  const bodyPress = matchScene3DPress(sceneSkyBlob, "idle", 0.5, 0.5, centerHit!.ancestors);
+  assert.equal(bodyPress, "squish");
+  // Background top-left miss falls back to 2D region rule (minY/maxY)
+  const quadTap = matchScene3DTap(sceneSkyBlob, "idle", 0.1, 0.1, []);
+  assert.equal(quadTap?.emit, "quadrant.topLeft");
+
+  // 7. Continuous hover/pointer reactive bindings with spring smoothing
+  const springStates = new Map<number, { value: number; velocity: number; engaging: boolean; initialized: boolean }>();
+  const hoveredStep = evaluateScene3DBindings(sceneSkyBlob, idlePose, {
+    state: "idle",
+    pointerX: 1.0,
+    pointerY: 0.5,
+    hovered: true,
+    pressed: false,
+    dt: 1 / 60,
+    springStates,
+  });
+  assert.ok(hoveredStep.pose.nodes.characterRoot!.rotateY > 0.005, "spring rotates characterRoot toward pointer");
+  approx(hoveredStep.pose.nodes.blobBody!.wavePhase, 0.5, "additive wave.phase binding tracks pointerX");
+  assert.equal(hoveredStep.settled, false);
+  let lastEval = hoveredStep;
+  for (let i = 0; i < 60; i++) {
+    lastEval = evaluateScene3DBindings(sceneSkyBlob, idlePose, {
+      state: "idle",
+      pointerX: 1.0,
+      pointerY: 0.5,
+      hovered: true,
+      pressed: false,
+      dt: 1 / 60,
+      springStates,
+    });
+  }
+  approx(lastEval.pose.nodes.characterRoot!.rotateY, 0.3, "spring converges to (1.0 - 0.5) * 0.6", 1e-2);
+
+  // 8. Parameterized actions & pose blending
+  const pokeAction = sceneSkyBlob.actions.poke!;
+  assert.equal(pokeAction.then, "resumeStateTimeline");
+  const leftParams = resolveScene3DActionParams(sceneSkyBlob, pokeAction, { dir: -1 });
+  const rightParams = resolveScene3DActionParams(sceneSkyBlob, pokeAction, { dir: 1 });
+  const pokeLeftTl = prepareTimeline(doc, pokeAction.timeline, { params: leftParams });
+  const pokeRightTl = prepareTimeline(doc, pokeAction.timeline, { params: rightParams });
+  const leftPose = evaluateScene3DActionFrame(sceneSkyBlob, idlePose, pokeAction, sampleTimeline(pokeLeftTl, 10));
+  const rightPose = evaluateScene3DActionFrame(sceneSkyBlob, idlePose, pokeAction, sampleTimeline(pokeRightTl, 10));
+  approx(leftPose.nodes.characterRoot!.rotateY, -0.45, "parameterized poke left");
+  approx(rightPose.nodes.characterRoot!.rotateY, 0.45, "parameterized poke right");
+  approx(leftPose.nodes.earMesh!.morphWeights?.perk ?? 0, 1.0, "action animates morph.perk");
+  assert.equal(leftPose.nodes.mouth!.d, grinPath, "action animates mouth.d");
+  const blended = blendScene3DPoses(sceneSkyBlob, idlePose, rightPose, 0.5);
+  approx(blended.nodes.characterRoot!.rotateY, 0.225, "blendScene3DPoses 50% crossfade");
+  assert.equal(evaluateScene3DNodeMeshes(sceneSkyBlob, sceneSkyBlob.nodeMap.blobBody!, idlePose).length, 1);
+
+  // 9. Studio commands: waveSphere, setProp, setVariant, setBindings
+  const { createRegistry, describeDocument, History, Workspace } = await import("../../studio/core/index.js");
+  const { loadWorkspace } = await import("../../studio/core/files.js");
+  const base = loadWorkspace(ROOT);
+  const workspace = new Workspace(base.names().map((n) => structuredClone(base.get(n)!)), structuredClone(base.theme));
+  const registry = createRegistry();
+  const history = new History();
+  registry.run(workspace, history, "scene3d.create", { name: "studioOrbi", preset: "blank" });
+  registry.run(workspace, history, "scene3d.setMaterial", { doc: "studioOrbi", name: "skin", color: "#55aaff" });
+  registry.run(workspace, history, "scene3d.addNode", {
+    doc: "studioOrbi",
+    name: "body",
+    type: "waveSphere",
+    radiusXY: 0.9,
+    radiusZ: 0.7,
+    wave: { lobes: 6, amplitude: 0.08, phase: 0 },
+    materials: ["skin"],
+  });
+  registry.run(workspace, history, "scene3d.setProp", {
+    doc: "studioOrbi",
+    name: "mood",
+    spec: { type: "enum", values: ["calm", "peppy"], default: "calm" },
+  });
+  registry.run(workspace, history, "scene3d.setVariant", {
+    doc: "studioOrbi",
+    prop: "mood",
+    value: "peppy",
+    override: { nodes: { body: { "wave.amplitude": 0.14 } } },
+  });
+  registry.run(workspace, history, "scene3d.setBindings", {
+    doc: "studioOrbi",
+    bindings: [{ target: "body", prop: "rotateY", expr: "(pointerX - 0.5) * 0.4", additive: true }],
+  });
+  assert.deepEqual(workspace.check(workspace.get("studioOrbi")!), [], "Studio-authored waveSphere + props + variants + bindings is valid");
+  const desc = describeDocument(workspace.get("studioOrbi")!);
+  assert.ok(desc.includes("waveSphere"));
+  assert.ok(desc.includes("mood"));
+  assert.ok(desc.includes("Bindings"));
 });

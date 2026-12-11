@@ -110,4 +110,247 @@ class Scene3DConformanceTest {
             }
         }
     }
+
+    @Test
+    fun interactiveCharacterParityFeatures() {
+        val smilePath = "M-0.25 0 Q0 -0.15 0.25 0 L0.22 -0.04 Q0 -0.18 -0.22 -0.04 Z"
+        val grinPath = "M-0.30 0.04 Q0 -0.26 0.30 0.04 L0.26 -0.02 Q0 -0.30 -0.26 -0.02 Z"
+        val json = """
+        {
+          "agim": 0,
+          "name": "orbi3dParity",
+          "fps": 60,
+          "targets": { "transition": {} },
+          "timelines": {
+            "stateTransition": {
+              "duration": 20,
+              "tracks": [{ "target": "transition", "prop": "x-pose", "keys": [[0, 0, "linear"], [20, 1]] }]
+            },
+            "idleLoop": {
+              "duration": 60,
+              "tracks": [
+                { "target": "blobBody", "prop": "wave.phase", "keys": [[0, 0, "linear"], [60, 6.283185307179586]] }
+              ]
+            },
+            "pokeReact": {
+              "duration": 20,
+              "params": { "dir": { "default": 1 } },
+              "tracks": [
+                { "target": "characterRoot", "prop": "rotateY", "keys": [[0, 0, "linear"], [10, "dir * 0.45"], [20, 0]] },
+                { "target": "mouth", "prop": "d", "keys": [[0, "$smilePath", "linear"], [10, "$grinPath"], [20, "$smilePath"]] },
+                { "target": "earMesh", "prop": "morph.perk", "keys": [[0, 0, "linear"], [10, 1], [20, 0]] }
+              ]
+            }
+          },
+          "scene3d": {
+            "camera": { "fov": 35, "near": 0.1, "far": 50, "position": [0, 0, 5], "lookAt": [0, 0, 0] },
+            "props": {
+              "body": { "type": "enum", "values": ["blob", "round"], "default": "blob" },
+              "palette": { "type": "enum", "values": ["sky", "coral"], "default": "sky" }
+            },
+            "variants": {
+              "body": {
+                "blob": { "nodes": { "blobBody": { "wave.amplitude": 0.08, "wave.lobes": 6 } } },
+                "round": { "nodes": { "blobBody": { "wave.amplitude": 0.0, "wave.lobes": 6 } } }
+              },
+              "palette": {
+                "sky": { "materials": { "bodyMat": { "color": "#4da3ff" } } },
+                "coral": { "materials": { "bodyMat": { "color": "#ff6b6b saturation(0.1) brightness(-0.05)" } } }
+              }
+            },
+            "materials": {
+              "bodyMat": { "color": "#4da3ff brightness(0.05)", "roughness": 0.35 },
+              "eyeMat": { "color": "#1c2433", "roughness": 0.2 },
+              "faceDecal": {
+                "color": "#ffffff",
+                "texture": "component:orbiFace",
+                "componentSync": { "syncState": true, "syncPointer": true, "syncTimeline": true, "resolution": 256 }
+              }
+            },
+            "nodes": [
+              {
+                "name": "characterRoot",
+                "type": "group",
+                "children": [
+                  {
+                    "name": "blobBody",
+                    "type": "waveSphere",
+                    "radiusXY": 0.9,
+                    "radiusZ": 0.72,
+                    "segments": 36,
+                    "wave": { "lobes": 6, "amplitude": 0.08, "phase": 0 },
+                    "materials": ["bodyMat"],
+                    "pressedState": "squish",
+                    "tap": "poke"
+                  },
+                  {
+                    "name": "leftEye",
+                    "type": "sphere",
+                    "radius": 0.14,
+                    "position": [-0.28, 0.18, 0.85],
+                    "materials": ["eyeMat"]
+                  },
+                  {
+                    "name": "mouth",
+                    "type": "extrude",
+                    "position": [0, -0.22, 0],
+                    "d": "$smilePath",
+                    "depth": 0.04,
+                    "conformTo": "blobBody",
+                    "conformOffset": 0.02,
+                    "materials": ["eyeMat"]
+                  },
+                  {
+                    "name": "facePatch",
+                    "type": "plane",
+                    "position": [0.32, -0.25, 0],
+                    "width": 0.2,
+                    "height": 0.16,
+                    "cols": 6,
+                    "rows": 4,
+                    "conformTo": "blobBody",
+                    "conformOffset": 0.01,
+                    "materials": ["faceDecal"]
+                  },
+                  {
+                    "name": "earMesh",
+                    "type": "mesh",
+                    "position": [0.6, 0.7, 0],
+                    "vertices": [[0, 0, 0], [0.2, 0, 0], [0.1, 0.3, 0]],
+                    "faces": [[0, 1, 2]],
+                    "morphTargets": { "perk": [[0, 0, 0], [0.2, 0, 0], [0.1, 0.6, 0.1]] },
+                    "morphWeights": { "perk": 0 },
+                    "materials": ["bodyMat"]
+                  }
+                ]
+              }
+            ],
+            "initialState": "idle",
+            "states": {
+              "idle": {
+                "timeline": "idleLoop",
+                "speed": 1.0,
+                "blendIn": 160,
+                "nodes": { "blobBody": { "wave.amplitude": 0.08 }, "mouth": { "d": "$smilePath" } }
+              },
+              "squish": {
+                "nodes": {
+                  "characterRoot": { "scaleY": 0.85, "scaleX": 1.12 },
+                  "mouth": { "d": "$grinPath" },
+                  "earMesh": { "morph.perk": 0.5 }
+                },
+                "materials": { "bodyMat": { "color": "#6ec1ff" } }
+              }
+            },
+            "transitions": [{ "from": "*", "to": "*", "timeline": "stateTransition" }],
+            "actions": {
+              "poke": {
+                "timeline": "pokeReact",
+                "params": { "dir": 1 },
+                "blendIn": 80,
+                "then": "resumeStateTimeline"
+              }
+            },
+            "bindings": [
+              {
+                "target": "characterRoot",
+                "prop": "rotateY",
+                "expr": "(pointerX - 0.5) * 0.6",
+                "additive": true,
+                "spring": { "response": 0.22, "damping": 0.85 },
+                "when": { "hovered": true }
+              },
+              {
+                "target": "blobBody",
+                "prop": "wave.phase",
+                "expr": "pointerX * 0.5",
+                "additive": true,
+                "when": { "hovered": true }
+              }
+            ],
+            "interaction": {
+              "hover": { "state": "idle" },
+              "press": [{ "node": "leftEye", "state": "squish" }],
+              "tap": [
+                { "node": "leftEye", "action": "poke", "params": { "dir": -1 }, "emit": "eye.left" },
+                { "whenState": ["idle"], "minX": 0.0, "maxX": 0.5, "minY": 0.0, "maxY": 0.5, "emit": "quadrant.topLeft" }
+              ]
+            }
+          }
+        }
+        """.trimIndent()
+
+        val doc = Document.load(json)
+        val sceneBlob = Scene3DEvaluator.prepare(doc)
+        val sceneRound = Scene3DEvaluator.prepare(doc, props = mapOf("body" to Json.Str("round"), "palette" to Json.Str("coral")))
+        approx(sceneBlob.nodeMap["blobBody"]!!.base.waveAmplitude, 0.08, "blob waveAmplitude")
+        approx(sceneRound.nodeMap["blobBody"]!!.base.waveAmplitude, 0.0, "round waveAmplitude")
+        assertTrue("coral variant overrides bodyMat", sceneRound.materials["bodyMat"]!!.color[0] > 0.85)
+        assertEquals(Json.Bool(true), sceneBlob.materials["faceDecal"]!!.componentSync?.syncState)
+        assertEquals(true, sceneBlob.materials["faceDecal"]!!.componentSync?.syncPointer)
+        assertEquals(256, sceneBlob.materials["faceDecal"]!!.componentSync?.resolution)
+
+        val frontPole = Scene3DEvaluator.sampleWaveSphereSurface(0.9, 0.72, Scene3DWave(lobes = 6.0, amplitude = 0.1), 0.0, 0.0)
+        approx(frontPole.first.z, 0.72, "frontPole z")
+        val equator = Scene3DEvaluator.sampleWaveSphereSurface(0.9, 0.72, Scene3DWave(lobes = 6.0, amplitude = 0.1), kotlin.math.PI / 2.0, 0.0)
+        approx(equator.first.x, 1.0, "equator x")
+
+        val idlePose = Scene3DEvaluator.evaluateState(sceneBlob, "idle")
+        val decal = Scene3DEvaluator.evaluateConformedMesh(
+            Scene3DEvaluator.evaluateSubdividedPlaneMesh(0.6, 0.4, 6, 4),
+            sceneBlob.nodeMap["blobBody"]!!,
+            idlePose.nodes["blobBody"]!!,
+            0.01,
+        )
+        approx(decal.positions[(2 * 7 + 3) * 3 + 2], 0.73, "decal center z")
+        assertTrue("decal corner wraps", decal.positions[2] < 0.71)
+
+        val earNode = sceneBlob.nodeMap["earMesh"]!!
+        val morphedEar = Scene3DEvaluator.evaluateMorphedCustomMesh(earNode.vertices, earNode.faces, earNode.morphTargets, mapOf("perk" to 0.5))
+        approx(morphedEar.positions[2 * 3 + 1], 0.45, "morphed ear y")
+        approx(morphedEar.positions[2 * 3 + 2], 0.05, "morphed ear z")
+
+        val transTl = Preparer.prepare(doc, "stateTransition")
+        val midTrans = Scene3DEvaluator.evaluateTransition(sceneBlob, idlePose, "squish", transTl, 10.0)
+        approx(midTrans.nodes["earMesh"]!!.morphWeights["perk"]!!, 0.25, "midTrans morph.perk")
+        assertTrue("mouth.d morphs", midTrans.nodes["mouth"]!!.d != smilePath && midTrans.nodes["mouth"]!!.d != grinPath)
+
+        val centerHit = Scene3DEvaluator.raycast(sceneBlob, idlePose, 0.5, 0.5, 1.0)
+        assertEquals("blobBody", centerHit?.node)
+        val tanHalf = kotlin.math.tan((35.0 * kotlin.math.PI) / 360.0)
+        val eyeNormX = 0.5 + (-0.28 / (5.0 - 0.99)) / (2.0 * tanHalf)
+        val eyeNormY = 0.5 - (0.18 / (5.0 - 0.99)) / (2.0 * tanHalf)
+        val eyeHit = Scene3DEvaluator.raycast(sceneBlob, idlePose, eyeNormX, eyeNormY, 1.0)
+        assertEquals("leftEye", eyeHit?.node)
+        assertEquals("eye.left", Scene3DEvaluator.matchTap(sceneBlob, "idle", eyeNormX, eyeNormY, eyeHit!!.chain)?.emit)
+        assertEquals("squish", Scene3DEvaluator.matchPress(sceneBlob, "idle", eyeNormX, eyeNormY, eyeHit.chain)?.pressedState)
+        assertEquals("poke", Scene3DEvaluator.matchTap(sceneBlob, "idle", 0.5, 0.5, centerHit!!.chain)?.action)
+        assertEquals("quadrant.topLeft", Scene3DEvaluator.matchTap(sceneBlob, "idle", 0.1, 0.1, emptyList())?.emit)
+
+        val springs = HashMap<Int, BindingSpringState>()
+        var (boundPose, _) = Scene3DEvaluator.evaluateBindings(
+            sceneBlob, idlePose, "idle", PointerLocation(1.0, 0.5),
+            hovered = true, pressed = false, dtSeconds = 1.0 / 60.0, springStates = springs,
+        )
+        assertTrue("spring rotates toward pointer", boundPose.nodes["characterRoot"]!!.rotateY > 0.005)
+        approx(boundPose.nodes["blobBody"]!!.wavePhase, 0.5, "additive wave.phase binding")
+        repeat(60) {
+            boundPose = Scene3DEvaluator.evaluateBindings(
+                sceneBlob, idlePose, "idle", PointerLocation(1.0, 0.5),
+                hovered = true, pressed = false, dtSeconds = 1.0 / 60.0, springStates = springs,
+            ).first
+        }
+        assertTrue("spring converges near 0.3", abs(boundPose.nodes["characterRoot"]!!.rotateY - 0.3) < 1e-2)
+
+        val poke = sceneBlob.actions["poke"]!!
+        val leftTl = Preparer.prepare(doc, poke.timeline, Scene3DEvaluator.resolveActionParams(sceneBlob, poke, mapOf("dir" to -1.0)))
+        val rightTl = Preparer.prepare(doc, poke.timeline, Scene3DEvaluator.resolveActionParams(sceneBlob, poke, mapOf("dir" to 1.0)))
+        val leftPose = Scene3DEvaluator.evaluateActionFrame(sceneBlob, idlePose, poke, Sampler.timeline(leftTl, 10.0))
+        val rightPose = Scene3DEvaluator.evaluateActionFrame(sceneBlob, idlePose, poke, Sampler.timeline(rightTl, 10.0))
+        approx(leftPose.nodes["characterRoot"]!!.rotateY, -0.45, "poke left")
+        approx(rightPose.nodes["characterRoot"]!!.rotateY, 0.45, "poke right")
+        assertEquals(grinPath, leftPose.nodes["mouth"]!!.d)
+        val blended = Scene3DEvaluator.blendPoses(sceneBlob, idlePose, rightPose, 0.5)
+        approx(blended.nodes["characterRoot"]!!.rotateY, 0.225, "blendPoses 50%")
+    }
 }

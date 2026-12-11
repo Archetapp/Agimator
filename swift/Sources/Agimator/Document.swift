@@ -38,6 +38,19 @@ public struct BBARawTimeline: Sendable, Equatable {
   public let duration: BBANumberOrString
   public let tracks: [BBARawTrack]
   public let cues: [BBARawCue]
+  public let params: [String: BBAParam]
+
+  public init(
+    duration: BBANumberOrString,
+    tracks: [BBARawTrack],
+    cues: [BBARawCue],
+    params: [String: BBAParam] = [:]
+  ) {
+    self.duration = duration
+    self.tracks = tracks
+    self.cues = cues
+    self.params = params
+  }
 }
 
 /// A number the host can pass at play time.
