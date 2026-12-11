@@ -312,6 +312,134 @@ public enum BBAScene3DShapeFactory {
     return geometry
   }
 
+  // MARK: GPU wave deformation (parity with Android `Scene3DGLView.VERT_SRC`)
+
+  /// Static `(theta, phi, pole)` lattice for a `waveSphere`. Pair it with
+  /// `waveSphereShaderModifier`: the GPU evaluates position and analytic normal every frame,
+  /// so animating `wave.*` never rebuilds or re-uploads vertex buffers.
+  public static func parametricWaveSphereGeometry(segments: Int, latSegments: Int, materials: [SCNMaterial]) -> SCNGeometry {
+    // Same clamps as `BBAScene3DEvaluator.evaluateWaveSphereMesh` so tessellation matches the CPU path.
+    let lon = max(8, segments)
+    let lat = max(6, latSegments)
+    let stride = lon + 1
+    var positions = [SCNVector3]()
+    var normals = [SCNVector3]()
+    var uvs = [CGPoint]()
+    positions.reserveCapacity((lat + 1) * stride)
+    normals.reserveCapacity((lat + 1) * stride)
+    uvs.reserveCapacity((lat + 1) * stride)
+    for j in 0...lat {
+      let v = Double(j) / Double(lat)
+      let pole: Double = j == 0 ? 1 : (j == lat ? -1 : 0)
+      for i in 0...lon {
+        let u = Double(i) / Double(lon)
+        positions.append(SCNVector3(v * .pi, u * .pi * 2.0, pole))
+        normals.append(SCNVector3(0, 0, 1))
+        uvs.append(CGPoint(x: u, y: v))
+      }
+    }
+    var indices = [Int32]()
+    indices.reserveCapacity(lat * lon * 6)
+    for j in 0..<lat {
+      for i in 0..<lon {
+        let a = Int32(j * stride + i)
+        let b = a + 1
+        let c = a + Int32(stride)
+        let d = c + 1
+        indices.append(contentsOf: [a, c, b, b, c, d])
+      }
+    }
+    let geometry = SCNGeometry(
+      sources: [SCNGeometrySource(vertices: positions), SCNGeometrySource(normals: normals), SCNGeometrySource(textureCoordinates: uvs)],
+      elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)]
+    )
+    if let first = materials.first { geometry.materials = [first] }
+    geometry.shaderModifiers = [.geometry: waveSphereShaderModifier]
+    return geometry
+  }
+
+  /// `.geometry` modifier turning the `(theta, phi, pole)` lattice into the deformed wave sphere.
+  /// Uniforms: `bbaWave0 = (radiusXY, radiusZ, lobes, amplitude)`,
+  /// `bbaWave1 = (phase, secondaryLobes, secondaryAmplitude, secondaryPhase)`.
+  public static let waveSphereShaderModifier = """
+  #pragma arguments
+  float4 bbaWave0;
+  float4 bbaWave1;
+  #pragma body
+  float theta = _geometry.position.x;
+  float phi = _geometry.position.y;
+  float pole = _geometry.position.z;
+  float rxyBase = max(0.001, bbaWave0.x);
+  float rzBase = max(0.001, bbaWave0.y);
+  float k1 = bbaWave0.z; float a1 = bbaWave0.w; float p1 = bbaWave1.x;
+  float k2 = bbaWave1.y; float a2 = bbaWave1.z; float p2 = bbaWave1.w;
+  float st = sin(theta); float ct = cos(theta);
+  float cp = cos(phi); float sp = sin(phi);
+  float arg1 = k1 * phi + p1;
+  float arg2 = k2 * phi + p2;
+  float w = a1 * cos(arg1) + a2 * cos(arg2);
+  float dw = -a1 * k1 * sin(arg1) - a2 * k2 * sin(arg2);
+  float r = max(0.001, rxyBase + w * st) * st;
+  float3 ln;
+  if (pole > 0.5) {
+    ln = float3(0.0, 0.0, 1.0);
+  } else if (pole < -0.5) {
+    ln = float3(0.0, 0.0, -1.0);
+  } else {
+    float tz = -rzBase * st;
+    float drDTheta = (rxyBase + 2.0 * w * st) * ct;
+    float drDPhi = dw * st * st;
+    float tx = drDTheta * cp; float ty = drDTheta * sp;
+    float bx = drDPhi * cp - r * sp; float by = drDPhi * sp + r * cp;
+    float3 nn = float3(-tz * by, tz * bx, tx * by - ty * bx);
+    float nl = length(nn);
+    ln = nl > 1e-6 ? nn / nl : float3(0.0, 0.0, ct >= 0.0 ? 1.0 : -1.0);
+  }
+  _geometry.position = float4(r * cp, r * sp, rzBase * ct, 1.0);
+  _geometry.normal = ln;
+  """
+
+  /// `.geometry` modifier projecting an unconformed local mesh onto a host `waveSphere` surface
+  /// (`BBAScene3DEvaluator.evaluateConformedMesh`, on the GPU). `bbaWave0/1` carry the host's wave;
+  /// `bbaConform = (offsetX, offsetY, conformOffset, 1/hostScaleX)`, `bbaConform2 = (1/hostScaleY, hostScaleZ, 0, 0)`.
+  public static let waveConformShaderModifier = """
+  #pragma arguments
+  float4 bbaWave0;
+  float4 bbaWave1;
+  float4 bbaConform;
+  float4 bbaConform2;
+  #pragma body
+  float3 ap = _geometry.position.xyz;
+  float3 an = _geometry.normal;
+  float rxyBase = max(0.001, bbaWave0.x);
+  float rzBase = max(0.001, bbaWave0.y);
+  float k1 = bbaWave0.z; float a1 = bbaWave0.w; float p1 = bbaWave1.x;
+  float k2 = bbaWave1.y; float a2 = bbaWave1.z; float p2 = bbaWave1.w;
+  float sx = (ap.x + bbaConform.x) * bbaConform.w;
+  float sy = (ap.y + bbaConform.y) * bbaConform2.x;
+  float rho = length(float2(sx, sy));
+  float phi = rho > 1e-6 ? atan2(sy, sx) : 0.0;
+  float waveOff = a1 * cos(k1 * phi + p1) + a2 * cos(k2 * phi + p2);
+  float s;
+  if (abs(waveOff) < 1e-5) {
+    s = min(0.999, rho / rxyBase);
+  } else {
+    float disc = rxyBase * rxyBase + 4.0 * waveOff * rho;
+    float rawS = disc >= 0.0 ? (-rxyBase + sqrt(disc)) / (2.0 * waveOff) : rho / max(0.001, rxyBase + waveOff);
+    s = clamp(rawS, 0.0, 0.999);
+  }
+  float ct = sqrt(max(0.0, 1.0 - s * s));
+  float surfZ = rzBase * ct * bbaConform2.y;
+  float rEq = max(0.001, rxyBase + waveOff * s);
+  float invREq2 = 1.0 / (rEq * rEq);
+  float3 surfN = normalize(float3(sx * invREq2, sy * invREq2, ct / rzBase));
+  float lift = ap.z + bbaConform.z;
+  _geometry.position = float4(ap.x + surfN.x * lift, ap.y + surfN.y * lift, surfZ + surfN.z * lift, 1.0);
+  if (abs(an.z) > 0.85) {
+    _geometry.normal = surfN * (an.z >= 0.0 ? 1.0 : -1.0);
+  }
+  """
+
   public static func peelingSheetGeometry(
     mesh: BBAPeelingSheetMeshData,
     frontMaterial: SCNMaterial,
@@ -729,6 +857,17 @@ final class BBAScene3DGraph {
 
   var hasTransmissive: Bool { !transmissiveNodes.isEmpty }
 
+  /// When false, `waveSphere` and wave-conformed nodes fall back to per-frame CPU mesh rebuilds.
+  /// Tests flip it to check that the GPU shader modifiers match the CPU evaluator.
+  nonisolated(unsafe) static var gpuDeformEnabled = true
+  /// `waveSphere` nodes drawn from a static lattice and deformed by `waveSphereShaderModifier`.
+  private var gpuWaveNodes: Set<String> = []
+  /// Nodes conformed to a `waveSphere`, projected onto it by `waveConformShaderModifier`.
+  private var gpuConformNodes: Set<String> = []
+  /// Unconformed local bounds of each GPU-conformed geometry, used to widen its culling box.
+  private var conformLocalBounds: [String: (min: SCNVector3, max: SCNVector3)] = [:]
+  private var lastDeformBounds: [String: [Double]] = [:]
+
   init() {
     scnScene.background.contents = BBAPlatformColor.clear
   }
@@ -743,6 +882,10 @@ final class BBAScene3DGraph {
     lastSheetKeys.removeAll()
     transmissiveMaterials.removeAll()
     transmissiveNodes.removeAll()
+    gpuWaveNodes.removeAll()
+    gpuConformNodes.removeAll()
+    conformLocalBounds.removeAll()
+    lastDeformBounds.removeAll()
     for child in scnScene.rootNode.childNodes { child.removeFromParentNode() }
     scnScene.lightingEnvironment.contents = Self.studioEnvironmentImage(for: scene3d.environment)
     scnScene.lightingEnvironment.intensity = scene3d.environment == .dramaticDark ? 1.35 : 1.0
@@ -927,6 +1070,33 @@ final class BBAScene3DGraph {
             let backMat = (spec.materials.count > 1 ? scnMaterials[spec.materials[1]] : nil) ?? frontMat
             node.geometry = BBAScene3DShapeFactory.peelingSheetGeometry(mesh: mesh, frontMaterial: frontMat, backMaterial: backMat)
           }
+        } else if t.visible && gpuWaveNodes.contains(name) {
+          // Deformed on the GPU: only four floats of uniforms change per frame.
+          if let geometry = node.geometry {
+            if let override = t.materials?.first.flatMap({ scnMaterials[$0] }), geometry.firstMaterial !== override {
+              geometry.materials = [override]
+            }
+            updateWaveSphereDeform(geometry, name: name, spec: spec, t: t)
+          }
+        } else if t.visible && gpuConformNodes.contains(name), let hostName = spec.conformTo, let host = model.nodeMap[hostName] {
+          // Projected onto the host wave on the GPU: re-extrude only when the SVG `d` or morph weights change.
+          let morphKey = t.morphWeights.sorted(by: { $0.key < $1.key }).map { "\($0.key)=\(Int(($0.value * 1000).rounded()))" }.joined(separator: ",")
+          let key = "gpuConform:\(t.d ?? ""):\(morphKey)"
+          if lastSheetKeys[name] != key {
+            lastSheetKeys[name] = key
+            let meshes = BBAScene3DEvaluator.evaluateNodeMeshes(model, node: spec, pose: pose, conform: false)
+            if !meshes.isEmpty {
+              let matNames = (t.materials?.isEmpty == false ? t.materials! : spec.materials)
+              let geometry = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: meshes, materials: matNames.compactMap { scnMaterials[$0] })
+              conformLocalBounds[name] = geometry.boundingBox
+              lastDeformBounds[name] = nil
+              geometry.shaderModifiers = [.geometry: BBAScene3DShapeFactory.waveConformShaderModifier]
+              node.geometry = geometry
+            }
+          }
+          if let geometry = node.geometry {
+            updateWaveConformDeform(geometry, name: name, spec: spec, t: t, host: host, hostT: pose.nodes[hostName] ?? host.base)
+          }
         } else if t.visible && (spec.type == .waveSphere || spec.conformTo != nil || (spec.type == .extrude && t.d != nil) || ((spec.type == .mesh || spec.type == .lathe) && (!spec.morphTargetsVec3.isEmpty || !spec.morphTargetsVec2.isEmpty))) {
           let morphKey = t.morphWeights.sorted(by: { $0.key < $1.key }).map { "\($0.key)=\(Int(($0.value * 1000).rounded()))" }.joined(separator: ",")
           let targetKey: String
@@ -962,6 +1132,66 @@ final class BBAScene3DGraph {
 
   func resetPeelCache() {
     lastSheetKeys.removeAll()
+  }
+
+  private func isGpuConformed(_ spec: BBAScene3DNode) -> Bool {
+    guard Self.gpuDeformEnabled, let hostName = spec.conformTo, hostName != spec.name else { return false }
+    return sceneModel?.nodeMap[hostName]?.type == .waveSphere
+  }
+
+  private static func waveVectors(radiusXY: Double, radiusZ: Double, t: BBAScene3DNodeTransform) -> (NSValue, NSValue) {
+    (
+      NSValue(scnVector4: SCNVector4(radiusXY, radiusZ, t.waveLobes, t.waveAmplitude)),
+      NSValue(scnVector4: SCNVector4(t.wavePhase, t.waveSecondaryLobes, t.waveSecondaryAmplitude, t.waveSecondaryPhase))
+    )
+  }
+
+  /// Overrides SceneKit's culling box (the lattice's raw `(theta, phi, pole)` bounds are meaningless),
+  /// touching the geometry only when the box actually changes.
+  private func setDeformBounds(_ geometry: SCNGeometry, name: String, min lo: SCNVector3, max hi: SCNVector3) {
+    let packed = [Double(lo.x), Double(lo.y), Double(lo.z), Double(hi.x), Double(hi.y), Double(hi.z)]
+    guard lastDeformBounds[name] != packed else { return }
+    lastDeformBounds[name] = packed
+    geometry.boundingBox = (lo, hi)
+  }
+
+  private func updateWaveSphereDeform(_ geometry: SCNGeometry, name: String, spec: BBAScene3DNode, t: BBAScene3DNodeTransform) {
+    let (w0, w1) = Self.waveVectors(radiusXY: spec.radiusXY, radiusZ: spec.radiusZ, t: t)
+    geometry.setValue(w0, forKey: "bbaWave0")
+    geometry.setValue(w1, forKey: "bbaWave1")
+    let r = max(0.001, spec.radiusXY) + abs(t.waveAmplitude) + abs(t.waveSecondaryAmplitude)
+    let rz = max(0.001, spec.radiusZ)
+    setDeformBounds(geometry, name: name, min: SCNVector3(-r, -r, -rz), max: SCNVector3(r, r, rz))
+  }
+
+  private func updateWaveConformDeform(
+    _ geometry: SCNGeometry,
+    name: String,
+    spec: BBAScene3DNode,
+    t: BBAScene3DNodeTransform,
+    host: BBAScene3DNode,
+    hostT: BBAScene3DNodeTransform
+  ) {
+    let (w0, w1) = Self.waveVectors(radiusXY: host.radiusXY, radiusZ: host.radiusZ, t: hostT)
+    // Same zero-scale guard as `BBAScene3DEvaluator.evaluateConformedMesh`.
+    let sx = hostT.scaleX != 0 ? hostT.scaleX : 1
+    let sy = hostT.scaleY != 0 ? hostT.scaleY : 1
+    geometry.setValue(w0, forKey: "bbaWave0")
+    geometry.setValue(w1, forKey: "bbaWave1")
+    geometry.setValue(
+      NSValue(scnVector4: SCNVector4(t.translateX - hostT.translateX, t.translateY - hostT.translateY, spec.conformOffset, 1.0 / sx)),
+      forKey: "bbaConform"
+    )
+    geometry.setValue(NSValue(scnVector4: SCNVector4(1.0 / sy, hostT.scaleZ, 0, 0)), forKey: "bbaConform2")
+    guard let local = conformLocalBounds[name] else { return }
+    let lift = max(abs(Double(local.min.z) + spec.conformOffset), abs(Double(local.max.z) + spec.conformOffset))
+    let zTop = max(0.001, host.radiusZ) * abs(hostT.scaleZ) + lift
+    setDeformBounds(
+      geometry,
+      name: name,
+      min: SCNVector3(Double(local.min.x) - lift, Double(local.min.y) - lift, -zTop),
+      max: SCNVector3(Double(local.max.x) + lift, Double(local.max.y) + lift, zTop)
+    )
   }
 
   private func buildNode(_ spec: BBAScene3DNode) -> SCNNode {
@@ -1011,6 +1241,11 @@ final class BBAScene3DGraph {
       sph.segmentCount = max(8, spec.segments)
       if !mats.isEmpty { sph.materials = mats }
       node.geometry = sph
+    case .waveSphere where Self.gpuDeformEnabled && !spec.flatShading && spec.conformTo == nil:
+      let geometry = BBAScene3DShapeFactory.parametricWaveSphereGeometry(segments: spec.segments, latSegments: spec.latSegments, materials: mats)
+      updateWaveSphereDeform(geometry, name: spec.name, spec: spec, t: spec.base)
+      node.geometry = geometry
+      gpuWaveNodes.insert(spec.name)
     case .waveSphere:
       let wave = spec.wave ?? BBAScene3DWave()
       let mesh = BBAScene3DEvaluator.evaluateWaveSphereMesh(
@@ -1080,6 +1315,8 @@ final class BBAScene3DGraph {
     }
 
     scnNodes[spec.name] = node
+    // The first `applyPose` swaps in the unconformed mesh with `waveConformShaderModifier` attached.
+    if isGpuConformed(spec) { gpuConformNodes.insert(spec.name) }
     if let scene3d = sceneModel,
        spec.materials.contains(where: { (scene3d.materials[$0]?.transmission ?? 0) > 0.001 }) {
       node.renderingOrder = 100
@@ -1227,6 +1464,10 @@ public final class BBAScene3DView: SCNView {
     autoenablesDefaultLighting = false
     rendersContinuously = false
     isPlaying = false
+    #if canImport(UIKit)
+    // Match the 120 Hz pose clock on ProMotion displays; SceneKit clamps to what the screen supports.
+    preferredFramesPerSecond = 120
+    #endif
   }
 
   public func configure(scene3d: BBAScene3D) {
@@ -1319,7 +1560,9 @@ public final class BBAScene3DController: ObservableObject {
   private var transitionPlayer: BBAPlayer?
   private var transitionBlendingLoops: Bool = false
   private var actionPlayer: BBAPlayer?
-  private var idleTimer: Timer?
+  /// Ticks the idle loop in step with the display (a 60 Hz `Timer` beats against SceneKit's
+  /// own display link and drops roughly every other frame).
+  private var idleClock: BBADisplayLinkClock?
   private var isPaused: Bool = false
   private var idleTimeline: BBATimeline?
   private var idleTimelineName: String?
@@ -1697,17 +1940,17 @@ public final class BBAScene3DController: ObservableObject {
     transitionPlayer = nil
     actionPlayer?.stop()
     actionPlayer = nil
-    idleTimer?.invalidate()
-    idleTimer = nil
+    idleClock?.stop()
+    idleClock = nil
   }
 
-  /// Pauses or resumes the background idle timer when the hosting view leaves or enters a window.
+  /// Pauses or resumes the background idle loop when the hosting view leaves or enters a window.
   public func setPaused(_ paused: Bool) {
     guard isPaused != paused else { return }
     isPaused = paused
     if paused {
-      idleTimer?.invalidate()
-      idleTimer = nil
+      idleClock?.stop()
+      idleClock = nil
     } else {
       syncIdleLoop()
       tickIdleLoop()
@@ -1763,22 +2006,14 @@ public final class BBAScene3DController: ObservableObject {
   private func syncIdleLoop() {
     prepareActiveLoopTimeline()
     guard !isPaused, idleTimeline != nil else {
-      idleTimer?.invalidate()
-      idleTimer = nil
+      idleClock?.stop()
+      idleClock = nil
       return
     }
-    if idleTimer == nil {
-      let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] t in
-        guard let self else {
-          t.invalidate()
-          return
-        }
-        MainActor.assumeIsolated {
-          self.tickIdleLoop()
-        }
-      }
-      RunLoop.main.add(timer, forMode: .common)
-      idleTimer = timer
+    if idleClock == nil {
+      let clock = BBADisplayLinkClock()
+      clock.start { [weak self] in self?.tickIdleLoop() }
+      idleClock = clock
     }
   }
 

@@ -4115,7 +4115,12 @@ public enum BBAScene3DEvaluator {
     return IndexedMesh(positions: pos, normals: norm, uvs: mesh.uvs, indices: mesh.indices, materialSlot: mesh.materialSlot)
   }
 
-  public static func evaluateNodeMeshes(_ scene: BBAScene3D, node: BBAScene3DNode, pose: BBAScene3DEvaluatedPose) -> [IndexedMesh] {
+  public static func evaluateNodeMeshes(
+    _ scene: BBAScene3D,
+    node: BBAScene3DNode,
+    pose: BBAScene3DEvaluatedPose,
+    conform: Bool = true
+  ) -> [IndexedMesh] {
     let t = pose.nodes[node.name] ?? node.base
     var meshes: [IndexedMesh] = []
     switch node.type {
@@ -4163,7 +4168,7 @@ public enum BBAScene3DEvaluator {
       break
     }
 
-    if let targetName = node.conformTo, let targetNode = scene.nodeMap[targetName], targetNode.name != node.name, !meshes.isEmpty {
+    if conform, let targetName = node.conformTo, let targetNode = scene.nodeMap[targetName], targetNode.name != node.name, !meshes.isEmpty {
       let targetT = pose.nodes[targetName] ?? targetNode.base
       let offXY: BBAVec2 = (t.translateX - targetT.translateX, t.translateY - targetT.translateY)
       meshes = meshes.map { evaluateConformedMesh($0, offsetXY: offXY, targetNode: targetNode, targetTransform: targetT, conformOffset: node.conformOffset) }

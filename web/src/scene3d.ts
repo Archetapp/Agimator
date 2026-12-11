@@ -4417,11 +4417,16 @@ export function evaluateConformedMesh(
   return { positions, normals, uvs: [...mesh.uvs], indices: [...mesh.indices], materialSlot: mesh.materialSlot };
 }
 
-/** Evaluates a node's dynamic/static local indexed meshes for a given pose (supports waveSphere, extrude.d morph, mesh/lathe morphTargets, conformTo). */
+/**
+ * Evaluates a node's dynamic/static local indexed meshes for a given pose (supports waveSphere, extrude.d morph,
+ * mesh/lathe morphTargets, conformTo). Pass `conform = false` to get the unconformed local mesh, e.g. for a
+ * renderer that projects onto the `conformTo` host on the GPU.
+ */
 export function evaluateScene3DNodeMeshes(
   scene: Scene3D,
   node: Scene3DNode,
   pose: Scene3DEvaluatedPose,
+  conform = true,
 ): Scene3DIndexedMesh[] {
   const t = pose.nodes[node.name] ?? node.base;
   let meshes: Scene3DIndexedMesh[] = [];
@@ -4535,7 +4540,7 @@ export function evaluateScene3DNodeMeshes(
     ];
   }
 
-  if (node.conformTo && meshes.length > 0) {
+  if (conform && node.conformTo && meshes.length > 0) {
     const targetNode = scene.nodeMap[node.conformTo];
     if (targetNode && targetNode.name !== node.name) {
       const targetTransform = pose.nodes[targetNode.name] ?? targetNode.base;

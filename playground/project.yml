@@ -20,6 +20,8 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: Animator
+        # Let CADisplayLink / SceneKit run above 60 Hz on ProMotion iPhones.
+        CADisableMinimumFrameDurationOnPhone: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

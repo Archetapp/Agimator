@@ -190,6 +190,47 @@ function indexedToSubMesh(mesh: Scene3DIndexedMesh): SubMesh {
   };
 }
 
+/**
+ * Static `(theta, phi, pole)` lattice for a `waveSphere` (uDeformMode 1 in VERT_SRC deforms it), tessellated
+ * exactly like `evaluateWaveSphereMesh` once `latSegments` is resolved.
+ */
+function buildWaveSphereLattice(segments: number, latSegments: number): SubMesh {
+  const lon = Math.max(8, Math.round(segments));
+  const lat = Math.max(6, Math.round(latSegments));
+  const stride = lon + 1;
+  const vCount = (lat + 1) * stride;
+  const positions = new Float32Array(vCount * 3);
+  const normals = new Float32Array(vCount * 3);
+  const uvs = new Float32Array(vCount * 2);
+  for (let j = 0; j <= lat; j++) {
+    const v = j / lat;
+    const pole = j === 0 ? 1 : j === lat ? -1 : 0;
+    for (let i = 0; i <= lon; i++) {
+      const u = i / lon;
+      const idx = j * stride + i;
+      positions[idx * 3] = v * Math.PI;
+      positions[idx * 3 + 1] = u * Math.PI * 2;
+      positions[idx * 3 + 2] = pole;
+      normals[idx * 3 + 2] = 1;
+      uvs[idx * 2] = u;
+      uvs[idx * 2 + 1] = v;
+    }
+  }
+  const indices = vCount > 65535 ? new Uint32Array(lat * lon * 6) : new Uint16Array(lat * lon * 6);
+  let k = 0;
+  for (let j = 0; j < lat; j++) {
+    for (let i = 0; i < lon; i++) {
+      const a = j * stride + i;
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      indices[k++] = a; indices[k++] = c; indices[k++] = b;
+      indices[k++] = b; indices[k++] = c; indices[k++] = d;
+    }
+  }
+  return { positions, normals, uvs, indices, materialSlot: 0 };
+}
+
 function buildBoxSubMeshes(w: number, h: number, d: number, chamferRadius = 0): SubMesh[] {
   const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
   const r = Math.max(0, Math.min(chamferRadius, hw * 0.98, hh * 0.98, hd * 0.98));
@@ -807,6 +848,11 @@ function buildProceduralCanvas(name: string): HTMLCanvasElement | null {
 
 // MARK: - WebGL Shader Sources
 
+// uDeformMode: 0 = static mesh; 1 = waveSphere lattice (aPos = theta, phi, pole), deformed here so animating
+// wave.* never rebuilds vertex buffers; 2 = mesh conformed onto a waveSphere host (evaluateConformedMesh on the GPU).
+// uWave0 = (radiusXY, radiusZ, lobes, amplitude), uWave1 = (phase, secondaryLobes, secondaryAmplitude, secondaryPhase),
+// uConform = (offsetX, offsetY, conformOffset, 1/hostScaleX), uConform2 = (1/hostScaleY, hostScaleZ, 0, 0).
+// Same math as Android Scene3DGLView.VERT_SRC and the iOS SceneKit shader modifiers.
 const VERT_SRC = `
 attribute vec3 aPos;
 attribute vec3 aNorm;
@@ -814,13 +860,74 @@ attribute vec2 aUv;
 uniform mat4 uModel;
 uniform mat3 uNormalMat;
 uniform mat4 uViewProj;
+uniform float uDeformMode;
+uniform vec4 uWave0;
+uniform vec4 uWave1;
+uniform vec4 uConform;
+uniform vec4 uConform2;
 varying vec3 vNorm;
 varying vec3 vWorld;
 varying vec2 vUv;
 void main() {
-  vec4 world = uModel * vec4(aPos, 1.0);
+  vec3 lp = aPos;
+  vec3 ln = aNorm;
+  if (uDeformMode > 0.5) {
+    float rxyBase = max(0.001, uWave0.x);
+    float rzBase = max(0.001, uWave0.y);
+    float k1 = uWave0.z; float a1 = uWave0.w; float p1 = uWave1.x;
+    float k2 = uWave1.y; float a2 = uWave1.z; float p2 = uWave1.w;
+    if (uDeformMode < 1.5) {
+      float theta = aPos.x;
+      float phi = aPos.y;
+      float st = sin(theta); float ct = cos(theta);
+      float cp = cos(phi); float sp = sin(phi);
+      float arg1 = k1 * phi + p1;
+      float arg2 = k2 * phi + p2;
+      float w = a1 * cos(arg1) + a2 * cos(arg2);
+      float dw = -a1 * k1 * sin(arg1) - a2 * k2 * sin(arg2);
+      float r = max(0.001, rxyBase + w * st) * st;
+      lp = vec3(r * cp, r * sp, rzBase * ct);
+      if (aPos.z > 0.5) {
+        ln = vec3(0.0, 0.0, 1.0);
+      } else if (aPos.z < -0.5) {
+        ln = vec3(0.0, 0.0, -1.0);
+      } else {
+        float tz = -rzBase * st;
+        float drDTheta = (rxyBase + 2.0 * w * st) * ct;
+        float drDPhi = dw * st * st;
+        float tx = drDTheta * cp; float ty = drDTheta * sp;
+        float bx = drDPhi * cp - r * sp; float by = drDPhi * sp + r * cp;
+        vec3 nn = vec3(-tz * by, tz * bx, tx * by - ty * bx);
+        float nl = length(nn);
+        ln = nl > 1e-6 ? nn / nl : vec3(0.0, 0.0, ct >= 0.0 ? 1.0 : -1.0);
+      }
+    } else {
+      float sx = (aPos.x + uConform.x) * uConform.w;
+      float sy = (aPos.y + uConform.y) * uConform2.x;
+      float rho = length(vec2(sx, sy));
+      float phi = rho > 1e-6 ? atan(sy, sx) : 0.0;
+      float waveOff = a1 * cos(k1 * phi + p1) + a2 * cos(k2 * phi + p2);
+      float s;
+      if (abs(waveOff) < 1e-5) {
+        s = min(0.999, rho / rxyBase);
+      } else {
+        float disc = rxyBase * rxyBase + 4.0 * waveOff * rho;
+        float rawS = disc >= 0.0 ? (-rxyBase + sqrt(disc)) / (2.0 * waveOff) : rho / max(0.001, rxyBase + waveOff);
+        s = clamp(rawS, 0.0, 0.999);
+      }
+      float ct = sqrt(max(0.0, 1.0 - s * s));
+      float surfZ = rzBase * ct * uConform2.y;
+      float rEq = max(0.001, rxyBase + waveOff * s);
+      float invREq2 = 1.0 / (rEq * rEq);
+      vec3 surfN = normalize(vec3(sx * invREq2, sy * invREq2, ct / rzBase));
+      float lift = aPos.z + uConform.z;
+      lp = vec3(aPos.x + surfN.x * lift, aPos.y + surfN.y * lift, surfZ + surfN.z * lift);
+      ln = abs(aNorm.z) > 0.85 ? surfN * (aNorm.z >= 0.0 ? 1.0 : -1.0) : normalize(aNorm + surfN * 0.25);
+    }
+  }
+  vec4 world = uModel * vec4(lp, 1.0);
   vWorld = world.xyz;
-  vNorm = normalize(uNormalMat * aNorm);
+  vNorm = normalize(uNormalMat * ln);
   vUv = aUv;
   gl_Position = uViewProj * world;
 }
@@ -1155,6 +1262,8 @@ interface GLSubMesh {
   uvBuf: WebGLBuffer;
   idxBuf: WebGLBuffer;
   indexType: number;
+  /** CPU copy of the triangle indices; the wireframe edge buffer is built from it on first wireframe draw. */
+  triIndices: ArrayLike<number>;
   wireBuf?: WebGLBuffer;
   wireCount?: number;
   wireIndexType?: number;
@@ -1205,6 +1314,11 @@ export class Scene3DWebRenderer {
   private sparkleMesh: GLSubMesh | null = null;
   private lastSheetKeys = new Map<string, string>();
   private lastDynamicKeys = new Map<string, string>();
+  /** waveSphere nodes drawn from a static (theta, phi, pole) lattice and deformed in VERT_SRC (uDeformMode 1). */
+  private gpuWaveNodes = new Set<string>();
+  /** Nodes conformed onto a waveSphere host, projected in VERT_SRC (uDeformMode 2). */
+  private gpuConformNodes = new Set<string>();
+  private uniformLocs = new Map<string, WebGLUniformLocation | null>();
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -1312,10 +1426,10 @@ export class Scene3DWebRenderer {
           : this.scene.environment === "softPastel"
             ? 3
             : 0;
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.program, "uViewProj"), false, viewProj);
-    gl.uniform3fv(gl.getUniformLocation(this.program, "uCamPos"), camPos);
-    gl.uniform1f(gl.getUniformLocation(this.program, "uDebugMode"), debugMode === "normals" ? 1 : 0);
-    gl.uniform1f(gl.getUniformLocation(this.program, "uEnvMode"), envIdx);
+    gl.uniformMatrix4fv(this.loc("uViewProj"), false, viewProj);
+    gl.uniform3fv(this.loc("uCamPos"), camPos);
+    gl.uniform1f(this.loc("uDebugMode"), debugMode === "normals" ? 1 : 0);
+    gl.uniform1f(this.loc("uEnvMode"), envIdx);
     this.uploadLights();
 
     const identity = mat4Identity();
@@ -1371,13 +1485,13 @@ export class Scene3DWebRenderer {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
       gl.useProgram(this.program);
-      gl.uniformMatrix4fv(gl.getUniformLocation(this.program, "uViewProj"), false, viewProj);
-      gl.uniform3fv(gl.getUniformLocation(this.program, "uCamPos"), camPos);
-      gl.uniform1f(gl.getUniformLocation(this.program, "uDebugMode"), debugMode === "normals" ? 1 : 0);
-      gl.uniform1f(gl.getUniformLocation(this.program, "uEnvMode"), envIdx);
-      gl.uniform1i(gl.getUniformLocation(this.program, "uTransmissionTex"), 1);
-      gl.uniform1f(gl.getUniformLocation(this.program, "uHasTransmissionTex"), 0);
-      gl.uniform2f(gl.getUniformLocation(this.program, "uResolution"), this.transmissionW, this.transmissionH);
+      gl.uniformMatrix4fv(this.loc("uViewProj"), false, viewProj);
+      gl.uniform3fv(this.loc("uCamPos"), camPos);
+      gl.uniform1f(this.loc("uDebugMode"), debugMode === "normals" ? 1 : 0);
+      gl.uniform1f(this.loc("uEnvMode"), envIdx);
+      gl.uniform1i(this.loc("uTransmissionTex"), 1);
+      gl.uniform1f(this.loc("uHasTransmissionTex"), 0);
+      gl.uniform2f(this.loc("uResolution"), this.transmissionW, this.transmissionH);
       this.uploadLights();
       for (const item of opaqueQueue) {
         this.drawSubMesh(item.node, item.sub, item.world, false, pose);
@@ -1410,20 +1524,20 @@ export class Scene3DWebRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(this.program);
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.program, "uViewProj"), false, viewProj);
-    gl.uniform3fv(gl.getUniformLocation(this.program, "uCamPos"), camPos);
-    gl.uniform1f(gl.getUniformLocation(this.program, "uDebugMode"), debugMode === "normals" ? 1 : 0);
-    gl.uniform1f(gl.getUniformLocation(this.program, "uEnvMode"), envIdx);
-    gl.uniform2f(gl.getUniformLocation(this.program, "uResolution"), this.canvas.width, this.canvas.height);
-    gl.uniform1f(gl.getUniformLocation(this.program, "uHasTransmissionTex"), hasTransmissionTex ? 1 : 0);
+    gl.uniformMatrix4fv(this.loc("uViewProj"), false, viewProj);
+    gl.uniform3fv(this.loc("uCamPos"), camPos);
+    gl.uniform1f(this.loc("uDebugMode"), debugMode === "normals" ? 1 : 0);
+    gl.uniform1f(this.loc("uEnvMode"), envIdx);
+    gl.uniform2f(this.loc("uResolution"), this.canvas.width, this.canvas.height);
+    gl.uniform1f(this.loc("uHasTransmissionTex"), hasTransmissionTex ? 1 : 0);
     if (hasTransmissionTex && this.transmissionTex) {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, this.transmissionTex);
-      gl.uniform1i(gl.getUniformLocation(this.program, "uTransmissionTex"), 1);
+      gl.uniform1i(this.loc("uTransmissionTex"), 1);
     }
     this.uploadLights();
 
-    gl.uniform1f(gl.getUniformLocation(this.program, "uUnlit"), 0);
+    gl.uniform1f(this.loc("uUnlit"), 0);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     for (const item of opaqueQueue) {
@@ -1453,15 +1567,16 @@ export class Scene3DWebRenderer {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
-        gl.uniformMatrix4fv(gl.getUniformLocation(this.program, "uModel"), false, model);
-        gl.uniformMatrix3fv(gl.getUniformLocation(this.program, "uNormalMat"), false, mat3NormalFromMat4(model));
-        gl.uniform4fv(gl.getUniformLocation(this.program, "uColor"), [1, 1, 1, alpha]);
-        gl.uniform1f(gl.getUniformLocation(this.program, "uUnlit"), 1);
-        gl.uniform1f(gl.getUniformLocation(this.program, "uTexTint"), 0);
+        gl.uniform1f(this.loc("uDeformMode"), 0);
+        gl.uniformMatrix4fv(this.loc("uModel"), false, model);
+        gl.uniformMatrix3fv(this.loc("uNormalMat"), false, mat3NormalFromMat4(model));
+        gl.uniform4fv(this.loc("uColor"), [1, 1, 1, alpha]);
+        gl.uniform1f(this.loc("uUnlit"), 1);
+        gl.uniform1f(this.loc("uTexTint"), 0);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.uniform1i(gl.getUniformLocation(this.program, "uTex"), 0);
-        gl.uniform1f(gl.getUniformLocation(this.program, "uHasTex"), 1);
+        gl.uniform1i(this.loc("uTex"), 0);
+        gl.uniform1f(this.loc("uHasTex"), 1);
 
         const aPos = gl.getAttribLocation(this.program, "aPos");
         const aNorm = gl.getAttribLocation(this.program, "aNorm");
@@ -1540,10 +1655,10 @@ export class Scene3DWebRenderer {
         const aUv = gl.getAttribLocation(this.program, "aUv");
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, flareTex);
-        gl.uniform1i(gl.getUniformLocation(this.program, "uTex"), 0);
-        gl.uniform1f(gl.getUniformLocation(this.program, "uHasTex"), 1);
-        gl.uniform1f(gl.getUniformLocation(this.program, "uUnlit"), 1);
-        gl.uniform1f(gl.getUniformLocation(this.program, "uTexTint"), 0);
+        gl.uniform1i(this.loc("uTex"), 0);
+        gl.uniform1f(this.loc("uHasTex"), 1);
+        gl.uniform1f(this.loc("uUnlit"), 1);
+        gl.uniform1f(this.loc("uTexTint"), 0);
 
         gl.bindBuffer(gl.ARRAY_BUFFER, this.sparkleMesh.posBuf);
         gl.enableVertexAttribArray(aPos);
@@ -1577,9 +1692,10 @@ export class Scene3DWebRenderer {
           const matName = sp.node.materials[0];
           const mat = matName ? this.scene.materials[matName] : undefined;
           const col = (mat?.colorSlot && this.colorSlots.get(mat.colorSlot)) || mat?.color || [1, 0.98, 0.88, 1];
-          gl.uniformMatrix4fv(gl.getUniformLocation(this.program, "uModel"), false, bbModel);
-          gl.uniformMatrix3fv(gl.getUniformLocation(this.program, "uNormalMat"), false, mat3NormalFromMat4(bbModel));
-          gl.uniform4fv(gl.getUniformLocation(this.program, "uColor"), [col[0], col[1], col[2], col[3] * (0.35 + 0.65 * pulse)]);
+          gl.uniform1f(this.loc("uDeformMode"), 0);
+          gl.uniformMatrix4fv(this.loc("uModel"), false, bbModel);
+          gl.uniformMatrix3fv(this.loc("uNormalMat"), false, mat3NormalFromMat4(bbModel));
+          gl.uniform4fv(this.loc("uColor"), [col[0], col[1], col[2], col[3] * (0.35 + 0.65 * pulse)]);
           gl.drawElements(gl.TRIANGLES, this.sparkleMesh.count, gl.UNSIGNED_SHORT, 0);
         }
         gl.depthMask(true);
@@ -1607,11 +1723,50 @@ export class Scene3DWebRenderer {
     gl.attachShader(bProg, compile(gl.FRAGMENT_SHADER, BACKDROP_FRAG_SRC));
     gl.linkProgram(bProg);
     this.backdropProgram = bProg;
+    // Shaders are owned by their linked programs; flag them so deleteProgram (dispose) frees them too.
+    for (const p of [prog, bProg]) for (const sh of gl.getAttachedShaders(p) ?? []) gl.deleteShader(sh);
 
     const qBuf = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, qBuf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     this.backdropQuadBuf = qBuf;
+  }
+
+  /**
+   * Releases every GL object this renderer created. The canvas's context is shared with any renderer that
+   * replaces this one (e.g. after `setProps`), so without this each rebuild leaks the old buffers and programs.
+   */
+  dispose(): void {
+    const gl = this.gl;
+    if (!gl) return;
+    const freeSub = (s: GLSubMesh) => {
+      gl.deleteBuffer(s.posBuf);
+      gl.deleteBuffer(s.normBuf);
+      gl.deleteBuffer(s.uvBuf);
+      gl.deleteBuffer(s.idxBuf);
+      if (s.wireBuf) gl.deleteBuffer(s.wireBuf);
+    };
+    for (const subs of this.meshes.values()) subs.forEach(freeSub);
+    this.meshes.clear();
+    if (this.shadowMesh) freeSub(this.shadowMesh);
+    if (this.sparkleMesh) freeSub(this.sparkleMesh);
+    this.shadowMesh = null;
+    this.sparkleMesh = null;
+    for (const tex of this.textures.values()) gl.deleteTexture(tex);
+    this.textures.clear();
+    if (this.transmissionTex) gl.deleteTexture(this.transmissionTex);
+    if (this.transmissionDepth) gl.deleteRenderbuffer(this.transmissionDepth);
+    if (this.transmissionFbo) gl.deleteFramebuffer(this.transmissionFbo);
+    this.transmissionTex = null;
+    this.transmissionDepth = null;
+    this.transmissionFbo = null;
+    if (this.backdropQuadBuf) gl.deleteBuffer(this.backdropQuadBuf);
+    if (this.backdropProgram) gl.deleteProgram(this.backdropProgram);
+    if (this.program) gl.deleteProgram(this.program);
+    this.backdropQuadBuf = null;
+    this.backdropProgram = null;
+    this.program = null;
+    this.uniformLocs.clear();
   }
 
   private ensureTransmissionFbo(width: number, height: number): boolean {
@@ -1695,6 +1850,9 @@ export class Scene3DWebRenderer {
         subs = buildCylinderSubMeshes(node.radius, node.height, node.segments, node.chamferRadius, node.flatShading);
       } else if (node.type === "sphere") {
         subs = buildSphereSubMeshes(node.radius, node.segments, node.flatShading);
+      } else if (node.type === "waveSphere" && !node.flatShading && !node.conformTo) {
+        subs = [buildWaveSphereLattice(node.segments, node.latSegments)];
+        this.gpuWaveNodes.add(node.name);
       } else if (node.type === "waveSphere") {
         const w = node.wave ?? { lobes: 6, amplitude: 0, phase: 0, secondaryLobes: 0, secondaryAmplitude: 0, secondaryPhase: 0 };
         subs = [indexedToSubMesh(evaluateWaveSphereMesh(node.radiusXY, node.radiusZ, w, node.segments, node.latSegments, node.flatShading))];
@@ -1721,6 +1879,10 @@ export class Scene3DWebRenderer {
       } else if (node.type === "mesh") {
         const m = evaluateMorphedCustomMesh(node.vertices, node.faces, node.morphTargets, node.base.morphWeights, node.flatShading);
         if (m.indices.length > 0) subs = [indexedToSubMesh(m)];
+      }
+      if (node.conformTo && node.conformTo !== node.name && this.scene.nodeMap[node.conformTo]?.type === "waveSphere") {
+        // syncDynamicMeshes uploads the unconformed mesh on first render; VERT_SRC projects it every frame.
+        this.gpuConformNodes.add(node.name);
       }
       if (subs.length > 0) this.meshes.set(node.name, subs.map((s) => this.uploadSubMesh(s)));
       this.buildSceneMeshes(node.children);
@@ -1759,7 +1921,16 @@ export class Scene3DWebRenderer {
       const t = pose.nodes[node.name] ?? node.base;
       if (!t.visible) continue;
 
-      if (node.type === "waveSphere") {
+      if (this.gpuWaveNodes.has(node.name)) {
+        continue;
+      } else if (this.gpuConformNodes.has(node.name)) {
+        const key = `gpuConform:${t.d ?? ""}:${morphKeyOf(t)}`;
+        if (this.lastDynamicKeys.get(node.name) !== key) {
+          this.lastDynamicKeys.set(node.name, key);
+          const meshes = evaluateScene3DNodeMeshes(this.scene, node, pose, false).filter((m) => m.indices.length > 0);
+          if (meshes.length > 0) this.replaceNodeMeshes(node.name, meshes.map(indexedToSubMesh));
+        }
+      } else if (node.type === "waveSphere") {
         const key = `wave:${waveKeyOf(t)}`;
         if (this.lastDynamicKeys.get(node.name) !== key) {
           this.lastDynamicKeys.set(node.name, key);
@@ -1886,6 +2057,24 @@ export class Scene3DWebRenderer {
     this.meshes.set(node.name, subs.map((s) => this.uploadSubMesh(s)));
   }
 
+  /** Edge index buffer for the wireframe debug overlay, built only when wireframe is first drawn. */
+  private buildWireBuffer(sub: GLSubMesh): void {
+    const gl = this.gl!;
+    const tri = sub.triIndices;
+    const wire = sub.wireIndexType === gl.UNSIGNED_INT ? new Uint32Array(tri.length * 2) : new Uint16Array(tri.length * 2);
+    for (let i = 0, w = 0; i < tri.length; i += 3) {
+      const a = tri[i]!, b = tri[i + 1]!, c = tri[i + 2]!;
+      wire[w++] = a; wire[w++] = b;
+      wire[w++] = b; wire[w++] = c;
+      wire[w++] = c; wire[w++] = a;
+    }
+    const buf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, wire, gl.STATIC_DRAW);
+    sub.wireBuf = buf;
+    sub.wireCount = wire.length;
+  }
+
   private uploadSubMesh(sub: SubMesh): GLSubMesh {
     const gl = this.gl!;
     const buf = (data: ArrayBufferView, target: number) => {
@@ -1894,15 +2083,7 @@ export class Scene3DWebRenderer {
       gl.bufferData(target, data as BufferSource, gl.STATIC_DRAW);
       return b;
     };
-    // Build edge index buffer for wireframe debug overlay
     const useUint32 = sub.indices instanceof Uint32Array && this.hasUint32Indices;
-    const wireIndices = useUint32 ? new Uint32Array(sub.indices.length * 2) : new Uint16Array(sub.indices.length * 2);
-    for (let i = 0, w = 0; i < sub.indices.length; i += 3) {
-      const a = sub.indices[i]!, b = sub.indices[i + 1]!, c = sub.indices[i + 2]!;
-      wireIndices[w++] = a; wireIndices[w++] = b;
-      wireIndices[w++] = b; wireIndices[w++] = c;
-      wireIndices[w++] = c; wireIndices[w++] = a;
-    }
     const idxData = useUint32
       ? sub.indices
       : sub.indices instanceof Uint16Array
@@ -1915,12 +2096,44 @@ export class Scene3DWebRenderer {
       uvBuf: buf(sub.uvs, gl.ARRAY_BUFFER),
       idxBuf: buf(idxData, gl.ELEMENT_ARRAY_BUFFER),
       indexType,
-      wireBuf: buf(wireIndices, gl.ELEMENT_ARRAY_BUFFER),
-      wireCount: wireIndices.length,
+      triIndices: sub.indices,
       wireIndexType: indexType,
       count: sub.indices.length,
       materialSlot: sub.materialSlot,
     };
+  }
+
+  private uploadDeformUniforms(node: Scene3DNode, pose?: Scene3DEvaluatedPose): void {
+    const gl = this.gl!;
+    const t = pose?.nodes[node.name] ?? node.base;
+    if (this.gpuWaveNodes.has(node.name)) {
+      gl.uniform1f(this.loc("uDeformMode"), 1);
+      gl.uniform4f(this.loc("uWave0"), node.radiusXY, node.radiusZ, t.waveLobes, t.waveAmplitude);
+      gl.uniform4f(this.loc("uWave1"), t.wavePhase, t.waveSecondaryLobes, t.waveSecondaryAmplitude, t.waveSecondaryPhase);
+      return;
+    }
+    const host = this.gpuConformNodes.has(node.name) && node.conformTo ? this.scene.nodeMap[node.conformTo] : undefined;
+    if (host) {
+      const ht = pose?.nodes[host.name] ?? host.base;
+      // Same zero-scale guard as evaluateConformedMesh (`scale || 1`).
+      gl.uniform1f(this.loc("uDeformMode"), 2);
+      gl.uniform4f(this.loc("uWave0"), host.radiusXY, host.radiusZ, ht.waveLobes, ht.waveAmplitude);
+      gl.uniform4f(this.loc("uWave1"), ht.wavePhase, ht.waveSecondaryLobes, ht.waveSecondaryAmplitude, ht.waveSecondaryPhase);
+      gl.uniform4f(this.loc("uConform"), t.translateX - ht.translateX, t.translateY - ht.translateY, node.conformOffset, 1 / (ht.scaleX || 1));
+      gl.uniform4f(this.loc("uConform2"), 1 / (ht.scaleY || 1), ht.scaleZ, 0, 0);
+      return;
+    }
+    gl.uniform1f(this.loc("uDeformMode"), 0);
+  }
+
+  /** Cached uniform location on the main program (avoids a string lookup per uniform per draw). */
+  private loc(name: string): WebGLUniformLocation | null {
+    let l = this.uniformLocs.get(name);
+    if (l === undefined) {
+      l = this.gl!.getUniformLocation(this.program!, name);
+      this.uniformLocs.set(name, l);
+    }
+    return l;
   }
 
   private uploadLights(): void {
@@ -1943,18 +2156,19 @@ export class Scene3DWebRenderer {
         dirIdx++;
       }
     }
-    gl.uniform3fv(gl.getUniformLocation(prog, "uAmbient"), ambient);
-    gl.uniform3fv(gl.getUniformLocation(prog, "uLightDir0"), dirDirs[0]!);
-    gl.uniform3fv(gl.getUniformLocation(prog, "uLightCol0"), dirCols[0]!);
-    gl.uniform3fv(gl.getUniformLocation(prog, "uLightDir1"), dirDirs[1]!);
-    gl.uniform3fv(gl.getUniformLocation(prog, "uLightCol1"), dirCols[1]!);
+    gl.uniform3fv(this.loc("uAmbient"), ambient);
+    gl.uniform3fv(this.loc("uLightDir0"), dirDirs[0]!);
+    gl.uniform3fv(this.loc("uLightCol0"), dirCols[0]!);
+    gl.uniform3fv(this.loc("uLightDir1"), dirDirs[1]!);
+    gl.uniform3fv(this.loc("uLightCol1"), dirCols[1]!);
   }
 
   private drawSubMesh(node: Scene3DNode, sub: GLSubMesh, world: Mat4, wireframe: boolean, pose?: Scene3DEvaluatedPose): void {
     const gl = this.gl!;
     const prog = this.program!;
-    gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uModel"), false, world);
-    gl.uniformMatrix3fv(gl.getUniformLocation(prog, "uNormalMat"), false, mat3NormalFromMat4(world));
+    this.uploadDeformUniforms(node, pose);
+    gl.uniformMatrix4fv(this.loc("uModel"), false, world);
+    gl.uniformMatrix3fv(this.loc("uNormalMat"), false, mat3NormalFromMat4(world));
     const aPos = gl.getAttribLocation(prog, "aPos");
     const aNorm = gl.getAttribLocation(prog, "aNorm");
     const aUv = gl.getAttribLocation(prog, "aUv");
@@ -1970,30 +2184,30 @@ export class Scene3DWebRenderer {
     const em = mat?.emissive ?? [0, 0, 0, 1];
     const emInt = mat?.emissiveIntensity ?? 0;
 
-    gl.uniform1f(gl.getUniformLocation(prog, "uUnlit"), 0);
-    gl.uniform4fv(gl.getUniformLocation(prog, "uColor"), color);
-    gl.uniform1f(gl.getUniformLocation(prog, "uRoughness"), mat?.roughness ?? 0.5);
-    gl.uniform1f(gl.getUniformLocation(prog, "uMetalness"), mat?.metalness ?? 0);
-    gl.uniform3fv(gl.getUniformLocation(prog, "uEmissive"), [em[0] * emInt, em[1] * emInt, em[2] * emInt]);
-    gl.uniform1f(gl.getUniformLocation(prog, "uOpacity"), mat?.opacity ?? 1);
-    gl.uniform1f(gl.getUniformLocation(prog, "uClearcoat"), mat?.clearcoat ?? 0);
-    gl.uniform1f(gl.getUniformLocation(prog, "uIridescence"), mat?.iridescence ?? 0);
-    gl.uniform1f(gl.getUniformLocation(prog, "uTransmission"), mat?.transmission ?? 0);
-    gl.uniform1f(gl.getUniformLocation(prog, "uIor"), mat?.ior ?? 1.5);
-    gl.uniform1f(gl.getUniformLocation(prog, "uThickness"), mat?.thickness ?? 0.5);
-    gl.uniform1f(gl.getUniformLocation(prog, "uDispersion"), mat?.dispersion ?? 0);
+    gl.uniform1f(this.loc("uUnlit"), 0);
+    gl.uniform4fv(this.loc("uColor"), color);
+    gl.uniform1f(this.loc("uRoughness"), mat?.roughness ?? 0.5);
+    gl.uniform1f(this.loc("uMetalness"), mat?.metalness ?? 0);
+    gl.uniform3fv(this.loc("uEmissive"), [em[0] * emInt, em[1] * emInt, em[2] * emInt]);
+    gl.uniform1f(this.loc("uOpacity"), mat?.opacity ?? 1);
+    gl.uniform1f(this.loc("uClearcoat"), mat?.clearcoat ?? 0);
+    gl.uniform1f(this.loc("uIridescence"), mat?.iridescence ?? 0);
+    gl.uniform1f(this.loc("uTransmission"), mat?.transmission ?? 0);
+    gl.uniform1f(this.loc("uIor"), mat?.ior ?? 1.5);
+    gl.uniform1f(this.loc("uThickness"), mat?.thickness ?? 0.5);
+    gl.uniform1f(this.loc("uDispersion"), mat?.dispersion ?? 0);
     const atten = mat?.attenuationColor ?? [1, 1, 1, 1];
-    gl.uniform3fv(gl.getUniformLocation(prog, "uAttenuationColor"), [atten[0], atten[1], atten[2]]);
-    gl.uniform1f(gl.getUniformLocation(prog, "uAttenuationDistance"), mat?.attenuationDistance ?? 2.5);
+    gl.uniform3fv(this.loc("uAttenuationColor"), [atten[0], atten[1], atten[2]]);
+    gl.uniform1f(this.loc("uAttenuationDistance"), mat?.attenuationDistance ?? 2.5);
     if (tex) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.uniform1i(gl.getUniformLocation(prog, "uTex"), 0);
-      gl.uniform1f(gl.getUniformLocation(prog, "uHasTex"), 1);
-      gl.uniform1f(gl.getUniformLocation(prog, "uTexTint"), texTint ? 1 : 0);
+      gl.uniform1i(this.loc("uTex"), 0);
+      gl.uniform1f(this.loc("uHasTex"), 1);
+      gl.uniform1f(this.loc("uTexTint"), texTint ? 1 : 0);
     } else {
-      gl.uniform1f(gl.getUniformLocation(prog, "uHasTex"), 0);
-      gl.uniform1f(gl.getUniformLocation(prog, "uTexTint"), 0);
+      gl.uniform1f(this.loc("uHasTex"), 0);
+      gl.uniform1f(this.loc("uTexTint"), 0);
     }
 
     gl.bindBuffer(gl.ARRAY_BUFFER, sub.posBuf);
@@ -2011,10 +2225,11 @@ export class Scene3DWebRenderer {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sub.idxBuf);
     gl.drawElements(gl.TRIANGLES, sub.count, sub.indexType, 0);
 
+    if (wireframe && !sub.wireBuf) this.buildWireBuffer(sub);
     if (wireframe && sub.wireBuf && sub.wireCount) {
-      gl.uniform1f(gl.getUniformLocation(prog, "uUnlit"), 1);
-      gl.uniform1f(gl.getUniformLocation(prog, "uHasTex"), 0);
-      gl.uniform4fv(gl.getUniformLocation(prog, "uColor"), [0.08, 0.14, 0.24, 0.7]);
+      gl.uniform1f(this.loc("uUnlit"), 1);
+      gl.uniform1f(this.loc("uHasTex"), 0);
+      gl.uniform4fv(this.loc("uColor"), [0.08, 0.14, 0.24, 0.7]);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sub.wireBuf);
       gl.drawElements(gl.LINES, sub.wireCount, sub.wireIndexType ?? gl.UNSIGNED_SHORT, 0);
     }
@@ -2664,6 +2879,7 @@ export class WebScene3DController {
       defaultParams: this.document.params,
       props: this.sceneProps,
     });
+    this.renderer.dispose();
     this.renderer = new Scene3DWebRenderer(this.canvas, this.scene);
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
     for (const entry of this.componentTextures.values()) entry.lastKey = undefined;
@@ -2692,6 +2908,7 @@ export class WebScene3DController {
       defaultParams: this.document.params,
       props: this.sceneProps,
     });
+    this.renderer.dispose();
     this.renderer = new Scene3DWebRenderer(this.canvas, this.scene);
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
     for (const entry of this.componentTextures.values()) entry.lastKey = undefined;
@@ -3165,6 +3382,7 @@ export class WebScene3DController {
   destroy(): void {
     this.stopIdleLoop();
     this.stop();
+    this.renderer.dispose();
     for (const detach of this.detachListeners.splice(0)) detach();
   }
 }
