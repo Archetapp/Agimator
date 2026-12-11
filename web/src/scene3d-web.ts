@@ -50,6 +50,7 @@ import {
 } from "./scene3d.js";
 import type { Theme } from "./theme.js";
 import type { ColorResolver, Document, Frame, RGBA } from "./types.js";
+import { SCENE3D_FRAG_SRC, SCENE3D_VERT_SRC } from "./scene3d-shaders.js";
 
 // MARK: - Minimal 4x4 Column-Major Matrix Math
 
@@ -194,7 +195,7 @@ function indexedToSubMesh(mesh: Scene3DIndexedMesh): SubMesh {
  * Static `(theta, phi, pole)` lattice for a `waveSphere` (uDeformMode 1 in VERT_SRC deforms it), tessellated
  * exactly like `evaluateWaveSphereMesh` once `latSegments` is resolved.
  */
-function buildWaveSphereLattice(segments: number, latSegments: number): SubMesh {
+export function buildWaveSphereLattice(segments: number, latSegments: number): SubMesh {
   const lon = Math.max(8, Math.round(segments));
   const lat = Math.max(6, Math.round(latSegments));
   const stride = lon + 1;
@@ -849,411 +850,80 @@ function buildProceduralCanvas(name: string): HTMLCanvasElement | null {
 
 // MARK: - WebGL Shader Sources
 
-// uDeformMode: 0 = static mesh; 1 = waveSphere lattice (aPos = theta, phi, pole), deformed here so animating
-// wave.* never rebuilds vertex buffers; 2 = mesh conformed onto a waveSphere host (evaluateConformedMesh on the GPU).
-// uWave0 = (radiusXY, radiusZ, lobes, amplitude), uWave1 = (phase, secondaryLobes, secondaryAmplitude, secondaryPhase),
-// uConform = (offsetX, offsetY, conformOffset, 1/hostScaleX), uConform2 = (1/hostScaleY, hostScaleZ, 0, 0).
-// Same math as Android Scene3DGLView.VERT_SRC and the iOS SceneKit shader modifiers.
-const VERT_SRC = `
-attribute vec3 aPos;
-attribute vec3 aNorm;
-attribute vec2 aUv;
-uniform mat4 uModel;
-uniform mat3 uNormalMat;
-uniform mat4 uViewProj;
-uniform float uDeformMode;
-uniform vec4 uWave0;
-uniform vec4 uWave1;
-uniform vec4 uConform;
-uniform vec4 uConform2;
-varying vec3 vNorm;
-varying vec3 vWorld;
-varying vec2 vUv;
-void main() {
-  vec3 lp = aPos;
-  vec3 ln = aNorm;
-  if (uDeformMode > 0.5) {
-    float rxyBase = max(0.001, uWave0.x);
-    float rzBase = max(0.001, uWave0.y);
-    float k1 = uWave0.z; float a1 = uWave0.w; float p1 = uWave1.x;
-    float k2 = uWave1.y; float a2 = uWave1.z; float p2 = uWave1.w;
-    if (uDeformMode < 1.5) {
-      float theta = aPos.x;
-      float phi = aPos.y;
-      float st = sin(theta); float ct = cos(theta);
-      float cp = cos(phi); float sp = sin(phi);
-      float arg1 = k1 * phi + p1;
-      float arg2 = k2 * phi + p2;
-      float w = a1 * cos(arg1) + a2 * cos(arg2);
-      float dw = -a1 * k1 * sin(arg1) - a2 * k2 * sin(arg2);
-      float r = max(0.001, rxyBase + w * st) * st;
-      lp = vec3(r * cp, r * sp, rzBase * ct);
-      if (aPos.z > 0.5) {
-        ln = vec3(0.0, 0.0, 1.0);
-      } else if (aPos.z < -0.5) {
-        ln = vec3(0.0, 0.0, -1.0);
-      } else {
-        float tz = -rzBase * st;
-        float drDTheta = (rxyBase + 2.0 * w * st) * ct;
-        float drDPhi = dw * st * st;
-        float tx = drDTheta * cp; float ty = drDTheta * sp;
-        float bx = drDPhi * cp - r * sp; float by = drDPhi * sp + r * cp;
-        vec3 nn = vec3(-tz * by, tz * bx, tx * by - ty * bx);
-        float nl = length(nn);
-        ln = nl > 1e-6 ? nn / nl : vec3(0.0, 0.0, ct >= 0.0 ? 1.0 : -1.0);
-      }
-    } else {
-      float sx = (aPos.x + uConform.x) * uConform.w;
-      float sy = (aPos.y + uConform.y) * uConform2.x;
-      float rho = length(vec2(sx, sy));
-      float phi = rho > 1e-6 ? atan(sy, sx) : 0.0;
-      float waveOff = a1 * cos(k1 * phi + p1) + a2 * cos(k2 * phi + p2);
-      float s;
-      if (abs(waveOff) < 1e-5) {
-        s = min(0.999, rho / rxyBase);
-      } else {
-        float disc = rxyBase * rxyBase + 4.0 * waveOff * rho;
-        float rawS = disc >= 0.0 ? (-rxyBase + sqrt(disc)) / (2.0 * waveOff) : rho / max(0.001, rxyBase + waveOff);
-        s = clamp(rawS, 0.0, 0.999);
-      }
-      float ct = sqrt(max(0.0, 1.0 - s * s));
-      float surfZ = rzBase * ct * uConform2.y;
-      float rEq = max(0.001, rxyBase + waveOff * s);
-      float invREq2 = 1.0 / (rEq * rEq);
-      vec3 surfN = normalize(vec3(sx * invREq2, sy * invREq2, ct / rzBase));
-      float lift = aPos.z + uConform.z;
-      lp = vec3(aPos.x + surfN.x * lift, aPos.y + surfN.y * lift, surfZ + surfN.z * lift);
-      ln = abs(aNorm.z) > 0.85 ? surfN * (aNorm.z >= 0.0 ? 1.0 : -1.0) : normalize(aNorm + surfN * 0.25);
-    }
-  }
-  vec4 world = uModel * vec4(lp, 1.0);
-  vWorld = world.xyz;
-  vNorm = normalize(uNormalMat * ln);
-  vUv = aUv;
-  gl_Position = uViewProj * world;
-}
-`;
 
-const FRAG_SRC = `
-precision highp float;
-varying vec3 vNorm;
-varying vec3 vWorld;
-varying vec2 vUv;
-uniform vec4 uColor;
-uniform sampler2D uTex;
-uniform float uHasTex;
-uniform float uTexTint;
-uniform float uUnlit;
-uniform float uDebugMode;
-uniform float uRoughness;
-uniform float uMetalness;
-uniform vec3 uEmissive;
-uniform float uOpacity;
-uniform float uClearcoat;
-uniform float uIridescence;
-uniform float uTransmission;
-uniform float uIor;
-uniform float uThickness;
-uniform float uDispersion;
-uniform vec3 uAttenuationColor;
-uniform float uAttenuationDistance;
-uniform sampler2D uTransmissionTex;
-uniform float uHasTransmissionTex;
-uniform vec2 uResolution;
-uniform mat4 uViewProj;
-uniform float uEnvMode;
-uniform vec3 uCamPos;
-uniform vec3 uAmbient;
-uniform vec3 uLightDir0;
-uniform vec3 uLightCol0;
-uniform vec3 uLightDir1;
-uniform vec3 uLightCol1;
 
-const float PI = 3.14159265;
-
-float D_GGX(float ndh, float a) {
-  float a2 = a * a;
-  float denom = ndh * ndh * (a2 - 1.0) + 1.0;
-  return a2 / max(PI * denom * denom, 0.0001);
-}
-
-vec3 fresnelSchlick(float cosTheta, vec3 F0) {
-  return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
-}
-
-// Thin-film iridescent rainbow spectrum
-vec3 evalIridescence(float ndv, vec3 worldPos) {
-  float phase = (1.0 - ndv) * 6.2 + (worldPos.x * 1.4 + worldPos.y * 1.1);
-  return 0.55 + 0.45 * cos(phase + vec3(0.0, 2.094, 4.188));
-}
-
-// Procedural studio softbox IBL with 4 selectable environments (0: studio, 1: warmJewelry, 2: dramaticDark, 3: softPastel)
-vec3 sampleStudioEnv(vec3 R, float rough) {
-  float y = clamp(R.y, -1.0, 1.0);
-  vec3 skyLo = vec3(0.70, 0.71, 0.74);
-  vec3 skyHi = vec3(1.06, 1.05, 1.03);
-  vec3 floorLo = vec3(0.46, 0.43, 0.39);
-  vec3 floorHi = vec3(0.68, 0.64, 0.59);
-  vec3 keyTint = vec3(1.0, 0.98, 0.93);
-  vec3 rimTint = vec3(0.88, 0.93, 1.0);
-
-  if (uEnvMode > 0.5 && uEnvMode < 1.5) {
-    // warmJewelry: golden champagne lightbox & rich amber bounce
-    skyLo = vec3(0.76, 0.70, 0.60);
-    skyHi = vec3(1.12, 1.05, 0.92);
-    floorLo = vec3(0.48, 0.38, 0.26);
-    floorHi = vec3(0.76, 0.64, 0.46);
-    keyTint = vec3(1.08, 0.96, 0.80);
-    rimTint = vec3(1.0, 0.90, 0.74);
-  } else if (uEnvMode >= 1.5 && uEnvMode < 2.5) {
-    // Crisp dark studio room softboxes for jewel-like glass bevels
-    skyLo = vec3(0.05, 0.06, 0.09);
-    skyHi = vec3(0.18, 0.21, 0.28);
-    floorLo = vec3(0.03, 0.035, 0.05);
-    floorHi = vec3(0.09, 0.10, 0.14);
-    keyTint = vec3(1.45, 1.48, 1.55);
-    rimTint = vec3(1.15, 1.28, 1.48);
-  } else if (uEnvMode >= 2.5) {
-    // softPastel: airy lavender-peach studio glow
-    skyLo = vec3(0.82, 0.80, 0.92);
-    skyHi = vec3(1.06, 1.02, 1.08);
-    floorLo = vec3(0.66, 0.60, 0.68);
-    floorHi = vec3(0.88, 0.80, 0.84);
-    keyTint = vec3(1.05, 0.96, 0.98);
-    rimTint = vec3(0.84, 0.92, 1.08);
-  }
-
-  vec3 sky = mix(skyLo, skyHi, smoothstep(-0.12, 0.70, y));
-  vec3 floorBounce = mix(floorLo, floorHi, smoothstep(-1.0, -0.05, y));
-  vec3 env = mix(floorBounce, sky, smoothstep(-0.18, 0.16, y));
-
-  float sharpness = mix(32.0, 2.5, rough);
-  float frontSoftbox = pow(max(dot(R, normalize(vec3(-0.22, 0.34, 0.91))), 0.0), mix(10.0, 1.8, rough));
-  float keyCard = pow(max(dot(R, normalize(vec3(-0.48, 0.62, 0.62))), 0.0), sharpness);
-  float topStrip = pow(max(dot(R, normalize(vec3(0.18, 0.88, 0.44))), 0.0), sharpness * 0.8);
-  float rimCard = pow(max(dot(R, normalize(vec3(0.76, 0.24, -0.60))), 0.0), sharpness * 0.65);
-
-  float cardGain = mix(1.15, 0.24, rough);
-  env += keyTint * frontSoftbox * mix(0.46, 0.14, rough);
-  env += keyTint * keyCard * cardGain;
-  env += vec3(0.96, 0.98, 1.0) * topStrip * (cardGain * 0.72);
-  env += rimTint * rimCard * (cardGain * 0.68);
-
-  // Crisp jewel sparkle glint for glossy surfaces
-  float sparkle = pow(max(dot(R, normalize(vec3(-0.32, 0.56, 0.76))), 0.0), 110.0) * (1.0 - smoothstep(0.04, 0.26, rough));
-  env += vec3(1.38, 1.34, 1.28) * sparkle;
-
-  float horizonDip = exp(-pow((y + 0.14) * mix(5.0, 1.8, rough), 2.0));
-  env *= 1.0 - horizonDip * mix(0.20, 0.03, rough);
-  return env;
-}
-
-vec3 evalDirLight(vec3 N, vec3 V, vec3 L, vec3 lightCol, vec3 baseRgb, vec3 F0, float r, float m, float coat) {
-  float ndl = max(dot(N, L), 0.0);
-  float wrap = r * 0.30 * (1.0 - m * 0.55);
-  float ndlWrap = max((dot(N, L) + wrap) / (1.0 + wrap), 0.0);
-  vec3 H = normalize(L + V);
-  float ndh = max(dot(N, H), 0.0);
-  float vdh = max(dot(V, H), 0.0);
-  float ndv = max(dot(N, V), 0.001);
-
-  float a = max(0.055, r * r);
-  float D = D_GGX(ndh, a);
-  vec3 F = fresnelSchlick(vdh, F0);
-  float vis = 0.25 / max(ndv * max(ndl, 0.05) + 0.12, 0.12);
-  vec3 spec = min(D * F * vis, vec3(3.4)) * ndl;
-
-  // Optional glossy clearcoat layer
-  if (coat > 0.01) {
-    float Dc = D_GGX(ndh, 0.045);
-    vec3 Fc = fresnelSchlick(vdh, vec3(0.04));
-    spec += min(Dc * Fc * vis, vec3(2.5)) * ndl * coat;
-  }
-
-  vec3 kD = (vec3(1.0) - F) * (1.0 - m * 0.62);
-  vec3 diff = kD * baseRgb * ndlWrap;
-  return (diff + spec) * lightCol;
-}
-
-vec2 refractedUv(vec3 V, vec3 N, vec3 worldPos, float ior, float thick) {
-  vec3 refr = refract(-V, N, 1.0 / max(ior, 1.001));
-  if (dot(refr, refr) < 0.0001) {
-    refr = reflect(-V, N);
-  }
-  vec4 clipExit = uViewProj * vec4(worldPos + refr * thick, 1.0);
-  return clamp((clipExit.xy / max(abs(clipExit.w), 0.001)) * 0.5 + 0.5, vec2(0.002), vec2(0.998));
-}
-
-vec4 sampleRefracted(vec3 V, vec3 N, vec3 worldPos, float ior, float rough, float thick, vec2 dispBlurDir) {
-  vec3 refr = refract(-V, N, 1.0 / max(ior, 1.001));
-  if (dot(refr, refr) < 0.0001) {
-    refr = reflect(-V, N);
-  }
-  vec3 envCol = sampleStudioEnv(refr, rough);
-  vec3 darkGlass = mix(vec3(0.036, 0.044, 0.056), envCol * 0.22, 0.45);
-  if (uHasTransmissionTex < 0.5) return vec4(darkGlass, 0.0);
-  vec2 clampedUv = refractedUv(V, N, worldPos, ior, thick);
-  // Hardware-mipmapped optical bokeh blur + continuous directional chromatic smear
-  float lodBias = clamp(rough * 4.2 + thick * 1.05, 0.4, 3.2);
-  vec2 bOff = (2.6 + thick * 1.6) / max(uResolution, vec2(1.0));
-  vec2 d1 = dispBlurDir * 0.48;
-  vec4 s0 = texture2D(uTransmissionTex, clampedUv, lodBias);
-  vec4 s1 = texture2D(uTransmissionTex, clamp(clampedUv + d1 + vec2(bOff.x, 0.0), vec2(0.002), vec2(0.998)), lodBias);
-  vec4 s2 = texture2D(uTransmissionTex, clamp(clampedUv - d1 + vec2(-bOff.x, 0.0), vec2(0.002), vec2(0.998)), lodBias);
-  vec4 s3 = texture2D(uTransmissionTex, clamp(clampedUv + vec2(0.0, bOff.y), vec2(0.002), vec2(0.998)), lodBias);
-  vec4 s4 = texture2D(uTransmissionTex, clamp(clampedUv + vec2(0.0, -bOff.y), vec2(0.002), vec2(0.998)), lodBias);
-  vec4 bg = s0 * 0.34 + (s1 + s2) * 0.21 + (s3 + s4) * 0.12;
-  float cov = clamp(bg.a * 2.45, 0.0, 1.0);
-  vec3 refrLit = bg.rgb * 2.85;
-  vec3 col = mix(darkGlass, refrLit, cov);
-  return vec4(col, cov);
-}
-
-void main() {
-  vec4 texel = uHasTex > 0.5 ? texture2D(uTex, vUv) : vec4(1.0);
-  vec4 base = uHasTex > 0.5
-    ? (uTexTint > 0.5 ? vec4(texel.rgb * uColor.rgb, texel.a * uColor.a) : texel)
-    : uColor;
-  if (uUnlit > 0.5) {
-    gl_FragColor = vec4(base.rgb * uColor.rgb, base.a * uColor.a);
-    return;
-  }
-  vec3 N = normalize(gl_FrontFacing ? vNorm : -vNorm);
-  if (uDebugMode > 0.5 && uDebugMode < 1.5) {
-    gl_FragColor = vec4(N * 0.5 + 0.5, 1.0);
-    return;
-  }
-  vec3 V = normalize(uCamPos - vWorld);
-  float r = clamp(uRoughness, 0.02, 1.0);
-  float m = clamp(uMetalness, 0.0, 1.0);
-  float coat = clamp(uClearcoat, 0.0, 1.0);
-  float irid = clamp(uIridescence, 0.0, 1.0);
-  float trans = clamp(uTransmission, 0.0, 1.0);
-  float ior = clamp(uIor, 1.0, 2.5);
-  float ndv = max(dot(N, V), 0.0);
-
-  float dielF0 = trans > 0.001 ? pow((ior - 1.0) / (ior + 1.0), 2.0) : 0.05;
-  vec3 F0 = mix(vec3(dielF0), base.rgb, m);
-  if (irid > 0.01) {
-    F0 = mix(F0, evalIridescence(ndv, vWorld), irid * (trans > 0.001 ? 0.45 : 0.65));
-  }
-  vec3 Fenv = fresnelSchlick(ndv, F0);
-
-  // Diffuse hemisphere ambient + gentle camera fill (suppressed on optically transmissive glass)
-  float hemi = mix(0.88, 1.12, N.y * 0.5 + 0.5);
-  float camBounce = ndv * mix(0.20, 0.12, m) * mix(0.65, 1.0, r);
-  vec3 kDEnv = (vec3(1.0) - Fenv * 0.55) * (1.0 - m * 0.52) * (1.0 - trans);
-  vec3 lit = base.rgb * kDEnv * (uAmbient * hemi + vec3(camBounce));
-
-  // Physically-based optical transmission + 7-band spectral chromatic dispersion
-  float refractedCoverage = 0.0;
-  float unbentCoverage = 0.0;
-  if (trans > 0.001) {
-    float thick = max(uThickness, 0.05);
-    float halfSpread = min((ior - 1.0) * 0.025 * max(uDispersion, 0.0), (ior - 1.0) * 0.85);
-    if (uHasTransmissionTex > 0.5) {
-      vec2 screenUv = clamp(gl_FragCoord.xy / max(uResolution, vec2(1.0)), vec2(0.002), vec2(0.998));
-      unbentCoverage = texture2D(uTransmissionTex, screenUv, -4.0).a;
-    }
-    vec3 transmitted;
-    if (halfSpread > 0.001) {
-      vec2 uvStart = refractedUv(V, N, vWorld, max(1.001, ior - halfSpread), thick);
-      vec2 uvEnd = refractedUv(V, N, vWorld, ior + halfSpread, thick);
-      vec2 bandStep = (uvEnd - uvStart) * (1.0 / 6.0);
-      float stepLen = length(bandStep);
-      vec2 dispBlurDir = stepLen > 0.06 ? bandStep * (0.06 / stepLen) : bandStep;
-      vec4 s0 = sampleRefracted(V, N, vWorld, max(1.001, ior - halfSpread), r, thick, dispBlurDir);
-      vec4 s1 = sampleRefracted(V, N, vWorld, max(1.001, ior - halfSpread * 0.66), r, thick, dispBlurDir);
-      vec4 s2 = sampleRefracted(V, N, vWorld, max(1.001, ior - halfSpread * 0.33), r, thick, dispBlurDir);
-      vec4 s3 = sampleRefracted(V, N, vWorld, ior, r, thick, dispBlurDir);
-      vec4 s4 = sampleRefracted(V, N, vWorld, ior + halfSpread * 0.33, r, thick, dispBlurDir);
-      vec4 s5 = sampleRefracted(V, N, vWorld, ior + halfSpread * 0.66, r, thick, dispBlurDir);
-      vec4 s6 = sampleRefracted(V, N, vWorld, ior + halfSpread, r, thick, dispBlurDir);
-      transmitted = vec3(
-        s0.r * 0.42 + s1.r * 0.36 + s2.r * 0.22,
-        s1.g * 0.12 + s2.g * 0.24 + s3.g * 0.32 + s4.g * 0.22 + s5.g * 0.10,
-        s4.b * 0.20 + s5.b * 0.38 + s6.b * 0.42
-      );
-      refractedCoverage = max(max(max(s0.a, s1.a), max(s2.a, s3.a)), max(max(s4.a, s5.a), s6.a));
-    } else {
-      vec4 s = sampleRefracted(V, N, vWorld, ior, r, thick, vec2(0.0));
-      transmitted = s.rgb;
-      refractedCoverage = s.a;
-    }
-    // Beer-Lambert volume absorption tint
-    vec3 atten = pow(max(uAttenuationColor, vec3(0.01)), vec3(thick / max(uAttenuationDistance, 0.01)));
-    transmitted *= atten * base.rgb;
-    lit += transmitted * (vec3(1.0) - Fenv) * trans;
-  }
-
-  // Studio IBL specular reflection along R = reflect(-V, N)
-  vec3 R = reflect(-V, N);
-  vec3 envSpec = sampleStudioEnv(R, r);
-  float envStrength = mix(1.0, 0.14, r * r) * mix(trans > 0.001 ? 1.25 : 0.72, 1.18, m);
-  lit += envSpec * Fenv * envStrength;
-
-  // Clearcoat studio reflection + iridescent Fresnel sheen
-  if (coat > 0.01) {
-    vec3 coatEnv = sampleStudioEnv(R, 0.04);
-    float coatF = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
-    lit += coatEnv * coatF * coat * (trans > 0.001 ? 1.15 : 0.9);
-  }
-  if (irid > 0.01) {
-    vec3 iridCol = evalIridescence(ndv, vWorld);
-    lit += iridCol * pow(1.0 - ndv, 2.2) * irid * (trans > 0.001 ? 0.35 : 0.55);
-  }
-
-  // Key & rim directional PBR lights (specular-only on fully transmissive glass)
-  vec3 dirBase = base.rgb * (1.0 - trans);
-  vec3 L0 = normalize(-uLightDir0);
-  lit += evalDirLight(N, V, L0, uLightCol0, dirBase, F0, r, m, coat);
-
-  vec3 L1 = normalize(-uLightDir1);
-  lit += evalDirLight(N, V, L1, uLightCol1, dirBase, F0, r, m, coat);
-
-  // Translucent crystal/gem internal rim luminescence & Fresnel alpha boost
-  float outAlpha = clamp(base.a * uOpacity, 0.0, 1.0);
-  if (trans > 0.001) {
-    float rim = pow(1.0 - ndv, 2.8);
-    float edgeHighlight = pow(1.0 - ndv, 4.5);
-    // Razor-crisp liquid-glass silver bevel reflection + clean dark interior
-    lit += vec3(0.86, 0.91, 0.98) * (rim * 0.22 + edgeHighlight * 0.68) * (0.4 + 0.6 * coat);
-    float glassBodyAlpha = clamp(mix(0.76, 0.98, clamp(Fenv.r * 2.2 + rim * 0.82, 0.0, 1.0)) * uOpacity, 0.2, 1.0);
-    float replaceUnbent = smoothstep(0.02, 0.12, unbentCoverage);
-    float refractedBoost = clamp(refractedCoverage * 1.15, 0.0, 1.0);
-    outAlpha = clamp(mix(outAlpha, max(max(glassBodyAlpha, refractedBoost), replaceUnbent), trans), 0.2, 1.0);
-  } else if (uOpacity < 0.99) {
-    float rim = pow(1.0 - ndv, 2.5);
-    lit += base.rgb * (0.28 + 0.45 * (1.0 - r)) * (0.4 + 0.6 * ndv);
-    outAlpha = clamp(outAlpha + rim * 0.35 + coat * 0.12, 0.08, 1.0);
-  }
-
-  // Self-illumination (emissive glow)
-  lit += uEmissive;
-
-  // Soft highlight shoulder
-  vec3 soft = lit / (vec3(1.0) + max(lit - vec3(0.84), vec3(0.0)) * 0.65);
-  gl_FragColor = vec4(clamp(soft, 0.0, 1.0), outAlpha);
-}
-`;
-
-const BACKDROP_VERT_SRC = `
-attribute vec2 aPos;
-varying vec2 vUv;
+const BACKDROP_VERT_SRC = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
 void main() {
   vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
   gl_Position = vec4(aPos, 0.999, 1.0);
 }
 `;
 
-const BACKDROP_FRAG_SRC = `
-precision mediump float;
-varying vec2 vUv;
+// Draws the scene3d.backdrop texture (an sRGB texture, so samples are linear) into the transmission backdrop as
+// premultiplied linear color, the same encoding the canonical shader writes there (uOutputMode 1).
+const BACKDROP_FRAG_SRC = `#version 300 es
+precision highp float;
+in vec2 vUv;
 uniform sampler2D uTex;
+out vec4 fragColor;
 void main() {
-  gl_FragColor = texture2D(uTex, vUv);
+  vec4 c = texture(uTex, vUv);
+  fragColor = vec4(c.rgb * c.a, c.a);
 }
 `;
+
+// MARK: - Lights
+
+/** Directional light slots in the canonical shader (`uLightDir[4]` / `uLightCol[4]`). */
+export const SCENE3D_MAX_DIR_LIGHTS = 4;
+
+/** sRGB transfer function decode (IEC 61966-2-1), extended to values above 1 (spec/scene3d.md §4.1). */
+export function srgbToLinear(c: number): number {
+  const x = Math.max(0, c);
+  return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+}
+
+/** Decodes the RGB of an sRGB color to linear light (alpha is unchanged). */
+export function srgbToLinearRGBA(c: ReadonlyArray<number>): [number, number, number, number] {
+  return [srgbToLinear(c[0] ?? 0), srgbToLinear(c[1] ?? 0), srgbToLinear(c[2] ?? 0), c[3] ?? 1];
+}
+
+/**
+ * Packs scene lights into the canonical shader uniforms (spec/scene3d.md §4.1): the last ambient light wins,
+ * the first four directional lights in document order fill the slots, and a directional light travels along the
+ * rotated local -Z axis (SceneKit convention). Each color is the light's sRGB color decoded to linear, times
+ * intensity / 1000 (spec/scene3d.md §4.1). With no ambient light the ambient term is 0.35 (linear) gray; with no
+ * directional light, the default key/fill pair is used.
+ */
+export function scene3dLightUniforms(lights: ReadonlyArray<{ type: string; intensity: number; color: RGBA; rotation: Vec3 }>): {
+  ambient: Float32Array;
+  dirs: Float32Array;
+  colors: Float32Array;
+} {
+  const ambient = new Float32Array([0.35, 0.35, 0.35]);
+  const dirs = new Float32Array(SCENE3D_MAX_DIR_LIGHTS * 3);
+  const colors = new Float32Array(SCENE3D_MAX_DIR_LIGHTS * 3);
+  let n = 0;
+  for (const light of lights) {
+    const scale = light.intensity / 1000;
+    const rgb = [srgbToLinear(light.color[0]) * scale, srgbToLinear(light.color[1]) * scale, srgbToLinear(light.color[2]) * scale];
+    if (light.type === "ambient") {
+      ambient.set(rgb);
+    } else if (n < SCENE3D_MAX_DIR_LIGHTS) {
+      const rot = mat4TRS(0, 0, 0, light.rotation[0], light.rotation[1], light.rotation[2], 1, 1, 1);
+      dirs.set([-rot[8]!, -rot[9]!, -rot[10]!], n * 3);
+      colors.set(rgb, n * 3);
+      n++;
+    }
+  }
+  if (n === 0) {
+    dirs.set([0, 0, -1, 0, 0, 1]);
+    colors.set([0.8, 0.8, 0.8, 0.4, 0.4, 0.45]);
+  }
+  return { ambient, dirs, colors };
+}
 
 // MARK: - WebGL Renderer
 
@@ -1297,8 +967,101 @@ interface PendingSparkle {
   distSq: number;
 }
 
+/** The canonical shader's per-draw material uniforms, every color linear (spec/scene3d.md §4.1). */
+export interface Scene3DMaterialUniforms {
+  uColor: [number, number, number, number];
+  uRoughness: number;
+  uMetalness: number;
+  uEmissive: [number, number, number];
+  uOpacity: number;
+  uClearcoat: number;
+  uIridescence: number;
+  uTransmission: number;
+  uIor: number;
+  uThickness: number;
+  uDispersion: number;
+  uAttenuationColor: [number, number, number];
+  uAttenuationDistance: number;
+}
+
+/** Builds a material's uniforms from its (sRGB) document values and the resolved base color. */
+export function scene3dMaterialUniforms(mat: Scene3DMaterial | undefined, color: RGBA): Scene3DMaterialUniforms {
+  const em = mat?.emissive ?? [0, 0, 0, 1];
+  const emInt = mat?.emissiveIntensity ?? 0;
+  const atten = mat?.attenuationColor ?? [1, 1, 1, 1];
+  const [r, g, b, a] = srgbToLinearRGBA(color);
+  return {
+    uColor: [r!, g!, b!, a!],
+    uRoughness: mat?.roughness ?? 0.5,
+    uMetalness: mat?.metalness ?? 0,
+    uEmissive: [srgbToLinear(em[0] * emInt), srgbToLinear(em[1] * emInt), srgbToLinear(em[2] * emInt)],
+    uOpacity: mat?.opacity ?? 1,
+    uClearcoat: mat?.clearcoat ?? 0,
+    uIridescence: mat?.iridescence ?? 0,
+    uTransmission: mat?.transmission ?? 0,
+    uIor: mat?.ior ?? 1.5,
+    uThickness: mat?.thickness ?? 0.5,
+    uDispersion: mat?.dispersion ?? 0,
+    uAttenuationColor: [srgbToLinear(atten[0]), srgbToLinear(atten[1]), srgbToLinear(atten[2])],
+    uAttenuationDistance: mat?.attenuationDistance ?? 2.5,
+  };
+}
+
+/** Options for tools and tests; apps never need them. */
+export interface Scene3DRendererOptions {
+  /** Replaces the canonical fragment shader (tools/bba/scene3d-sweep.ts renders shader variants with it). */
+  fragmentSource?: string;
+}
+
+/** One draw the probe saw: which node and material, the material uniforms, and the document values behind them. */
+export interface Scene3DProbeDraw {
+  node: string;
+  materialName: string | null;
+  material: Scene3DMaterial | null;
+  color: RGBA;
+  uniforms: Scene3DMaterialUniforms;
+}
+
+/** What the GPU drew at one canvas pixel (x right, y down from the top-left). */
+export interface Scene3DProbePoint {
+  x: number;
+  y: number;
+  /** The displayed pixel: 8-bit sRGB, premultiplied. */
+  pixel: [number, number, number, number];
+  /** The nearest lit surface there, or null over the background (or an unlit/shadow/sparkle draw). */
+  surface: {
+    draw: number;
+    /** Front-facing world normal, world position, normal derivatives and base color (texture × color) as the shader saw them. */
+    N: [number, number, number];
+    worldPos: [number, number, number];
+    dNdx: [number, number, number];
+    dNdy: [number, number, number];
+    base: [number, number, number, number];
+  } | null;
+}
+
+/**
+ * Everything needed to re-evaluate the canonical shading model on the CPU for some pixels
+ * (tools/bba/scene3d-probe.ts): per-pixel surface attributes, every draw's material, the frame's lights and
+ * camera, and the transmission backdrop the glass sampled.
+ */
+export interface Scene3DProbeResult {
+  width: number;
+  height: number;
+  camPos: [number, number, number];
+  viewProj: number[];
+  envMode: number;
+  lights: { ambient: number[]; dirs: number[]; colors: number[] };
+  draws: Scene3DProbeDraw[];
+  points: Scene3DProbePoint[];
+  /** Level 0 of the backdrop (premultiplied linear RGBA, rows bottom-up), when the frame had transmissive glass. */
+  backdrop: { width: number; height: number; data: number[] } | null;
+}
+
 export class Scene3DWebRenderer {
-  private readonly gl: WebGLRenderingContext | null;
+  private readonly gl: WebGL2RenderingContext | null;
+  /** Backdrop render target format: half-float when EXT_color_buffer_float is available, else sRGB8_ALPHA8. */
+  private transmissionHalfFloat = false;
   private program: WebGLProgram | null = null;
   private backdropProgram: WebGLProgram | null = null;
   private backdropQuadBuf: WebGLBuffer | null = null;
@@ -1320,14 +1083,20 @@ export class Scene3DWebRenderer {
   /** Nodes conformed onto a waveSphere host, projected in VERT_SRC (uDeformMode 2). */
   private gpuConformNodes = new Set<string>();
   private uniformLocs = new Map<string, WebGLUniformLocation | null>();
+  /** Set only while probe() renders its attribute passes. */
+  private probeTarget: { fbo: WebGLFramebuffer; mode: number; draws: Scene3DProbeDraw[] } | null = null;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
     private scene: Scene3D,
+    private readonly options: Scene3DRendererOptions = {},
   ) {
-    this.gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: true });
+    // WebGL2 (GLSL ES 3.00): the canonical shader needs textureLod, derivatives, sRGB textures, mipmaps at any size
+    // and float render targets. Callers that pre-create the context must ask for "webgl2" too.
+    this.gl = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true });
     if (this.gl) {
-      this.hasUint32Indices = Boolean(this.gl.getExtension("OES_element_index_uint"));
+      this.hasUint32Indices = true;
+      this.transmissionHalfFloat = Boolean(this.gl.getExtension("EXT_color_buffer_float"));
       this.initGL();
       this.buildSceneMeshes(scene.nodes);
       for (const mat of Object.values(scene.materials)) {
@@ -1369,8 +1138,10 @@ export class Scene3DWebRenderer {
       this.textures.set(slot, tex);
     }
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    // Color textures are sRGB: the GPU decodes samples to linear (and filters in linear), as SceneKit does.
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -1413,6 +1184,8 @@ export class Scene3DWebRenderer {
     const camLook = options.cameraLookAt ?? pose.cameraLookAt;
     const camFov = options.cameraFov ?? pose.cameraFov;
     const debugMode = options.debug ?? "shaded";
+    const probing = this.probeTarget !== null;
+    const debugCode = this.probeTarget?.mode ?? (debugMode === "normals" ? 1 : 0);
 
     const aspect = this.canvas.width / Math.max(this.canvas.height, 1);
     const proj = mat4Perspective(camFov, aspect, this.scene.camera.near, this.scene.camera.far);
@@ -1429,7 +1202,7 @@ export class Scene3DWebRenderer {
             : 0;
     gl.uniformMatrix4fv(this.loc("uViewProj"), false, viewProj);
     gl.uniform3fv(this.loc("uCamPos"), camPos);
-    gl.uniform1f(this.loc("uDebugMode"), debugMode === "normals" ? 1 : 0);
+    gl.uniform1f(this.loc("uDebugMode"), debugCode);
     gl.uniform1f(this.loc("uEnvMode"), envIdx);
     this.uploadLights();
 
@@ -1462,7 +1235,7 @@ export class Scene3DWebRenderer {
 
     // Optional Pass 0: Render transmission backdrop + opaque + non-transmissive translucent geometry into offscreen FBO
     let hasTransmissionTex = false;
-    if (hasTransmissive && this.ensureTransmissionFbo(this.canvas.width, this.canvas.height)) {
+    if (hasTransmissive && !probing && this.ensureTransmissionFbo(this.canvas.width, this.canvas.height)) {
       // Unbind transmissionTex from both TEXTURE0 and TEXTURE1 before rendering into transmissionFbo to avoid WebGL feedback loop
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -1488,11 +1261,12 @@ export class Scene3DWebRenderer {
       gl.useProgram(this.program);
       gl.uniformMatrix4fv(this.loc("uViewProj"), false, viewProj);
       gl.uniform3fv(this.loc("uCamPos"), camPos);
-      gl.uniform1f(this.loc("uDebugMode"), debugMode === "normals" ? 1 : 0);
+      gl.uniform1f(this.loc("uDebugMode"), debugCode);
       gl.uniform1f(this.loc("uEnvMode"), envIdx);
       gl.uniform1i(this.loc("uTransmissionTex"), 1);
       gl.uniform1f(this.loc("uHasTransmissionTex"), 0);
       gl.uniform2f(this.loc("uResolution"), this.transmissionW, this.transmissionH);
+      gl.uniform1f(this.loc("uOutputMode"), 1);
       this.uploadLights();
       for (const item of opaqueQueue) {
         this.drawSubMesh(item.node, item.sub, item.world, false, pose);
@@ -1500,7 +1274,7 @@ export class Scene3DWebRenderer {
       if (translucentQueue.length > 0) {
         translucentQueue.sort((a, b) => b.distSq - a.distSq);
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
         for (const item of translucentQueue) {
           this.drawSubMesh(item.node, item.sub, item.world, false, pose);
@@ -1520,6 +1294,7 @@ export class Scene3DWebRenderer {
     }
 
     // Main Pass: Render to visible transparent canvas
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.probeTarget?.fbo ?? null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1527,10 +1302,11 @@ export class Scene3DWebRenderer {
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(this.loc("uViewProj"), false, viewProj);
     gl.uniform3fv(this.loc("uCamPos"), camPos);
-    gl.uniform1f(this.loc("uDebugMode"), debugMode === "normals" ? 1 : 0);
+    gl.uniform1f(this.loc("uDebugMode"), debugCode);
     gl.uniform1f(this.loc("uEnvMode"), envIdx);
     gl.uniform2f(this.loc("uResolution"), this.canvas.width, this.canvas.height);
     gl.uniform1f(this.loc("uHasTransmissionTex"), hasTransmissionTex ? 1 : 0);
+    gl.uniform1f(this.loc("uOutputMode"), 0);
     if (hasTransmissionTex && this.transmissionTex) {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, this.transmissionTex);
@@ -1545,7 +1321,7 @@ export class Scene3DWebRenderer {
       this.drawSubMesh(item.node, item.sub, item.world, debugMode === "wireframe", pose);
     }
 
-    if (this.scene.shadow?.enabled && this.shadowMesh) {
+    if (this.scene.shadow?.enabled && this.shadowMesh && !probing) {
       const sh = this.scene.shadow;
       const rootName = this.scene.nodes[0]?.name;
       const rootT = rootName ? pose.nodes[rootName] : undefined;
@@ -1566,8 +1342,8 @@ export class Scene3DWebRenderer {
       const tex = this.textures.get("procedural:contactShadow");
       if (tex) {
         gl.enable(gl.BLEND);
-        // Straight-alpha color over a premultiplied canvas: alpha must accumulate as a + dst·(1 − a), not a².
-        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        // The canonical shader writes premultiplied color (spec/scene3d.md §4.1).
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
         gl.uniform1f(this.loc("uDeformMode"), 0);
         gl.uniformMatrix4fv(this.loc("uModel"), false, model);
@@ -1603,11 +1379,11 @@ export class Scene3DWebRenderer {
     if (translucentQueue.length > 0) {
       translucentQueue.sort((a, b) => b.distSq - a.distSq);
       gl.enable(gl.BLEND);
-      // Straight-alpha color over a premultiplied canvas: alpha must accumulate as a + dst·(1 − a), not a².
-      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      // The canonical shader writes premultiplied color (spec/scene3d.md §4.1).
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
       for (const item of translucentQueue) {
-        // Matches SceneKit: back faces only on doubleSided materials, so a
+        // Canonical culling (Android and SceneKit match): back faces only on doubleSided materials, so a
         // translucent closed mesh shows its front shell instead of index-ordered blends of its inside.
         if (resolveNodeMat(item.node, item.sub.materialSlot)?.doubleSided) {
           gl.disable(gl.CULL_FACE);
@@ -1626,8 +1402,8 @@ export class Scene3DWebRenderer {
     if (glassQueue.length > 0) {
       glassQueue.sort((a, b) => b.distSq - a.distSq);
       gl.enable(gl.BLEND);
-      // Straight-alpha color over a premultiplied canvas: alpha must accumulate as a + dst·(1 − a), not a².
-      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      // The canonical shader writes premultiplied color (spec/scene3d.md §4.1).
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(true);
       for (const item of glassQueue) {
         const mat = resolveNodeMat(item.node, item.sub.materialSlot);
@@ -1648,13 +1424,14 @@ export class Scene3DWebRenderer {
     }
 
     // Pass 4: Camera-facing additive 3D sparkle billboards
-    if (sparkleQueue.length > 0 && this.sparkleMesh) {
+    if (sparkleQueue.length > 0 && this.sparkleMesh && !probing) {
       const flareTex = this.textures.get("procedural:sparkleFlare");
       if (flareTex) {
         const timeSec = options.timeSec ?? 0.35;
         sparkleQueue.sort((a, b) => b.distSq - a.distSq);
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+        // Additive flare: premultiplied color added onto the canvas.
+        gl.blendFunc(gl.ONE, gl.ONE);
         gl.depthMask(false);
 
         // Extract camera right/up/forward basis from view matrix for clean billboarding
@@ -1707,7 +1484,8 @@ export class Scene3DWebRenderer {
           gl.uniform1f(this.loc("uDeformMode"), 0);
           gl.uniformMatrix4fv(this.loc("uModel"), false, bbModel);
           gl.uniformMatrix3fv(this.loc("uNormalMat"), false, mat3NormalFromMat4(bbModel));
-          gl.uniform4fv(this.loc("uColor"), [col[0], col[1], col[2], col[3] * (0.35 + 0.65 * pulse)]);
+          const lc = srgbToLinearRGBA(col);
+          gl.uniform4fv(this.loc("uColor"), [lc[0], lc[1], lc[2], lc[3] * (0.35 + 0.65 * pulse)]);
           gl.drawElements(gl.TRIANGLES, this.sparkleMesh.count, gl.UNSIGNED_SHORT, 0);
         }
         gl.depthMask(true);
@@ -1716,18 +1494,136 @@ export class Scene3DWebRenderer {
     }
   }
 
+  /**
+   * Renders the pose, then re-renders it into float attribute targets and reads back, for each canvas pixel
+   * (x right, y down), the displayed color and the nearest lit surface's shader inputs. A debugging aid for
+   * tools/bba/scene3d-probe.ts; needs EXT_color_buffer_float.
+   */
+  probe(pose: Scene3DEvaluatedPose, pixels: ReadonlyArray<[number, number]>, options: Scene3DRenderOptions = {}): Scene3DProbeResult {
+    const gl = this.gl;
+    if (!gl || !this.program) throw new Error("Scene3D probe: no WebGL2 context");
+    if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("Scene3D probe: EXT_color_buffer_float is unavailable");
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const inside = pixels.map(([x, y]) => [Math.min(W - 1, Math.max(0, Math.round(x))), Math.min(H - 1, Math.max(0, Math.round(y)))] as const);
+
+    // 1. The displayed frame (read before the task ends, so no preserveDrawingBuffer is needed).
+    this.render(pose, options);
+    const px = new Uint8Array(4);
+    const displayed = inside.map(([x, y]) => {
+      gl.readPixels(x, H - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return [px[0]!, px[1]!, px[2]!, px[3]!] as [number, number, number, number];
+    });
+    let backdrop: Scene3DProbeResult["backdrop"] = null;
+    if (this.transmissionFbo && this.transmissionTex && this.transmissionW > 0) {
+      const bw = this.transmissionW;
+      const bh = this.transmissionH;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.transmissionFbo);
+      let data: number[];
+      if (this.transmissionHalfFloat) {
+        const f = new Float32Array(bw * bh * 4);
+        gl.readPixels(0, 0, bw, bh, gl.RGBA, gl.FLOAT, f);
+        data = Array.from(f);
+      } else {
+        // An sRGB8_ALPHA8 attachment reads back encoded; decode to the linear values the shader samples.
+        const b = new Uint8Array(bw * bh * 4);
+        gl.readPixels(0, 0, bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, b);
+        data = Array.from(b, (v, i) => (i % 4 === 3 ? v / 255 : srgbToLinear(v / 255)));
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      backdrop = { width: bw, height: bh, data };
+    }
+
+    // 2. Attribute passes: uDebugMode 2..7 write N, world position, dFdx(N), dFdy(N), base rgb, (base alpha, draw id).
+    const fbo = gl.createFramebuffer()!;
+    const tex = gl.createTexture()!;
+    const depth = gl.createRenderbuffer()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, H, 0, gl.RGBA, gl.FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, W, H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      throw new Error("Scene3D probe: float render target incomplete");
+    }
+    const attributes: number[][][] = [];
+    let draws: Scene3DProbeDraw[] = [];
+    const f4 = new Float32Array(4);
+    try {
+      for (const mode of [2, 3, 4, 5, 6, 7]) {
+        draws = [];
+        this.probeTarget = { fbo, mode, draws };
+        // Every write is opaque (alpha 1), so the premultiplied blends the passes use leave the nearest surface.
+        this.render(pose, options);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        attributes.push(inside.map(([x, y]) => {
+          gl.readPixels(x, H - 1 - y, 1, 1, gl.RGBA, gl.FLOAT, f4);
+          return Array.from(f4);
+        }));
+      }
+    } finally {
+      this.probeTarget = null;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(fbo);
+      gl.deleteTexture(tex);
+      gl.deleteRenderbuffer(depth);
+    }
+    const [nrm, pos, dx, dy, rgb, aId] = attributes as [number[][], number[][], number[][], number[][], number[][], number[][]];
+    const v3 = (v: number[]): [number, number, number] => [v[0]!, v[1]!, v[2]!];
+
+    const camPos = options.cameraPosition ?? pose.cameraPosition;
+    const camLook = options.cameraLookAt ?? pose.cameraLookAt;
+    const camFov = options.cameraFov ?? pose.cameraFov;
+    const proj = mat4Perspective(camFov, W / Math.max(H, 1), this.scene.camera.near, this.scene.camera.far);
+    const env = this.scene.environment;
+    const lights = scene3dLightUniforms(this.scene.lights);
+    return {
+      width: W,
+      height: H,
+      camPos: [camPos[0], camPos[1], camPos[2]],
+      viewProj: Array.from(mat4Mul(proj, mat4LookAt(camPos, camLook))),
+      envMode: env === "warmJewelry" ? 1 : env === "dramaticDark" ? 2 : env === "softPastel" ? 3 : 0,
+      lights: { ambient: Array.from(lights.ambient), dirs: Array.from(lights.dirs), colors: Array.from(lights.colors) },
+      draws,
+      points: inside.map(([x, y], i) => {
+        const id = Math.round(aId[i]![1]!);
+        return {
+          x,
+          y,
+          pixel: displayed[i]!,
+          surface: id >= 1 && id <= draws.length
+            ? { draw: id - 1, N: v3(nrm[i]!), worldPos: v3(pos[i]!), dNdx: v3(dx[i]!), dNdy: v3(dy[i]!), base: [rgb[i]![0]!, rgb[i]![1]!, rgb[i]![2]!, aId[i]![0]!] }
+            : null,
+        };
+      }),
+      backdrop,
+    };
+  }
+
   private initGL(): void {
     const gl = this.gl!;
     const compile = (type: number, src: string) => {
       const sh = gl.createShader(type)!;
       gl.shaderSource(sh, src);
       gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+        console.error(`Scene3D shader compile failed: ${gl.getShaderInfoLog(sh)}`);
+      }
       return sh;
     };
     const prog = gl.createProgram()!;
-    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
-    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, SCENE3D_VERT_SRC));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, this.options.fragmentSource ?? SCENE3D_FRAG_SRC));
     gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) {
+      console.error(`Scene3D shader link failed: ${gl.getProgramInfoLog(prog)}`);
+    }
     this.program = prog;
 
     const bProg = gl.createProgram()!;
@@ -1784,9 +1680,10 @@ export class Scene3DWebRenderer {
   private ensureTransmissionFbo(width: number, height: number): boolean {
     const gl = this.gl;
     if (!gl || width <= 0 || height <= 0) return false;
-    // Use power-of-two 512x512 transmission buffer so hardware mipmaps (LINEAR_MIPMAP_LINEAR) work universally on WebGL1 & WebGL2
-    const potW = 512;
-    const potH = 512;
+    // Aspect-matched half-resolution, mipmapped backdrop (same as Android and iOS). Half-float keeps dark refracted
+    // detail from banding when the glass brightens it; sRGB8_ALPHA8 is the fallback with the same linear sampling.
+    const potW = Math.max(16, Math.round(width * 0.5));
+    const potH = Math.max(16, Math.round(height * 0.5));
     if (this.transmissionFbo && this.transmissionTex && this.transmissionW === potW && this.transmissionH === potH) {
       return true;
     }
@@ -1800,7 +1697,12 @@ export class Scene3DWebRenderer {
     if (!fbo || !tex || !depth) return false;
 
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, potW, potH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    if (this.transmissionHalfFloat) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, potW, potH, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, potW, potH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
+    gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -1819,6 +1721,10 @@ export class Scene3DWebRenderer {
       gl.deleteTexture(tex);
       gl.deleteRenderbuffer(depth);
       gl.deleteFramebuffer(fbo);
+      if (this.transmissionHalfFloat) {
+        this.transmissionHalfFloat = false;
+        return this.ensureTransmissionFbo(width, height);
+      }
       return false;
     }
     this.transmissionFbo = fbo;
@@ -2151,28 +2057,10 @@ export class Scene3DWebRenderer {
   private uploadLights(): void {
     const gl = this.gl!;
     const prog = this.program!;
-    let ambient: [number, number, number] = [0.35, 0.35, 0.35];
-    const dirDirs: Array<[number, number, number]> = [[0, 0, -1], [0, 0, 1]];
-    const dirCols: Array<[number, number, number]> = [[0.8, 0.8, 0.8], [0.4, 0.4, 0.45]];
-    let dirIdx = 0;
-    for (const light of this.scene.lights) {
-      const scale = light.intensity / 1000;
-      const rgb: [number, number, number] = [light.color[0] * scale, light.color[1] * scale, light.color[2] * scale];
-      if (light.type === "ambient") {
-        ambient = rgb;
-      } else if (dirIdx < 2) {
-        const rot = mat4TRS(0, 0, 0, light.rotation[0], light.rotation[1], light.rotation[2], 1, 1, 1);
-        // Forward in SceneKit is (0, 0, -1)
-        dirDirs[dirIdx] = [-rot[8]!, -rot[9]!, -rot[10]!];
-        dirCols[dirIdx] = rgb;
-        dirIdx++;
-      }
-    }
-    gl.uniform3fv(this.loc("uAmbient"), ambient);
-    gl.uniform3fv(this.loc("uLightDir0"), dirDirs[0]!);
-    gl.uniform3fv(this.loc("uLightCol0"), dirCols[0]!);
-    gl.uniform3fv(this.loc("uLightDir1"), dirDirs[1]!);
-    gl.uniform3fv(this.loc("uLightCol1"), dirCols[1]!);
+    const lights = scene3dLightUniforms(this.scene.lights);
+    gl.uniform3fv(this.loc("uAmbient"), lights.ambient);
+    gl.uniform3fv(this.loc("uLightDir[0]"), lights.dirs);
+    gl.uniform3fv(this.loc("uLightCol[0]"), lights.colors);
   }
 
   private drawSubMesh(node: Scene3DNode, sub: GLSubMesh, world: Mat4, wireframe: boolean, pose?: Scene3DEvaluatedPose): void {
@@ -2193,24 +2081,27 @@ export class Scene3DWebRenderer {
     const texKey = mat?.textureSlot ?? mat?.componentTexture ?? (mat?.proceduralTexture ? `procedural:${mat.proceduralTexture}` : undefined);
     const tex = texKey ? this.textures.get(texKey) : undefined;
     const texTint = Boolean(mat?.proceduralTexture && TINTED_PROCEDURALS.has(mat.proceduralTexture));
-    const em = mat?.emissive ?? [0, 0, 0, 1];
-    const emInt = mat?.emissiveIntensity ?? 0;
+    const u = scene3dMaterialUniforms(mat, color);
 
     gl.uniform1f(this.loc("uUnlit"), 0);
-    gl.uniform4fv(this.loc("uColor"), color);
-    gl.uniform1f(this.loc("uRoughness"), mat?.roughness ?? 0.5);
-    gl.uniform1f(this.loc("uMetalness"), mat?.metalness ?? 0);
-    gl.uniform3fv(this.loc("uEmissive"), [em[0] * emInt, em[1] * emInt, em[2] * emInt]);
-    gl.uniform1f(this.loc("uOpacity"), mat?.opacity ?? 1);
-    gl.uniform1f(this.loc("uClearcoat"), mat?.clearcoat ?? 0);
-    gl.uniform1f(this.loc("uIridescence"), mat?.iridescence ?? 0);
-    gl.uniform1f(this.loc("uTransmission"), mat?.transmission ?? 0);
-    gl.uniform1f(this.loc("uIor"), mat?.ior ?? 1.5);
-    gl.uniform1f(this.loc("uThickness"), mat?.thickness ?? 0.5);
-    gl.uniform1f(this.loc("uDispersion"), mat?.dispersion ?? 0);
-    const atten = mat?.attenuationColor ?? [1, 1, 1, 1];
-    gl.uniform3fv(this.loc("uAttenuationColor"), [atten[0], atten[1], atten[2]]);
-    gl.uniform1f(this.loc("uAttenuationDistance"), mat?.attenuationDistance ?? 2.5);
+    gl.uniform4fv(this.loc("uColor"), u.uColor);
+    gl.uniform1f(this.loc("uRoughness"), u.uRoughness);
+    gl.uniform1f(this.loc("uMetalness"), u.uMetalness);
+    gl.uniform3fv(this.loc("uEmissive"), u.uEmissive);
+    gl.uniform1f(this.loc("uOpacity"), u.uOpacity);
+    gl.uniform1f(this.loc("uClearcoat"), u.uClearcoat);
+    gl.uniform1f(this.loc("uIridescence"), u.uIridescence);
+    gl.uniform1f(this.loc("uTransmission"), u.uTransmission);
+    gl.uniform1f(this.loc("uIor"), u.uIor);
+    gl.uniform1f(this.loc("uThickness"), u.uThickness);
+    gl.uniform1f(this.loc("uDispersion"), u.uDispersion);
+    gl.uniform3fv(this.loc("uAttenuationColor"), u.uAttenuationColor);
+    gl.uniform1f(this.loc("uAttenuationDistance"), u.uAttenuationDistance);
+    if (this.probeTarget) {
+      const draws = this.probeTarget.draws;
+      draws.push({ node: node.name, materialName: matName ?? null, material: mat ?? null, color, uniforms: u });
+      gl.uniform1f(this.loc("uProbeId"), draws.length);
+    }
     if (tex) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -2241,7 +2132,7 @@ export class Scene3DWebRenderer {
     if (wireframe && sub.wireBuf && sub.wireCount) {
       gl.uniform1f(this.loc("uUnlit"), 1);
       gl.uniform1f(this.loc("uHasTex"), 0);
-      gl.uniform4fv(this.loc("uColor"), [0.08, 0.14, 0.24, 0.7]);
+      gl.uniform4fv(this.loc("uColor"), srgbToLinearRGBA([0.08, 0.14, 0.24, 0.7]));
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sub.wireBuf);
       gl.drawElements(gl.LINES, sub.wireCount, sub.wireIndexType ?? gl.UNSIGNED_SHORT, 0);
     }

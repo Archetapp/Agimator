@@ -2,6 +2,8 @@
 
 This is the contract every runtime implements. The reference evaluator is `web/src/` (TypeScript). The conformance fixtures in `fixtures/` decide any disagreement between this text and an implementation: if a runtime matches the fixtures, it is correct.
 
+The web runtime is the gold standard. Where a behavior or look isn't pinned by a fixture, iOS and Android follow what the web does; when a native runtime differs from the web, the native runtime changes.
+
 Version 0 covers **motion**: timelines that animate the host app's own views. Scenes, state machines and nesting come in later versions (see `docs/brainblast-animator/design.md` in the Brainblast repo).
 
 ## 1. Files

@@ -75,7 +75,7 @@ export function renderMaterialPreview(theme: Theme, token: string, shape: Materi
     sharedCanvas ??= document.createElement("canvas");
     const canvas = sharedCanvas;
     canvas.width = canvas.height = size;
-    const gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
+    const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) return null;
     const renderer = new Scene3DWebRenderer(canvas, scene);
     try {

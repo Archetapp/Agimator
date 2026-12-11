@@ -101,12 +101,8 @@ public enum BBAScene3DShapeFactory {
     doubleSided: Bool = false
   ) -> SCNMaterial {
     let mat = SCNMaterial()
-    mat.lightingModel = .physicallyBased
     if let image {
       mat.diffuse.contents = image
-      if tintWithColor, let rgba {
-        mat.multiply.contents = platformColor(rgba)
-      }
     } else if let rgba {
       mat.diffuse.contents = platformColor(rgba)
     }
@@ -118,163 +114,29 @@ public enum BBAScene3DShapeFactory {
       mat.diffuse.wrapS = .repeat
       mat.diffuse.wrapT = .repeat
     }
-    mat.roughness.contents = roughness
-    mat.metalness.contents = metalness
-    if let emissive, emissiveIntensity > 0.001 {
-      mat.emission.contents = platformColor((
-        min(1, emissive.red * Double(emissiveIntensity)),
-        min(1, emissive.green * Double(emissiveIntensity)),
-        min(1, emissive.blue * Double(emissiveIntensity)),
-        1
-      ))
-    }
-    if opacity < 0.999 && transmission <= 0.001 {
-      mat.transparency = opacity
-    }
-    if clearcoat > 0.001 {
-      mat.clearCoat.contents = clearcoat
-      mat.clearCoatRoughness.contents = CGFloat(0.04)
-    }
-    if transmission > 0.001 {
-      // Suppress opaque diffuse bounce on optically transmissive glass so SceneKit computes pure dielectric specular + clearcoat
-      if let rgba {
-        let keep = max(0.0, 1.0 - Double(transmission))
-        mat.diffuse.contents = platformColor((rgba.red * keep, rgba.green * keep, rgba.blue * keep, 1.0))
-      } else {
-        mat.diffuse.contents = platformColor((0, 0, 0, 1))
-      }
-      mat.transparencyMode = .aOne
-      mat.writesToDepthBuffer = true
-      mat.readsFromDepthBuffer = true
-      mat.cullMode = .back
-      mat.fresnelExponent = max(1.0, ior)
-      mat.transparency = 1.0
-      if let backdropImage {
-        mat.setValue(SCNMaterialProperty(contents: backdropImage), forKey: "bbaBackdrop")
-      }
-      let hasBackdrop: Float = backdropImage != nil ? 1.0 : 0.0
-      mat.setValue(Float(transmission), forKey: "bbaTransmission")
-      mat.setValue(Float(ior), forKey: "bbaIor")
-      mat.setValue(Float(thickness), forKey: "bbaThickness")
-      mat.setValue(Float(dispersion), forKey: "bbaDispersion")
-      mat.setValue(Float(attenuationDistance), forKey: "bbaAttenDist")
-      mat.setValue(Float(roughness), forKey: "bbaRoughness")
-      mat.setValue(Float(opacity), forKey: "bbaOpacity")
-      mat.setValue(Float(clearcoat), forKey: "bbaClearcoat")
-      mat.setValue(
-        SCNVector3(Float(attenuationColor.red), Float(attenuationColor.green), Float(attenuationColor.blue)),
-        forKey: "bbaAttenColor"
+    // Every material, glass included, runs the canonical shading model (spec/scene3d.md §4.1).
+    BBAScene3DShading.configure(
+      mat,
+      tint: (image != nil && tintWithColor) ? rgba : nil,
+      roughness: Double(roughness),
+      metalness: Double(metalness),
+      emissive: emissive,
+      emissiveIntensity: Double(emissiveIntensity),
+      opacity: Double(opacity),
+      clearcoat: Double(clearcoat),
+      iridescence: Double(iridescence),
+      glass: BBAScene3DShading.Glass(
+        transmission: Double(transmission),
+        ior: Double(ior),
+        thickness: Double(thickness),
+        dispersion: Double(dispersion),
+        attenuationColor: attenuationColor,
+        attenuationDistance: Double(attenuationDistance)
       )
-      mat.setValue(hasBackdrop, forKey: "bbaHasBackdrop")
-      mat.setValue(Float(iridescence), forKey: "bbaIridescence")
-      mat.shaderModifiers = [
-        .fragment: """
-        uniform float bbaTransmission;
-        uniform float bbaIor;
-        uniform float bbaThickness;
-        uniform float bbaDispersion;
-        uniform float bbaAttenDist;
-        uniform float bbaRoughness;
-        uniform float bbaOpacity;
-        uniform float bbaClearcoat;
-        uniform float3 bbaAttenColor;
-        uniform float bbaHasBackdrop;
-        uniform float bbaIridescence;
-        uniform sampler2D bbaBackdrop;
-        #pragma body
-        if (bbaTransmission > 0.001) {
-          float3 N = normalize(_surface.normal);
-          float3 V = normalize(_surface.view);
-          float ndv = saturate(dot(N, V));
-          float ior = clamp(bbaIor, 1.0, 2.5);
-          float thick = max(bbaThickness, 0.05);
-          float rough = clamp(bbaRoughness, 0.02, 1.0);
-          float halfSpread = min((ior - 1.0) * 0.025 * max(bbaDispersion, 0.0), (ior - 1.0) * 0.85);
-          float f0 = pow((ior - 1.0) / (ior + 1.0), 2.0);
-          float fresnel = f0 + (1.0 - f0) * pow(1.0 - ndv, 5.0);
-          // Linear-space smoky obsidian crystal tint (sRGB encodes to ~#13181f)
-          float3 darkGlass = float3(0.0042, 0.0058, 0.0088);
-
-          float3 transmitted = darkGlass;
-          float refractedCov = 0.0;
-          float unbentCov = 0.0;
-
-          if (bbaHasBackdrop > 0.5) {
-            constexpr sampler bbaS(filter::linear, mip_filter::linear, address::clamp_to_edge);
-            float4 curClip = scn_frame.projectionTransform * float4(_surface.position, 1.0);
-            float2 screenUv = clamp((curClip.xy / max(abs(curClip.w), 0.001)) * float2(0.5, -0.5) + 0.5, float2(0.002), float2(0.998));
-            unbentCov = bbaBackdrop.sample(bbaS, screenUv, level(0.0)).a;
-
-            // Hardware-mipmapped optical bokeh blur + directional chromatic smear (gap-free for pinpoint stars)
-            float lod = clamp(rough * 4.2 + thick * 1.05, 0.4, 3.2);
-            float2 bOff = scn_frame.inverseResolution * (2.6 + thick * 1.6);
-
-            // Compute start/end refracted UV for directional tangent blur
-            float3 rStart = refract(-V, N, 1.0 / max(1.001, ior - halfSpread));
-            if (dot(rStart, rStart) < 0.0001) rStart = reflect(-V, N);
-            float4 cStart = scn_frame.projectionTransform * float4(_surface.position + rStart * thick, 1.0);
-            float2 uvStart = clamp((cStart.xy / max(abs(cStart.w), 0.001)) * float2(0.5, -0.5) + 0.5, float2(0.002), float2(0.998));
-
-            float3 rEnd = refract(-V, N, 1.0 / max(1.001, ior + halfSpread));
-            if (dot(rEnd, rEnd) < 0.0001) rEnd = reflect(-V, N);
-            float4 cEnd = scn_frame.projectionTransform * float4(_surface.position + rEnd * thick, 1.0);
-            float2 uvEnd = clamp((cEnd.xy / max(abs(cEnd.w), 0.001)) * float2(0.5, -0.5) + 0.5, float2(0.002), float2(0.998));
-
-            float2 bandStep = (uvEnd - uvStart) * (1.0 / 6.0);
-            float stepLen = length(bandStep);
-            float2 dispDir = stepLen > 0.06 ? bandStep * (0.06 / stepLen) : bandStep;
-
-            float4 bands[7];
-            float iorList[7] = {
-              max(1.001, ior - halfSpread),
-              max(1.001, ior - halfSpread * 0.66),
-              max(1.001, ior - halfSpread * 0.33),
-              ior,
-              ior + halfSpread * 0.33,
-              ior + halfSpread * 0.66,
-              ior + halfSpread
-            };
-            float2 d1 = dispDir * 0.48;
-            for (int bi = 0; bi < 7; bi++) {
-              float3 refr = refract(-V, N, 1.0 / iorList[bi]);
-              if (dot(refr, refr) < 0.0001) refr = reflect(-V, N);
-              float4 clipExit = scn_frame.projectionTransform * float4(_surface.position + refr * thick, 1.0);
-              float2 uv = clamp((clipExit.xy / max(abs(clipExit.w), 0.001)) * float2(0.5, -0.5) + 0.5, float2(0.002), float2(0.998));
-              float4 t0 = bbaBackdrop.sample(bbaS, uv, level(lod));
-              float4 t1 = bbaBackdrop.sample(bbaS, clamp(uv + d1 + float2(bOff.x, 0.0), float2(0.002), float2(0.998)), level(lod));
-              float4 t2 = bbaBackdrop.sample(bbaS, clamp(uv - d1 + float2(-bOff.x, 0.0), float2(0.002), float2(0.998)), level(lod));
-              float4 t3 = bbaBackdrop.sample(bbaS, clamp(uv + float2(0.0, bOff.y), float2(0.002), float2(0.998)), level(lod));
-              float4 t4 = bbaBackdrop.sample(bbaS, clamp(uv + float2(0.0, -bOff.y), float2(0.002), float2(0.998)), level(lod));
-              float4 bg = t0 * 0.34 + (t1 + t2) * 0.21 + (t3 + t4) * 0.12;
-              float cov = clamp(bg.a * 2.1, 0.0, 1.0);
-              float3 refrLit = bg.rgb * 2.35;
-              bands[bi] = float4(mix(darkGlass, refrLit, cov), cov);
-              refractedCov = max(refractedCov, cov);
-            }
-            transmitted = float3(
-              bands[0].r * 0.42 + bands[1].r * 0.36 + bands[2].r * 0.22,
-              bands[1].g * 0.12 + bands[2].g * 0.24 + bands[3].g * 0.32 + bands[4].g * 0.22 + bands[5].g * 0.10,
-              bands[4].b * 0.20 + bands[5].b * 0.38 + bands[6].b * 0.42
-            );
-          }
-
-          float3 atten = pow(max(bbaAttenColor, float3(0.01)), float3(thick / max(bbaAttenDist, 0.01)));
-          transmitted *= atten;
-          float rim = pow(1.0 - ndv, 2.8);
-          float edgeHighlight = pow(1.0 - ndv, 4.5);
-          // Linear-space dielectric specular + crisp liquid-glass bevel rim
-          float3 specRefl = _lightingContribution.specular.rgb * (0.65 + 1.35 * fresnel)
-            + float3(0.68, 0.78, 0.92) * (rim * 0.045 + edgeHighlight * 0.28) * (0.4 + 0.6 * bbaClearcoat);
-          float3 irid = (0.55 + 0.45 * cos((1.0 - ndv) * 6.2 + float3(0.0, 2.094, 4.188))) * rim * bbaIridescence * 0.12;
-          float3 finalRgb = transmitted * (1.0 - fresnel * 0.55) + specRefl + irid;
-          _output.color.rgb = mix(_output.color.rgb, max(finalRgb, float3(0.0)), bbaTransmission);
-          float bodyA = clamp(mix(0.76, 0.98, clamp(fresnel * 2.2 + rim * 0.82, 0.0, 1.0)) * bbaOpacity, 0.2, 1.0);
-          float replaceUnbent = smoothstep(0.02, 0.12, unbentCov);
-          float refrBoost = clamp(refractedCov * 1.15, 0.0, 1.0);
-          _output.color.a = clamp(mix(_output.color.a, max(max(bodyA, refrBoost), replaceUnbent), bbaTransmission), 0.2, 1.0);
-        }
-        """
-      ]
+    )
+    if transmission > 0.001, let backdropImage {
+      mat.setValue(SCNMaterialProperty(contents: backdropImage), forKey: "bbaBackdrop")
+      mat.setValue(Float(1.0), forKey: "bbaHasBackdrop")
     }
     mat.isDoubleSided = doubleSided
     return mat
@@ -868,6 +730,12 @@ final class BBAScene3DGraph {
   /// Unconformed local bounds of each GPU-conformed geometry, used to widen its culling box.
   private var conformLocalBounds: [String: (min: SCNVector3, max: SCNVector3)] = [:]
   private var lastDeformBounds: [String: [Double]] = [:]
+  /// Non-transmissive materials drawn with the canonical shading model (`BBAScene3DShading`).
+  private var canonicalMaterials: [String: SCNMaterial] = [:]
+  /// Materials whose diffuse texture is tinted by their (slot) color: `bbaTint` tracks that color.
+  private var tintedMaterialNames: Set<String> = []
+  /// Signature of the `pose.materials` overrides applied last frame, so unchanged frames cost nothing.
+  private var appliedPoseMaterialKeys: [String: String] = [:]
 
   init() {
     scnScene.background.contents = BBAPlatformColor.clear
@@ -885,6 +753,9 @@ final class BBAScene3DGraph {
     transmissiveNodes.removeAll()
     gpuWaveNodes.removeAll()
     gpuConformNodes.removeAll()
+    canonicalMaterials.removeAll()
+    tintedMaterialNames.removeAll()
+    appliedPoseMaterialKeys.removeAll()
     conformLocalBounds.removeAll()
     lastDeformBounds.removeAll()
     for child in scnScene.rootNode.childNodes { child.removeFromParentNode() }
@@ -951,10 +822,20 @@ final class BBAScene3DGraph {
         doubleSided: matSpec.doubleSided
       )
       scnMaterials[name] = mat
-      if matSpec.transmission > 0.001 { transmissiveMaterials.append(mat) }
+      if matSpec.transmission > 0.001 {
+        transmissiveMaterials.append(mat)
+      } else {
+        canonicalMaterials[name] = mat
+        if proceduralImg != nil && shouldTint { tintedMaterialNames.insert(name) }
+      }
       if let cSlot = matSpec.colorSlot { colorSlotMaterials[cSlot, default: []].append(mat) }
       if let tSlot = matSpec.textureSlot { textureSlotMaterials[tSlot, default: []].append(mat) }
       if let compSlot = matSpec.componentTexture { componentTextureMaterials[compSlot, default: []].append(mat) }
+    }
+
+    let lightUniforms = BBAScene3DLightUniforms.pack(scene3d.lights)
+    for mat in Array(canonicalMaterials.values) + transmissiveMaterials {
+      BBAScene3DShading.bindScene(mat, lights: lightUniforms, environment: scene3d.environment)
     }
 
     for root in scene3d.nodes {
@@ -963,7 +844,7 @@ final class BBAScene3DGraph {
 
     shadowNode = nil
     if let sh = scene3d.shadow, sh.enabled {
-      let plane = SCNPlane(width: CGFloat(sh.radius * 2.0), height: CGFloat(sh.radius * 1.1))
+      let plane = SCNPlane(width: CGFloat(sh.radius * 2.0), height: CGFloat(sh.radius * 2.0))
       let mat = SCNMaterial()
       mat.lightingModel = .constant
       mat.diffuse.contents = BBAScene3DShapeFactory.proceduralTexture(named: "contactShadow")
@@ -997,6 +878,8 @@ final class BBAScene3DGraph {
     for mat in colorSlotMaterials[slot] ?? [] {
       if force || mat.diffuse.contents is BBAPlatformColor || mat.diffuse.contents == nil {
         mat.diffuse.contents = color
+      } else if let name = canonicalMaterials.first(where: { $0.value === mat })?.key, tintedMaterialNames.contains(name) {
+        mat.setValue(NSValue(scnVector4: SCNVector4(rgba.red, rgba.green, rgba.blue, rgba.alpha)), forKey: "bbaTint")
       }
     }
     SCNTransaction.commit()
@@ -1028,6 +911,13 @@ final class BBAScene3DGraph {
 
     let camPos = cameraPositionOverride ?? pose.cameraPosition
     cameraNode.position = SCNVector3(camPos.x, camPos.y, camPos.z)
+    // Aim at `camera.lookAt` like the web/Android look-at view matrix (world +Y up).
+    cameraNode.simdLook(
+      at: SIMD3<Float>(Float(pose.cameraLookAt.x), Float(pose.cameraLookAt.y), Float(pose.cameraLookAt.z)),
+      up: SIMD3<Float>(0, 1, 0),
+      localFront: SIMD3<Float>(0, 0, -1)
+    )
+    applyPoseMaterials(pose.materials)
     cameraNode.camera?.fieldOfView = CGFloat(pose.cameraFov)
     transmissionCameraNode.camera?.fieldOfView = CGFloat(pose.cameraFov)
 
@@ -1122,10 +1012,13 @@ final class BBAScene3DGraph {
     }
 
     if let shNode = shadowNode, let sh = sceneModel?.shadow, sh.enabled {
-      let rootLift = max(0.0, pose.nodes[sceneModel?.nodes.first?.name ?? ""]?.translateY ?? 0.0)
-      let scale = 1.0 + rootLift * sh.liftScale
+      // Same placement, lift and fade as the web/Android contact shadow.
+      let rootT = pose.nodes[sceneModel?.nodes.first?.name ?? ""]
+      let lift = max(0.0, (rootT?.translateY ?? 0) + (rootT?.translateZ ?? 0) * 0.2)
+      let scale = 1.0 + lift * sh.liftScale
+      shNode.position = SCNVector3(rootT?.translateX ?? 0, sh.offsetY, (rootT?.translateZ ?? 0) * 0.35)
       shNode.scale = SCNVector3(scale, scale, 1.0)
-      shNode.opacity = CGFloat(max(0.0, sh.opacity * (1.0 - rootLift * sh.liftScale * 0.7)))
+      shNode.opacity = CGFloat(max(0.04, sh.opacity / (1.0 + lift * 0.8)))
     }
 
     SCNTransaction.commit()
@@ -1133,6 +1026,43 @@ final class BBAScene3DGraph {
 
   func resetPeelCache() {
     lastSheetKeys.removeAll()
+  }
+
+  /// Applies animated material values (`pose.materials`, as web/Android read per draw) to canonical materials,
+  /// restoring the document's values once a material is no longer overridden.
+  private func applyPoseMaterials(_ overrides: [String: BBAScene3DMaterial]?) {
+    guard let model = sceneModel else { return }
+    let overrides = overrides ?? [:]
+    if overrides.isEmpty && appliedPoseMaterialKeys.isEmpty { return }
+    var names = Set(appliedPoseMaterialKeys.keys)
+    names.formUnion(overrides.keys)
+    for name in names {
+      guard let mat = canonicalMaterials[name], let spec = overrides[name] ?? model.materials[name] else { continue }
+      let key = overrides[name].map(Self.materialKey) ?? ""
+      if appliedPoseMaterialKeys[name] == key { continue }
+      if key.isEmpty { appliedPoseMaterialKeys[name] = nil } else { appliedPoseMaterialKeys[name] = key }
+      if !(mat.diffuse.contents is BBAPlatformImage) && (spec.colorSlot == nil || overrides[name] != nil) {
+        mat.diffuse.contents = BBAScene3DShapeFactory.platformColor(spec.color)
+      }
+      BBAScene3DShading.setMaterialUniforms(
+        mat,
+        tint: tintedMaterialNames.contains(name) ? spec.color : nil,
+        roughness: spec.roughness,
+        metalness: spec.metalness,
+        emissive: spec.emissive,
+        emissiveIntensity: spec.emissiveIntensity,
+        opacity: spec.opacity,
+        clearcoat: spec.clearcoat,
+        iridescence: spec.iridescence
+      )
+    }
+  }
+
+  private static func materialKey(_ m: BBAScene3DMaterial) -> String {
+    let e = m.emissive
+    return [m.color.red, m.color.green, m.color.blue, m.color.alpha, m.roughness, m.metalness, m.opacity, m.clearcoat,
+            m.iridescence, m.emissiveIntensity, e.red, e.green, e.blue]
+      .map { String(Int(($0 * 10000).rounded())) }.joined(separator: ",")
   }
 
   private func isGpuConformed(_ spec: BBAScene3DNode) -> Bool {
@@ -1331,13 +1261,16 @@ final class BBAScene3DGraph {
   }
 
   /// Renders all non-transmissive geometry into an offscreen Metal texture and binds it to transmissive glass materials.
-  func captureTransmissionTexture(device: MTLDevice?, commandQueue: MTLCommandQueue?, pixelSize: CGSize) {
+  func captureTransmissionTexture(
+    device: MTLDevice?, commandQueue: MTLCommandQueue?, pixelSize: CGSize, waitUntilCompleted: Bool = false
+  ) {
     guard hasTransmissive, let device, let commandQueue else { return }
     let w = max(256, Int((pixelSize.width * 0.5).rounded()))
     let h = max(256, Int((pixelSize.height * 0.5).rounded()))
     if transmissionColorTex == nil || Int(transmissionPixelSize.width) != w || Int(transmissionPixelSize.height) != h {
-      // Use mipmapped sRGB texture so SceneKit's linear PBR shader samples gap-free hardware bokeh blur without double-gamma washout!
-      let cDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: w, height: h, mipmapped: true)
+      // Half-float, mipmapped, premultiplied tone-mapped linear color (bbaOutputMode 1), like the web and Android
+      // backdrop: dark refracted detail doesn't band when the glass brightens it, and mips give the bokeh blur.
+      let cDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: w, height: h, mipmapped: true)
       cDesc.usage = [.renderTarget, .shaderRead]
       cDesc.storageMode = .private
       let dDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: w, height: h, mipmapped: false)
@@ -1362,6 +1295,10 @@ final class BBAScene3DGraph {
       transmissionRenderer = r
     }
     guard let renderer = transmissionRenderer else { return }
+    // The backdrop pass writes tone-mapped linear color (SceneKit reads the uniforms while encoding, below).
+    let backdropMaterials = Array(canonicalMaterials.values)
+    for mat in backdropMaterials { mat.setValue(Float(1), forKey: "bbaOutputMode") }
+    defer { for mat in backdropMaterials { mat.setValue(Float(0), forKey: "bbaOutputMode") } }
     // Use dedicated transmissionCameraNode with categoryBitMask excluding transmissive geometry —
     // zero isHidden mutations on the live scene graph so SCNView never drops a frame mid-drag.
     renderer.pointOfView = transmissionCameraNode
@@ -1387,6 +1324,8 @@ final class BBAScene3DGraph {
         blit.endEncoding()
       }
       cmdBuf.commit()
+      // Offscreen snapshots render on another queue, so they must not start before the backdrop is ready.
+      if waitUntilCompleted { cmdBuf.waitUntilCompleted() }
     }
   }
 

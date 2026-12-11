@@ -2,7 +2,7 @@
 
 A document with a `scene3d` block describes a self-contained, interactive 3D object or stage: camera, lights, PBR materials, a hierarchical 3D node graph (including rounded boards and spine-pinned deformable peeling sheets), named pose states, continuous spring transitions from any live pose or orbit angle, declarative constraints, pointer interactions, and shared-element flight configuration.
 
-As with `spec/format.md`, `web/src/` (TypeScript) is the reference evaluator and `fixtures/scene3d/` decides any disagreement across TypeScript, Swift (macOS & iOS SceneKit/Metal), and Kotlin (Android Compose).
+As with `spec/format.md`, `web/src/` (TypeScript) is the reference evaluator and `fixtures/scene3d/` decides any disagreement across TypeScript, Swift (macOS & iOS SceneKit/Metal), and Kotlin (Android Compose). The web is the gold standard for how a scene looks as well as how it behaves: the web renders are the reference goldens (§4.1), and iOS and Android are tuned to match them, never the other way around.
 
 ## 1. Document integration
 
@@ -83,6 +83,83 @@ Defaults apply only when neither the material nor the theme token it `use`s sets
 Optional top-level `scene3d.backdrop` (`slot:<name>`, `component:<name>`, or `procedural:starfield`) provides a background texture sampled **only during the optical transmission pass** (keeping the main canvas alpha-transparent so transmissive glass can refract a live host 2D canvas or constellation behind it).
 
 Color slots (`slot:<name>`) and texture slots (`slot:<name>`) allow a host app to skin a single `.bba.json` scene dynamically (for example per-book cover artwork, spine title, page spreads, cloth color, and live refraction backdrops) while keeping all 3D geometry, materials, lighting, and motion inside the `.bba.json` file.
+
+### 4.1 Canonical shading and color model
+
+Every runtime shades lit materials with one model, so a scene looks the same on web, iOS and Android. The web renderer defines the look: when iOS or Android renders a scene differently, the native runtime is fixed to match the web.
+
+The model's single source is `spec/shaders/`:
+
+- `scene3d-shading.glsl` is the shading library.
+- `scene3d.vert.glsl` and `scene3d.frag.glsl` are the GLSL ES 3.00 entry points for WebGL2 and OpenGL ES 3.
+- `scene3d.scn-fragment.metal` is the SceneKit fragment-modifier entry point.
+
+`npm run shaders` generates `web/src/scene3d-shaders.ts`, `Scene3DShaders.kt` and `swift/Sources/Agimator/Generated/Scene3DShaderSource.swift` from them. It also translates the library to Metal for iOS; `npm run shaders -- --check` additionally compiles that Metal translation. The library is written in a portable GLSL subset that `tools/bba/gen-shaders.ts` enforces. Never edit a generated copy.
+
+- **Color space: physically linear light.** Every color input reaches the shader decoded from sRGB to linear: material `color`, `emissive` (× `emissiveIntensity` before decoding), `attenuationColor`, and each light's color. Base-color textures are sRGB textures, which the GPU decodes. All terms add in linear HDR, and the sum is scaled by `BBA_EXPOSURE`.
+  - **Tone mapping.** The Khronos PBR Neutral tone mapper, without its toe, then maps the sum to display-referred linear `[0, 1]`. Colors below about 0.76 pass through unchanged, so an authored color lit at unit strength lands on its own value. Brighter values compress smoothly and keep their hue.
+  - **Display write.** The display write is sRGB-encoded, with a ±½ LSB dither against banding, and premultiplied by alpha.
+  - **Platform colors.** Colors handed to platform APIs must be tagged sRGB. On macOS that means `NSColor(srgbRed:…)`, not Generic RGB.
+- **Look tunables.** The library's named `const float` values set the overall look. They are tuned so Orbi matches its original look (mean ΔE about 1.4 against `goldens/v1-srgb`) while authored colors render true. Change them only with `npm run scene3d:sweep` evidence (§4.2).
+
+  | Tunable | Value | Effect |
+  |---|---|---|
+  | `BBA_EXPOSURE` | `1.5` | Overall exposure |
+  | `BBA_TONE_MAP` | `2` | PBR Neutral without its toe; `1` with the toe, `0` the original per-channel shoulder |
+  | `BBA_ENV_STRENGTH` | `0.4` | Studio environment reflections (base and clearcoat) |
+  | `BBA_SPECULAR_GAIN` | `1.5` | Directional-light highlights |
+  | `BBA_DIELECTRIC_F0` | `0.04` | Non-metal reflectance at normal incidence |
+  | `BBA_REFRACTION_GAIN` | `7.5` | Brightness of the backdrop seen through glass |
+  | `BBA_SPECULAR_AA_VARIANCE`, `BBA_SPECULAR_AA_MAX` | `0.15`, `0.2` | Specular antialiasing (below) |
+
+- **Lights.** The last `ambient` light sets the ambient color. The first **4** `directional` lights in document order fill the light slots; later ones are ignored.
+  - Each light's shader color is its sRGB color decoded to linear, × `intensity / 1000`.
+  - A directional light travels along its rotated local −Z axis: the negated third column of `Rz·Ry·Rx` built from `rotation`.
+  - With no ambient light the ambient color is linear `0.35` gray. With no directional light the defaults are a key light traveling `(0, 0, −1)` at `0.8` and a fill light traveling `(0, 0, 1)` at `(0.4, 0.4, 0.45)`, both linear.
+  - Empty light slots contribute nothing.
+  - `fixtures/scene3d/lightPacking.expected.json` holds the packed uniforms. Its values come from the web packer, and every runtime must reproduce them within 1e-4.
+- **Lobes.** The model has these terms:
+  - a hemispheric ambient diffuse term plus a camera bounce;
+  - a procedural studio IBL reflection selected by `environment`, weighted by Schlick Fresnel with `F0 = mix(BBA_DIELECTRIC_F0, base, metalness)`; glass uses `((ior − 1) / (ior + 1))²` instead;
+  - an optional clearcoat reflection;
+  - an optional iridescent sheen;
+  - per light, a wrapped Lambert diffuse term plus a GGX specular term (and a clearcoat GGX term when set);
+  - emissive;
+  - for `transmission`, the refracted backdrop with dispersion and Beer–Lambert absorption (below).
+- **Specular antialiasing.** Roughness is widened by the screen-space variance of the normal (Kaplanyan/Tokuyoshi as used by Filament). Thin highlights on curved, distant or minified surfaces then stay stable instead of sparkling.
+- **Transmission backdrop.** Glass refracts an offscreen, mipmapped, half-resolution render of the opaque and translucent draws plus `scene3d.backdrop`.
+  - That pass writes linear premultiplied color into an RGBA16F target where float color buffers render (WebGL2 `EXT_color_buffer_float`; Android `GL_EXT_color_buffer_(half_)float`; always on iOS). Elsewhere it falls back to `SRGB8_ALPHA8`.
+  - The entry points' output mode selects this write (`uOutputMode`/`bbaOutputMode` `1`) or the display write (`0`).
+- **Geometry.** Triangles wind counter-clockwise around the outward normal. The shader flips the normal on back faces, so a clockwise primitive renders inside-out.
+- **Culling.** Back faces are culled for translucent and transmissive materials unless `doubleSided` is set.
+- **Alpha.** Every pass writes premultiplied color and blends with `(ONE, ONE_MINUS_SRC_ALPHA)`, so canvas alpha accumulates as `a + dst·(1 − a)`. Blending happens on the sRGB-encoded values on every runtime, as a browser canvas does. SceneKit writes `decode(encoded · alpha)` into its linear target to reproduce this.
+
+### 4.2 Render goldens and shading tools
+
+`fixtures/scene3d/goldens/<scene>.<runtime>.png` are renders of the scenes in `goldens/scenes.json` (`orbi3d`, `shadingMatrix.bba.json`, a 6-color × matte/glossy/metal/effects grid under 1 ambient + 4 directional lights, and `prismGlass.bba.json`).
+
+| Command | Writes |
+|---|---|
+| `npm run scene3d:goldens` | `*.web.png` (headless Chrome, WebGL2) |
+| `npm run scene3d:goldens:android` | `*.android.png` (instrumentation test on a connected device or emulator) |
+| `npm run scene3d:goldens:ios` | `*.ios.png` (SceneKit, `swift test`) |
+| `npm run scene3d:goldens:compare -- --out <dir>` | ΔE table, side-by-side sheets and heatmaps |
+
+`web/test/scene3d-goldens.test.ts` asserts the cross-runtime limits. ΔE is CIE76 on lightly blurred images composited over black and white, and about 2.3 is a just-noticeable difference.
+
+| Comparison | Mean ΔE | Pixels over ΔE 10 |
+|---|---|---|
+| Each native runtime against the web | ≤ 1.0 | ≤ 1.5% |
+| Native runtimes against each other | ≤ 1.5 | ≤ 3% |
+
+`goldens/v1-srgb/` freezes the renders of the original sRGB-space model, and `spec/shaders/reference/scene3d-shading-v1.glsl` freezes that model's shader code. Never regenerate them: they are the reference for look changes.
+
+- `npm run scene3d:probe -- <scene> <x,y>… [--set NAME=v] [--trace]` explains individual pixels.
+  - It reads back the GPU's shader inputs at each pixel: normal, position, normal derivatives, base color and draw.
+  - It re-evaluates the shading library on the CPU (`tools/bba/glsl-eval.ts`) and checks the result against the GPU pixel.
+  - It prints the pixel's v1 color and its v1 golden value.
+  - It lists every term's contribution, before and after tone mapping.
+- `npm run scene3d:sweep -- --set NAME=a,b,c … [--scenes …] [--against v1-srgb|current]` renders every combination of the named tunables in one browser session and ranks them by ΔE.
 
 ## 5. Scene graph (`nodes`)
 
@@ -312,5 +389,7 @@ Optional soft ground contact shadow that responds to object lift:
 2. Evaluated node transforms, visibility, and camera position for each named state.
 3. Mid-transition pose samples (including from a custom starting pose with orbit offsets).
 4. Peeling sheet vertex positions and normals at sampled `(progress, forward)` pairs.
+5. Packed light uniforms (`lightPacking.expected.json`) and counter-clockwise winding of every mesh builder (§4.1).
+6. Rendered pixels against the web goldens, on runtimes that can render headlessly (§4.1).
 
 Every runtime must match all numeric values within **1e-4** and visibility booleans exactly.

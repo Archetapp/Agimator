@@ -1,0 +1,10 @@
+{
+  "doc": "Scene3D render goldens: each scene is rendered in its initial state at this size by every runtime (web: npm run scene3d:goldens; Android: npm run scene3d:goldens:android; iOS: BBA_UPDATE_GOLDENS=1 swift test --filter Scene3DRenderParityTests) into <name>.<platform>.png. web/test/scene3d-goldens.test.ts compares the platforms with each other (spec/scene3d.md \u00a74.2). v1-srgb/ holds the same scenes rendered by the pre-linear sRGB-space model (spec/shaders/reference/scene3d-shading-v1.glsl) on each platform: the look reference npm run scene3d:sweep and scene3d:probe compare against. Never regenerate it.",
+  "width": 768,
+  "height": 512,
+  "scenes": {
+    "orbi": "animations/orbi3d.agim",
+    "shadingMatrix": "fixtures/scene3d/shadingMatrix.bba.json",
+    "prismGlass": "fixtures/scene3d/prismGlass.bba.json"
+  }
+}

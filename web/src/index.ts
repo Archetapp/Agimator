@@ -243,9 +243,18 @@ export {
 } from "./scene3d.js";
 export {
   renderComponentToCanvas,
+  SCENE3D_MAX_DIR_LIGHTS,
+  scene3dLightUniforms,
+  scene3dMaterialUniforms,
+  srgbToLinear,
   Scene3DWebRenderer,
   WebScene3DController,
   type Scene3DDebugMode,
+  type Scene3DMaterialUniforms,
+  type Scene3DProbeDraw,
+  type Scene3DProbePoint,
+  type Scene3DProbeResult,
+  type Scene3DRendererOptions,
   type Scene3DRenderOptions,
   type WebScene3DOptions,
 } from "./scene3d-web.js";

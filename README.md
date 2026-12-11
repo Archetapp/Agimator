@@ -172,6 +172,8 @@ Pass `--root <dir>` (or set `AGIMATOR_ROOT`) to target a specific workspace from
 | `fixtures/` | Cross-platform conformance fixtures verified by TypeScript, Swift, and Kotlin |
 | `playground/` & `android/playground/` | Native iOS and Android live-link playground apps |
 
+The web runtime is the gold standard for behavior and look. iOS and Android follow it: when a native runtime differs from the web (in timing, layout or how a 3D scene renders), the native runtime is what changes.
+
 ### Developing in this repository
 ```bash
 npm install

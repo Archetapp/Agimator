@@ -1,0 +1,541 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "shadingMatrix",
+  "doc": "Cross-platform shading parity stress scene: 24 spheres sweeping base color x roughness/metalness/clearcoat/iridescence/opacity/emissive under four colored directional lights. Rendered by web, iOS and Android and compared pixel-for-pixel.",
+  "fps": 60,
+  "params": {},
+  "scene3d": {
+    "camera": {
+      "fov": 30,
+      "near": 0.1,
+      "far": 50,
+      "position": [
+        0,
+        0.35,
+        6.2
+      ],
+      "lookAt": [
+        0,
+        0,
+        0
+      ]
+    },
+    "environment": "studio",
+    "lights": [
+      {
+        "type": "ambient",
+        "color": "#e8f0ff",
+        "intensity": 480
+      },
+      {
+        "type": "directional",
+        "color": "#fffaf2",
+        "intensity": 1050,
+        "rotation": [
+          -0.45,
+          0.48,
+          0
+        ]
+      },
+      {
+        "type": "directional",
+        "color": "#a5c4ff",
+        "intensity": 620,
+        "rotation": [
+          0.32,
+          -2.55,
+          0
+        ]
+      },
+      {
+        "type": "directional",
+        "color": "#cfe0ff",
+        "intensity": 480,
+        "rotation": [
+          0.22,
+          -0.58,
+          0
+        ]
+      },
+      {
+        "type": "directional",
+        "color": "#ffd9b0",
+        "intensity": 380,
+        "rotation": [
+          -1.1,
+          1.9,
+          0
+        ]
+      }
+    ],
+    "materials": {
+      "navyMatte": {
+        "color": "#2a3557",
+        "roughness": 0.85
+      },
+      "coralMatte": {
+        "color": "#ff6f5e",
+        "roughness": 0.85
+      },
+      "sageMatte": {
+        "color": "#7fcc9e",
+        "roughness": 0.85
+      },
+      "butterMatte": {
+        "color": "#fddb7a",
+        "roughness": 0.85
+      },
+      "lilacMatte": {
+        "color": "#c7a8f5",
+        "roughness": 0.85
+      },
+      "whiteMatte": {
+        "color": "#f4f4f2",
+        "roughness": 0.85
+      },
+      "navyGlossy": {
+        "color": "#2a3557",
+        "roughness": 0.18,
+        "clearcoat": 0.8
+      },
+      "coralGlossy": {
+        "color": "#ff6f5e",
+        "roughness": 0.18,
+        "clearcoat": 0.8
+      },
+      "sageGlossy": {
+        "color": "#7fcc9e",
+        "roughness": 0.18,
+        "clearcoat": 0.8
+      },
+      "butterGlossy": {
+        "color": "#fddb7a",
+        "roughness": 0.18,
+        "clearcoat": 0.8
+      },
+      "lilacGlossy": {
+        "color": "#c7a8f5",
+        "roughness": 0.18,
+        "clearcoat": 0.8
+      },
+      "whiteGlossy": {
+        "color": "#f4f4f2",
+        "roughness": 0.18,
+        "clearcoat": 0.8
+      },
+      "navyMetal": {
+        "color": "#2a3557",
+        "roughness": 0.32,
+        "metalness": 1.0
+      },
+      "coralMetal": {
+        "color": "#ff6f5e",
+        "roughness": 0.32,
+        "metalness": 1.0
+      },
+      "sageMetal": {
+        "color": "#7fcc9e",
+        "roughness": 0.32,
+        "metalness": 1.0
+      },
+      "butterMetal": {
+        "color": "#fddb7a",
+        "roughness": 0.32,
+        "metalness": 1.0
+      },
+      "lilacMetal": {
+        "color": "#c7a8f5",
+        "roughness": 0.32,
+        "metalness": 1.0
+      },
+      "whiteMetal": {
+        "color": "#f4f4f2",
+        "roughness": 0.32,
+        "metalness": 1.0
+      },
+      "navyFx": {
+        "color": "#2a3557",
+        "roughness": 0.3,
+        "iridescence": 0.9
+      },
+      "coralFx": {
+        "color": "#ff6f5e",
+        "roughness": 0.4,
+        "opacity": 0.55
+      },
+      "sageFx": {
+        "color": "#7fcc9e",
+        "roughness": 0.5,
+        "emissive": "#ffb070",
+        "emissiveIntensity": 0.6
+      },
+      "butterFx": {
+        "color": "#fddb7a",
+        "roughness": 0.05,
+        "clearcoat": 1.0
+      },
+      "lilacFx": {
+        "color": "#c7a8f5",
+        "roughness": 1.0
+      },
+      "whiteFx": {
+        "color": "#f4f4f2",
+        "roughness": 0.6,
+        "metalness": 0.5,
+        "opacity": 0.8
+      }
+    },
+    "nodes": [
+      {
+        "name": "root",
+        "type": "group",
+        "children": [
+          {
+            "name": "navyMatte",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              -1.55,
+              0.93,
+              0
+            ],
+            "materials": [
+              "navyMatte"
+            ]
+          },
+          {
+            "name": "coralMatte",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              -0.93,
+              0.93,
+              0
+            ],
+            "materials": [
+              "coralMatte"
+            ]
+          },
+          {
+            "name": "sageMatte",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              -0.31,
+              0.93,
+              0
+            ],
+            "materials": [
+              "sageMatte"
+            ]
+          },
+          {
+            "name": "butterMatte",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              0.31,
+              0.93,
+              0
+            ],
+            "materials": [
+              "butterMatte"
+            ]
+          },
+          {
+            "name": "lilacMatte",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              0.93,
+              0.93,
+              0
+            ],
+            "materials": [
+              "lilacMatte"
+            ]
+          },
+          {
+            "name": "whiteMatte",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              1.55,
+              0.93,
+              0
+            ],
+            "materials": [
+              "whiteMatte"
+            ]
+          },
+          {
+            "name": "navyGlossy",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              -1.55,
+              0.31,
+              0
+            ],
+            "materials": [
+              "navyGlossy"
+            ]
+          },
+          {
+            "name": "coralGlossy",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              -0.93,
+              0.31,
+              0
+            ],
+            "materials": [
+              "coralGlossy"
+            ]
+          },
+          {
+            "name": "sageGlossy",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              -0.31,
+              0.31,
+              0
+            ],
+            "materials": [
+              "sageGlossy"
+            ]
+          },
+          {
+            "name": "butterGlossy",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              0.31,
+              0.31,
+              0
+            ],
+            "materials": [
+              "butterGlossy"
+            ]
+          },
+          {
+            "name": "lilacGlossy",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              0.93,
+              0.31,
+              0
+            ],
+            "materials": [
+              "lilacGlossy"
+            ]
+          },
+          {
+            "name": "whiteGlossy",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              1.55,
+              0.31,
+              0
+            ],
+            "materials": [
+              "whiteGlossy"
+            ]
+          },
+          {
+            "name": "navyMetal",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              -1.55,
+              -0.31,
+              0
+            ],
+            "materials": [
+              "navyMetal"
+            ]
+          },
+          {
+            "name": "coralMetal",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              -0.93,
+              -0.31,
+              0
+            ],
+            "materials": [
+              "coralMetal"
+            ]
+          },
+          {
+            "name": "sageMetal",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              -0.31,
+              -0.31,
+              0
+            ],
+            "materials": [
+              "sageMetal"
+            ]
+          },
+          {
+            "name": "butterMetal",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              0.31,
+              -0.31,
+              0
+            ],
+            "materials": [
+              "butterMetal"
+            ]
+          },
+          {
+            "name": "lilacMetal",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              0.93,
+              -0.31,
+              0
+            ],
+            "materials": [
+              "lilacMetal"
+            ]
+          },
+          {
+            "name": "whiteMetal",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              1.55,
+              -0.31,
+              0
+            ],
+            "materials": [
+              "whiteMetal"
+            ]
+          },
+          {
+            "name": "navyFx",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              -1.55,
+              -0.93,
+              0
+            ],
+            "materials": [
+              "navyFx"
+            ]
+          },
+          {
+            "name": "coralFx",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              -0.93,
+              -0.93,
+              0
+            ],
+            "materials": [
+              "coralFx"
+            ]
+          },
+          {
+            "name": "sageFx",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              -0.31,
+              -0.93,
+              0
+            ],
+            "materials": [
+              "sageFx"
+            ]
+          },
+          {
+            "name": "butterFx",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              0.31,
+              -0.93,
+              0
+            ],
+            "materials": [
+              "butterFx"
+            ]
+          },
+          {
+            "name": "lilacFx",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              0.93,
+              -0.93,
+              0
+            ],
+            "materials": [
+              "lilacFx"
+            ]
+          },
+          {
+            "name": "whiteFx",
+            "type": "sphere",
+            "radius": 0.26,
+            "segments": 48,
+            "position": [
+              1.55,
+              -0.93,
+              0
+            ],
+            "materials": [
+              "whiteFx"
+            ]
+          }
+        ]
+      }
+    ],
+    "initialState": "rest",
+    "states": {
+      "rest": {
+        "nodes": {}
+      }
+    }
+  },
+  "timelines": {}
+}

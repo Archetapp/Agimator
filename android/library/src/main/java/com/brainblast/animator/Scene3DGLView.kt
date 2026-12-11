@@ -5,12 +5,15 @@ import android.graphics.PixelFormat
 import android.opengl.GLES20
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
+import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
 import java.nio.ShortBuffer
+import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGLDisplay
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
 import kotlin.math.abs
@@ -25,8 +28,8 @@ import kotlin.math.tan
 /**
  * Hardware-accelerated OpenGL ES 2.0/3.0 GLSurfaceView renderer for `scene3d` documents.
  * Uses direct SurfaceFlinger compositing (bypassing TextureView's Skia copy & RenderThread stall),
- * a fast opaque/translucent shader, an aspect-matched offscreen transmission FBO, and a smooth
- * 5-band chromatic dispersion glass shader with zero per-frame heap allocations.
+ * the canonical Scene3D shader shared verbatim with the web renderer ([Scene3DShaders]), and an
+ * aspect-matched offscreen transmission FBO, with zero per-frame heap allocations.
  */
 internal class Scene3DGLSurfaceView(
     context: Context,
@@ -35,21 +38,50 @@ internal class Scene3DGLSurfaceView(
 
     @Volatile private var pendingPose: Scene3DEvaluatedPose = controller.currentPose
     @Volatile private var lastSceneRef: Scene3D = controller.scene
-    private val glRenderer = GLSceneRenderer(controller, { pendingPose }) { scaledW, scaledH ->
+    /** True once the software-rasterizer path has shrunk the buffer; ADPF scaling then leaves the size alone. */
+    @Volatile private var softwareScaled = false
+    private val glRenderer = GLSceneRenderer({ controller.scene }, { pendingPose }) { scaledW, scaledH ->
+        softwareScaled = true
         post { holder.setFixedSize(scaledW, scaledH) }
     }
+    private val pacer = Scene3DFramePacer(context) { level ->
+        // GL thread. Level 1+: smaller glass backdrop; level 2: 75% render resolution.
+        glRenderer.setReducedBackdrop(level >= 1)
+        post { applyRenderScale(if (level >= 2) ADPF_RENDER_SCALE else 1f) }
+    }
     private val poseListener: (Scene3DEvaluatedPose) -> Unit = { pose ->
+        pacer.onPose()
         pendingPose = pose
         requestRender()
     }
 
+    /** Paces and measures each frame around the shared renderer (the golden test drives [GLSceneRenderer] bare). */
+    private val pacedRenderer = object : Renderer {
+        override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+            pacer.onSurfaceLost()
+            glRenderer.onSurfaceCreated(gl, config)
+        }
+
+        override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+            pacer.onSurfaceLost()
+            glRenderer.onSurfaceChanged(gl, width, height)
+        }
+
+        override fun onDrawFrame(gl: GL10?) {
+            pacer.beginFrame()
+            glRenderer.onDrawFrame(gl)
+            pacer.endFrame()
+        }
+    }
+
     init {
         setEGLContextClientVersion(3)
-        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        // 4x MSAA to match iOS (`antialiasingMode = .multisampling4X`); falls back to no MSAA if unavailable.
+        setEGLConfigChooser(MultisampleConfigChooser())
         holder.setFormat(PixelFormat.TRANSLUCENT)
         setZOrderOnTop(true)
         preserveEGLContextOnPause = true
-        setRenderer(glRenderer)
+        setRenderer(pacedRenderer)
         // Drive renders 1:1 with Choreographer VSYNC pose updates via requestRender() to avoid GL busy-loop contention
         renderMode = RENDERMODE_WHEN_DIRTY
     }
@@ -62,8 +94,18 @@ internal class Scene3DGLSurfaceView(
         }
     }
 
+    private fun applyRenderScale(scale: Float) {
+        if (softwareScaled || width <= 0 || height <= 0) return
+        if (scale >= 1f) {
+            holder.setSizeFromLayout()
+        } else {
+            holder.setFixedSize(max(1, (width * scale).toInt()), max(1, (height * scale).toInt()))
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        pacer.attach(display?.refreshRate ?: 60f)
         controller.addPoseListener(poseListener)
         pendingPose = controller.currentPose
         requestRender()
@@ -71,7 +113,11 @@ internal class Scene3DGLSurfaceView(
 
     override fun onDetachedFromWindow() {
         controller.removePoseListener(poseListener)
-        queueEvent { glRenderer.dispose() }
+        pacer.detach()
+        queueEvent {
+            glRenderer.dispose()
+            pacer.release()
+        }
         super.onDetachedFromWindow()
     }
 
@@ -93,8 +139,12 @@ internal class Scene3DGLSurfaceView(
         var distSq: Float = 0f,
     )
 
-    private class GLSceneRenderer(
-        private val controller: Scene3DController,
+    /**
+     * The GL renderer behind the view. Also driven directly on an offscreen EGL pbuffer by the Scene3D golden
+     * instrumentation test (androidTest `Scene3DGoldenRenderTest`), so it only reads the scene and pose it is given.
+     */
+    internal class GLSceneRenderer(
+        private val sceneProvider: () -> Scene3D,
         private val poseProvider: () -> Scene3DEvaluatedPose,
         private val onRequestBufferSize: (Int, Int) -> Unit,
     ) : Renderer {
@@ -105,34 +155,22 @@ internal class Scene3DGLSurfaceView(
         private var transW = 256
         private var transH = 512
 
-        // Fast opaque/translucent PBR shader program (diffuse + clearcoat specular + dual light + rim)
-        private var fastProg = 0
-        private var fAPos = -1; private var fANorm = -1
-        private var fUModel = -1; private var fUNormalMat = -1; private var fUViewProj = -1
-        private var fUDeformMode = -1; private var fUWave0 = -1; private var fUWave1 = -1
-        private var fUConform = -1; private var fUConform2 = -1
-        private var fUCamPos = -1
-        private var fUColor = -1; private var fUEmissive = -1; private var fUOpacity = -1
-        private var fURoughness = -1; private var fUClearcoat = -1
-        private var fUPremultiply = -1; private var fUAmbient = -1
-        private var fULightDir0 = -1; private var fULightCol0 = -1
-        private var fULightDir1 = -1; private var fULightCol1 = -1
-
-        // Full optical glass + 5-band smooth chromatic dispersion shader
-        private var glassProg = 0
-        private var gAPos = -1; private var gANorm = -1
-        private var gUModel = -1; private var gUNormalMat = -1; private var gUViewProj = -1
-        private var gUDeformMode = -1; private var gUWave0 = -1; private var gUWave1 = -1
-        private var gUConform = -1; private var gUConform2 = -1
-        private var gUCamPos = -1; private var gUColor = -1
-        private var gURoughness = -1; private var gUMetalness = -1; private var gUEmissive = -1
-        private var gUOpacity = -1; private var gUClearcoat = -1; private var gUIridescence = -1
-        private var gUTransmission = -1; private var gUIor = -1; private var gUThickness = -1
-        private var gUDispersion = -1; private var gUAttenColor = -1; private var gUAttenDist = -1
-        private var gUTransTex = -1; private var gUHasTransTex = -1; private var gUResolution = -1
-        private var gUEnvMode = -1; private var gUPremultiply = -1
-        private var gUAmbient = -1; private var gULightDir0 = -1; private var gULightCol0 = -1
-        private var gULightDir1 = -1; private var gULightCol1 = -1
+        // Canonical program (Scene3DShaders, shared verbatim with the web renderer) for every lit draw:
+        // opaque, translucent and transmissive glass.
+        private var litProg = 0
+        private var aPos = -1; private var aNorm = -1; private var aUv = -1
+        private var uModel = -1; private var uNormalMat = -1; private var uViewProj = -1
+        private var uDeformMode = -1; private var uWave0 = -1; private var uWave1 = -1
+        private var uConform = -1; private var uConform2 = -1
+        private var uCamPos = -1; private var uColor = -1
+        private var uHasTex = -1; private var uTexTint = -1; private var uUnlit = -1; private var uDebugMode = -1
+        private var uRoughness = -1; private var uMetalness = -1; private var uEmissive = -1
+        private var uOpacity = -1; private var uClearcoat = -1; private var uIridescence = -1
+        private var uTransmission = -1; private var uIor = -1; private var uThickness = -1
+        private var uDispersion = -1; private var uAttenColor = -1; private var uAttenDist = -1
+        private var uTransTex = -1; private var uHasTransTex = -1; private var uResolution = -1
+        private var uEnvMode = -1; private var uOutputMode = -1
+        private var uAmbient = -1; private var uLightDir = -1; private var uLightCol = -1
 
         private var transmissionFbo = 0
         private var transmissionTex = 0
@@ -145,14 +183,14 @@ internal class Scene3DGLSurfaceView(
         private var scratchDirectBuf: FloatBuffer = ByteBuffer.allocateDirect(4096).order(ByteOrder.nativeOrder()).asFloatBuffer()
         private var builtSceneRef: Scene3D? = null
         private var hasUint32Indices = true
+        private var hasNpotMipmaps = false
         private var isSoftwareRenderer = false
+        /** Backdrop target is RGBA16F when float color buffers render, else SRGB8_ALPHA8 (same as the web renderer). */
+        private var hasHalfFloatTarget = false
+        private var reducedBackdrop = false
 
         // Pre-computed static light arrays
-        private val ambientArr = floatArrayOf(0.35f, 0.35f, 0.35f)
-        private val lightDir0Arr = floatArrayOf(0f, 0f, -1f)
-        private val lightCol0Arr = floatArrayOf(0.8f, 0.8f, 0.8f)
-        private val lightDir1Arr = floatArrayOf(0f, 0f, 1f)
-        private val lightCol1Arr = floatArrayOf(0.4f, 0.4f, 0.45f)
+        private var lights = scene3dLightUniforms(emptyList())
         private var envIdx: Float = 0f
 
         // Pre-allocated scratch buffers (zero GC per frame)
@@ -170,6 +208,7 @@ internal class Scene3DGLSurfaceView(
         )
         private val scratchLocal = FloatArray(16)
         private val scratchNormalMat = FloatArray(9)
+        private val materialScratch = Scene3DMaterialUniforms()
         private val drawPool = ArrayList<PendingDraw>(96)
         private var poolUsed = 0
         private val opaqueQueue = ArrayList<PendingDraw>(64)
@@ -182,72 +221,34 @@ internal class Scene3DGLSurfaceView(
             val ver = GLES20.glGetString(GLES20.GL_VERSION) ?: ""
             val rendererStr = GLES20.glGetString(GLES20.GL_RENDERER) ?: ""
             hasUint32Indices = ver.contains("ES 3.") || exts.contains("GL_OES_element_index_uint")
+            hasNpotMipmaps = ver.contains("ES 3.")
+            hasHalfFloatTarget = ver.contains("ES 3.") &&
+                (exts.contains("GL_EXT_color_buffer_float") || exts.contains("GL_EXT_color_buffer_half_float"))
+            // Only true CPU rasterizers count; host-GPU emulators ("Android Emulator OpenGL ES Translator") render
+            // the full canonical shader and tessellation like a device.
             isSoftwareRenderer = rendererStr.contains("SwiftShader", ignoreCase = true) ||
-                rendererStr.contains("LLVM", ignoreCase = true) ||
-                rendererStr.contains("Android Emulator", ignoreCase = true)
+                rendererStr.contains("LLVM", ignoreCase = true)
 
-            fastProg = linkProgram(VERT_SRC, FAST_FRAG_SRC)
-            fAPos = GLES20.glGetAttribLocation(fastProg, "aPos")
-            fANorm = GLES20.glGetAttribLocation(fastProg, "aNorm")
-            fUModel = GLES20.glGetUniformLocation(fastProg, "uModel")
-            fUNormalMat = GLES20.glGetUniformLocation(fastProg, "uNormalMat")
-            fUViewProj = GLES20.glGetUniformLocation(fastProg, "uViewProj")
-            fUDeformMode = GLES20.glGetUniformLocation(fastProg, "uDeformMode")
-            fUWave0 = GLES20.glGetUniformLocation(fastProg, "uWave0")
-            fUWave1 = GLES20.glGetUniformLocation(fastProg, "uWave1")
-            fUConform = GLES20.glGetUniformLocation(fastProg, "uConform")
-            fUConform2 = GLES20.glGetUniformLocation(fastProg, "uConform2")
-            fUCamPos = GLES20.glGetUniformLocation(fastProg, "uCamPos")
-            fUColor = GLES20.glGetUniformLocation(fastProg, "uColor")
-            fUEmissive = GLES20.glGetUniformLocation(fastProg, "uEmissive")
-            fUOpacity = GLES20.glGetUniformLocation(fastProg, "uOpacity")
-            fURoughness = GLES20.glGetUniformLocation(fastProg, "uRoughness")
-            fUClearcoat = GLES20.glGetUniformLocation(fastProg, "uClearcoat")
-            fUPremultiply = GLES20.glGetUniformLocation(fastProg, "uPremultiply")
-            fUAmbient = GLES20.glGetUniformLocation(fastProg, "uAmbient")
-            fULightDir0 = GLES20.glGetUniformLocation(fastProg, "uLightDir0")
-            fULightCol0 = GLES20.glGetUniformLocation(fastProg, "uLightCol0")
-            fULightDir1 = GLES20.glGetUniformLocation(fastProg, "uLightDir1")
-            fULightCol1 = GLES20.glGetUniformLocation(fastProg, "uLightCol1")
+            litProg = linkProgram(Scene3DShaders.VERT, Scene3DShaders.FRAG)
+            fun u(name: String) = GLES20.glGetUniformLocation(litProg, name)
+            aPos = GLES20.glGetAttribLocation(litProg, "aPos")
+            aNorm = GLES20.glGetAttribLocation(litProg, "aNorm")
+            aUv = GLES20.glGetAttribLocation(litProg, "aUv")
+            uModel = u("uModel"); uNormalMat = u("uNormalMat"); uViewProj = u("uViewProj")
+            uDeformMode = u("uDeformMode"); uWave0 = u("uWave0"); uWave1 = u("uWave1")
+            uConform = u("uConform"); uConform2 = u("uConform2")
+            uCamPos = u("uCamPos"); uColor = u("uColor")
+            uHasTex = u("uHasTex"); uTexTint = u("uTexTint"); uUnlit = u("uUnlit"); uDebugMode = u("uDebugMode")
+            uRoughness = u("uRoughness"); uMetalness = u("uMetalness"); uEmissive = u("uEmissive")
+            uOpacity = u("uOpacity"); uClearcoat = u("uClearcoat"); uIridescence = u("uIridescence")
+            uTransmission = u("uTransmission"); uIor = u("uIor"); uThickness = u("uThickness")
+            uDispersion = u("uDispersion"); uAttenColor = u("uAttenuationColor"); uAttenDist = u("uAttenuationDistance")
+            uTransTex = u("uTransmissionTex"); uHasTransTex = u("uHasTransmissionTex"); uResolution = u("uResolution")
+            uEnvMode = u("uEnvMode"); uOutputMode = u("uOutputMode")
+            uAmbient = u("uAmbient"); uLightDir = u("uLightDir[0]"); uLightCol = u("uLightCol[0]")
 
-            glassProg = linkProgram(VERT_SRC, GLASS_FRAG_SRC)
-            gAPos = GLES20.glGetAttribLocation(glassProg, "aPos")
-            gANorm = GLES20.glGetAttribLocation(glassProg, "aNorm")
-            gUModel = GLES20.glGetUniformLocation(glassProg, "uModel")
-            gUNormalMat = GLES20.glGetUniformLocation(glassProg, "uNormalMat")
-            gUViewProj = GLES20.glGetUniformLocation(glassProg, "uViewProj")
-            gUDeformMode = GLES20.glGetUniformLocation(glassProg, "uDeformMode")
-            gUWave0 = GLES20.glGetUniformLocation(glassProg, "uWave0")
-            gUWave1 = GLES20.glGetUniformLocation(glassProg, "uWave1")
-            gUConform = GLES20.glGetUniformLocation(glassProg, "uConform")
-            gUConform2 = GLES20.glGetUniformLocation(glassProg, "uConform2")
-            gUCamPos = GLES20.glGetUniformLocation(glassProg, "uCamPos")
-            gUColor = GLES20.glGetUniformLocation(glassProg, "uColor")
-            gURoughness = GLES20.glGetUniformLocation(glassProg, "uRoughness")
-            gUMetalness = GLES20.glGetUniformLocation(glassProg, "uMetalness")
-            gUEmissive = GLES20.glGetUniformLocation(glassProg, "uEmissive")
-            gUOpacity = GLES20.glGetUniformLocation(glassProg, "uOpacity")
-            gUClearcoat = GLES20.glGetUniformLocation(glassProg, "uClearcoat")
-            gUIridescence = GLES20.glGetUniformLocation(glassProg, "uIridescence")
-            gUTransmission = GLES20.glGetUniformLocation(glassProg, "uTransmission")
-            gUIor = GLES20.glGetUniformLocation(glassProg, "uIor")
-            gUThickness = GLES20.glGetUniformLocation(glassProg, "uThickness")
-            gUDispersion = GLES20.glGetUniformLocation(glassProg, "uDispersion")
-            gUAttenColor = GLES20.glGetUniformLocation(glassProg, "uAttenuationColor")
-            gUAttenDist = GLES20.glGetUniformLocation(glassProg, "uAttenuationDistance")
-            gUTransTex = GLES20.glGetUniformLocation(glassProg, "uTransmissionTex")
-            gUHasTransTex = GLES20.glGetUniformLocation(glassProg, "uHasTransmissionTex")
-            gUResolution = GLES20.glGetUniformLocation(glassProg, "uResolution")
-            gUEnvMode = GLES20.glGetUniformLocation(glassProg, "uEnvMode")
-            gUPremultiply = GLES20.glGetUniformLocation(glassProg, "uPremultiply")
-            gUAmbient = GLES20.glGetUniformLocation(glassProg, "uAmbient")
-            gULightDir0 = GLES20.glGetUniformLocation(glassProg, "uLightDir0")
-            gULightCol0 = GLES20.glGetUniformLocation(glassProg, "uLightCol0")
-            gULightDir1 = GLES20.glGetUniformLocation(glassProg, "uLightDir1")
-            gULightCol1 = GLES20.glGetUniformLocation(glassProg, "uLightCol1")
-
-            val currentScene = controller.scene
-            rebuildSceneResources(currentScene, controller.currentPose)
+            val currentScene = sceneProvider()
+            rebuildSceneResources(currentScene, poseProvider())
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -259,8 +260,21 @@ internal class Scene3DGLSurfaceView(
                 val ratio = 640.0 / min(viewWidth, viewHeight).toDouble()
                 onRequestBufferSize(max(1, (viewWidth * ratio).toInt()), max(1, (viewHeight * ratio).toInt()))
             }
-            // Aspect-matched half-res transmission FBO (max 384px on short side) — silky optical bokeh without glGenerateMipmap stalls
-            val scale = min(0.35f, 360f / max(min(viewWidth, viewHeight), 1).toFloat())
+            // Aspect-matched half-res, mipmapped transmission FBO — same as iOS captureTransmissionTexture. The canonical
+            // shader's texture2D lodBias (0.4–3.2) and 7-band dispersion smear rely on a mip pyramid: without one, every
+            // refracted star stamps 7 discrete colored copies and thin highlights alias.
+            resizeTransmission()
+        }
+
+        /** GL thread. ADPF thermal step: shrink the glass backdrop from half to about a third of the view. */
+        fun setReducedBackdrop(reduced: Boolean) {
+            if (reduced == reducedBackdrop) return
+            reducedBackdrop = reduced
+            if (litProg != 0) resizeTransmission()
+        }
+
+        private fun resizeTransmission() {
+            val scale = if (isSoftwareRenderer || reducedBackdrop) 0.35f else 0.5f
             transW = max(128, (viewWidth * scale).toInt())
             transH = max(128, (viewHeight * scale).toInt())
             setupTransmissionFbo(transW, transH)
@@ -270,21 +284,36 @@ internal class Scene3DGLSurfaceView(
             render(poseProvider(), viewWidth, viewHeight)
         }
 
+        private fun compileShader(type: Int, src: String): Int {
+            val shader = GLES20.glCreateShader(type)
+            GLES20.glShaderSource(shader, src)
+            GLES20.glCompileShader(shader)
+            val ok = IntArray(1)
+            GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, ok, 0)
+            if (ok[0] == 0) {
+                val kind = if (type == GLES20.GL_VERTEX_SHADER) "vertex" else "fragment"
+                Log.e(TAG, "Scene3D $kind shader failed to compile: ${GLES20.glGetShaderInfoLog(shader)}")
+            }
+            return shader
+        }
+
+        /** Links the canonical program; returns 0 (and logs the driver's message) if compile or link fails. */
         private fun linkProgram(vSrc: String, fSrc: String): Int {
-            val vs = GLES20.glCreateShader(GLES20.GL_VERTEX_SHADER).also {
-                GLES20.glShaderSource(it, vSrc)
-                GLES20.glCompileShader(it)
-            }
-            val fs = GLES20.glCreateShader(GLES20.GL_FRAGMENT_SHADER).also {
-                GLES20.glShaderSource(it, fSrc)
-                GLES20.glCompileShader(it)
-            }
+            val vs = compileShader(GLES20.GL_VERTEX_SHADER, vSrc)
+            val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fSrc)
             val prog = GLES20.glCreateProgram()
             GLES20.glAttachShader(prog, vs)
             GLES20.glAttachShader(prog, fs)
             GLES20.glLinkProgram(prog)
             GLES20.glDeleteShader(vs)
             GLES20.glDeleteShader(fs)
+            val ok = IntArray(1)
+            GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, ok, 0)
+            if (ok[0] == 0) {
+                Log.e(TAG, "Scene3D program failed to link: ${GLES20.glGetProgramInfoLog(prog)}")
+                GLES20.glDeleteProgram(prog)
+                return 0
+            }
             return prog
         }
 
@@ -312,32 +341,13 @@ internal class Scene3DGLSurfaceView(
         }
 
         private fun precomputeLights(currentScene: Scene3D) {
-            var dirIdx = 0
-            val rot = FloatArray(16)
-            for (light in currentScene.lights) {
-                val scale = (light.intensity / 1000.0).toFloat()
-                val r = (light.color.getOrElse(0) { 1.0 } * scale).toFloat()
-                val g = (light.color.getOrElse(1) { 1.0 } * scale).toFloat()
-                val b = (light.color.getOrElse(2) { 1.0 } * scale).toFloat()
-                if (light.type == "ambient") {
-                    ambientArr[0] = r; ambientArr[1] = g; ambientArr[2] = b
-                } else if (dirIdx == 0) {
-                    writeMat4TRS(rot, 0f, 0f, 0f, light.rotation.x.toFloat(), light.rotation.y.toFloat(), light.rotation.z.toFloat(), 1f, 1f, 1f)
-                    lightDir0Arr[0] = -rot[8]; lightDir0Arr[1] = -rot[9]; lightDir0Arr[2] = -rot[10]
-                    lightCol0Arr[0] = r; lightCol0Arr[1] = g; lightCol0Arr[2] = b
-                    dirIdx++
-                } else if (dirIdx == 1) {
-                    writeMat4TRS(rot, 0f, 0f, 0f, light.rotation.x.toFloat(), light.rotation.y.toFloat(), light.rotation.z.toFloat(), 1f, 1f, 1f)
-                    lightDir1Arr[0] = -rot[8]; lightDir1Arr[1] = -rot[9]; lightDir1Arr[2] = -rot[10]
-                    lightCol1Arr[0] = r; lightCol1Arr[1] = g; lightCol1Arr[2] = b
-                    dirIdx++
-                }
-            }
+            lights = scene3dLightUniforms(currentScene.lights)
         }
 
         private fun buildParametricWaveSphereGrid(segments: Int, latSegments: Int): Scene3DMeshData {
-            val segs = max(6, segments)
-            val rings = max(4, latSegments)
+            // Same clamps as Scene3DEvaluator.evaluateWaveSphereMesh / the web and iOS lattices.
+            val segs = max(8, segments)
+            val rings = max(6, latSegments)
             val stride = segs + 1
             val vCount = (rings + 1) * stride
             val positions = DoubleArray(vCount * 3)
@@ -594,16 +604,19 @@ internal class Scene3DGLSurfaceView(
             transmissionTex = texArr[0]
             transmissionDepth = rbArr[0]
 
+            // The backdrop holds linear premultiplied color (uOutputMode 1). Half-float keeps dark refracted detail
+            // from banding when the glass brightens it; SRGB8_ALPHA8 is the fallback with the same linear sampling.
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, transmissionTex)
-            GLES20.glTexImage2D(
-                GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA,
-                w, h, 0,
-                GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null,
+            allocateTransmissionStorage(w, h, hasHalfFloatTarget)
+            // NPOT mipmaps need ES 3.0 (the requested context version); ES 2.0 drivers fall back to plain bilinear.
+            GLES20.glTexParameteri(
+                GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER,
+                if (hasNpotMipmaps) GLES20.GL_LINEAR_MIPMAP_LINEAR else GLES20.GL_LINEAR,
             )
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            if (hasNpotMipmaps) GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
 
             GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, transmissionDepth)
             GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, GLES20.GL_DEPTH_COMPONENT16, w, h)
@@ -611,8 +624,34 @@ internal class Scene3DGLSurfaceView(
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, transmissionFbo)
             GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, transmissionTex, 0)
             GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER, GLES20.GL_DEPTH_ATTACHMENT, GLES20.GL_RENDERBUFFER, transmissionDepth)
+            if (hasHalfFloatTarget && GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                Log.w(TAG, "Scene3D: RGBA16F backdrop is not renderable here; using SRGB8_ALPHA8")
+                hasHalfFloatTarget = false
+                allocateTransmissionStorage(w, h, false)
+                if (hasNpotMipmaps) GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+            }
+            if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                Log.e(TAG, "Scene3D: transmission framebuffer is incomplete; glass renders without a backdrop")
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                GLES20.glDeleteTextures(1, intArrayOf(transmissionTex), 0)
+                GLES20.glDeleteRenderbuffers(1, intArrayOf(transmissionDepth), 0)
+                GLES20.glDeleteFramebuffers(1, intArrayOf(transmissionFbo), 0)
+                transmissionTex = 0; transmissionDepth = 0; transmissionFbo = 0
+                return
+            }
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        }
+
+        private fun allocateTransmissionStorage(w: Int, h: Int, halfFloat: Boolean) {
+            if (halfFloat) {
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES30.GL_RGBA16F, w, h, 0, GLES20.GL_RGBA, GLES30.GL_HALF_FLOAT, null)
+            } else if (hasNpotMipmaps) {
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES30.GL_SRGB8_ALPHA8, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+            } else {
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+            }
         }
 
         private fun resolveNodeMaterial(currentScene: Scene3D, node: Scene3DNode, slot: Int, pose: Scene3DEvaluatedPose): Scene3DMaterial? {
@@ -629,9 +668,9 @@ internal class Scene3DGLSurfaceView(
         }
 
         private fun render(pose: Scene3DEvaluatedPose, width: Int, height: Int) {
-            if (fastProg == 0 || glassProg == 0 || width <= 0 || height <= 0) return
+            if (litProg == 0 || width <= 0 || height <= 0) return
 
-            val currentScene = controller.scene
+            val currentScene = sceneProvider()
             if (builtSceneRef !== currentScene) {
                 rebuildSceneResources(currentScene, pose)
             } else {
@@ -660,7 +699,7 @@ internal class Scene3DGLSurfaceView(
 
             val hasTransmissive = glassQueue.isNotEmpty() && transmissionFbo != 0 && transmissionTex != 0
             if (hasTransmissive) {
-                // Pass 0: Render background into aspect-matched 1/3-res FBO (fast bilinear bokeh, zero glGenerateMipmap stall)
+                // Pass 0: Render background into the aspect-matched half-res FBO, then build its mip pyramid
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, transmissionFbo)
@@ -671,18 +710,25 @@ internal class Scene3DGLSurfaceView(
                 GLES20.glDepthMask(true)
                 GLES20.glDisable(GLES20.GL_BLEND)
 
-                useFastProgram(premultiply = false)
-                for (i in opaqueQueue.indices) drawFastSubMesh(currentScene, opaqueQueue[i], pose)
+                // uOutputMode 1: linear premultiplied color into the backdrop (spec/scene3d.md §4.1).
+                useLitProgram(outputMode = 1f, resW = transW, resH = transH, hasTransTex = false)
+                for (i in opaqueQueue.indices) drawLitSubMesh(currentScene, opaqueQueue[i], pose)
                 if (translucentQueue.isNotEmpty()) {
                     translucentQueue.sortWith(depthDescComparator)
                     GLES20.glEnable(GLES20.GL_BLEND)
-                    GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                    GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
                     GLES20.glDepthMask(false)
-                    for (i in translucentQueue.indices) drawFastSubMesh(currentScene, translucentQueue[i], pose)
+                    for (i in translucentQueue.indices) drawLitSubMesh(currentScene, translucentQueue[i], pose)
                     GLES20.glDepthMask(true)
                     GLES20.glDisable(GLES20.GL_BLEND)
                 }
+                GLES20.glDisable(GLES20.GL_CULL_FACE)
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                if (hasNpotMipmaps) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, transmissionTex)
+                    GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                }
             }
 
             // Main Pass: Direct SurfaceFlinger transparent surface
@@ -693,40 +739,27 @@ internal class Scene3DGLSurfaceView(
             GLES20.glDepthMask(true)
             GLES20.glDisable(GLES20.GL_BLEND)
 
-            useFastProgram(premultiply = true)
-            GLES20.glEnable(GLES20.GL_CULL_FACE)
-            GLES20.glCullFace(GLES20.GL_BACK)
-            for (i in opaqueQueue.indices) drawFastSubMesh(currentScene, opaqueQueue[i], pose)
-            GLES20.glDisable(GLES20.GL_CULL_FACE)
+            // uOutputMode 0: tone-mapped, sRGB-encoded, dithered, premultiplied display color.
+            useLitProgram(outputMode = 0f, resW = width, resH = height, hasTransTex = hasTransmissive)
+            for (i in opaqueQueue.indices) drawLitSubMesh(currentScene, opaqueQueue[i], pose)
 
             if (translucentQueue.isNotEmpty()) {
                 translucentQueue.sortWith(depthDescComparator)
                 GLES20.glEnable(GLES20.GL_BLEND)
                 GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
                 GLES20.glDepthMask(false)
-                for (i in translucentQueue.indices) drawFastSubMesh(currentScene, translucentQueue[i], pose)
+                for (i in translucentQueue.indices) drawLitSubMesh(currentScene, translucentQueue[i], pose)
                 GLES20.glDepthMask(true)
                 GLES20.glDisable(GLES20.GL_BLEND)
             }
+            GLES20.glDisable(GLES20.GL_CULL_FACE)
 
             if (glassQueue.isNotEmpty()) {
                 glassQueue.sortWith(depthDescComparator)
-                GLES20.glUseProgram(glassProg)
-                GLES20.glUniformMatrix4fv(gUViewProj, 1, false, viewProjMat, 0)
-                GLES20.glUniform3fv(gUCamPos, 1, camArr, 0)
-                GLES20.glUniform1f(gUEnvMode, envIdx)
-                GLES20.glUniform2f(gUResolution, width.toFloat(), height.toFloat())
-                GLES20.glUniform1f(gUHasTransTex, if (hasTransmissive) 1f else 0f)
-                GLES20.glUniform1f(gUPremultiply, 1f)
-                GLES20.glUniform3fv(gUAmbient, 1, ambientArr, 0)
-                GLES20.glUniform3fv(gULightDir0, 1, lightDir0Arr, 0)
-                GLES20.glUniform3fv(gULightCol0, 1, lightCol0Arr, 0)
-                GLES20.glUniform3fv(gULightDir1, 1, lightDir1Arr, 0)
-                GLES20.glUniform3fv(gULightCol1, 1, lightCol1Arr, 0)
                 if (hasTransmissive) {
                     GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, transmissionTex)
-                    GLES20.glUniform1i(gUTransTex, 1)
+                    GLES20.glUniform1i(uTransTex, 1)
                 }
 
                 GLES20.glEnable(GLES20.GL_BLEND)
@@ -734,22 +767,27 @@ internal class Scene3DGLSurfaceView(
                 GLES20.glDepthMask(true)
                 GLES20.glEnable(GLES20.GL_CULL_FACE)
                 GLES20.glCullFace(GLES20.GL_BACK)
-                for (i in glassQueue.indices) drawGlassSubMesh(currentScene, glassQueue[i], pose)
+                for (i in glassQueue.indices) drawLitSubMesh(currentScene, glassQueue[i], pose)
                 GLES20.glDisable(GLES20.GL_CULL_FACE)
                 GLES20.glDisable(GLES20.GL_BLEND)
             }
         }
 
-        private fun useFastProgram(premultiply: Boolean) {
-            GLES20.glUseProgram(fastProg)
-            GLES20.glUniformMatrix4fv(fUViewProj, 1, false, viewProjMat, 0)
-            GLES20.glUniform3fv(fUCamPos, 1, camArr, 0)
-            GLES20.glUniform1f(fUPremultiply, if (premultiply) 1f else 0f)
-            GLES20.glUniform3fv(fUAmbient, 1, ambientArr, 0)
-            GLES20.glUniform3fv(fULightDir0, 1, lightDir0Arr, 0)
-            GLES20.glUniform3fv(fULightCol0, 1, lightCol0Arr, 0)
-            GLES20.glUniform3fv(fULightDir1, 1, lightDir1Arr, 0)
-            GLES20.glUniform3fv(fULightCol1, 1, lightCol1Arr, 0)
+        private fun useLitProgram(outputMode: Float, resW: Int, resH: Int, hasTransTex: Boolean) {
+            GLES20.glUseProgram(litProg)
+            GLES20.glUniformMatrix4fv(uViewProj, 1, false, viewProjMat, 0)
+            GLES20.glUniform3fv(uCamPos, 1, camArr, 0)
+            GLES20.glUniform1f(uOutputMode, outputMode)
+            GLES20.glUniform1f(uEnvMode, envIdx)
+            GLES20.glUniform1f(uDebugMode, 0f)
+            GLES20.glUniform1f(uUnlit, 0f)
+            GLES20.glUniform1f(uHasTex, 0f)
+            GLES20.glUniform1f(uTexTint, 0f)
+            GLES20.glUniform2f(uResolution, resW.toFloat(), resH.toFloat())
+            GLES20.glUniform1f(uHasTransTex, if (hasTransTex) 1f else 0f)
+            GLES20.glUniform3fv(uAmbient, 1, lights.ambient, 0)
+            GLES20.glUniform3fv(uLightDir, SCENE3D_MAX_DIR_LIGHTS, lights.dirs, 0)
+            GLES20.glUniform3fv(uLightCol, SCENE3D_MAX_DIR_LIGHTS, lights.colors, 0)
         }
 
         private fun collectNode(currentScene: Scene3D, node: Scene3DNode, parentMat: FloatArray, pose: Scene3DEvaluatedPose) {
@@ -826,97 +864,51 @@ internal class Scene3DGLSurfaceView(
             }
         }
 
-        private fun drawFastSubMesh(currentScene: Scene3D, item: PendingDraw, pose: Scene3DEvaluatedPose) {
+        /** Same uniforms and defaults as the web renderer's `drawSubMesh`. */
+        private fun drawLitSubMesh(currentScene: Scene3D, item: PendingDraw, pose: Scene3DEvaluatedPose) {
             val node = item.node ?: return
             val sub = item.sub ?: return
             val mat = resolveNodeMaterial(currentScene, node, sub.materialSlot, pose)
-            val col = mat?.color
-            val em = mat?.emissive
-            val emInt = (mat?.emissiveIntensity ?: 0.0).toFloat()
+            // Canonical culling (matches web translucent/glass and SceneKit): back faces only on doubleSided materials.
+            if (mat?.doubleSided == true) {
+                GLES20.glDisable(GLES20.GL_CULL_FACE)
+            } else {
+                GLES20.glEnable(GLES20.GL_CULL_FACE)
+                GLES20.glCullFace(GLES20.GL_BACK)
+            }
+            val u = materialScratch.set(mat)
 
-            uploadDeformUniforms(currentScene, node, pose, fUDeformMode, fUWave0, fUWave1, fUConform, fUConform2)
+            uploadDeformUniforms(currentScene, node, pose, uDeformMode, uWave0, uWave1, uConform, uConform2)
             writeMat3NormalFromMat4(scratchNormalMat, item.world)
-            GLES20.glUniformMatrix4fv(fUModel, 1, false, item.world, 0)
-            GLES20.glUniformMatrix3fv(fUNormalMat, 1, false, scratchNormalMat, 0)
-            GLES20.glUniform4f(
-                fUColor,
-                col?.getOrElse(0) { 0.95 }?.toFloat() ?: 0.95f,
-                col?.getOrElse(1) { 0.93 }?.toFloat() ?: 0.93f,
-                col?.getOrElse(2) { 0.88 }?.toFloat() ?: 0.88f,
-                col?.getOrElse(3) { 1.0 }?.toFloat() ?: 1f,
-            )
-            GLES20.glUniform3f(
-                fUEmissive,
-                (em?.getOrElse(0) { 0.0 }?.toFloat() ?: 0f) * emInt,
-                (em?.getOrElse(1) { 0.0 }?.toFloat() ?: 0f) * emInt,
-                (em?.getOrElse(2) { 0.0 }?.toFloat() ?: 0f) * emInt,
-            )
-            GLES20.glUniform1f(fUOpacity, (mat?.opacity ?: 1.0).toFloat())
-            GLES20.glUniform1f(fURoughness, (mat?.roughness ?: 0.5).toFloat())
-            GLES20.glUniform1f(fUClearcoat, (mat?.clearcoat ?: 0.0).toFloat())
+            GLES20.glUniformMatrix4fv(uModel, 1, false, item.world, 0)
+            GLES20.glUniformMatrix3fv(uNormalMat, 1, false, scratchNormalMat, 0)
+            GLES20.glUniform4fv(uColor, 1, u.color, 0)
+            GLES20.glUniform1f(uRoughness, u.roughness)
+            GLES20.glUniform1f(uMetalness, u.metalness)
+            GLES20.glUniform3fv(uEmissive, 1, u.emissive, 0)
+            GLES20.glUniform1f(uOpacity, u.opacity)
+            GLES20.glUniform1f(uClearcoat, u.clearcoat)
+            GLES20.glUniform1f(uIridescence, u.iridescence)
+            GLES20.glUniform1f(uTransmission, u.transmission)
+            GLES20.glUniform1f(uIor, u.ior)
+            GLES20.glUniform1f(uThickness, u.thickness)
+            GLES20.glUniform1f(uDispersion, u.dispersion)
+            GLES20.glUniform3fv(uAttenColor, 1, u.attenuationColor, 0)
+            GLES20.glUniform1f(uAttenDist, u.attenuationDistance)
 
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, sub.posBuf)
-            GLES20.glEnableVertexAttribArray(fAPos)
-            GLES20.glVertexAttribPointer(fAPos, 3, GLES20.GL_FLOAT, false, 0, 0)
+            GLES20.glEnableVertexAttribArray(aPos)
+            GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 0, 0)
 
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, sub.normBuf)
-            GLES20.glEnableVertexAttribArray(fANorm)
-            GLES20.glVertexAttribPointer(fANorm, 3, GLES20.GL_FLOAT, false, 0, 0)
+            GLES20.glEnableVertexAttribArray(aNorm)
+            GLES20.glVertexAttribPointer(aNorm, 3, GLES20.GL_FLOAT, false, 0, 0)
 
-            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, sub.idxBuf)
-            GLES20.glDrawElements(GLES20.GL_TRIANGLES, sub.count, sub.indexType, 0)
-        }
-
-        private fun drawGlassSubMesh(currentScene: Scene3D, item: PendingDraw, pose: Scene3DEvaluatedPose) {
-            val node = item.node ?: return
-            val sub = item.sub ?: return
-            val mat = resolveNodeMaterial(currentScene, node, sub.materialSlot, pose)
-            val col = mat?.color
-            val em = mat?.emissive
-            val emInt = (mat?.emissiveIntensity ?: 0.0).toFloat()
-            val atten = mat?.attenuationColor
-
-            uploadDeformUniforms(currentScene, node, pose, gUDeformMode, gUWave0, gUWave1, gUConform, gUConform2)
-            writeMat3NormalFromMat4(scratchNormalMat, item.world)
-            GLES20.glUniformMatrix4fv(gUModel, 1, false, item.world, 0)
-            GLES20.glUniformMatrix3fv(gUNormalMat, 1, false, scratchNormalMat, 0)
-            GLES20.glUniform4f(
-                gUColor,
-                col?.getOrElse(0) { 1.0 }?.toFloat() ?: 1f,
-                col?.getOrElse(1) { 1.0 }?.toFloat() ?: 1f,
-                col?.getOrElse(2) { 1.0 }?.toFloat() ?: 1f,
-                col?.getOrElse(3) { 1.0 }?.toFloat() ?: 1f,
-            )
-            GLES20.glUniform1f(gURoughness, (mat?.roughness ?: 0.02).toFloat())
-            GLES20.glUniform1f(gUMetalness, (mat?.metalness ?: 0.0).toFloat())
-            GLES20.glUniform3f(
-                gUEmissive,
-                (em?.getOrElse(0) { 0.0 }?.toFloat() ?: 0f) * emInt,
-                (em?.getOrElse(1) { 0.0 }?.toFloat() ?: 0f) * emInt,
-                (em?.getOrElse(2) { 0.0 }?.toFloat() ?: 0f) * emInt,
-            )
-            GLES20.glUniform1f(gUOpacity, (mat?.opacity ?: 1.0).toFloat())
-            GLES20.glUniform1f(gUClearcoat, (mat?.clearcoat ?: 0.0).toFloat())
-            GLES20.glUniform1f(gUIridescence, (mat?.iridescence ?: 0.0).toFloat())
-            GLES20.glUniform1f(gUTransmission, (mat?.transmission ?: 1.0).toFloat())
-            GLES20.glUniform1f(gUIor, (mat?.ior ?: 1.5).toFloat())
-            GLES20.glUniform1f(gUThickness, (mat?.thickness ?: 0.5).toFloat())
-            GLES20.glUniform1f(gUDispersion, (mat?.dispersion ?: 0.0).toFloat())
-            GLES20.glUniform3f(
-                gUAttenColor,
-                atten?.getOrElse(0) { 1.0 }?.toFloat() ?: 1f,
-                atten?.getOrElse(1) { 1.0 }?.toFloat() ?: 1f,
-                atten?.getOrElse(2) { 1.0 }?.toFloat() ?: 1f,
-            )
-            GLES20.glUniform1f(gUAttenDist, (mat?.attenuationDistance ?: 2.5).toFloat())
-
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, sub.posBuf)
-            GLES20.glEnableVertexAttribArray(gAPos)
-            GLES20.glVertexAttribPointer(gAPos, 3, GLES20.GL_FLOAT, false, 0, 0)
-
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, sub.normBuf)
-            GLES20.glEnableVertexAttribArray(gANorm)
-            GLES20.glVertexAttribPointer(gANorm, 3, GLES20.GL_FLOAT, false, 0, 0)
+            if (aUv >= 0) {
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, sub.uvBuf)
+                GLES20.glEnableVertexAttribArray(aUv)
+                GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 0, 0)
+            }
 
             GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, sub.idxBuf)
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, sub.count, sub.indexType, 0)
@@ -932,14 +924,49 @@ internal class Scene3DGLSurfaceView(
             if (transmissionTex != 0) GLES20.glDeleteTextures(1, intArrayOf(transmissionTex), 0)
             if (transmissionDepth != 0) GLES20.glDeleteRenderbuffers(1, intArrayOf(transmissionDepth), 0)
             if (transmissionFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(transmissionFbo), 0)
-            if (fastProg != 0) GLES20.glDeleteProgram(fastProg)
-            if (glassProg != 0) GLES20.glDeleteProgram(glassProg)
+            if (litProg != 0) GLES20.glDeleteProgram(litProg)
             transmissionTex = 0; transmissionDepth = 0; transmissionFbo = 0
-            fastProg = 0; glassProg = 0
+            litProg = 0
+        }
+    }
+
+    /** RGBA8888 + 16-bit depth, preferring 4x MSAA, then 2x, then none (some emulators/older GPUs lack MSAA configs). */
+    private class MultisampleConfigChooser : EGLConfigChooser {
+        override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+            for (samples in intArrayOf(4, 2, 0)) {
+                val attrs = intArrayOf(
+                    EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_ALPHA_SIZE, 8,
+                    EGL10.EGL_DEPTH_SIZE, 16,
+                    EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR,
+                    EGL10.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0,
+                    EGL10.EGL_SAMPLES, samples,
+                    EGL10.EGL_NONE,
+                )
+                val count = IntArray(1)
+                if (!egl.eglChooseConfig(display, attrs, null, 0, count) || count[0] <= 0) continue
+                val configs = arrayOfNulls<EGLConfig>(count[0])
+                egl.eglChooseConfig(display, attrs, configs, count[0], count)
+                // eglChooseConfig treats color sizes as minimums; take the first exact RGBA8888 match.
+                val value = IntArray(1)
+                fun attr(c: EGLConfig, a: Int): Int = if (egl.eglGetConfigAttrib(display, c, a, value)) value[0] else -1
+                val exact = configs.firstOrNull { c ->
+                    c != null && attr(c, EGL10.EGL_RED_SIZE) == 8 && attr(c, EGL10.EGL_GREEN_SIZE) == 8 &&
+                        attr(c, EGL10.EGL_BLUE_SIZE) == 8 && attr(c, EGL10.EGL_ALPHA_SIZE) == 8
+                }
+                (exact ?: configs.firstOrNull())?.let { return it }
+            }
+            throw IllegalStateException("No RGBA8888 EGL config available for Scene3D")
+        }
+
+        private companion object {
+            const val EGL_OPENGL_ES3_BIT_KHR = 0x40
         }
     }
 
     companion object {
+        /** Render resolution at ADPF quality level 2 (sustained thermal pressure). */
+        private const val ADPF_RENDER_SCALE = 0.75f
+
         private fun writeMat4Mul(out: FloatArray, a: FloatArray, b: FloatArray) {
             for (c in 0 until 4) {
                 val c4 = c * 4
@@ -1020,358 +1047,103 @@ internal class Scene3DGLSurfaceView(
             out[7] = (-a12 * a00 + a02 * a10) * inv
             out[8] = (a11 * a00 - a01 * a10) * inv
         }
-
-        private const val VERT_SRC = """
-attribute vec3 aPos;
-attribute vec3 aNorm;
-uniform mat4 uModel;
-uniform mat3 uNormalMat;
-uniform mat4 uViewProj;
-uniform float uDeformMode;
-uniform vec4 uWave0;
-uniform vec4 uWave1;
-uniform vec4 uConform;
-uniform vec4 uConform2;
-varying vec3 vNorm;
-varying vec3 vWorld;
-void main() {
-  vec3 lp = aPos;
-  vec3 ln = aNorm;
-  if (uDeformMode > 0.5 && uDeformMode < 1.5) {
-    float theta = aPos.x;
-    float phi = aPos.y;
-    float rxyBase = max(0.001, uWave0.x);
-    float rzBase = max(0.001, uWave0.y);
-    float k1 = uWave0.z; float a1 = uWave0.w; float p1 = uWave1.x;
-    float k2 = uWave1.y; float a2 = uWave1.z; float p2 = uWave1.w;
-    float st = sin(theta); float ct = cos(theta);
-    float cp = cos(phi); float sp = sin(phi);
-    float arg1 = k1 * phi + p1;
-    float arg2 = k2 * phi + p2;
-    float w = a1 * cos(arg1) + a2 * cos(arg2);
-    float dw = -a1 * k1 * sin(arg1) - a2 * k2 * sin(arg2);
-    float r = max(0.001, rxyBase + w * st) * st;
-    lp = vec3(r * cp, r * sp, rzBase * ct);
-    if (aPos.z > 0.5) {
-      ln = vec3(0.0, 0.0, 1.0);
-    } else if (aPos.z < -0.5) {
-      ln = vec3(0.0, 0.0, -1.0);
-    } else {
-      float tz = -rzBase * st;
-      float drDTheta = (rxyBase + 2.0 * w * st) * ct;
-      float drDPhi = dw * st * st;
-      float tx = drDTheta * cp; float ty = drDTheta * sp;
-      float bx = drDPhi * cp - r * sp; float by = drDPhi * sp + r * cp;
-      vec3 nn = vec3(-tz * by, tz * bx, tx * by - ty * bx);
-      float nl = length(nn);
-      ln = nl > 1e-6 ? nn / nl : vec3(0.0, 0.0, ct >= 0.0 ? 1.0 : -1.0);
-    }
-  } else if (uDeformMode > 1.5) {
-    float rxyBase = max(0.001, uWave0.x);
-    float rzBase = max(0.001, uWave0.y);
-    float k1 = uWave0.z; float a1 = uWave0.w; float p1 = uWave1.x;
-    float k2 = uWave1.y; float a2 = uWave1.z; float p2 = uWave1.w;
-    float sx = (aPos.x + uConform.x) * uConform.w;
-    float sy = (aPos.y + uConform.y) * uConform2.x;
-    float rho = length(vec2(sx, sy));
-    float phi = rho > 1e-6 ? atan(sy, sx) : 0.0;
-    float waveOff = a1 * cos(k1 * phi + p1) + a2 * cos(k2 * phi + p2);
-    float s;
-    if (abs(waveOff) < 1e-5) {
-      s = min(0.999, rho / rxyBase);
-    } else {
-      float disc = rxyBase * rxyBase + 4.0 * waveOff * rho;
-      float rawS = disc >= 0.0 ? (-rxyBase + sqrt(disc)) / (2.0 * waveOff) : rho / max(0.001, rxyBase + waveOff);
-      s = clamp(rawS, 0.0, 0.999);
-    }
-    float ct = sqrt(max(0.0, 1.0 - s * s));
-    float surfZ = rzBase * ct * uConform2.y;
-    float rEq = max(0.001, rxyBase + waveOff * s);
-    float invREq2 = 1.0 / (rEq * rEq);
-    vec3 surfN = normalize(vec3(sx * invREq2, sy * invREq2, ct / rzBase));
-    float lift = aPos.z + uConform.z;
-    lp = vec3(aPos.x + surfN.x * lift, aPos.y + surfN.y * lift, surfZ + surfN.z * lift);
-    if (abs(aNorm.z) > 0.85) {
-      ln = surfN * (aNorm.z >= 0.0 ? 1.0 : -1.0);
-    } else {
-      ln = normalize(aNorm + surfN * 0.25);
-    }
-  }
-  vec4 wp = uModel * vec4(lp, 1.0);
-  vWorld = wp.xyz;
-  vNorm = normalize(uNormalMat * ln);
-  gl_Position = uViewProj * wp;
-}
-"""
-
-        private const val FAST_FRAG_SRC = """
-precision mediump float;
-varying vec3 vNorm;
-varying vec3 vWorld;
-uniform vec3 uCamPos;
-uniform vec4 uColor;
-uniform vec3 uEmissive;
-uniform float uOpacity;
-uniform float uRoughness;
-uniform float uClearcoat;
-uniform float uPremultiply;
-uniform vec3 uAmbient;
-uniform vec3 uLightDir0;
-uniform vec3 uLightCol0;
-uniform vec3 uLightDir1;
-uniform vec3 uLightCol1;
-void main() {
-  vec3 N = normalize(vNorm);
-  vec3 V = normalize(uCamPos - vWorld);
-  vec3 L0 = normalize(-uLightDir0);
-  vec3 L1 = normalize(-uLightDir1);
-  float ndl0 = max(dot(N, L0), 0.0);
-  float ndl1 = max(dot(N, L1), 0.0);
-  float ndv = max(dot(N, V), 0.0);
-  float rough = clamp(uRoughness, 0.05, 1.0);
-  float coat = clamp(uClearcoat, 0.0, 1.0);
-
-  vec3 diffuse = uColor.rgb * (uAmbient + uLightCol0 * (0.28 + 0.72 * ndl0) + uLightCol1 * (0.14 + 0.42 * ndl1));
-
-  // Fast polynomial specular + clearcoat + rim (zero expensive pow() transcendentals per pixel)
-  vec3 specCol = vec3(0.0);
-  if (ndl0 > 0.001) {
-    vec3 H0 = normalize(L0 + V);
-    float ndh0 = max(dot(N, H0), 0.0);
-    float s2 = ndh0 * ndh0;
-    float s4 = s2 * s2;
-    float s8 = s4 * s4;
-    float s16 = s8 * s8;
-    float s32 = s16 * s16;
-    float spec0 = mix(s32, s8, rough) * ndl0 * mix(0.34, 0.04, rough);
-    float coatSpec = (s32 * s32 * s32) * ndl0 * coat * 0.45;
-    specCol += uLightCol0 * (spec0 + coatSpec);
-  }
-  if (ndl1 > 0.001) {
-    vec3 H1 = normalize(L1 + V);
-    float ndh1 = max(dot(N, H1), 0.0);
-    float t2 = ndh1 * ndh1;
-    float t4 = t2 * t2;
-    float t8 = t4 * t4;
-    specCol += uLightCol1 * (t8 * t8 * ndl1 * mix(0.18, 0.02, rough));
-  }
-  float oneMinusV = 1.0 - ndv;
-  float rim = oneMinusV * oneMinusV * oneMinusV * (0.14 + 0.18 * coat);
-
-  vec3 lit = diffuse + specCol + vec3(0.76, 0.84, 1.0) * rim + uEmissive;
-  vec3 soft = clamp(lit / (vec3(1.0) + max(lit - vec3(0.84), vec3(0.0)) * 0.65), 0.0, 1.0);
-  float a = clamp(uColor.a * uOpacity, 0.0, 1.0);
-  gl_FragColor = uPremultiply > 0.5 ? vec4(soft * a, a) : vec4(soft, a);
-}
-"""
-
-        // Aspect-matched smooth 5-band chromatic dispersion glass shader (zero glGenerateMipmap stall, silky bokeh)
-        private const val GLASS_FRAG_SRC = """
-precision highp float;
-varying vec3 vNorm;
-varying vec3 vWorld;
-uniform vec4 uColor;
-uniform float uRoughness;
-uniform float uMetalness;
-uniform vec3 uEmissive;
-uniform float uOpacity;
-uniform float uClearcoat;
-uniform float uIridescence;
-uniform float uTransmission;
-uniform float uIor;
-uniform float uThickness;
-uniform float uDispersion;
-uniform vec3 uAttenuationColor;
-uniform float uAttenuationDistance;
-uniform sampler2D uTransmissionTex;
-uniform float uHasTransmissionTex;
-uniform vec2 uResolution;
-uniform mat4 uViewProj;
-uniform float uEnvMode;
-uniform float uPremultiply;
-uniform vec3 uCamPos;
-uniform vec3 uAmbient;
-uniform vec3 uLightDir0;
-uniform vec3 uLightCol0;
-uniform vec3 uLightDir1;
-uniform vec3 uLightCol1;
-
-const float PI = 3.14159265;
-
-float D_GGX(float ndh, float a) {
-  float a2 = a * a;
-  float denom = ndh * ndh * (a2 - 1.0) + 1.0;
-  return a2 / max(PI * denom * denom, 0.0001);
-}
-
-vec3 fresnelSchlick(float cosTheta, vec3 F0) {
-  float x = clamp(1.0 - cosTheta, 0.0, 1.0);
-  float x2 = x * x;
-  return F0 + (1.0 - F0) * (x2 * x2 * x);
-}
-
-vec3 sampleStudioEnv(vec3 R, float rough) {
-  float y = clamp(R.y, -1.0, 1.0);
-  vec3 skyLo = vec3(0.05, 0.06, 0.09);
-  vec3 skyHi = vec3(0.18, 0.21, 0.28);
-  vec3 floorLo = vec3(0.03, 0.035, 0.05);
-  vec3 floorHi = vec3(0.09, 0.10, 0.14);
-  vec3 keyTint = vec3(1.45, 1.48, 1.55);
-  vec3 rimTint = vec3(1.15, 1.28, 1.48);
-
-  if (uEnvMode < 0.5) {
-    skyLo = vec3(0.70, 0.71, 0.74); skyHi = vec3(1.06, 1.05, 1.03);
-    floorLo = vec3(0.46, 0.43, 0.39); floorHi = vec3(0.68, 0.64, 0.59);
-    keyTint = vec3(1.0, 0.98, 0.93); rimTint = vec3(0.88, 0.93, 1.0);
-  } else if (uEnvMode < 1.5) {
-    skyLo = vec3(0.76, 0.70, 0.60); skyHi = vec3(1.12, 1.05, 0.92);
-    floorLo = vec3(0.48, 0.38, 0.26); floorHi = vec3(0.76, 0.64, 0.46);
-    keyTint = vec3(1.08, 0.96, 0.80); rimTint = vec3(1.0, 0.90, 0.74);
-  } else if (uEnvMode >= 2.5) {
-    skyLo = vec3(0.82, 0.80, 0.92); skyHi = vec3(1.06, 1.02, 1.08);
-    floorLo = vec3(0.66, 0.60, 0.68); floorHi = vec3(0.88, 0.80, 0.84);
-    keyTint = vec3(1.05, 0.96, 0.98); rimTint = vec3(0.84, 0.92, 1.08);
-  }
-
-  vec3 sky = mix(skyLo, skyHi, smoothstep(-0.12, 0.70, y));
-  vec3 floorBounce = mix(floorLo, floorHi, smoothstep(-1.0, -0.05, y));
-  vec3 env = mix(floorBounce, sky, smoothstep(-0.18, 0.16, y));
-
-  float sharpness = mix(32.0, 2.5, rough);
-  float frontSoftbox = pow(max(dot(R, vec3(-0.2206, 0.3409, 0.9136)), 0.0), mix(10.0, 1.8, rough));
-  float keyCard = pow(max(dot(R, vec3(-0.4802, 0.6203, 0.6203)), 0.0), sharpness);
-  float topStrip = pow(max(dot(R, vec3(0.1801, 0.8806, 0.4403)), 0.0), sharpness * 0.8);
-  float rimCard = pow(max(dot(R, vec3(0.7615, 0.2405, -0.6012)), 0.0), sharpness * 0.65);
-
-  float cardGain = mix(1.15, 0.24, rough);
-  env += keyTint * (frontSoftbox * mix(0.46, 0.14, rough) + keyCard * cardGain);
-  env += vec3(0.96, 0.98, 1.0) * topStrip * (cardGain * 0.72);
-  env += rimTint * rimCard * (cardGain * 0.68);
-  return env;
-}
-
-vec3 evalDirSpec(vec3 N, vec3 V, vec3 L, vec3 lightCol, vec3 F0, float r, float coat) {
-  float ndl = max(dot(N, L), 0.0);
-  if (ndl <= 0.0001) return vec3(0.0);
-  vec3 H = normalize(L + V);
-  float ndh = max(dot(N, H), 0.0);
-  float vdh = max(dot(V, H), 0.0);
-  float ndv = max(dot(N, V), 0.001);
-  float a = max(0.055, r * r);
-  float vis = 0.25 / max(ndv * max(ndl, 0.05) + 0.12, 0.12);
-  vec3 spec = min(D_GGX(ndh, a) * fresnelSchlick(vdh, F0) * vis, vec3(3.4)) * ndl;
-  if (coat > 0.01) {
-    spec += min(D_GGX(ndh, 0.045) * fresnelSchlick(vdh, vec3(0.04)) * vis, vec3(2.5)) * ndl * coat;
-  }
-  return spec * lightCol;
-}
-
-vec2 refractedUv(vec3 V, vec3 N, vec3 worldPos, float ior, float thick) {
-  vec3 refr = refract(-V, N, 1.0 / max(ior, 1.001));
-  if (dot(refr, refr) < 0.0001) refr = reflect(-V, N);
-  vec4 clipExit = uViewProj * vec4(worldPos + refr * thick, 1.0);
-  return clamp((clipExit.xy / max(abs(clipExit.w), 0.001)) * 0.5 + 0.5, vec2(0.004), vec2(0.996));
-}
-
-// Smooth 3-tap tangent-blurred sample on 1/3-res bilinear FBO (silky optical bokeh, zero pixel blocks)
-vec4 sampleBand(vec2 uv, vec2 blurStep, vec3 darkGlass) {
-  vec4 c = texture2D(uTransmissionTex, uv);
-  vec4 a = texture2D(uTransmissionTex, clamp(uv + blurStep, vec2(0.004), vec2(0.996)));
-  vec4 b = texture2D(uTransmissionTex, clamp(uv - blurStep, vec2(0.004), vec2(0.996)));
-  vec4 bg = c * 0.42 + (a + b) * 0.29;
-  float cov = clamp(bg.a * 2.15, 0.0, 1.0);
-  vec3 col = mix(darkGlass, bg.rgb * 2.45, cov);
-  return vec4(col, cov);
-}
-
-void main() {
-  vec4 base = uColor;
-  vec3 N = normalize(gl_FrontFacing ? vNorm : -vNorm);
-  vec3 V = normalize(uCamPos - vWorld);
-  float r = clamp(uRoughness, 0.02, 1.0);
-  float coat = clamp(uClearcoat, 0.0, 1.0);
-  float irid = clamp(uIridescence, 0.0, 1.0);
-  float trans = clamp(uTransmission, 0.0, 1.0);
-  float ior = clamp(uIor, 1.0, 2.5);
-  float ndv = max(dot(N, V), 0.0);
-
-  float dielF0 = pow((ior - 1.0) / (ior + 1.0), 2.0);
-  vec3 F0 = vec3(dielF0);
-  vec3 iridCol = vec3(0.0);
-  if (irid > 0.01) {
-    float phase = (1.0 - ndv) * 6.2 + (vWorld.x * 1.4 + vWorld.y * 1.1);
-    iridCol = 0.55 + 0.45 * cos(phase + vec3(0.0, 2.094, 4.188));
-    F0 = mix(F0, iridCol, irid * 0.45);
-  }
-  vec3 Fenv = fresnelSchlick(ndv, F0);
-  vec3 lit = vec3(0.0);
-
-  float refractedCoverage = 0.0;
-  float unbentCoverage = 0.0;
-  float thick = max(uThickness, 0.05);
-  vec3 refrMid = refract(-V, N, 1.0 / max(ior, 1.001));
-  if (dot(refrMid, refrMid) < 0.0001) refrMid = reflect(-V, N);
-  vec3 darkGlass = mix(vec3(0.036, 0.044, 0.056), sampleStudioEnv(refrMid, r) * 0.22, 0.45);
-
-  vec3 transmitted = darkGlass;
-  if (uHasTransmissionTex > 0.5) {
-    vec2 screenUv = clamp(gl_FragCoord.xy / max(uResolution, vec2(1.0)), vec2(0.004), vec2(0.996));
-    unbentCoverage = texture2D(uTransmissionTex, screenUv).a;
-    float halfSpread = min((ior - 1.0) * 0.025 * max(uDispersion, 0.0), (ior - 1.0) * 0.85);
-    if (halfSpread > 0.001) {
-      vec2 uvStart = refractedUv(V, N, vWorld, max(1.001, ior - halfSpread), thick);
-      vec2 uvEnd = refractedUv(V, N, vWorld, ior + halfSpread, thick);
-      vec2 bandStep = (uvEnd - uvStart) * 0.25;
-      float sLen = length(bandStep);
-      vec2 blurStep = (sLen > 0.032 ? bandStep * (0.032 / sLen) : bandStep) * 0.55;
-      vec4 s0 = sampleBand(uvStart, blurStep, darkGlass);
-      vec4 s1 = sampleBand(mix(uvStart, uvEnd, 0.25), blurStep, darkGlass);
-      vec4 s2 = sampleBand(mix(uvStart, uvEnd, 0.50), blurStep, darkGlass);
-      vec4 s3 = sampleBand(mix(uvStart, uvEnd, 0.75), blurStep, darkGlass);
-      vec4 s4 = sampleBand(uvEnd, blurStep, darkGlass);
-      transmitted = vec3(
-        s0.r * 0.56 + s1.r * 0.44,
-        s1.g * 0.26 + s2.g * 0.48 + s3.g * 0.26,
-        s3.b * 0.44 + s4.b * 0.56
-      );
-      refractedCoverage = max(max(s0.a, s1.a), max(s2.a, max(s3.a, s4.a)));
-    } else {
-      vec4 s = sampleBand(refractedUv(V, N, vWorld, ior, thick), vec2(0.002), darkGlass);
-      transmitted = s.rgb;
-      refractedCoverage = s.a;
-    }
-  }
-  vec3 atten = pow(max(uAttenuationColor, vec3(0.01)), vec3(thick / max(uAttenuationDistance, 0.01)));
-  lit += transmitted * atten * base.rgb * (vec3(1.0) - Fenv) * trans;
-
-  vec3 R = reflect(-V, N);
-  vec3 envSpec = sampleStudioEnv(R, r);
-  lit += envSpec * Fenv * mix(1.25, 0.18, r * r);
-  if (coat > 0.01) {
-    float oneMinusNdv = 1.0 - ndv;
-    float o2 = oneMinusNdv * oneMinusNdv;
-    float coatF = 0.04 + 0.96 * (o2 * o2 * oneMinusNdv);
-    lit += sampleStudioEnv(R, 0.04) * coatF * coat * 1.15;
-  }
-  if (irid > 0.01) {
-    lit += iridCol * pow(1.0 - ndv, 2.2) * irid * 0.35;
-  }
-
-  lit += evalDirSpec(N, V, normalize(-uLightDir0), uLightCol0, F0, r, coat);
-  lit += evalDirSpec(N, V, normalize(-uLightDir1), uLightCol1, F0, r, coat);
-
-  float rim = pow(1.0 - ndv, 2.8);
-  float edgeHighlight = pow(1.0 - ndv, 4.5);
-  lit += vec3(0.86, 0.91, 0.98) * (rim * 0.22 + edgeHighlight * 0.68) * (0.4 + 0.6 * coat) + uEmissive;
-
-  float glassBodyAlpha = clamp(mix(0.76, 0.98, clamp(Fenv.r * 2.2 + rim * 0.82, 0.0, 1.0)) * uOpacity, 0.2, 1.0);
-  float replaceUnbent = smoothstep(0.02, 0.12, unbentCoverage);
-  float refractedBoost = clamp(refractedCoverage * 1.15, 0.0, 1.0);
-  float outAlpha = clamp(mix(base.a * uOpacity, max(max(glassBodyAlpha, refractedBoost), replaceUnbent), trans), 0.2, 1.0);
-
-  vec3 soft = clamp(lit / (vec3(1.0) + max(lit - vec3(0.84), vec3(0.0)) * 0.65), 0.0, 1.0);
-  gl_FragColor = uPremultiply > 0.5 ? vec4(soft * outAlpha, outAlpha) : vec4(soft, outAlpha);
-}
-"""
     }
 }
+
+private const val TAG = "Scene3DGLView"
+
+/** Directional light slots in the canonical shader (`uLightDir[4]` / `uLightCol[4]`). */
+internal const val SCENE3D_MAX_DIR_LIGHTS = 4
+
+internal class Scene3DLightUniforms(val ambient: FloatArray, val dirs: FloatArray, val colors: FloatArray)
+
+/**
+ * Packs scene lights into the canonical shader uniforms (spec/scene3d.md §4.1), identically to the web
+ * `scene3dLightUniforms`: the last ambient light wins, the first four directional lights in document order fill
+ * the slots, each color is the light's sRGB color decoded to linear × intensity / 1000, and a directional light
+ * travels along its rotated local -Z axis (SceneKit Rz·Ry·Rx order). No ambient light → 0.35 (linear) gray; no
+ * directional light → the default key/fill pair.
+ */
+internal fun scene3dLightUniforms(lights: List<Scene3DLight>): Scene3DLightUniforms {
+    val ambient = floatArrayOf(0.35f, 0.35f, 0.35f)
+    val dirs = FloatArray(SCENE3D_MAX_DIR_LIGHTS * 3)
+    val colors = FloatArray(SCENE3D_MAX_DIR_LIGHTS * 3)
+    var n = 0
+    for (light in lights) {
+        val scale = light.intensity / 1000.0
+        val r = (srgbToLinear(light.color.getOrElse(0) { 1.0 }) * scale).toFloat()
+        val g = (srgbToLinear(light.color.getOrElse(1) { 1.0 }) * scale).toFloat()
+        val b = (srgbToLinear(light.color.getOrElse(2) { 1.0 }) * scale).toFloat()
+        if (light.type == "ambient") {
+            ambient[0] = r; ambient[1] = g; ambient[2] = b
+        } else if (n < SCENE3D_MAX_DIR_LIGHTS) {
+            val cx = cos(light.rotation.x); val sx = sin(light.rotation.x)
+            val cy = cos(light.rotation.y); val sy = sin(light.rotation.y)
+            val cz = cos(light.rotation.z); val sz = sin(light.rotation.z)
+            // Third column of Rz·Ry·Rx (the local +Z axis), negated.
+            dirs[n * 3] = -(cz * sy * cx + sz * sx).toFloat()
+            dirs[n * 3 + 1] = -(sz * sy * cx - cz * sx).toFloat()
+            dirs[n * 3 + 2] = -(cy * cx).toFloat()
+            colors[n * 3] = r; colors[n * 3 + 1] = g; colors[n * 3 + 2] = b
+            n++
+        }
+    }
+    if (n == 0) {
+        floatArrayOf(0f, 0f, -1f, 0f, 0f, 1f).copyInto(dirs)
+        floatArrayOf(0.8f, 0.8f, 0.8f, 0.4f, 0.4f, 0.45f).copyInto(colors)
+    }
+    return Scene3DLightUniforms(ambient, dirs, colors)
+}
+
+/** sRGB transfer function decode (IEC 61966-2-1), extended above 1; same as the web `srgbToLinear`. */
+internal fun srgbToLinear(c: Double): Double {
+    val x = max(0.0, c)
+    return if (x <= 0.04045) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4)
+}
+
+/**
+ * The canonical shader's per-draw material uniforms, every color linear (spec/scene3d.md §4.1). Mutable so the
+ * renderer refills one instance per draw without allocating.
+ */
+internal class Scene3DMaterialUniforms {
+    val color = FloatArray(4)
+    var roughness = 0.5f
+    var metalness = 0f
+    val emissive = FloatArray(3)
+    var opacity = 1f
+    var clearcoat = 0f
+    var iridescence = 0f
+    var transmission = 0f
+    var ior = 1.5f
+    var thickness = 0.5f
+    var dispersion = 0f
+    val attenuationColor = FloatArray(3)
+    var attenuationDistance = 2.5f
+
+    /** Fills from a material's (sRGB) document values, identically to the web `scene3dMaterialUniforms`. */
+    fun set(mat: Scene3DMaterial?): Scene3DMaterialUniforms {
+        fun lin(v: Double) = srgbToLinear(v).toFloat()
+        val col = mat?.color
+        color[0] = lin(col?.getOrNull(0) ?: 0.95)
+        color[1] = lin(col?.getOrNull(1) ?: 0.93)
+        color[2] = lin(col?.getOrNull(2) ?: 0.88)
+        color[3] = (col?.getOrNull(3) ?: 1.0).toFloat()
+        roughness = (mat?.roughness ?: 0.5).toFloat()
+        metalness = (mat?.metalness ?: 0.0).toFloat()
+        val emInt = mat?.emissiveIntensity ?: 0.0
+        for (i in 0 until 3) emissive[i] = lin((mat?.emissive?.getOrNull(i) ?: 0.0) * emInt)
+        opacity = (mat?.opacity ?: 1.0).toFloat()
+        clearcoat = (mat?.clearcoat ?: 0.0).toFloat()
+        iridescence = (mat?.iridescence ?: 0.0).toFloat()
+        transmission = (mat?.transmission ?: 0.0).toFloat()
+        ior = (mat?.ior ?: 1.5).toFloat()
+        thickness = (mat?.thickness ?: 0.5).toFloat()
+        dispersion = (mat?.dispersion ?: 0.0).toFloat()
+        for (i in 0 until 3) attenuationColor[i] = lin(mat?.attenuationColor?.getOrNull(i) ?: 1.0)
+        attenuationDistance = (mat?.attenuationDistance ?: 2.5).toFloat()
+        return this
+    }
+}
+
+/** Builds a material's uniforms (a new instance; the renderer reuses one via [Scene3DMaterialUniforms.set]). */
+internal fun scene3dMaterialUniforms(mat: Scene3DMaterial?): Scene3DMaterialUniforms = Scene3DMaterialUniforms().set(mat)

@@ -1,3 +1,5 @@
+import javax.inject.Inject
+
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -14,6 +16,7 @@ android {
 
     defaultConfig {
         minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildFeatures {
@@ -103,10 +106,42 @@ tasks.withType<Test>().configureEach {
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
+/** Copies the shared fixtures, animations and theme into assets/bba/ for the Scene3D golden instrumentation test. */
+abstract class SyncBbaGoldenAssets @Inject constructor(private val fs: FileSystemOperations) : DefaultTask() {
+    @get:InputFiles abstract val fixtures: ConfigurableFileCollection
+    @get:InputFiles abstract val animations: ConfigurableFileCollection
+    @get:InputFiles abstract val theme: ConfigurableFileCollection
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun sync() {
+        fs.sync {
+            from(fixtures) { into("bba/fixtures/scene3d") }
+            from(animations) { into("bba/animations") }
+            from(theme) { into("bba/theme") }
+            into(outputDir)
+        }
+    }
+}
+
+val syncGoldenAssets = tasks.register<SyncBbaGoldenAssets>("syncBbaGoldenAssets") {
+    fixtures.from(rootDir.resolve("../fixtures/scene3d"))
+    animations.from(rootDir.resolve("../animations"))
+    theme.from(rootDir.resolve("../theme"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(syncGoldenAssets, SyncBbaGoldenAssets::outputDir)
+    }
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.06.00")
     implementation(composeBom)
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.ui:ui")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

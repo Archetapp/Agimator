@@ -1,11 +1,42 @@
 package com.brainblast.animator
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
-/** Cross-platform render parity checks. */
+/**
+ * Cross-platform render parity checks.
+ *
+ * `scene3dLightUniforms` must match the canonical packing in `fixtures/scene3d/lightPacking.expected.json`
+ * (generated from web `scene3dLightUniforms`; Swift checks the same file).
+ */
 class Scene3DRenderParityTest {
+    private val root = File(System.getProperty("bba.root") ?: "../..")
+
+    private fun assertPacked(u: Scene3DLightUniforms, want: Json.Obj, label: String) {
+        for ((key, actual) in listOf("ambient" to u.ambient, "directions" to u.dirs, "colors" to u.colors)) {
+            val w = want[key]!!.arr!!
+            assertEquals("$label.$key length", w.size, actual.size)
+            w.forEachIndexed { i, v ->
+                val e = v.num!!
+                assertTrue("$label.$key[$i]: expected $e, got ${actual[i]}", abs(actual[i] - e) <= 1e-4)
+            }
+        }
+    }
+
+    @Test
+    fun lightPackingMatchesSharedFixture() {
+        val expected = Json.parse(File(root, "fixtures/scene3d/lightPacking.expected.json").readText()).obj!!
+        for ((name, want) in expected["fixtures"]!!.obj!!.map) {
+            val doc = Document.load(File(root, "fixtures/scene3d/$name.bba.json").readText())
+            val scene = Scene3DEvaluator.prepare(doc)
+            assertPacked(scene3dLightUniforms(scene.lights), want.obj!!, name)
+        }
+        assertPacked(scene3dLightUniforms(emptyList()), expected["noLights"]!!.obj!!, "noLights")
+    }
+
     /** Triangles whose geometric normal points against their vertex normals (clockwise around the outward side). */
     private fun clockwiseTriangles(m: Scene3DMeshData): Int {
         val p = m.positions; val n = m.normals; val idx = m.indices

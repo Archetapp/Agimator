@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import {
   evaluateCustomMesh,
@@ -8,6 +10,9 @@ import {
   evaluateTorusMesh,
   evaluateTubeMesh,
   evaluateWaveSphereMesh,
+  loadDocument,
+  prepareScene3D,
+  scene3dLightUniforms,
 } from "../src/index.js";
 import {
   buildBoxSubMeshes,
@@ -16,6 +21,80 @@ import {
   buildRoundedBoardSubMeshes,
   buildSphereSubMeshes,
 } from "../src/scene3d-web.js";
+import {
+  SHADER_OUTPUTS,
+  buildShaders,
+  readShaderSources,
+  renderKotlinShaders,
+  renderSwiftShaders,
+  renderTsShaders,
+} from "../../tools/bba/gen-shaders.js";
+
+const ROOT = path.resolve(import.meta.dirname, "../../..");
+
+test("generated Scene3D shader copies match spec/shaders (run `npm run shaders`)", () => {
+  const built = buildShaders(readShaderSources(ROOT));
+  const outputs: Array<[string, string]> = [
+    [SHADER_OUTPUTS.ts, renderTsShaders(built)],
+    [SHADER_OUTPUTS.kotlin, renderKotlinShaders(built)],
+    [SHADER_OUTPUTS.swift, renderSwiftShaders(built)],
+  ];
+  for (const [file, want] of outputs) {
+    assert.equal(fs.readFileSync(path.join(ROOT, file), "utf8"), want, file);
+  }
+});
+
+interface PackedLights {
+  ambient: number[];
+  directions: number[];
+  colors: number[];
+}
+
+function assertPacked(actual: ReturnType<typeof scene3dLightUniforms>, expected: PackedLights, label: string): void {
+  const pairs: Array<[string, Float32Array, number[]]> = [
+    ["ambient", actual.ambient, expected.ambient],
+    ["directions", actual.dirs, expected.directions],
+    ["colors", actual.colors, expected.colors],
+  ];
+  for (const [name, got, want] of pairs) {
+    assert.equal(got.length, want.length, `${label}.${name} length`);
+    want.forEach((w, i) => {
+      assert.ok(Math.abs(got[i]! - w) <= 1e-4, `${label}.${name}[${i}]: expected ${w}, got ${got[i]}`);
+    });
+  }
+}
+
+const LIGHT_PACKING_FILE = path.join(ROOT, "fixtures/scene3d/lightPacking.expected.json");
+
+function fixtureLights(name: string): ReturnType<typeof scene3dLightUniforms> {
+  const doc = loadDocument(fs.readFileSync(path.join(ROOT, `fixtures/scene3d/${name}.bba.json`), "utf8"));
+  const scene = prepareScene3D(doc.scene3d!, {}, { defaultParams: doc.params });
+  return scene3dLightUniforms(scene.lights);
+}
+
+function packedJson(p: ReturnType<typeof scene3dLightUniforms>): PackedLights {
+  const round = (a: Float32Array): number[] => Array.from(a, (v) => Number(v.toFixed(6)));
+  return { ambient: round(p.ambient), directions: round(p.dirs), colors: round(p.colors) };
+}
+
+// The web packer is the reference (spec/format.md: web is the gold standard). BBA_UPDATE_FIXTURES=1 rewrites the
+// fixture from it; Swift and Kotlin then check the same file.
+test("scene3d light packing matches fixtures/scene3d/lightPacking.expected.json", () => {
+  const expected = JSON.parse(fs.readFileSync(LIGHT_PACKING_FILE, "utf8")) as {
+    description: string;
+    fixtures: Record<string, PackedLights>;
+    noLights: PackedLights;
+  };
+  if (process.env.BBA_UPDATE_FIXTURES === "1") {
+    for (const name of Object.keys(expected.fixtures)) expected.fixtures[name] = packedJson(fixtureLights(name));
+    expected.noLights = packedJson(scene3dLightUniforms([]));
+    fs.writeFileSync(LIGHT_PACKING_FILE, `${JSON.stringify(expected, null, 2)}\n`);
+  }
+  for (const [name, want] of Object.entries(expected.fixtures)) {
+    assertPacked(fixtureLights(name), want, name);
+  }
+  assertPacked(scene3dLightUniforms([]), expected.noLights, "noLights");
+});
 
 interface WindingMesh {
   positions: ArrayLike<number>;

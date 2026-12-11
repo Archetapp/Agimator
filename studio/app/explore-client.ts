@@ -195,7 +195,7 @@ function renderScene3DWebGLDataUrl(payload: SharePayload): string | null {
     canvas.width = 640;
     canvas.height = 400;
     // Acquire context with preserveDrawingBuffer so toDataURL captures the rendered frame reliably
-    const gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
+    const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) return null;
     const renderer = new Scene3DWebRenderer(canvas, scene);
     if (bookTextures) {
