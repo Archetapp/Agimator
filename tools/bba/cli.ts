@@ -41,6 +41,7 @@ import { KOTLIN_PACKAGE, kotlinLibrarySource, kotlinSource } from "./codegen-kot
 import { buildExpected, type ExpectedFile } from "./fixtures.js";
 import { formatDocumentText, printJson } from "./format.js";
 import { listCommands, runCommand } from "./commands-cli.js";
+import { formatPerf, parsePerfArgs, runScene3DPerf } from "./scene3d-perf.js";
 import { USAGE } from "./cli-usage.js";
 import { appComponentHeader } from "./app-component-fixtures.js";
 import { roundedRectOutline, type CornerStyle } from "../../web/src/corners.js";
@@ -896,6 +897,21 @@ if (command === "--version" || command === "-v" || command === "version") {
   startMcp(ROOT);
 } else if (command === "studio" || command === "editor") {
   launchStudio(rest);
+} else if (command === "perf") {
+  void (async () => {
+    const options = parsePerfArgs(rest);
+    const file = resolve(ROOT, options.doc);
+    const doc = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : loadWorkspace(ROOT).get(options.doc)?.raw;
+    if (!doc?.scene3d) throw new Error(`Expected a scene3d document: ${options.doc}`);
+    const sidecar = file.replace(/(?:\.agim|\.bba\.json)$/, ".theme.json");
+    const theme = sidecar !== file && existsSync(sidecar) ? JSON.parse(readFileSync(sidecar, "utf8")) : readTheme(ROOT);
+    const report = await runScene3DPerf(PACKAGE_ROOT, doc, theme, options);
+    console.log(formatPerf(report));
+    if (!report.results.some(result => options.against ? result.baseline : result.current)) process.exitCode = 1;
+  })().catch((error: unknown) => {
+    console.error((error as Error).message);
+    process.exitCode = 1;
+  });
 } else if (command === "import") {
   void runImport(rest).then((code) => process.exit(code)).catch((error: unknown) => {
     console.error((error as Error).message);

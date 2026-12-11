@@ -729,6 +729,7 @@ public enum BBAComponentTextureRenderer {
 
 @MainActor
 final class BBAScene3DGraph {
+  var frameProfiler: BBAScene3DFrameProfiler?
   private static let transmissiveCategoryMask: Int = 1 << 1
   /// Fur shells and outline strands: drawn only by the fur technique's display-space pass (`furTechnique`).
   static let furCategoryMask: Int = 1 << 2
@@ -807,8 +808,9 @@ final class BBAScene3DGraph {
   private var furMotionByBase: [ObjectIdentifier: BBAScene3DFurMotionMaterial] = [:]
   /// Current values (animated by `pose.materials`) of each furry base material, for its groom and outline strands.
   private var furSpecByBase: [ObjectIdentifier: BBAScene3DMaterial] = [:]
-  /// Node world matrices and fur colliders in the scene's starting pose, for baking fur grooms (§4.1, Fur groom).
-  private var furRest: (worlds: [String: [Double]], colliders: [BBAScene3DFur.Collider])?
+  /// The scene's starting pose with its node world matrices and fur colliders, for baking fur grooms (§4.1, Fur groom)
+  /// and rooting skinned nodes' outline strands.
+  private var furRest: (pose: BBAScene3DEvaluatedPose, worlds: [String: [Double]], colliders: [BBAScene3DFur.Collider])?
   /// Per-node fur springs (spec/scene3d.md §4.1, Fur motion), stepped by `stepFur`.
   private let furDynamics = BBAScene3DFurDynamics()
   /// Height in pixels of the viewport the scene is drawn into, which sets how many fur shells a pile needs
@@ -1028,9 +1030,15 @@ final class BBAScene3DGraph {
     setSlotImage(image, for: name)
   }
 
-  func applyPose(_ pose: BBAScene3DEvaluatedPose, cameraPositionOverride: BBAVec3? = nil, rigTimeSec: Double? = nil) {
+  func applyPose(_ pose: BBAScene3DEvaluatedPose, cameraPositionOverride: BBAVec3? = nil, rigTimeSec: Double? = nil, furTimeSec: Double? = nil) {
     // Rig constraints are solved once per drawn frame, on the final pose (spec/scene3d.md §6.3.1).
+    let profiler = frameProfiler
+    let opened = profiler?.beginFrame() ?? false
+    defer { profiler?.endFrame(opened) }
+    profiler?.begin("rig solve")
     let pose = solveRig(pose, rigTimeSec: rigTimeSec)
+    profiler?.end()
+    profiler?.begin("pose apply / node transforms")
     SCNTransaction.begin()
     SCNTransaction.disableActions = true
 
@@ -1056,6 +1064,8 @@ final class BBAScene3DGraph {
       node.isHidden = !t.visible
     }
 
+    profiler?.end()
+    profiler?.begin("dynamic meshes")
     if let model = sceneModel {
       for (name, spec) in model.nodeMap {
         guard let node = scnNodes[name] else { continue }
@@ -1069,10 +1079,16 @@ final class BBAScene3DGraph {
           let key = "skin:\(BBAScene3DRig.skinKey(model, node: spec, pose: pose))|\(waveKey)|\(morphKey)|\(t.d ?? "")|\(t.materials?.joined(separator: ",") ?? "")"
           if lastSheetKeys[name] != key {
             lastSheetKeys[name] = key
+            profiler?.begin("skinning")
             let meshes = BBAScene3DEvaluator.evaluateNodeMeshes(model, node: spec, pose: pose, conform: false).filter { !$0.indices.isEmpty }
+            profiler?.end()
             if !meshes.isEmpty {
               let matNames = (t.materials?.isEmpty == false ? t.materials! : spec.materials)
+              profiler?.begin("buffer upload / geometry rebuild")
               node.geometry = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: meshes, materials: matNames.compactMap { scnMaterials[$0] })
+              profiler?.count("geometries created")
+              profiler?.count("meshes rebuilt")
+              profiler?.end()
             }
           }
           continue
@@ -1103,7 +1119,11 @@ final class BBAScene3DGraph {
             )
             let frontMat = spec.materials.first.flatMap { scnMaterials[$0] } ?? SCNMaterial()
             let backMat = (spec.materials.count > 1 ? scnMaterials[spec.materials[1]] : nil) ?? frontMat
+            profiler?.begin("buffer upload / geometry rebuild")
             node.geometry = BBAScene3DShapeFactory.peelingSheetGeometry(mesh: mesh, frontMaterial: frontMat, backMaterial: backMat)
+            profiler?.count("geometries created")
+            profiler?.count("meshes rebuilt")
+            profiler?.end()
           }
         } else if t.visible && gpuWaveNodes.contains(name) {
           // Deformed on the GPU: only four floats of uniforms change per frame.
@@ -1122,11 +1142,15 @@ final class BBAScene3DGraph {
             let meshes = BBAScene3DEvaluator.evaluateNodeMeshes(model, node: spec, pose: pose, conform: false)
             if !meshes.isEmpty {
               let matNames = (t.materials?.isEmpty == false ? t.materials! : spec.materials)
+              profiler?.begin("buffer upload / geometry rebuild")
               let geometry = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: meshes, materials: matNames.compactMap { scnMaterials[$0] })
+              profiler?.count("geometries created")
+              profiler?.count("meshes rebuilt")
               conformLocalBounds[name] = geometry.boundingBox
               lastDeformBounds[name] = nil
               geometry.shaderModifiers = [.geometry: BBAScene3DShapeFactory.waveConformShaderModifier]
               node.geometry = geometry
+              profiler?.end()
             }
           }
           if let geometry = node.geometry {
@@ -1148,13 +1172,19 @@ final class BBAScene3DGraph {
             if !meshes.isEmpty {
               let matNames = (t.materials?.isEmpty == false ? t.materials! : spec.materials)
               let mats = matNames.compactMap { scnMaterials[$0] }
+              profiler?.begin("buffer upload / geometry rebuild")
               node.geometry = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: meshes, materials: mats)
+              profiler?.count("geometries created")
+              profiler?.count("meshes rebuilt")
+              profiler?.end()
             }
           }
         }
       }
     }
 
+    profiler?.end()
+    profiler?.begin("pose apply / node transforms")
     if let shNode = shadowNode, let sh = sceneModel?.shadow, sh.enabled {
       // Same placement, lift and fade as the web/Android contact shadow.
       let rootT = pose.nodes[sceneModel?.nodes.first?.name ?? ""]
@@ -1164,11 +1194,14 @@ final class BBAScene3DGraph {
       shNode.scale = SCNVector3(scale, scale, 1.0)
       shNode.opacity = CGFloat(max(0.04, sh.opacity / (1.0 + lift * 0.8)))
     }
+    profiler?.end()
     syncFurShells(pose: pose)
 
+    profiler?.begin("pose apply / node transforms")
     SCNTransaction.commit()
+    profiler?.end()
     // The pose is a frame: the fur steps to it (web steps in every render).
-    stepFur(timeSec: CACurrentMediaTime())
+    stepFur(timeSec: furTimeSec ?? CACurrentMediaTime())
   }
 
   func resetPeelCache() {
@@ -1241,7 +1274,7 @@ final class BBAScene3DGraph {
   /// nodes back to front.
   private final class FurDressing {
     weak var node: SCNNode?
-    let geometry: ObjectIdentifier
+    var geometry: ObjectIdentifier
     let length: Double
     /// What the groom and strands were built for (seam width, comb, and each furry slot's density and strands).
     let lookKey: String
@@ -1257,6 +1290,8 @@ final class BBAScene3DGraph {
     /// The last `bbaFurStyle` and strand `bbaFurStrand` arguments handed over.
     var style: SCNVector4?
     var strandArgs: SCNVector4?
+    /// For a skinned node: what its fur keeps to follow the skin from pose to pose (`reskinFur`).
+    var skin: FurSkin?
 
     init(
       node: SCNNode, geometry: ObjectIdentifier, length: Double, lookKey: String, motionBase: ObjectIdentifier,
@@ -1273,6 +1308,40 @@ final class BBAScene3DGraph {
     }
   }
 
+  /// What a skinned node's fur keeps so a re-skinned pose moves it instead of rebuilding it (web reskinNodeMeshes):
+  /// the mesh's shape (a skin keeps its vertices and triangles), its tangent weld, what its groom is baked for, and its
+  /// outline strands, whose roots ride the skin.
+  private final class FurSkin {
+    let vertexCount: Int
+    let primitiveCounts: [Int]
+    let materials: [ObjectIdentifier]
+    let uvs: [Double]
+    let indices: [Int]
+    let weld: [[Int]]
+    let world: [Double]
+    let nodeName: String
+    let seam: Double
+    let comb: Double
+    var strands: FurStrandParts?
+
+    init(
+      mesh: FurMesh, geometry: SCNGeometry, weld: [[Int]], world: [Double], nodeName: String, seam: Double, comb: Double,
+      strands: FurStrandParts?
+    ) {
+      vertexCount = mesh.positions.count / 3
+      primitiveCounts = geometry.elements.map(\.primitiveCount)
+      materials = geometry.materials.map(ObjectIdentifier.init)
+      uvs = mesh.uvs
+      indices = mesh.elements.flatMap { $0 }
+      self.weld = weld
+      self.world = world
+      self.nodeName = nodeName
+      self.seam = seam
+      self.comb = comb
+      self.strands = strands
+    }
+  }
+
   /// Keeps every furry node dressed in fur (spec/scene3d.md §4.1, Fur): child nodes drawing the node's surface again
   /// as shells, innermost first after the opaque pass, each with one fur pass material per furry slot (shells draw
   /// nothing for the others), then outline strands (`BBAScene3DFur.buildStrands`) for every slot whose `furStrands`
@@ -1284,15 +1353,21 @@ final class BBAScene3DGraph {
   /// conformed onto them, whose positions are lattice coordinates) gets neither shells nor strands. Hit testing
   /// never sees them.
   ///
+  /// A skinned node's re-skinned geometry (same vertices and triangles) keeps its dressing (`reskinFur`): the groom is
+  /// re-baked for the new pose and the outline strands, grown once on the skin in the scene's starting pose, ride it.
+  ///
   /// SceneKit's primitives (SCNSphere, SCNBox, SCNTorus…) keep a unit template in their sources and shape it from
   /// their parameters at draw time, so for them the fur starts from the evaluator's mesh of the node instead,
   /// which needs a pose: `configure` passes none and the first `applyPose` builds it.
   private func syncFurShells(pose: BBAScene3DEvaluatedPose?) {
     guard !furShellsByBase.isEmpty || !furShellNodes.isEmpty else { return }
+    let profiler = frameProfiler
+    profiler?.begin("fur strands/shells sync")
+    defer { profiler?.end() }
     if furRest == nil, let model = sceneModel {
       let rest = BBAScene3DEvaluator.evaluateState(model, state: model.initialState)
       let worlds = BBAScene3DEvaluator.nodeWorldMatrices(model, pose: rest)
-      furRest = (worlds, BBAScene3DFur.colliders(nodes: model.nodes, worlds: worlds))
+      furRest = (rest, worlds, BBAScene3DFur.colliders(nodes: model.nodes, worlds: worlds))
     }
     var seen = Set<ObjectIdentifier>()
     scnScene.rootNode.enumerateHierarchy { node, _ in
@@ -1315,8 +1390,16 @@ final class BBAScene3DGraph {
         guard let m = self.furSpecByBase[ObjectIdentifier(mat)] else { return [] }
         return [m.furDensity, m.furStrands > 0 ? 1 : 0]
       }).map { String($0) }.joined(separator: "|")
-      if let existing = furShellNodes[key], existing.geometry == ObjectIdentifier(geometry), existing.length == length,
-         existing.lookKey == lookKey { return }
+      if let existing = furShellNodes[key], existing.length == length, existing.lookKey == lookKey {
+        if existing.geometry == ObjectIdentifier(geometry) {
+          profiler?.count("fur parts reused", existing.shells.count + existing.strands.count)
+          return
+        }
+        if let skin = existing.skin, reskinFur(existing, skin: skin, geometry: geometry) {
+          profiler?.count("fur parts reused", existing.shells.count + existing.strands.count)
+          return
+        }
+      }
       furShellNodes[key].map { ($0.shells + $0.strands).forEach { $0.removeFromParentNode() } }
       furShellNodes[key] = nil
       guard length > 0 else { return }
@@ -1343,13 +1426,18 @@ final class BBAScene3DGraph {
       }
       guard let mesh = Self.furMesh(base) else { return }
       guard let motionBase = base.materials.first(where: { furShellsByBase[ObjectIdentifier($0)] != nil }) else { return }
+      let skinned = base === geometry && node.name.map { skinnedNodes.contains($0) } == true
       // The skin's tangents (web computeVertexTangents), so shells and strands comb (furFlow) the way web does.
+      let weld = BBAScene3DFur.tangentWeld(positions: mesh.positions, normals: mesh.normals)
       let tangents = BBAScene3DFur.vertexTangents(
-        positions: mesh.positions, normals: mesh.normals, uvs: mesh.uvs, indices: mesh.elements.flatMap { $0 })
-      // The groom (§4.1, Fur groom), baked once from the starting pose; none (no comb, full length, no strands) for a
-      // node the starting pose doesn't place.
+        positions: mesh.positions, normals: mesh.normals, uvs: mesh.uvs, indices: mesh.elements.flatMap { $0 }, weld: weld)
+      // The groom (§4.1, Fur groom), baked with the starting pose's colliders (a skinned node re-bakes it for each
+      // pose, `reskinFur`); none (no comb, full length, no strands) for a node the starting pose doesn't place.
       let groom = restWorld.map { w in
-        BBAScene3DFur.buildGroom(
+        profiler?.begin("fur groom bake")
+        defer { profiler?.end() }
+        profiler?.count("grooms rebuilt")
+        return BBAScene3DFur.buildGroom(
           positions: mesh.positions, normals: mesh.normals, world: w, colliders: furRest?.colliders ?? [],
           node: node.name ?? "", seam: seam, comb: motionSpec?.furComb ?? 0)
       }
@@ -1366,12 +1454,15 @@ final class BBAScene3DGraph {
       let bounds = (SCNVector3(Float(lo.x) - pad, Float(lo.y) - pad, Float(lo.z) - pad), SCNVector3(Float(hi.x) + pad, Float(hi.y) + pad, Float(hi.z) + pad))
       var shells: [SCNNode] = []
       for k in 0..<BBAScene3DFur.maxShells {
+        profiler?.begin("buffer upload / geometry rebuild")
         let shellGeometry = SCNGeometry(sources: shellSources, elements: base.elements)
+        profiler?.count("geometries created")
         shellGeometry.materials = base.materials.map {
           furShellsByBase[ObjectIdentifier($0)]?[Self.furShellPassIndex] ?? Self.furHiddenMaterial
         }
         shellGeometry.shaderModifiers = [.geometry: BBAScene3DShaderSource.furShellGeometryModifier]
         shellGeometry.boundingBox = bounds
+        profiler?.end()
         let shell = SCNNode(geometry: shellGeometry)
         shell.name = Self.furShellNodeName
         shell.renderingOrder = Self.furRenderingOrder(rank: 0, part: k)
@@ -1379,20 +1470,32 @@ final class BBAScene3DGraph {
         node.addChildNode(shell)
         shells.append(shell)
       }
-      let strandParts = groom.flatMap { g in
-        Self.furStrands(
-          mesh: mesh, tangents: tangents, groom: g,
+      let strandParts = groom.flatMap { g -> FurStrandParts? in
+        // A skinned node's strands grow on its skin in the starting pose (web furSourceFor), so where they root doesn't
+        // depend on the pose they were first drawn in, then ride the skin to this one.
+        let rest = skinned ? self.restSkinMesh(node: node, like: mesh, materials: base.materials) : nil
+        let source = rest ?? mesh
+        let sourceTangents = rest.map {
+          BBAScene3DFur.vertexTangents(positions: $0.positions, normals: $0.normals, uvs: $0.uvs, indices: $0.elements.flatMap { $0 }, weld: weld)
+        } ?? tangents
+        var parts = Self.furStrands(
+          mesh: source, tangents: sourceTangents, groom: g,
           slots: base.materials.map { mat in
             self.furShellsByBase[ObjectIdentifier(mat)].flatMap { passes in
               self.furSpecByBase[ObjectIdentifier(mat)].map { (passes: passes, spec: $0) }
             }
           })
+        if rest != nil { parts?.ride(positions: mesh.positions, normals: mesh.normals, tangents: tangents, groom: g) }
+        return parts
       }
       let strands = strandParts.map { parts -> [SCNNode] in
-        let g = SCNGeometry(sources: parts.sources, elements: parts.elements)
+        profiler?.begin("buffer upload / geometry rebuild")
+        let g = SCNGeometry(sources: parts.sources(), elements: parts.elements)
+        profiler?.count("geometries created")
         g.materials = parts.passes.map { $0[Self.furStrandPassIndex] }
         g.shaderModifiers = [.geometry: BBAScene3DShaderSource.furStrandGeometryModifier]
         g.boundingBox = bounds
+        profiler?.end()
         let strand = SCNNode(geometry: g)
         strand.name = Self.furShellNodeName
         strand.renderingOrder = Self.furRenderingOrder(rank: 0, part: BBAScene3DFur.maxShells)
@@ -1403,14 +1506,100 @@ final class BBAScene3DGraph {
       let dressing = FurDressing(
         node: node, geometry: ObjectIdentifier(geometry), length: length, lookKey: lookKey,
         motionBase: ObjectIdentifier(motionBase), shells: shells, strands: strands)
+      if skinned, let w = restWorld, let name = node.name {
+        dressing.skin = FurSkin(
+          mesh: mesh, geometry: base, weld: weld, world: w, nodeName: name, seam: seam, comb: motionSpec?.furComb ?? 0,
+          strands: strandParts)
+      }
       for part in shells + strands { Self.setFurMotion(part.geometry, .zero) }
       Self.setFurShell(dressing, count: BBAScene3DFur.minShells, density: motionSpec?.furDensity ?? 160)
+      profiler?.count("fur parts rebuilt", shells.count + strands.count)
       furShellNodes[key] = dressing
     }
     for (key, entry) in furShellNodes where !seen.contains(key) {
       (entry.shells + entry.strands).forEach { $0.removeFromParentNode() }
       furShellNodes[key] = nil
     }
+  }
+
+  /// Moves a skinned node's fur onto its re-skinned geometry (web reskinNodeMeshes) instead of rebuilding it: the
+  /// shells and strands keep their nodes and take geometry over the new skin, its tangents (from the kept weld) and its
+  /// groom re-baked for the pose, and the outline strands keep their roots, which ride the skin. False when the
+  /// geometry's shape changed (other vertices, triangles or materials), which rebuilds the dressing.
+  private func reskinFur(_ entry: FurDressing, skin: FurSkin, geometry: SCNGeometry) -> Bool {
+    guard geometry.elements.map(\.primitiveCount) == skin.primitiveCounts,
+          geometry.materials.map(ObjectIdentifier.init) == skin.materials,
+          let positions = Self.floats(geometry.sources(for: .vertex).first, components: 3),
+          let normals = Self.floats(geometry.sources(for: .normal).first, components: 3),
+          positions.count == skin.vertexCount * 3, normals.count == positions.count else { return false }
+    let tangents = BBAScene3DFur.vertexTangents(
+      positions: positions, normals: normals, uvs: skin.uvs, indices: skin.indices, weld: skin.weld)
+    frameProfiler?.begin("fur groom bake")
+    let groom = BBAScene3DFur.buildGroom(
+      positions: positions, normals: normals, world: skin.world, colliders: furRest?.colliders ?? [], node: skin.nodeName,
+      seam: skin.seam, comb: skin.comb)
+    frameProfiler?.end()
+    frameProfiler?.count("grooms rebuilt")
+    frameProfiler?.begin("buffer upload / geometry rebuild")
+    defer { frameProfiler?.end() }
+    var shellSources = geometry.sources(for: .vertex) + geometry.sources(for: .normal)
+    shellSources.append(geometry.sources(for: .texcoord).first ?? Self.floatSource(skin.uvs.map(Float.init), semantic: .texcoord, components: 2))
+    shellSources += Self.groomSources(groom)
+    shellSources.append(geometry.sources(for: .tangent).first ?? Self.floatSource(tangents.map(Float.init), semantic: .tangent, components: 3))
+    let (lo, hi) = geometry.boundingBox
+    let pad = Float(entry.length)
+    let bounds = (SCNVector3(Float(lo.x) - pad, Float(lo.y) - pad, Float(lo.z) - pad), SCNVector3(Float(hi.x) + pad, Float(hi.y) + pad, Float(hi.z) + pad))
+    // A geometry's fur arguments live on the geometry, so each new one gets them again below.
+    func refit(_ part: SCNNode, sources: [SCNGeometrySource]) {
+      guard let old = part.geometry else { return }
+      let g = SCNGeometry(sources: sources, elements: old.elements)
+      g.materials = old.materials
+      g.shaderModifiers = old.shaderModifiers
+      g.boundingBox = bounds
+      part.geometry = g
+      frameProfiler?.count("geometries created")
+    }
+    // Shells share the same mesh, materials and modifier. Copy the configured geometry
+    // so SceneKit can share its mesh and program while each shell gets its own uniforms.
+    if let first = entry.shells.first {
+      refit(first, sources: shellSources)
+      for shell in entry.shells.dropFirst() {
+        shell.geometry = first.geometry?.copy() as? SCNGeometry
+        frameProfiler?.count("geometries created")
+      }
+    }
+    if var parts = skin.strands {
+      parts.ride(positions: positions, normals: normals, tangents: tangents, groom: groom)
+      skin.strands = parts
+      let sources = parts.sources()
+      for strand in entry.strands { refit(strand, sources: sources) }
+    }
+    entry.geometry = ObjectIdentifier(geometry)
+    let count = entry.shellCount
+    entry.shellCount = 0
+    let density = furSpecByBase[entry.motionBase]?.furDensity ?? 160
+    Self.setFurShell(entry, count: max(count, BBAScene3DFur.minShells), density: density)
+    for strand in entry.strands {
+      if let u = entry.uniforms { Self.setFurMotion(strand.geometry, u) }
+      if let style = entry.style { strand.geometry?.setValue(NSValue(scnVector4: style), forKey: "bbaFurStyle") }
+      if let args = entry.strandArgs { strand.geometry?.setValue(NSValue(scnVector4: args), forKey: "bbaFurStrand") }
+    }
+    if entry.uniforms == nil {
+      for part in entry.shells + entry.strands { Self.setFurMotion(part.geometry, .zero) }
+    }
+    return true
+  }
+
+  /// A skinned node's mesh skinned to the scene's starting pose, in the vertex layout of `mesh` (its skin in another
+  /// pose), or nil when it doesn't share that layout.
+  private func restSkinMesh(node: SCNNode, like mesh: FurMesh, materials: [SCNMaterial]) -> FurMesh? {
+    guard let model = sceneModel, let rest = furRest?.pose, let name = node.name, let spec = model.nodeMap[name] else { return nil }
+    let meshes = BBAScene3DEvaluator.evaluateNodeMeshes(model, node: spec, pose: rest, conform: false).filter { !$0.indices.isEmpty }
+    guard !meshes.isEmpty,
+          let restMesh = Self.furMesh(BBAScene3DShapeFactory.indexedMeshGeometry(meshes: meshes, materials: materials)),
+          restMesh.positions.count == mesh.positions.count,
+          restMesh.elements.map(\.count) == mesh.elements.map(\.count) else { return nil }
+    return restMesh
   }
 
   /// Steps every furry node's fur motion to `timeSec` (a monotonic clock, seconds) from its presentation world
@@ -1423,6 +1612,10 @@ final class BBAScene3DGraph {
       furDynamics.endFrame(seen: [])
       return
     }
+    let profiler = frameProfiler
+    let opened = profiler?.beginFrame() ?? false
+    profiler?.begin("fur strands/shells sync")
+    defer { profiler?.end(); profiler?.endFrame(opened) }
     let cam = cameraNode.presentation.simdWorldPosition
     let fov = Double(cameraNode.camera?.fieldOfView ?? 30)
     let radiansPerPixel = (2 * tan((fov * Double.pi) / 360)) / max(1, furViewportHeight)
@@ -1583,11 +1776,12 @@ final class BBAScene3DGraph {
   /// furStrandGeometryModifier reads.
   private static func furStrands(
     mesh: FurMesh, tangents: [Double], groom: [Float], slots: [(passes: [SCNMaterial], spec: BBAScene3DMaterial)?]
-  ) -> (sources: [SCNGeometrySource], elements: [SCNGeometryElement], passes: [[SCNMaterial]])? {
-    var positions: [Float] = [], normals: [Float] = [], uvs: [Float] = [], tans: [Float] = []
-    var grooms: [Float] = [], ch3: [Float] = [], ch4: [Float] = []
+  ) -> FurStrandParts? {
+    var uvs: [Float] = [], ch3: [Float] = [], ch4: [Float] = []
+    var grown: [BBAScene3DFur.Strands] = []
     var elements: [SCNGeometryElement] = []
     var passesBySlot: [[SCNMaterial]] = []
+    var vertexCount: UInt32 = 0
     guard !slots.isEmpty else { return nil }
     for (slot, indices) in mesh.elements.enumerated() {
       guard let entry = slots[min(slot, slots.count - 1)], entry.spec.furStrands > 0, !indices.isEmpty else { continue }
@@ -1595,33 +1789,58 @@ final class BBAScene3DGraph {
         positions: mesh.positions, normals: mesh.normals, uvs: mesh.uvs, tangents: tangents, indices: indices,
         density: entry.spec.furDensity, groom: groom)
       guard f.count > 0 else { continue }
-      let offset = UInt32(positions.count / 3)
-      positions += f.positions
-      normals += f.normals
+      let offset = vertexCount
+      vertexCount += UInt32(f.positions.count / 3)
       uvs += f.uvs
-      tans += f.tangents
-      grooms += f.groom
       for v in 0..<(f.strand.count / 4) {
         ch3 += [f.strand[v * 4], f.strand[v * 4 + 1]]
         ch4 += [f.strand[v * 4 + 2], f.strand[v * 4 + 3]]
       }
       elements.append(SCNGeometryElement(indices: f.indices.map { $0 + offset }, primitiveType: .triangles))
       passesBySlot.append(entry.passes)
+      grown.append(f)
     }
     guard !elements.isEmpty else { return nil }
-    return (
-      [
-        floatSource(positions, semantic: .vertex, components: 3),
-        floatSource(normals, semantic: .normal, components: 3),
-        floatSource(uvs, semantic: .texcoord, components: 2),
-      ] + groomSources(grooms) + [
-        floatSource(ch3, semantic: .texcoord, components: 2),
-        floatSource(ch4, semantic: .texcoord, components: 2),
-        floatSource(tans, semantic: .tangent, components: 3),
-      ],
-      elements,
-      passesBySlot
-    )
+    return FurStrandParts(
+      grown: grown,
+      uvs: floatSource(uvs, semantic: .texcoord, components: 2),
+      strand: [floatSource(ch3, semantic: .texcoord, components: 2), floatSource(ch4, semantic: .texcoord, components: 2)],
+      elements: elements,
+      passes: passesBySlot)
+  }
+
+  /// A furry node's outline strands (`furStrands`): what each strand-growing slot grew, the sources that never change
+  /// as the strands ride a skin (UVs and the GL aStrand), one element per such slot, and that slot's fur pass materials.
+  private struct FurStrandParts {
+    var grown: [BBAScene3DFur.Strands]
+    let uvs: SCNGeometrySource
+    let strand: [SCNGeometrySource]
+    let elements: [SCNGeometryElement]
+    let passes: [[SCNMaterial]]
+
+    /// The strand geometry's sources: position, normal and UV, the groom (channels 1 and 2), the GL aStrand (channels 3
+    /// and 4), then the tangent.
+    @MainActor func sources() -> [SCNGeometrySource] {
+      var positions: [Float] = [], normals: [Float] = [], tangents: [Float] = [], grooms: [Float] = []
+      for f in grown {
+        positions += f.positions
+        normals += f.normals
+        tangents += f.tangents
+        grooms += f.groom
+      }
+      return [
+        BBAScene3DGraph.floatSource(positions, semantic: .vertex, components: 3),
+        BBAScene3DGraph.floatSource(normals, semantic: .normal, components: 3),
+        uvs,
+      ] + BBAScene3DGraph.groomSources(grooms) + strand + [BBAScene3DGraph.floatSource(tangents, semantic: .tangent, components: 3)]
+    }
+
+    /// Moves every strand's root onto the same mesh deformed (`BBAScene3DFur.updateStrandSurface`).
+    mutating func ride(positions: [Double], normals: [Double], tangents: [Double], groom: [Float]) {
+      for i in grown.indices {
+        BBAScene3DFur.updateStrandSurface(&grown[i], positions: positions, normals: normals, tangents: tangents, groom: groom)
+      }
+    }
   }
 
   private static func floatSource(_ values: [Float], semantic: SCNGeometrySource.Semantic, components: Int) -> SCNGeometrySource {
@@ -2106,6 +2325,11 @@ final class BBAScene3DGraph {
 public final class BBAScene3DView: SCNView {
   private let graph = BBAScene3DGraph()
   weak var debugController: BBAScene3DController?
+
+  public var frameProfiler: BBAScene3DFrameProfiler? {
+    get { graph.frameProfiler }
+    set { graph.frameProfiler = newValue }
+  }
   /// Steps fur motion each display frame while the coat still moves after the pose that moved it stops, or a wind
   /// blows (spec/scene3d.md §4.1, Fur motion); nil while the fur rests.
   private var furClock: BBADisplayLinkClock?
@@ -3006,6 +3230,11 @@ public final class BBAScene3DSnapshotRenderer {
   private let graph = BBAScene3DGraph()
   private var configuredDocName: String = ""
 
+  public var frameProfiler: BBAScene3DFrameProfiler? {
+    get { graph.frameProfiler }
+    set { graph.frameProfiler = newValue }
+  }
+
   public init() {
     let device = MTLCreateSystemDefaultDevice()
     self.renderer = SCNRenderer(device: device, options: nil)
@@ -3050,7 +3279,12 @@ public final class BBAScene3DSnapshotRenderer {
       orbitPitch: orbitPitch
     )
     graph.setSpringsEnabled(false)
+    let profiler = frameProfiler
+    let opened = profiler?.beginFrame() ?? false
+    defer { profiler?.endFrame(opened) }
     graph.applyPose(pose, cameraPositionOverride: cameraPositionOverride)
+    profiler?.begin("render submit")
+    defer { profiler?.end() }
 
     return renderer.snapshot(atTime: 0, with: pixelSize, antialiasingMode: .multisampling4X)
   }

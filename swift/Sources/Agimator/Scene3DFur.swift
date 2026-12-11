@@ -249,6 +249,11 @@ public enum BBAScene3DFur {
     var out = [Float](repeating: 0, count: n * 4)
     let inv = invertMat4(world)
     let others = seam > 0 ? colliders.filter { $0.node != node } : []
+    // Broad phase (web buildScene3DFurGroom): a collider whose bounding sphere stays more than 2 × seam from a root
+    // changes no length, so only the ones nearer are walked.
+    let bounds = others.map(colliderBound)
+    var near: [Collider] = []
+    near.reserveCapacity(others.count)
     for i in 0..<n {
       let px = positions[i * 3], py = positions[i * 3 + 1], pz = positions[i * 3 + 2]
       let nx = normals[i * 3], ny = normals[i * 3 + 1], nz = normals[i * 3 + 2]
@@ -292,7 +297,16 @@ public enum BBAScene3DFur {
           let sl = hypot3(sx, sy, sz)
           sx /= sl; sy /= sl; sz /= sl
         }
-        len = wl > 1e-12 && inv != nil ? freeLength(colliders: others, x, y, z, sx, sy, sz, reach: seam) : 1
+        if wl > 1e-12 && inv != nil {
+          near.removeAll(keepingCapacity: true)
+          for k in 0..<others.count {
+            let b = bounds[k]
+            let r = b.w + 2 * seam
+            let dx = x - b.x, dy = y - b.y, dz = z - b.z
+            if dx * dx + dy * dy + dz * dz <= r * r { near.append(others[k]) }
+          }
+          len = near.isEmpty ? 1 : freeLength(colliders: near, x, y, z, sx, sy, sz, reach: seam)
+        }
       }
       out[i * 4] = Float(cx)
       out[i * 4 + 1] = Float(cy)
@@ -300,6 +314,21 @@ public enum BBAScene3DFur {
       out[i * 4 + 3] = Float(len)
     }
     return out
+  }
+
+  /// A world sphere (center, radius in w) holding a collider's shape, for the groom's broad phase (web
+  /// `scene3dFurColliderBound`): centered on the node's origin with the radius of its farthest point in world lengths.
+  public static func colliderBound(_ c: Collider) -> SIMD4<Double> {
+    let s = c.scale
+    let r: Double
+    switch c.kind {
+    case .ellipsoid: r = max(c.size.x * s.x, c.size.y * s.y, c.size.z * s.z)
+    case .box: r = hypot3(c.size.x * s.x, c.size.y * s.y, c.size.z * s.z)
+    case .cylinder: r = hypot3(c.size.x * max(s.x, s.z), c.size.y * s.y, 0)
+    case .torus: r = (c.size.x + c.size.y) * max(s.x, s.y, s.z)
+    }
+    guard let w = invertMat4(c.inverse) else { return SIMD4(0, 0, 0, .infinity) }
+    return SIMD4(w[12], w[13], w[14], r)
   }
 
   /// Samples along a strand in `freeLength`.
@@ -385,6 +414,10 @@ public enum BBAScene3DFur {
     public var groom: [Float] = []
     public var indices: [UInt32] = []
     public var count = 0
+    /// Per strand: the corner vertices (a, b, c) of the triangle its root sits on.
+    public var rootCorners: [Int] = []
+    /// Per strand: the root's barycentric weights (u, v, w) on those corners.
+    public var rootWeights: [Double] = []
   }
 
   /// A uniform hash of two integers into [0, 1) (web `scene3dFurHash`: murmur3's finalizer over a mix of both), in
@@ -449,7 +482,11 @@ public enum BBAScene3DFur {
     out.groom.reserveCapacity(n * 4)
     out.indices.reserveCapacity(roots.count * strandSegments * 6)
     func at(_ src: [Double], _ i: Int) -> Double { i < src.count ? src[i] : 0 }
+    out.rootCorners.reserveCapacity(roots.count * 3)
+    out.rootWeights.reserveCapacity(roots.count * 3)
     for (s, r) in roots.enumerated() {
+      out.rootCorners += [r.a, r.b, r.c]
+      out.rootWeights += [r.u, r.v, r.w]
       func lerp3(_ src: [Double], _ k: Int) -> Double {
         at(src, r.a * 3 + k) * r.u + at(src, r.b * 3 + k) * r.v + at(src, r.c * 3 + k) * r.w
       }
@@ -485,27 +522,45 @@ public enum BBAScene3DFur {
     return out
   }
 
-  /// Per-vertex unit direction of growing texture u, projected off the normal (zero where the UVs give none), as web
-  /// `computeVertexTangents`: each triangle's dP/du weighted by its UV area, welded across UV seams.
-  public static func vertexTangents(positions: [Double], normals: [Double], uvs: [Double], indices: [Int]) -> [Double] {
-    let n = positions.count / 3
-    var acc = [Double](repeating: 0, count: n * 3)
-    func uv(_ i: Int) -> Double { i < uvs.count ? uvs[i] : 0 }
-    var t = 0
-    while t + 2 < indices.count {
-      let i0 = indices[t], i1 = indices[t + 1], i2 = indices[t + 2]
-      t += 3
-      let e1 = (0..<3).map { positions[i1 * 3 + $0] - positions[i0 * 3 + $0] }
-      let e2 = (0..<3).map { positions[i2 * 3 + $0] - positions[i0 * 3 + $0] }
-      let du1 = uv(i1 * 2) - uv(i0 * 2), dv1 = uv(i1 * 2 + 1) - uv(i0 * 2 + 1)
-      let du2 = uv(i2 * 2) - uv(i0 * 2), dv2 = uv(i2 * 2 + 1) - uv(i0 * 2 + 1)
-      let det = du1 * dv2 - du2 * dv1
-      if abs(det) < 1e-12 { continue }
-      let s: Double = det > 0 ? 1 : -1
-      for i in [i0, i1, i2] {
-        for k in 0..<3 { acc[i * 3 + k] += (e1[k] * dv2 - e2[k] * dv1) * s }
+  /// Moves grown outline strands onto a deformed copy of the surface they grew on (web
+  /// `updateScene3DFurStrandSurface`): each root keeps its triangle and barycentric weights and takes that triangle's
+  /// new interpolated position, normal and tangent, and with `groom` its interpolated groom.
+  public static func updateStrandSurface(
+    _ strands: inout Strands, positions: [Double], normals: [Double], tangents: [Double], groom: [Float]? = nil
+  ) {
+    let perStrand = (strandSegments + 1) * 2
+    func at(_ src: [Double], _ i: Int) -> Double { i < src.count ? src[i] : 0 }
+    for s in 0..<strands.count {
+      let a = strands.rootCorners[s * 3], b = strands.rootCorners[s * 3 + 1], c = strands.rootCorners[s * 3 + 2]
+      let u = strands.rootWeights[s * 3], v = strands.rootWeights[s * 3 + 1], w = strands.rootWeights[s * 3 + 2]
+      func lerp3(_ src: [Double], _ k: Int) -> Double { at(src, a * 3 + k) * u + at(src, b * 3 + k) * v + at(src, c * 3 + k) * w }
+      let p = (Float(lerp3(positions, 0)), Float(lerp3(positions, 1)), Float(lerp3(positions, 2)))
+      var nx = lerp3(normals, 0), ny = lerp3(normals, 1), nz = lerp3(normals, 2)
+      let nl = hypot3(nx, ny, nz)
+      if nl > 1e-12 { nx /= nl; ny /= nl; nz /= nl }
+      let t = (Float(lerp3(tangents, 0)), Float(lerp3(tangents, 1)), Float(lerp3(tangents, 2)))
+      var g: [Float] = []
+      if let groom {
+        g = (0..<4).map { k in Float(Double(groom[a * 4 + k]) * u + Double(groom[b * 4 + k]) * v + Double(groom[c * 4 + k]) * w) }
+      }
+      for k in 0..<perStrand {
+        let o = (s * perStrand + k) * 3
+        strands.positions[o] = p.0; strands.positions[o + 1] = p.1; strands.positions[o + 2] = p.2
+        strands.normals[o] = Float(nx); strands.normals[o + 1] = Float(ny); strands.normals[o + 2] = Float(nz)
+        strands.tangents[o] = t.0; strands.tangents[o + 1] = t.1; strands.tangents[o + 2] = t.2
+        if !g.isEmpty {
+          let o4 = (s * perStrand + k) * 4
+          for ch in 0..<4 { strands.groom[o4 + ch] = g[ch] }
+        }
       }
     }
+  }
+
+  /// The seam groups `vertexTangents` welds (web `scene3dTangentWeld`): vertices sharing a position and normal (to
+  /// 1e-4), two or more to a group, in first-seen order. They depend only on how a mesh is built, so a mesh that deforms
+  /// without tearing (a skin) can keep its own.
+  public static func tangentWeld(positions: [Double], normals: [Double]) -> [[Int]] {
+    let n = positions.count / 3
     func normal(_ i: Int) -> Double { i < normals.count ? normals[i] : 0 }
     var groups: [String: [Int]] = [:]
     var order: [String] = []
@@ -515,8 +570,37 @@ public enum BBAScene3DFur {
       if groups[key] == nil { order.append(key) }
       groups[key, default: []].append(i)
     }
-    for key in order {
-      guard let list = groups[key], list.count > 1 else { continue }
+    return order.compactMap { key in groups[key].flatMap { $0.count > 1 ? $0 : nil } }
+  }
+
+  /// Per-vertex unit direction of growing texture u, projected off the normal (zero where the UVs give none), as web
+  /// `computeVertexTangents`: each triangle's dP/du weighted by its UV area, welded across UV seams.
+  public static func vertexTangents(
+    positions: [Double], normals: [Double], uvs: [Double], indices: [Int], weld: [[Int]]? = nil
+  ) -> [Double] {
+    let n = positions.count / 3
+    var acc = [Double](repeating: 0, count: n * 3)
+    func uv(_ i: Int) -> Double { i < uvs.count ? uvs[i] : 0 }
+    var t = 0
+    while t + 2 < indices.count {
+      let i0 = indices[t], i1 = indices[t + 1], i2 = indices[t + 2]
+      t += 3
+      let e1 = SIMD3(positions[i1 * 3] - positions[i0 * 3], positions[i1 * 3 + 1] - positions[i0 * 3 + 1], positions[i1 * 3 + 2] - positions[i0 * 3 + 2])
+      let e2 = SIMD3(positions[i2 * 3] - positions[i0 * 3], positions[i2 * 3 + 1] - positions[i0 * 3 + 1], positions[i2 * 3 + 2] - positions[i0 * 3 + 2])
+      let du1 = uv(i1 * 2) - uv(i0 * 2), dv1 = uv(i1 * 2 + 1) - uv(i0 * 2 + 1)
+      let du2 = uv(i2 * 2) - uv(i0 * 2), dv2 = uv(i2 * 2 + 1) - uv(i0 * 2 + 1)
+      let det = du1 * dv2 - du2 * dv1
+      if abs(det) < 1e-12 { continue }
+      let s: Double = det > 0 ? 1 : -1
+      let tv = (e1 * dv2 - e2 * dv1) * s
+      for i in [i0, i1, i2] {
+        acc[i * 3] += tv.x
+        acc[i * 3 + 1] += tv.y
+        acc[i * 3 + 2] += tv.z
+      }
+    }
+    func normal(_ i: Int) -> Double { i < normals.count ? normals[i] : 0 }
+    for list in weld ?? tangentWeld(positions: positions, normals: normals) {
       var sum = [0.0, 0.0, 0.0]
       for i in list { for k in 0..<3 { sum[k] += acc[i * 3 + k] } }
       for i in list { for k in 0..<3 { acc[i * 3 + k] = sum[k] } }

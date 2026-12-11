@@ -82,6 +82,7 @@ internal class Scene3DGLSurfaceView(
         }
 
         override fun onDrawFrame(gl: GL10?) {
+            glRenderer.frameProfiler = controller.frameProfiler
             pacer.beginFrame()
             glRenderer.onDrawFrame(gl)
             pacer.endFrame()
@@ -169,7 +170,9 @@ internal class Scene3DGLSurfaceView(
         val indexType: Int,
         val materialSlot: Int,
         /** CPU copies of the vertex data, kept for baking a fur groom and growing outline strands on first need. */
-        val src: FurSource? = null,
+        var src: FurSource? = null,
+        /** The seam groups its tangents weld ([scene3dTangentWeld]), kept for re-skinning without re-welding. */
+        val weld: List<IntArray>? = null,
     ) {
         /** The fur groom (§4.1, Fur groom) for this mesh, baked on its first fur draw; null when it gets none. */
         var groom: GLFurGroom? = null
@@ -187,13 +190,19 @@ internal class Scene3DGLSurfaceView(
     )
 
     /** A mesh's baked fur groom: the per-vertex aGroom data and buffer, and the seam width and comb it was baked for. */
-    private class GLFurGroom(val seam: Double, val comb: Double, val data: FloatArray, val buf: Int)
+    private class GLFurGroom(val seam: Double, val comb: Double, var data: FloatArray, val buf: Int)
 
-    /** A mesh's outline strands: their ribbon geometry plus its aStrand and aGroom buffers. */
-    private class GLFurStrands(val mesh: GLSubMesh, val strandBuf: Int, val groomBuf: Int)
+    /**
+     * A mesh's outline strands: their ribbon geometry plus its aStrand and aGroom buffers, and the grown strands, kept so
+     * a skinned surface can move their roots ([updateScene3DFurStrandSurface]).
+     */
+    private class GLFurStrands(val mesh: GLSubMesh, val strandBuf: Int, val groomBuf: Int, val data: Scene3DFurStrands)
 
-    /** Node world matrices and colliders in the scene's starting pose, for baking fur grooms (§4.1, Fur groom). */
-    private class FurRest(val worlds: Map<String, DoubleArray>, val colliders: List<Scene3DFurCollider>)
+    /**
+     * The scene's starting pose with its node world matrices and colliders, for baking fur grooms (§4.1, Fur groom) and
+     * rooting skinned nodes' outline strands.
+     */
+    private class FurRest(val pose: Scene3DEvaluatedPose, val worlds: Map<String, DoubleArray>, val colliders: List<Scene3DFurCollider>)
 
     private class PendingDraw(
         var node: Scene3DNode? = null,
@@ -213,6 +222,7 @@ internal class Scene3DGLSurfaceView(
         private val furClock: () -> Double = { System.nanoTime() * 1e-9 },
         private val onRequestBufferSize: (Int, Int) -> Unit,
     ) : Renderer {
+        var frameProfiler: Scene3DFrameProfiler? = null
 
         /** Fur only hangs under gravity: no wind and no swing from motion (the system's Reduce Motion setting). */
         @Volatile var reduceMotion = false
@@ -633,7 +643,10 @@ internal class Scene3DGLSurfaceView(
             scratchDirectBuf.put(data, 0, floatCount)
             scratchDirectBuf.flip()
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, bufId)
+            frameProfiler?.begin("buffer upload / geometry rebuild")
             GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, floatCount * 4, scratchDirectBuf)
+            frameProfiler?.count("buffers uploaded")
+            frameProfiler?.end()
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         }
 
@@ -650,6 +663,7 @@ internal class Scene3DGLSurfaceView(
         /** Writes [built] into the node's existing buffers when the topology matches, else re-uploads them. */
         private fun updateOrReplaceMeshes(name: String, built: List<Scene3DMeshData>, withTangents: Boolean) {
             if (built.isEmpty()) return
+            frameProfiler?.begin("buffer upload / geometry rebuild")
             val existing = meshes[name]
             if (existing != null && existing.size == built.size &&
                 existing.indices.all { idx -> existing[idx].vertCount == built[idx].positions.size / 3 && existing[idx].count == built[idx].indices.size }
@@ -664,20 +678,56 @@ internal class Scene3DGLSurfaceView(
                     }
                     updateFloatBufInPlace(existing[idx].posBuf, scratchPosF, fCount)
                     updateFloatBufInPlace(existing[idx].normBuf, scratchNormF, fCount)
-                    if (withTangents) {
-                        val posF = scratchPosF.copyOf(fCount)
-                        val normF = scratchNormF.copyOf(fCount)
-                        val uvF = FloatArray(bm.uvs.size) { bm.uvs[it].toFloat() }
-                        val tan = computeVertexTangents(posF, normF, uvF, bm.indices)
-                        ensureScratchFloats(tan.size)
-                        updateFloatBufInPlace(existing[idx].tanBuf, tan, tan.size)
-                    }
+                    if (withTangents) reskinFur(name, existing[idx], bm, scratchPosF.copyOf(fCount), scratchNormF.copyOf(fCount))
                 }
             } else {
+                frameProfiler?.count("meshes rebuilt", built.size)
                 val uploaded = built.map { uploadSubMesh(it, dynamic = true) }
                 deleteSubMeshes(existing)
                 meshes[name] = uploaded
             }
+            frameProfiler?.end()
+        }
+
+        /**
+         * Moves a skinned mesh's fur to its new pose (web `reskinNodeMeshes`): tangents from the kept weld, the groom
+         * re-baked for the pose into its own buffer, and the outline strands' roots, which ride the skin
+         * ([updateScene3DFurStrandSurface]) instead of being regrown.
+         */
+        private fun reskinFur(name: String, sub: GLSubMesh, mesh: Scene3DMeshData, posF: FloatArray, normF: FloatArray) {
+            val prev = sub.src
+            val uvF = prev?.uvs ?: FloatArray(mesh.uvs.size) { mesh.uvs[it].toFloat() }
+            val tan = if (sub.weld != null) computeVertexTangents(posF, normF, uvF, mesh.indices, sub.weld) else computeVertexTangents(posF, normF, uvF, mesh.indices)
+            ensureScratchFloats(tan.size)
+            updateFloatBufInPlace(sub.tanBuf, tan, tan.size)
+            sub.src = FurSource(posF, normF, uvF, tan, prev?.indices ?: mesh.indices)
+            val groom = sub.groom
+            if (groom != null) {
+                val rest = furRest
+                val world = rest?.worlds?.get(name)
+                if (rest != null && world != null) {
+                    frameProfiler?.begin("fur groom bake")
+                    groom.data = buildScene3DFurGroom(
+                        DoubleArray(posF.size) { posF[it].toDouble() },
+                        DoubleArray(normF.size) { normF[it].toDouble() },
+                        world, rest.colliders, name, groom.seam, groom.comb,
+                    )
+                    frameProfiler?.end()
+                    frameProfiler?.count("grooms rebuilt")
+                    ensureScratchFloats(groom.data.size)
+                    updateFloatBufInPlace(groom.buf, groom.data, groom.data.size)
+                }
+            }
+            val strands = sub.strands ?: return
+            val f = strands.data
+            frameProfiler?.begin("fur strands/shells sync")
+            updateScene3DFurStrandSurface(f, posF, normF, tan, groom?.data)
+            frameProfiler?.end()
+            ensureScratchFloats(f.groom.size)
+            updateFloatBufInPlace(strands.mesh.posBuf, f.positions, f.positions.size)
+            updateFloatBufInPlace(strands.mesh.normBuf, f.normals, f.normals.size)
+            updateFloatBufInPlace(strands.mesh.tanBuf, f.tangents, f.tangents.size)
+            if (groom != null) updateFloatBufInPlace(strands.groomBuf, f.groom, f.groom.size)
         }
 
         private fun syncDynamicMeshes(currentScene: Scene3D, pose: Scene3DEvaluatedPose) {
@@ -689,7 +739,9 @@ internal class Scene3DGLSurfaceView(
                     val key = skinMeshKey(currentScene, node, pose)
                     if (lastDynamicKeys[node.name] != key) {
                         lastDynamicKeys[node.name] = key
+                        frameProfiler?.begin("skinning")
                         val built = Scene3DEvaluator.evaluateNodeMeshes(currentScene, pose, node.name).filter { it.indices.isNotEmpty() }
+                        frameProfiler?.end()
                         updateOrReplaceMeshes(node.name, built, withTangents = true)
                     }
                     continue
@@ -752,7 +804,8 @@ internal class Scene3DGLSurfaceView(
             uploadFloatBuf(bufs[0], posF, usage)
             uploadFloatBuf(bufs[1], normF, usage)
             uploadFloatBuf(bufs[2], uvF, GLES20.GL_STATIC_DRAW)
-            val tangents = computeVertexTangents(posF, normF, uvF, mesh.indices)
+            val weld = scene3dTangentWeld(posF, normF)
+            val tangents = computeVertexTangents(posF, normF, uvF, mesh.indices, weld)
             uploadFloatBuf(bufs[4], tangents, usage)
 
             val maxIdx = mesh.indices.maxOrNull() ?: 0
@@ -763,13 +816,19 @@ internal class Scene3DGLSurfaceView(
                     .order(ByteOrder.nativeOrder()).asIntBuffer()
                 ib.put(mesh.indices)
                 ib.position(0)
+                frameProfiler?.begin("buffer upload / geometry rebuild")
                 GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, mesh.indices.size * 4, ib, GLES20.GL_STATIC_DRAW)
+                frameProfiler?.count("buffers uploaded")
+                frameProfiler?.end()
             } else {
                 val sb: ShortBuffer = ByteBuffer.allocateDirect(mesh.indices.size * 2)
                     .order(ByteOrder.nativeOrder()).asShortBuffer()
                 for (v in mesh.indices) sb.put(v.toShort())
                 sb.position(0)
+                frameProfiler?.begin("buffer upload / geometry rebuild")
                 GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, mesh.indices.size * 2, sb, GLES20.GL_STATIC_DRAW)
+                frameProfiler?.count("buffers uploaded")
+                frameProfiler?.end()
             }
             GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
 
@@ -784,7 +843,32 @@ internal class Scene3DGLSurfaceView(
                 indexType = if (useInt) GLES30.GL_UNSIGNED_INT else GLES20.GL_UNSIGNED_SHORT,
                 materialSlot = mesh.materialSlot,
                 src = FurSource(posF, normF, uvF, tangents, mesh.indices),
+                weld = weld,
             )
+        }
+
+        private fun furRestState(currentScene: Scene3D): FurRest = furRest ?: run {
+            val restPose = Scene3DEvaluator.evaluateState(currentScene, currentScene.initialState)
+            val worlds = scene3dNodeWorldMatrices(currentScene, restPose)
+            FurRest(restPose, worlds, scene3dFurColliders(currentScene.nodes, worlds)).also { furRest = it }
+        }
+
+        /**
+         * The surface a mesh's outline strands are rooted on (web `furSourceFor`): the mesh itself, or for a skinned node
+         * the same mesh skinned to the scene's starting pose, so where strands grow doesn't depend on the pose they were
+         * first drawn in. The roots then ride the skin ([reskinFur]).
+         */
+        private fun furSourceFor(currentScene: Scene3D, node: Scene3DNode, sub: GLSubMesh): FurSource? {
+            val src = sub.src ?: return null
+            if (node.skin == null) return src
+            val index = meshes[node.name]?.indexOf(sub) ?: -1
+            val rest = Scene3DEvaluator.evaluateNodeMeshes(currentScene, furRestState(currentScene).pose, node.name)
+                .filter { it.indices.isNotEmpty() }.getOrNull(index) ?: return src
+            if (rest.positions.size != src.positions.size) return src
+            val posF = FloatArray(rest.positions.size) { rest.positions[it].toFloat() }
+            val normF = FloatArray(rest.normals.size) { rest.normals[it].toFloat() }
+            val tan = if (sub.weld != null) computeVertexTangents(posF, normF, src.uvs, src.indices, sub.weld) else computeVertexTangents(posF, normF, src.uvs, src.indices)
+            return FurSource(posF, normF, src.uvs, tan, src.indices)
         }
 
         /** Whether a node is deformed on the GPU (a wave sphere, or a mesh conformed onto one): no groom or strands. */
@@ -799,11 +883,7 @@ internal class Scene3DGLSurfaceView(
         private fun furGroomFor(currentScene: Scene3D, node: Scene3DNode, sub: GLSubMesh, mat: Scene3DMaterial): GLFurGroom? {
             val src = sub.src ?: return null
             if (isGpuDeformed(currentScene, node)) return null
-            val rest = furRest ?: run {
-                val restPose = Scene3DEvaluator.evaluateState(currentScene, currentScene.initialState)
-                val worlds = scene3dNodeWorldMatrices(currentScene, restPose)
-                FurRest(worlds, scene3dFurColliders(currentScene.nodes, worlds)).also { furRest = it }
-            }
+            val rest = furRestState(currentScene)
             val world = rest.worlds[node.name] ?: return null
             val restScale = (sqrt(world[0] * world[0] + world[1] * world[1] + world[2] * world[2]) +
                 sqrt(world[4] * world[4] + world[5] * world[5] + world[6] * world[6]) +
@@ -811,11 +891,14 @@ internal class Scene3DGLSurfaceView(
             val seam = mat.furSeam * mat.fur * restScale
             val comb = mat.furComb
             sub.groom?.let { if (it.seam == seam && it.comb == comb) return it }
+            frameProfiler?.begin("fur groom bake")
             val data = buildScene3DFurGroom(
                 DoubleArray(src.positions.size) { src.positions[it].toDouble() },
                 DoubleArray(src.normals.size) { src.normals[it].toDouble() },
                 world, rest.colliders, node.name, seam, comb,
             )
+            frameProfiler?.end()
+            frameProfiler?.count("grooms rebuilt")
             val buf = sub.groom?.buf ?: IntArray(1).also { GLES20.glGenBuffers(1, it, 0) }[0]
             uploadFloatBuf(buf, data)
             return GLFurGroom(seam, comb, data, buf).also { sub.groom = it }
@@ -825,13 +908,17 @@ internal class Scene3DGLSurfaceView(
          * The outline strands of a mesh (§4.1, Fur strands; web `furStrandsFor`), grown and uploaded on first need, and
          * again when the density or groom changes. Like the groom, GPU-deformed meshes get none.
          */
-        private fun furStrandsFor(sub: GLSubMesh, mat: Scene3DMaterial, groom: GLFurGroom?): GLFurStrands? {
-            val src = sub.src ?: return null
+        private fun furStrandsFor(currentScene: Scene3D, node: Scene3DNode, sub: GLSubMesh, mat: Scene3DMaterial, groom: GLFurGroom?): GLFurStrands? {
+            val cur = sub.src ?: return null
             if (groom == null) return null
             val key = "${mat.furDensity}|${groom.seam}|${groom.comb}"
-            if (sub.strandsKey == key) return sub.strands
+            if (sub.strandsKey == key) {
+                if (sub.strands != null) frameProfiler?.count("fur parts reused")
+                return sub.strands
+            }
             freeFurStrands(sub)
             sub.strandsKey = key
+            val src = furSourceFor(currentScene, node, sub) ?: cur
             val f = buildScene3DFurStrands(
                 DoubleArray(src.positions.size) { src.positions[it].toDouble() },
                 DoubleArray(src.normals.size) { src.normals[it].toDouble() },
@@ -840,6 +927,7 @@ internal class Scene3DGLSurfaceView(
                 src.indices, mat.furDensity, groom.data,
             )
             if (f.count == 0) return null
+            if (src !== cur) updateScene3DFurStrandSurface(f, cur.positions, cur.normals, cur.tangents, groom.data)
             val vertCount = f.positions.size / 3
             val useInt = vertCount > 65535
             if (useInt && !hasUint32Indices) return null
@@ -852,6 +940,7 @@ internal class Scene3DGLSurfaceView(
             uploadFloatBuf(bufs[5], f.strand)
             uploadFloatBuf(bufs[6], f.groom)
             uploadIndexBuf(bufs[3], f.indices, useInt)
+            frameProfiler?.count("fur parts rebuilt")
             sub.strands = GLFurStrands(
                 mesh = GLSubMesh(
                     posBuf = bufs[0], normBuf = bufs[1], uvBuf = bufs[2], tanBuf = bufs[4], idxBuf = bufs[3],
@@ -861,6 +950,7 @@ internal class Scene3DGLSurfaceView(
                 ),
                 strandBuf = bufs[5],
                 groomBuf = bufs[6],
+                data = f,
             )
             return sub.strands
         }
@@ -871,12 +961,18 @@ internal class Scene3DGLSurfaceView(
                 val ib: IntBuffer = ByteBuffer.allocateDirect(indices.size * 4).order(ByteOrder.nativeOrder()).asIntBuffer()
                 ib.put(indices)
                 ib.position(0)
+                frameProfiler?.begin("buffer upload / geometry rebuild")
                 GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, indices.size * 4, ib, GLES20.GL_STATIC_DRAW)
+                frameProfiler?.count("buffers uploaded")
+                frameProfiler?.end()
             } else {
                 val sb: ShortBuffer = ByteBuffer.allocateDirect(indices.size * 2).order(ByteOrder.nativeOrder()).asShortBuffer()
                 for (v in indices) sb.put(v.toShort())
                 sb.position(0)
+                frameProfiler?.begin("buffer upload / geometry rebuild")
                 GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, indices.size * 2, sb, GLES20.GL_STATIC_DRAW)
+                frameProfiler?.count("buffers uploaded")
+                frameProfiler?.end()
             }
             GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
         }
@@ -887,7 +983,10 @@ internal class Scene3DGLSurfaceView(
             fb.put(data)
             fb.position(0)
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, bufId)
+            frameProfiler?.begin("buffer upload / geometry rebuild")
             GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, data.size * 4, fb, usage)
+            frameProfiler?.count("buffers uploaded")
+            frameProfiler?.end()
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         }
 
@@ -972,16 +1071,23 @@ internal class Scene3DGLSurfaceView(
         private fun render(rawPose: Scene3DEvaluatedPose, width: Int, height: Int) {
             if (litProg == 0 || width <= 0 || height <= 0) return
 
+            val profiler = frameProfiler
+            profiler?.beginFrame()
+            profiler?.begin("rig solve")
             val currentScene = sceneProvider()
             if (builtSceneRef !== currentScene) rig.reset()
             // Rig constraints run once per drawn frame on the final pose (spec/scene3d.md §6.3.1).
             val pose = solveRig(currentScene, rawPose)
+            profiler?.end()
+            profiler?.begin("dynamic meshes")
             if (builtSceneRef !== currentScene) {
                 rebuildSceneResources(currentScene, pose)
             } else {
                 syncDynamicMeshes(currentScene, pose)
             }
 
+            profiler?.end()
+            profiler?.begin("pose apply / node transforms")
             val aspect = width.toFloat() / max(height, 1).toFloat()
             camArr[0] = pose.cameraPosition.x.toFloat()
             camArr[1] = pose.cameraPosition.y.toFloat()
@@ -1002,6 +1108,8 @@ internal class Scene3DGLSurfaceView(
                 collectNode(currentScene, currentScene.nodes[i], identMat, pose)
             }
 
+            profiler?.end()
+            profiler?.begin("render submit")
             val hasTransmissive = glassQueue.isNotEmpty() && transmissionFbo != 0 && transmissionTex != 0
             if (hasTransmissive) {
                 // Pass 0: Render background into the aspect-matched half-res FBO, then build its mip pyramid
@@ -1051,7 +1159,8 @@ internal class Scene3DGLSurfaceView(
             // Fur (spec/scene3d.md §4.1, Fur) over the furry opaque surfaces, back to front: each mesh's shells from the
             // skin out, then its outline strands. As on web they blend and test depth without writing it, so strands
             // never hide strands. Each node's strands bend with its fur motion (Scene3DFur.kt), stepped once per frame,
-            // and follow its groom, baked once from the scene's starting pose.
+            // and follow its groom, baked with the scene's starting-pose colliders (a skinned node's again for each pose,
+            // its strands riding the skin: reskinFur).
             furQueue.clear()
             furSeen.clear()
             for (i in opaqueQueue.indices) {
@@ -1073,6 +1182,7 @@ internal class Scene3DGLSurfaceView(
                     val sub = item.sub!!
                     val mat = resolveNodeMaterial(currentScene, node, sub.materialSlot, pose)!!
                     furSeen += node.name
+                    profiler?.begin("fur strands/shells sync")
                     furMotion = furDynamics.motion(node.name, item.world, mat.furMotionMaterial(), currentScene.wind, furTime, reduceMotion)
                     val w = item.world
                     val worldScale = (sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]) +
@@ -1082,6 +1192,7 @@ internal class Scene3DGLSurfaceView(
                         mat.fur * worldScale, sqrt(item.distSq.toDouble()), pose.cameraFov, height.toDouble(),
                     )
                     val groom = furGroomFor(currentScene, node, sub, mat)
+                    profiler?.end()
                     furShellStep = 1f / shells
                     for (shell in 1..shells) {
                         furShell = shell.toFloat() / shells
@@ -1089,7 +1200,9 @@ internal class Scene3DGLSurfaceView(
                     }
                     furShell = 0f
                     furShellStep = 0f
-                    val strands = if (mat.furStrands > 0.0) furStrandsFor(sub, mat, groom) else null
+                    profiler?.begin("fur strands/shells sync")
+                    val strands = if (mat.furStrands > 0.0) furStrandsFor(currentScene, node, sub, mat, groom) else null
+                    profiler?.end()
                     if (strands != null) {
                         furStrandScratch[0] = mat.furStrands.toFloat()
                         furStrandScratch[1] = radiansPerPixel
@@ -1139,6 +1252,8 @@ internal class Scene3DGLSurfaceView(
                 GLES20.glDisable(GLES20.GL_CULL_FACE)
                 GLES20.glDisable(GLES20.GL_BLEND)
             }
+            profiler?.end()
+            profiler?.endFrame()
         }
 
         private fun useLitProgram(outputMode: Float, resW: Int, resH: Int, hasTransTex: Boolean) {
@@ -1545,7 +1660,13 @@ internal fun srgbToLinear(c: Double): Double {
  * direction texture u grows, from each triangle's dP/du weighted by its UV area, summed across vertices that share a
  * position and normal (UV seams), made perpendicular to the vertex normal and normalized; zero without usable UVs.
  */
-internal fun computeVertexTangents(positions: FloatArray, normals: FloatArray, uvs: FloatArray, indices: IntArray): FloatArray {
+internal fun computeVertexTangents(
+    positions: FloatArray,
+    normals: FloatArray,
+    uvs: FloatArray,
+    indices: IntArray,
+    weld: List<IntArray> = scene3dTangentWeld(positions, normals),
+): FloatArray {
     val n = positions.size / 3
     val acc = DoubleArray(n * 3)
     fun uv(i: Int, c: Int): Double = uvs.getOrElse(i * 2 + c) { 0f }.toDouble()
@@ -1567,21 +1688,11 @@ internal fun computeVertexTangents(positions: FloatArray, normals: FloatArray, u
         val tx = (e1x * dv2 - e2x * dv1) * sgn
         val ty = (e1y * dv2 - e2y * dv1) * sgn
         val tz = (e1z * dv2 - e2z * dv1) * sgn
-        for (i in intArrayOf(i0, i1, i2)) {
-            acc[i * 3] += tx; acc[i * 3 + 1] += ty; acc[i * 3 + 2] += tz
-        }
+        acc[i0 * 3] += tx; acc[i0 * 3 + 1] += ty; acc[i0 * 3 + 2] += tz
+        acc[i1 * 3] += tx; acc[i1 * 3 + 1] += ty; acc[i1 * 3 + 2] += tz
+        acc[i2 * 3] += tx; acc[i2 * 3 + 1] += ty; acc[i2 * 3 + 2] += tz
     }
-    fun q(x: Float): Long = Math.round(x * 1e4)
-    val groups = HashMap<List<Long>, MutableList<Int>>()
-    for (i in 0 until n) {
-        val key = listOf(
-            q(positions[i * 3]), q(positions[i * 3 + 1]), q(positions[i * 3 + 2]),
-            q(normals.getOrElse(i * 3) { 0f }), q(normals.getOrElse(i * 3 + 1) { 0f }), q(normals.getOrElse(i * 3 + 2) { 0f }),
-        )
-        groups.getOrPut(key) { ArrayList(1) }.add(i)
-    }
-    for (list in groups.values) {
-        if (list.size < 2) continue
+    for (list in weld) {
         var sx = 0.0; var sy = 0.0; var sz = 0.0
         for (i in list) { sx += acc[i * 3]; sy += acc[i * 3 + 1]; sz += acc[i * 3 + 2] }
         for (i in list) { acc[i * 3] = sx; acc[i * 3 + 1] = sy; acc[i * 3 + 2] = sz }
@@ -1599,6 +1710,25 @@ internal fun computeVertexTangents(positions: FloatArray, normals: FloatArray, u
         }
     }
     return out
+}
+
+/**
+ * The seam groups [computeVertexTangents] welds (web `scene3dTangentWeld`): vertices sharing a position and normal (to
+ * 1e-4), two or more to a group. They depend only on how a mesh is built, so a mesh that deforms without tearing (a
+ * skin) can keep its own.
+ */
+internal fun scene3dTangentWeld(positions: FloatArray, normals: FloatArray): List<IntArray> {
+    val n = positions.size / 3
+    fun q(x: Float): Long = Math.round(x * 1e4)
+    val groups = LinkedHashMap<List<Long>, MutableList<Int>>()
+    for (i in 0 until n) {
+        val key = listOf(
+            q(positions[i * 3]), q(positions[i * 3 + 1]), q(positions[i * 3 + 2]),
+            q(normals.getOrElse(i * 3) { 0f }), q(normals.getOrElse(i * 3 + 1) { 0f }), q(normals.getOrElse(i * 3 + 2) { 0f }),
+        )
+        groups.getOrPut(key) { ArrayList(1) }.add(i)
+    }
+    return groups.values.filter { it.size > 1 }.map { it.toIntArray() }
 }
 
 /**

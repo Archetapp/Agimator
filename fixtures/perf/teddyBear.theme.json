@@ -1,0 +1,95 @@
+{
+  "name": "teddyBearPerf",
+  "bbaTheme": 0,
+  "appearances": [
+    "light",
+    "dark"
+  ],
+  "materials": {
+    "material.fabric.felt": {
+      "color": "#3E6B8C",
+      "roughness": 0.98,
+      "metalness": 0,
+      "sheen": 0.7,
+      "sheenColor": "#BFD6E6",
+      "sheenRoughness": 0.95,
+      "fur": 0.015,
+      "furDensity": 160,
+      "doc": "Wool felt: fully matte, with a fine fiber grain and a soft, broad fuzz"
+    },
+    "material.fabric.satin": {
+      "color": "#7B36C4",
+      "roughness": 0.28,
+      "metalness": 0,
+      "sheen": 0.65,
+      "sheenColor": "#FFFFFF",
+      "sheenRoughness": 0.25,
+      "anisotropy": 0.55,
+      "doc": "Satin / silk: tight rim sheen and highlights drawn along the weave"
+    },
+    "material.lacquer.piano": {
+      "color": "#0B0B0D",
+      "roughness": 0.3,
+      "metalness": 0,
+      "clearcoat": 1,
+      "doc": "Piano-black lacquer"
+    },
+    "material.plastic.glossy": {
+      "color": "#E9EAEE",
+      "roughness": 0.22,
+      "metalness": 0,
+      "clearcoat": 0.35,
+      "doc": "Glossy toy plastic: tight highlight with a thin lacquer"
+    },
+    "material.plastic.matte": {
+      "color": "#E9EAEE",
+      "roughness": 0.62,
+      "metalness": 0,
+      "doc": "Matte injection-molded plastic: soft broad highlight, no coat"
+    },
+    "material.rubber.softTouch": {
+      "color": "#2B2D33",
+      "roughness": 0.92,
+      "metalness": 0,
+      "doc": "Soft-touch rubber / silicone: almost no highlight"
+    },
+    "material.toy.plush": {
+      "color": "#F2C9A0",
+      "roughness": 0.95,
+      "metalness": 0,
+      "sheen": 0.9,
+      "sheenColor": "#FFB24D",
+      "sheenRoughness": 0.85,
+      "fur": 0.16,
+      "furDensity": 221.1,
+      "furSeam": 0.3,
+      "furClump": 0.78,
+      "furStiffness": 0,
+      "furComb": 0.45,
+      "furCurl": 0.3,
+      "doc": "Plush toy fabric: a short, dense, soft pile combed down, with a fuzzy silhouette"
+    },
+    "material.toy.teddy": {
+      "color": "#8A5A34",
+      "roughness": 0.9,
+      "metalness": 0,
+      "sheen": 0.6,
+      "sheenColor": "#E9C9A4",
+      "sheenRoughness": 0.7,
+      "fur": 0.075,
+      "furDensity": 50,
+      "furSeam": 0.3,
+      "furClump": 0.55,
+      "furStiffness": 0.35,
+      "furComb": 0.6,
+      "furCurl": 0.4,
+      "doc": "Teddy-bear fur: a deep, slightly curly pile that lies down, with dark roots and light tips"
+    }
+  },
+  "colors": {
+    "perf.reference": {
+      "light": "#000000",
+      "dark": "#000000"
+    }
+  }
+}

@@ -71,7 +71,7 @@ class Scene3DGoldenRenderTest {
     }
 
     /** An ES 3 context on a pbuffer with the same RGBA8 / depth16 / 4x MSAA config the live view asks for. */
-    private class OffscreenEgl(width: Int, height: Int) {
+    internal class OffscreenEgl(width: Int, height: Int) {
         private val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         private val context: android.opengl.EGLContext
         private val surface: android.opengl.EGLSurface

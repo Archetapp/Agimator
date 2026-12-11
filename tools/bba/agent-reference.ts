@@ -162,6 +162,7 @@ export const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Ref
 - scene3d: Declarative 3D scene graph inside an .agim document (\`scene3d\` key), rendered in WebGL (the reference), Apple SceneKit (\`import Agimator\`), and Android (OpenGL ES or Compose Canvas). Which platform renders which feature: \`get_spec\` topic \`capabilities\`, section \`"platform support"\`.
 
 2. Scene3D Geometry, Sculpted Shapes & Deformers (scene3d.nodes[].type)
+- Use MCP \`perf\` with a document name and state for scene3d phase timing and rebuild counters. For file fixtures or a Git baseline use \`agimator perf <doc> --state <name> --against <git-ref>\`. Timings are median and p95 milliseconds.
 - group: transform container with children
 - joint: a bone (draws nothing) for character rigs — place it at the anatomical pivot (hip, knee, neck); \`length?\` gives a bone with no child joint its extent along +Y. Animate it with ordinary transform channels.
 - Any node: \`pivot: [x, y, z]\` is the local point it rotates/scales about (a head turning at the neck, not its middle); \`skin: { joints, weights?: "auto" | rows, influences?: 1–4, falloff? }\` (a \`mesh\` may list one row per vertex, dense or sparse \`[jointIndex, weight]\` pairs) bends a \`sphere\`/\`waveSphere\`/\`lathe\`/\`tube\`/\`mesh\`/\`torus\`/\`extrude\` with its joints (linear-blend skinning, auto bone-proximity weights; fur follows). Not on \`box\`/\`cylinder\`/\`plane\` — no rings to bend.

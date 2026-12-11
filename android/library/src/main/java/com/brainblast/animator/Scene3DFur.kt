@@ -398,6 +398,24 @@ fun scene3dFurColliderDistance(c: Scene3DFurCollider, x: Double, y: Double, z: D
     }
 }
 
+/**
+ * A world sphere (center x, y, z, radius) holding a collider's shape, for the groom's broad phase (web
+ * `scene3dFurColliderBound`): centered on the node's origin, where every shape is centered, with the radius of its
+ * farthest point in world lengths.
+ */
+fun scene3dFurColliderBound(c: Scene3DFurCollider): DoubleArray {
+    val sx = c.scale[0]; val sy = c.scale[1]; val sz = c.scale[2]
+    val r = when (c.kind) {
+        Scene3DFurColliderKind.Ellipsoid -> max(c.size[0] * sx, max(c.size[1] * sy, c.size[2] * sz))
+        Scene3DFurColliderKind.Box -> len3(c.size[0] * sx, c.size[1] * sy, c.size[2] * sz)
+        Scene3DFurColliderKind.Cylinder -> len3(c.size[0] * max(sx, sz), c.size[1] * sy, 0.0)
+        Scene3DFurColliderKind.Torus -> (c.size[0] + c.size[1]) * max(sx, max(sy, sz))
+    }
+    // A singular world (no inverse to undo) never culls.
+    val w = furInvertMat4(c.inverse) ?: return doubleArrayOf(0.0, 0.0, 0.0, Double.POSITIVE_INFINITY)
+    return doubleArrayOf(w[12], w[13], w[14], r)
+}
+
 /** Smoothstep on [e0, e1], as GLSL's. */
 private fun smoothstep(e0: Double, e1: Double, x: Double): Double {
     val t = clamp01((x - e0) / (e1 - e0))
@@ -427,6 +445,11 @@ fun buildScene3DFurGroom(
     val out = FloatArray(n * 4)
     val inv = furInvertMat4(world)
     val others = if (seam > 0.0) colliders.filter { it.node != self } else emptyList()
+    // Broad phase (web buildScene3DFurGroom): a collider whose bounding sphere stays more than 2 × seam from a root can
+    // neither hold the strand's root, nor be entered within its seam, nor be the nearest piece where the strand crosses
+    // into another, so leaving it out changes no length; it only skips its distances.
+    val bounds = others.map { scene3dFurColliderBound(it) }
+    val near = ArrayList<Scene3DFurCollider>(others.size)
     for (i in 0 until n) {
         val px = positions[i * 3]; val py = positions[i * 3 + 1]; val pz = positions[i * 3 + 2]
         val nx = normals[i * 3]; val ny = normals[i * 3 + 1]; val nz = normals[i * 3 + 2]
@@ -470,7 +493,16 @@ fun buildScene3DFurGroom(
                 val sl = len3(sx, sy, sz)
                 sx /= sl; sy /= sl; sz /= sl
             }
-            length = if (wl > 1e-12 && inv != null) scene3dFurFreeLength(others, x, y, z, sx, sy, sz, seam) else 1.0
+            if (wl > 1e-12 && inv != null) {
+                near.clear()
+                for (k in others.indices) {
+                    val b = bounds[k]
+                    val r = b[3] + 2.0 * seam
+                    val dx = x - b[0]; val dy = y - b[1]; val dz = z - b[2]
+                    if (dx * dx + dy * dy + dz * dz <= r * r) near += others[k]
+                }
+                length = if (near.isEmpty()) 1.0 else scene3dFurFreeLength(near, x, y, z, sx, sy, sz, seam)
+            }
         }
         out[i * 4] = cx.toFloat()
         out[i * 4 + 1] = cy.toFloat()
@@ -499,7 +531,10 @@ fun scene3dFurFreeLength(
 ): Double {
     fun dist(px: Double, py: Double, pz: Double): Double {
         var d = Double.POSITIVE_INFINITY
-        for (c in colliders) d = min(d, scene3dFurColliderDistance(c, px, py, pz))
+        for (k in colliders.indices) {
+            val dk = scene3dFurColliderDistance(colliders[k], px, py, pz)
+            if (dk < d) d = dk
+        }
         return d
     }
     var prev = dist(x, y, z)
@@ -536,6 +571,10 @@ class Scene3DFurStrands(
     val groom: FloatArray,
     val indices: IntArray,
     val count: Int,
+    /** Per strand: the corner vertices (a, b, c) of the triangle its root sits on. */
+    val rootCorners: IntArray = IntArray(0),
+    /** Per strand: the root's barycentric weights (u, v, w) on those corners. */
+    val rootWeights: DoubleArray = DoubleArray(0),
 )
 
 /**
@@ -608,10 +647,14 @@ fun buildScene3DFurStrands(
     val outStrand = FloatArray(nv * 4)
     val outGroom = FloatArray(nv * 4)
     val outIdx = IntArray(count * SCENE3D_FUR_STRAND_SEGMENTS * 6)
+    val outCorners = IntArray(count * 3)
+    val outWeights = DoubleArray(count * 3)
     val g = DoubleArray(4)
     for (s in 0 until count) {
         val a = rootIdx[s * 3]; val b = rootIdx[s * 3 + 1]; val c = rootIdx[s * 3 + 2]
         val u = rootVal[s * 5]; val v = rootVal[s * 5 + 1]; val w = rootVal[s * 5 + 2]
+        outCorners[s * 3] = a; outCorners[s * 3 + 1] = b; outCorners[s * 3 + 2] = c
+        outWeights[s * 3] = u; outWeights[s * 3 + 1] = v; outWeights[s * 3 + 2] = w
         val seed = rootVal[s * 5 + 3]; val length = rootVal[s * 5 + 4]
         fun lerp3(src: DoubleArray, k: Int): Double =
             src.getOrElse(a * 3 + k) { 0.0 } * u + src.getOrElse(b * 3 + k) { 0.0 } * v + src.getOrElse(c * 3 + k) { 0.0 } * w
@@ -648,7 +691,49 @@ fun buildScene3DFurStrands(
             outIdx[o + 3] = v0; outIdx[o + 4] = v0 + 3; outIdx[o + 5] = v0 + 2
         }
     }
-    return Scene3DFurStrands(outPos, outNorm, outUv, outTan, outStrand, outGroom, outIdx, count)
+    return Scene3DFurStrands(outPos, outNorm, outUv, outTan, outStrand, outGroom, outIdx, count, outCorners, outWeights)
+}
+
+/**
+ * Moves grown outline strands onto a deformed copy of the surface they grew on (web `updateScene3DFurStrandSurface`;
+ * same vertices and triangles, such as a skinned mesh in a new pose): each root keeps its triangle and barycentric
+ * weights, and takes that triangle's new interpolated position, normal and tangent, and with [groom] its interpolated
+ * groom. Writes [Scene3DFurStrands.positions], `normals`, `tangents` (and `groom`) in place.
+ */
+fun updateScene3DFurStrandSurface(
+    strands: Scene3DFurStrands,
+    positions: FloatArray,
+    normals: FloatArray,
+    tangents: FloatArray,
+    groom: FloatArray? = null,
+) {
+    val perStrand = (SCENE3D_FUR_STRAND_SEGMENTS + 1) * 2
+    val rc = strands.rootCorners; val rw = strands.rootWeights
+    for (s in 0 until strands.count) {
+        val a = rc[s * 3]; val b = rc[s * 3 + 1]; val c = rc[s * 3 + 2]
+        val u = rw[s * 3]; val v = rw[s * 3 + 1]; val w = rw[s * 3 + 2]
+        fun lerp(src: FloatArray, k: Int): Double =
+            src.getOrElse(a * 3 + k) { 0f } * u + src.getOrElse(b * 3 + k) { 0f } * v + src.getOrElse(c * 3 + k) { 0f } * w
+        val px = lerp(positions, 0).toFloat(); val py = lerp(positions, 1).toFloat(); val pz = lerp(positions, 2).toFloat()
+        var nx = lerp(normals, 0); var ny = lerp(normals, 1); var nz = lerp(normals, 2)
+        val nl = len3(nx, ny, nz)
+        if (nl > 1e-12) { nx /= nl; ny /= nl; nz /= nl }
+        val tx = lerp(tangents, 0).toFloat(); val ty = lerp(tangents, 1).toFloat(); val tz = lerp(tangents, 2).toFloat()
+        var o = s * perStrand * 3
+        for (k in 0 until perStrand) {
+            strands.positions[o] = px; strands.positions[o + 1] = py; strands.positions[o + 2] = pz
+            strands.normals[o] = nx.toFloat(); strands.normals[o + 1] = ny.toFloat(); strands.normals[o + 2] = nz.toFloat()
+            strands.tangents[o] = tx; strands.tangents[o + 1] = ty; strands.tangents[o + 2] = tz
+            o += 3
+        }
+        if (groom != null) {
+            for (ch in 0 until 4) {
+                val g = (groom[a * 4 + ch] * u + groom[b * 4 + ch] * v + groom[c * 4 + ch] * w).toFloat()
+                var o4 = s * perStrand * 4 + ch
+                for (k in 0 until perStrand) { strands.groom[o4] = g; o4 += 4 }
+            }
+        }
+    }
 }
 
 /** Column-major TRS matrix of a node transform (web `trsMat4`: rotation Z · Y · X). */

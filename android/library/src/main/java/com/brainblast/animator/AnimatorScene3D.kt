@@ -48,6 +48,9 @@ class Scene3DController(
     /** Reduce Motion: `springFollow` secondary motion rests on its goals (spec/scene3d.md §6.3.1). */
     val reduceMotion: Boolean = false,
 ) {
+    /** Optional profiler for frames from the OpenGL renderer. */
+    @Volatile var frameProfiler: Scene3DFrameProfiler? = null
+
     private val allParams: Map<String, Double> = params
     private val effectiveResolveColor: ColorResolver? = resolveColor ?: document.theme?.colorResolver(Appearance.Light)
     private val timelineParams: Map<String, Double> =

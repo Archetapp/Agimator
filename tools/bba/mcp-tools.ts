@@ -163,6 +163,7 @@ import { formatDocumentText } from "./format.js";
 import { readSpecTopic, SPEC_SOURCE_FILES, type SpecSource, type SpecTexts } from "./agent-reference.js";
 import { formatLiveAppsList } from "./live-app.js";
 import type { AgentBackend } from "./mcp-backend.js";
+import { parsePerfArgs, runScene3DPerf } from "./scene3d-perf.js";
 import { renderFrame } from "./render-frame.js";
 
 /** MCP tool result content. */
@@ -173,7 +174,7 @@ export interface Tool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  call(args: Record<string, Json>, backend: AgentBackend, root: string): Promise<{ content: Content[]; isError?: boolean }>;
+  call(args: Record<string, Json>, backend: AgentBackend, root: string): Promise<{ content: Content[]; isError?: boolean; structuredContent?: Record<string, unknown> }>;
 }
 
 const text = (value: string, isError = false) => ({ content: [{ type: "text" as const, text: value }], ...(isError ? { isError } : {}) });
@@ -701,6 +702,32 @@ const writeTools: Tool[] = [
     async call(args, backend) {
       const outcome = await backend.run("patch.apply", { doc: args.doc ?? null, patch: args.patch ?? [] });
       return text(outcome.text, !outcome.ok);
+    },
+  },
+  {
+    name: "perf",
+    description: "Measure deterministic scene3d frames and return median/p95 timings in milliseconds with renderer counters.",
+    inputSchema: schema({
+      doc: docProperty,
+      state: { type: "string" },
+      frames: { type: "integer", minimum: 1, maximum: 1000 },
+      size: { type: "string", description: "WIDTHxHEIGHT, defaults to 1200x1000" },
+      platform: { type: "string", enum: ["web", "ios", "android", "all"], default: "web" },
+    }, ["doc"]),
+    async call(args, backend) {
+      const { workspace, document, missing } = await documentOrError(backend, args.doc);
+      if (missing) return missing;
+      if (!document?.raw.scene3d) return text("Expected a scene3d document", true);
+      try {
+        const argv = [String(args.doc), "--platform", String(args.platform ?? "web")];
+        for (const key of ["state", "frames", "size"] as const) {
+          if (args[key] !== undefined) argv.push(`--${key}`, String(args[key]));
+        }
+        const result = await runScene3DPerf(PACKAGE_ROOT, document.raw, workspace.theme, parsePerfArgs(argv));
+        return { ...text(JSON.stringify(result), !result.results.some(item => item.current)), structuredContent: result };
+      } catch (error) {
+        return text((error as Error).message, true);
+      }
     },
   },
   {
@@ -1552,6 +1579,7 @@ Agent-first workflow:
 2. Inspect: call \`describe\` on the target document (and \`inspect_scene3d\` for exact 3D transforms/camera/slots in any state, From→To transition frame, or action frame).
 3. Author: call \`list_commands\` (areas: document, component, timeline, scene3d), then edit via \`run_command\` or atomic \`run_batch\` (validates touched documents once at batch end — safe to replace/convert nodes and add dependent variants/states/tracks in one atomic step — or \`apply_patch\` when no command fits). Invalid edits change nothing.
 4. Verify & Showcase: call \`render_frame\` (supports components, filmstrips, and WebGL \`scene3d\` single state, \`state: "*"\` all-states grid, \`fromState\`/\`toState\`+\`frames\` transition filmstrip, \`orbitYaw/Pitch\`, and action filmstrips), \`workspace_health\`, \`codegen_preview\`, and \`present_widget\` to stream live interactive previews, feel tuners (sliders & easing curves), side-by-side comparisons, theme palettes, and clickable change suggestions directly into the Agimator Studio Agent Dock!
+   For scene3d frame cost, call \`perf\` with \`doc\`, \`state\`, and optionally \`platform\`, \`frames\`, and \`size\`. Compare median and p95 milliseconds and inspect rebuild and upload counters. For Git comparisons, run \`agimator perf <doc> --against <ref>\`.
 
 Authoring guidelines:
 - Design System First (CRITICAL): Always ground UI components in the workspace theme (\`theme/*.theme.json\`) across ALL 6 token scales — call \`list_theme\` (kind: colors, textStyles, radii, spacing, shadows, motion) so you never guess or hardcode arbitrary values:

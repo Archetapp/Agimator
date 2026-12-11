@@ -1,3 +1,4 @@
+import type { Scene3DFrameProfiler } from "./scene3d-profiler.js";
 import {
   evaluateComponentBindings,
   resolveBlendConfig,
@@ -1239,6 +1240,7 @@ function disableVertexAttribArrays(gl: WebGL2RenderingContext, keep: number): vo
 }
 
 export class Scene3DWebRenderer {
+  frameProfiler?: Scene3DFrameProfiler;
   private readonly gl: WebGL2RenderingContext | null;
   /** Backdrop render target format: half-float when EXT_color_buffer_float is available, else sRGB8_ALPHA8. */
   private transmissionHalfFloat = false;
@@ -1393,8 +1395,16 @@ export class Scene3DWebRenderer {
     const gl = this.gl;
     if (!gl || !this.program) return;
 
+    const profiler = this.frameProfiler;
+    profiler?.beginFrame();
+    profiler?.begin("rig solve");
     pose = this.solveRig(pose, options);
+    profiler?.end();
+    profiler?.begin("dynamic meshes");
     this.syncDynamicMeshes(pose);
+    profiler?.end();
+
+    profiler?.begin("pose apply / node transforms");
 
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0);
@@ -1454,6 +1464,9 @@ export class Scene3DWebRenderer {
       else translucentQueue.push(item);
     }
     const hasTransmissive = glassQueue.length > 0;
+
+    profiler?.end();
+    profiler?.begin("render submit");
 
     // Optional Pass 0: Render transmission backdrop + opaque + non-transmissive translucent geometry into offscreen FBO
     let hasTransmissionTex = false;
@@ -1613,12 +1626,14 @@ export class Scene3DWebRenderer {
       for (const item of furQueue) {
         const mat = resolveNodeMat(item.node, item.sub.materialSlot)!;
         furSeen.add(item.node.name);
+        profiler?.begin("fur strands/shells sync");
         this.furMotion = this.furDynamics.motion(item.node.name, item.world, mat, this.scene.wind, furTime, options.reduceMotion);
         const worldScale = (Math.hypot(item.world[0]!, item.world[1]!, item.world[2]!)
           + Math.hypot(item.world[4]!, item.world[5]!, item.world[6]!)
           + Math.hypot(item.world[8]!, item.world[9]!, item.world[10]!)) / 3;
         const shells = scene3dFurShellCount(mat.fur * worldScale, Math.sqrt(item.distSq), camFov, this.canvas.height);
         const groom = this.furGroomFor(item.node, item.sub, mat);
+        profiler?.end();
         gl.enable(gl.CULL_FACE);
         gl.cullFace(gl.BACK);
         this.furShellStep = 1 / shells;
@@ -1628,7 +1643,9 @@ export class Scene3DWebRenderer {
         }
         this.furShell = 0;
         this.furShellStep = 0;
+        profiler?.begin("fur strands/shells sync");
         const strands = mat.furStrands > 0 ? this.furStrandsFor(item.node, item.sub, mat, groom) : null;
+        profiler?.end();
         if (strands) {
           gl.disable(gl.CULL_FACE);
           this.furStrand = [mat.furStrands, radiansPerPixel, worldScale, 0];
@@ -1760,6 +1777,8 @@ export class Scene3DWebRenderer {
         gl.disable(gl.BLEND);
       }
     }
+    profiler?.end();
+    profiler?.endFrame();
   }
 
   /**
@@ -2106,6 +2125,7 @@ export class Scene3DWebRenderer {
       for (const s of prev) this.freeGLSubMesh(s);
     }
     if (subs.length > 0) {
+      this.frameProfiler?.count("meshes rebuilt", subs.length);
       this.meshes.set(nodeName, subs.map((s) => this.uploadSubMesh(s)));
     }
   }
@@ -2126,8 +2146,11 @@ export class Scene3DWebRenderer {
       return;
     }
     const write = (buf: WebGLBuffer, data: Float32Array) => {
+      this.frameProfiler?.begin("buffer upload / geometry rebuild");
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+      this.frameProfiler?.count("buffers uploaded");
+      this.frameProfiler?.end();
     };
     prev.forEach((g, i) => {
       const s = subs[i]!;
@@ -2142,13 +2165,18 @@ export class Scene3DWebRenderer {
         const rest = this.furRestState();
         const world = rest.worlds.get(nodeName);
         if (world) {
+          this.frameProfiler?.begin("fur groom bake");
           groom.data = buildScene3DFurGroom(s.positions, s.normals, world, rest.colliders, nodeName, groom.seam, groom.comb);
+          this.frameProfiler?.end();
+          this.frameProfiler?.count("grooms rebuilt");
           write(groom.buf, groom.data);
         }
       }
       if (g.strands) {
         const f = g.strands.data;
+        this.frameProfiler?.begin("fur strands/shells sync");
         updateScene3DFurStrandSurface(f, s.positions, s.normals, tangents, groom?.data);
+        this.frameProfiler?.end();
         write(g.strands.mesh.posBuf, f.positions);
         write(g.strands.mesh.normBuf, f.normals);
         write(g.strands.mesh.tanBuf, f.tangents);
@@ -2177,7 +2205,9 @@ export class Scene3DWebRenderer {
         const key = `skin:${scene3DSkinKey(this.scene, node, pose)}|${waveKeyOf(t)}|${morphKeyOf(t)}|${t.d ?? ""}`;
         if (this.lastDynamicKeys.get(node.name) !== key) {
           this.lastDynamicKeys.set(node.name, key);
+          this.frameProfiler?.begin("skinning");
           const meshes = evaluateScene3DNodeMeshes(this.scene, node, pose, false).filter((m) => m.indices.length > 0);
+          this.frameProfiler?.end();
           if (meshes.length > 0) this.reskinNodeMeshes(node.name, meshes.map(indexedToSubMesh));
         }
         continue;
@@ -2312,6 +2342,7 @@ export class Scene3DWebRenderer {
       { positions: pos, normals: norm, uvs: uv, indices: new Uint16Array(data.frontIndices), materialSlot: 0 },
       { positions: pos, normals: norm, uvs: uv, indices: new Uint16Array(data.backIndices), materialSlot: 1 },
     ];
+    this.frameProfiler?.count("meshes rebuilt", subs.length);
     this.meshes.set(node.name, subs.map((s) => this.uploadSubMesh(s)));
   }
 
@@ -2339,6 +2370,7 @@ export class Scene3DWebRenderer {
       const b = gl.createBuffer()!;
       gl.bindBuffer(target, b);
       gl.bufferData(target, data as BufferSource, gl.STATIC_DRAW);
+      this.frameProfiler?.count("buffers uploaded");
       return b;
     };
     const useUint32 = sub.indices instanceof Uint32Array && this.hasUint32Indices;
@@ -2348,9 +2380,10 @@ export class Scene3DWebRenderer {
         ? sub.indices
         : new Uint16Array(sub.indices);
     const indexType = useUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+    this.frameProfiler?.begin("buffer upload / geometry rebuild");
     const weld = scene3dTangentWeld(sub.positions, sub.normals);
     const tangents = computeVertexTangents(sub.positions, sub.normals, sub.uvs, sub.indices, weld);
-    return {
+    const uploaded = {
       src: sub,
       tangents,
       weld,
@@ -2365,6 +2398,8 @@ export class Scene3DWebRenderer {
       count: sub.indices.length,
       materialSlot: sub.materialSlot,
     };
+    this.frameProfiler?.end();
+    return uploaded;
   }
 
   /** Deletes a mesh's buffers, its wireframe, fur groom and outline strands included. */
@@ -2421,10 +2456,16 @@ export class Scene3DWebRenderer {
     const seam = mat.furSeam * mat.fur * restScale;
     const comb = mat.furComb;
     if (sub.groom && sub.groom.seam === seam && sub.groom.comb === comb) return sub.groom;
+    this.frameProfiler?.begin("fur groom bake");
     const data = buildScene3DFurGroom(sub.src.positions, sub.src.normals, world, rest.colliders, node.name, seam, comb);
+    this.frameProfiler?.end();
+    this.frameProfiler?.count("grooms rebuilt");
+    this.frameProfiler?.begin("buffer upload / geometry rebuild");
     const buf = sub.groom?.buf ?? gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    this.frameProfiler?.count("buffers uploaded");
+    this.frameProfiler?.end();
     sub.groom = { seam, comb, data, buf };
     return sub.groom;
   }
@@ -2437,7 +2478,10 @@ export class Scene3DWebRenderer {
     const gl = this.gl;
     if (!gl || !sub.src || !groom) return null;
     const key = `${mat.furDensity}|${groom.seam}|${groom.comb}`;
-    if (sub.strands !== undefined && (sub.strands === null || sub.strands.key === key)) return sub.strands;
+    if (sub.strands !== undefined && (sub.strands === null || sub.strands.key === key)) {
+      if (sub.strands) this.frameProfiler?.count("fur parts reused");
+      return sub.strands;
+    }
     if (sub.strands) {
       this.freeGLSubMesh(sub.strands.mesh);
       gl.deleteBuffer(sub.strands.strandBuf);
@@ -2449,10 +2493,14 @@ export class Scene3DWebRenderer {
     const f = buildScene3DFurStrands(src.positions, src.normals, src.uvs, srcTangents ?? new Float32Array(0), src.indices, mat.furDensity, groom.data);
     if (f.count === 0) return null;
     if (src !== sub.src) updateScene3DFurStrandSurface(f, sub.src.positions, sub.src.normals, sub.tangents ?? new Float32Array(0), groom.data);
+    this.frameProfiler?.count("fur parts rebuilt");
     const buf = (data: ArrayBufferView, target: number) => {
       const b = gl.createBuffer()!;
       gl.bindBuffer(target, b);
+      this.frameProfiler?.begin("buffer upload / geometry rebuild");
       gl.bufferData(target, data as BufferSource, gl.STATIC_DRAW);
+      this.frameProfiler?.count("buffers uploaded");
+      this.frameProfiler?.end();
       return b;
     };
     sub.strands = {

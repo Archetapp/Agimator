@@ -349,3 +349,5 @@ export {
   type HueMode,
 } from "./color-space.js";
 export { aces2, aces2Tonescale, agx, ditherOffset, isToneMapping, pbrNeutral, TONE_MAPPINGS, toneMap, type ToneMapping } from "./tone-mapping.js";
+
+export { Scene3DFrameProfiler, scene3DPhases, type Scene3DFrameSample, type Scene3DPhase } from "./scene3d-profiler.js";

@@ -1,0 +1,167 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "furShells",
+  "doc": "Cross-platform parity for fur shells (spec/scene3d.md \u00a74.1, Fur): long plush and teddy pile on a sphere and a torus, short velvet and felt pile. Rendered by web, iOS and Android and compared pixel-for-pixel.",
+  "fps": 60,
+  "params": {},
+  "timelines": {},
+  "scene3d": {
+    "camera": {
+      "fov": 30,
+      "near": 0.1,
+      "far": 50,
+      "position": [
+        0,
+        0.3,
+        5.2
+      ],
+      "lookAt": [
+        0,
+        0,
+        0
+      ]
+    },
+    "environment": "studio",
+    "lights": [
+      {
+        "type": "ambient",
+        "color": "#e8f0ff",
+        "intensity": 420
+      },
+      {
+        "type": "directional",
+        "color": "#fffaf2",
+        "intensity": 1100,
+        "rotation": [
+          -0.6,
+          -0.55,
+          0
+        ]
+      },
+      {
+        "type": "directional",
+        "color": "#cfe0ff",
+        "intensity": 420,
+        "rotation": [
+          -0.15,
+          2.45,
+          0
+        ]
+      }
+    ],
+    "materials": {
+      "plush": {
+        "color": "#F2C9A0",
+        "roughness": 0.95,
+        "sheen": 0.9,
+        "sheenColor": "#FFF4E6",
+        "sheenRoughness": 0.85,
+        "fur": 0.07,
+        "furDensity": 55
+      },
+      "teddy": {
+        "color": "#8A5A34",
+        "roughness": 0.9,
+        "sheen": 0.6,
+        "sheenColor": "#E9C9A4",
+        "sheenRoughness": 0.7,
+        "fur": 0.1,
+        "furDensity": 45
+      },
+      "velvet": {
+        "color": "#5B1A3A",
+        "roughness": 0.95,
+        "sheen": 1,
+        "sheenColor": "#E8A6C4",
+        "sheenRoughness": 0.4,
+        "fur": 0.012,
+        "furDensity": 220
+      },
+      "felt": {
+        "color": "#3E6B8C",
+        "roughness": 0.98,
+        "sheen": 0.7,
+        "sheenColor": "#BFD6E6",
+        "sheenRoughness": 0.95,
+        "fur": 0.015,
+        "furDensity": 160
+      }
+    },
+    "nodes": [
+      {
+        "name": "root",
+        "type": "group",
+        "children": [
+          {
+            "name": "plushBall",
+            "type": "sphere",
+            "radius": 0.5,
+            "segments": 48,
+            "position": [
+              -1.15,
+              0.3,
+              0
+            ],
+            "materials": [
+              "plush"
+            ]
+          },
+          {
+            "name": "teddyRing",
+            "type": "torus",
+            "radius": 0.42,
+            "tubeRadius": 0.18,
+            "position": [
+              0.05,
+              0.3,
+              0
+            ],
+            "rotation": [
+              1.0,
+              0,
+              0
+            ],
+            "materials": [
+              "teddy"
+            ]
+          },
+          {
+            "name": "velvetBall",
+            "type": "sphere",
+            "radius": 0.4,
+            "segments": 48,
+            "position": [
+              1.2,
+              0.45,
+              0
+            ],
+            "materials": [
+              "velvet"
+            ]
+          },
+          {
+            "name": "feltBox",
+            "type": "box",
+            "width": 0.9,
+            "height": 0.5,
+            "depth": 0.6,
+            "position": [
+              0.0,
+              -0.72,
+              0
+            ],
+            "rotation": [
+              0.35,
+              0.6,
+              0
+            ],
+            "materials": [
+              "felt"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

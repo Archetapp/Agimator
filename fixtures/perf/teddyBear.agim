@@ -1,0 +1,848 @@
+{
+  "agim": 0,
+  "name": "teddyBear",
+  "doc": "Rigged plush teddy bear: skinned spine, arms and legs, IK-planted feet, springy ears and bow, morphing stitched mouth",
+  "fps": 60,
+  "targets": { "transition": {} },
+  "scene3d": {
+    "initialState": "rest",
+    "transitions": [{ "from": "*", "to": "*", "timeline": "stateTransition", "target": "transition" }],
+    "camera": { "fov": 32, "position": [0, 0.35, 6.4], "lookAt": [0, -0.08, 0] },
+    "lights": [
+      { "name": "ambient", "type": "ambient", "color": "#fff4e8", "intensity": 430 },
+      { "name": "key", "type": "directional", "color": "#fff3e2", "intensity": 950, "rotation": [-0.55, 0.45, 0] },
+      { "name": "fill", "type": "directional", "color": "#ffe9d6", "intensity": 320, "rotation": [-0.2, -0.6, 0] },
+      { "name": "rim", "type": "directional", "color": "#d8e4ff", "intensity": 420, "rotation": [0.35, -2.5, 0] }
+    ],
+    "materials": {
+      "pad": { "use": "token:material.fabric.felt", "color": "#C99A6B", "sheenColor": "#F2DCC0" },
+      "button": { "use": "token:material.lacquer.piano", "color": "#1B1210", "roughness": 0.26, "clearcoat": 0.55 },
+      "nose": { "use": "token:material.plastic.glossy", "color": "#2B1A13", "roughness": 0.28 },
+      "thread": { "use": "token:material.plastic.matte", "color": "#2B1A13", "roughness": 0.85 },
+      "bow": { "use": "token:material.fabric.satin", "color": "#C8323C", "sheenColor": "#FFC2C2" },
+      "mouthInside": { "use": "token:material.rubber.softTouch", "color": "#4A1C18", "roughness": 0.75 },
+      "tongue": { "use": "token:material.plastic.matte", "color": "#D9727A", "roughness": 0.55, "clearcoat": 0.3 },
+      "lightFur": {
+        "use": "token:material.toy.plush",
+        "color": "#D7B086",
+        "sheenColor": "#FFF1DE",
+        "fur": 0.02,
+        "furDensity": 120,
+        "furSeam": 0.3
+      },
+      "fur": { "use": "token:material.toy.teddy", "fur": 0.085, "furDensity": 70, "furSeam": 0.3 }
+    },
+    "shadow": { "enabled": true, "opacity": 0.3, "radius": 1.25, "offsetY": -1.42, "liftScale": 0.4 },
+    "actions": {
+      "wave": { "timeline": "waveHello", "blendIn": 120, "blendOut": 260, "then": "resumeStateTimeline" },
+      "talk": { "timeline": "talkBabble", "blendIn": 100, "blendOut": 220, "then": "resumeStateTimeline" }
+    },
+    "interaction": {
+      "orbit": { "target": "bear", "yawSensitivity": 0.5, "pitchSensitivity": 0.3, "minPitch": -0.35, "maxPitch": 0.35 },
+      "tap": [
+        { "node": "skull", "action": "talk" },
+        { "node": "muzzle", "action": "talk" },
+        { "node": "nose", "action": "talk" },
+        { "node": "armR", "action": "wave" },
+        { "whenState": ["rest"], "transitionTo": "standing" },
+        { "whenState": ["standing"], "transitionTo": "dancing" },
+        { "whenState": ["dancing"], "transitionTo": "rest" }
+      ]
+    },
+    "nodes": [
+      {
+        "name": "bear",
+        "type": "group",
+        "children": [
+          {
+            "name": "hips",
+            "type": "joint",
+            "position": [0, -0.95, 0],
+            "children": [
+              {
+                "name": "spine",
+                "type": "joint",
+                "position": [0, 0.4, 0],
+                "children": [
+                  {
+                    "name": "chest",
+                    "type": "joint",
+                    "position": [0, 0.4, 0],
+                    "children": [
+                      {
+                        "name": "neck",
+                        "type": "joint",
+                        "position": [0, 0.15, 0.02],
+                        "length": 0.45,
+                        "children": [
+                          {
+                            "name": "head",
+                            "type": "group",
+                            "position": [0, 0.5, 0],
+                            "children": [
+                              {
+                                "name": "skull",
+                                "type": "sphere",
+                                "radius": 0.62,
+                                "segments": 72,
+                                "scale": [1.08, 0.95, 0.92],
+                                "materials": ["fur"]
+                              },
+                              {
+                                "name": "earLJ",
+                                "type": "joint",
+                                "position": [-0.4, 0.38, -0.08],
+                                "length": 0.18,
+                                "children": [
+                                  {
+                                    "name": "earL",
+                                    "type": "sphere",
+                                    "radius": 0.25,
+                                    "segments": 48,
+                                    "scale": [1, 1, 0.55],
+                                    "materials": ["fur"],
+                                    "position": [-0.05, 0.06, 0]
+                                  },
+                                  {
+                                    "name": "earInnerL",
+                                    "type": "sphere",
+                                    "radius": 0.14,
+                                    "segments": 40,
+                                    "materials": ["lightFur"],
+                                    "position": [-0.04, 0.045, 0.105],
+                                    "scale": [0.9, 0.9, 0.3]
+                                  }
+                                ]
+                              },
+                              {
+                                "name": "earRJ",
+                                "type": "joint",
+                                "position": [0.4, 0.38, -0.08],
+                                "length": 0.18,
+                                "children": [
+                                  {
+                                    "name": "earR",
+                                    "type": "sphere",
+                                    "radius": 0.25,
+                                    "segments": 48,
+                                    "scale": [1, 1, 0.55],
+                                    "materials": ["fur"],
+                                    "position": [0.05, 0.06, 0]
+                                  },
+                                  {
+                                    "name": "earInnerR",
+                                    "type": "sphere",
+                                    "radius": 0.14,
+                                    "segments": 40,
+                                    "materials": ["lightFur"],
+                                    "position": [0.04, 0.045, 0.105],
+                                    "scale": [0.9, 0.9, 0.3]
+                                  }
+                                ]
+                              },
+                              {
+                                "name": "snout",
+                                "type": "group",
+                                "position": [0, -0.16, 0.5],
+                                "children": [
+                                  {
+                                    "name": "muzzle",
+                                    "type": "sphere",
+                                    "radius": 0.26,
+                                    "segments": 64,
+                                    "scale": [1.15, 0.85, 0.8],
+                                    "materials": ["lightFur"]
+                                  },
+                                  {
+                                    "name": "nose",
+                                    "type": "sphere",
+                                    "radius": 0.075,
+                                    "segments": 40,
+                                    "position": [0, 0.09, 0.2],
+                                    "scale": [1.35, 0.9, 0.8],
+                                    "materials": ["nose"]
+                                  },
+                                  {
+                                    "name": "mouthLine",
+                                    "type": "tube",
+                                    "position": [0, -0.04, 0],
+                                    "path": [[0, 0.068, 0.012], [0, 0.038, 0.012], [0, 0.008, 0.012]],
+                                    "tubeRadius": 0.011,
+                                    "segments": 16,
+                                    "tubeSegments": 10,
+                                    "conformTo": "muzzle",
+                                    "attachTo": "muzzle",
+                                    "materials": ["thread"],
+                                    "conformOffset": 0.001
+                                  },
+                                  {
+                                    "name": "mouthHole",
+                                    "type": "extrude",
+                                    "position": [0, -0.04, 0],
+                                    "d": "M -0.12 0.025 Q -0.06 -0.045 0 0.005 Q 0.06 -0.045 0.12 0.025 Q 0.06 -0.06 0 -0.005 Q -0.06 -0.06 -0.12 0.025 Z",
+                                    "depth": 0.004,
+                                    "curveSegments": 24,
+                                    "bevelSegments": 2,
+                                    "conformTo": "muzzle",
+                                    "attachTo": "lipLine",
+                                    "materials": ["mouthInside", "mouthInside", "mouthInside"],
+                                    "conformOffset": 0.02
+                                  },
+                                  {
+                                    "name": "tongue",
+                                    "type": "extrude",
+                                    "position": [0, -0.04, 0],
+                                    "d": "M -0.015 -0.004 Q 0 -0.01 0.015 -0.004 Q 0 0 -0.015 -0.004 Z",
+                                    "depth": 0.004,
+                                    "curveSegments": 24,
+                                    "bevelSegments": 2,
+                                    "conformTo": "muzzle",
+                                    "attachTo": "mouthHole",
+                                    "materials": ["tongue", "tongue", "tongue"],
+                                    "conformOffset": 0.016
+                                  },
+                                  {
+                                    "name": "lipLine",
+                                    "type": "tube",
+                                    "closed": true,
+                                    "position": [0, -0.04, 0],
+                                    "path": [
+                                      [-0.12, 0.025, 0.012],
+                                      [-0.06, -0.015, 0.012],
+                                      [0, 0.005, 0.012],
+                                      [0.06, -0.015, 0.012],
+                                      [0.12, 0.025, 0.012],
+                                      [0.06, -0.025, 0.012],
+                                      [0, -0.005, 0.012],
+                                      [-0.06, -0.025, 0.012]
+                                    ],
+                                    "morphTargets": {
+                                      "open": [
+                                        [-0.11, 0.02, 0.012],
+                                        [-0.06, 0, 0.012],
+                                        [0, 0.012, 0.012],
+                                        [0.06, 0, 0.012],
+                                        [0.11, 0.02, 0.012],
+                                        [0.06, -0.1, 0.012],
+                                        [0, -0.125, 0.012],
+                                        [-0.06, -0.1, 0.012]
+                                      ]
+                                    },
+                                    "tubeRadius": 0.011,
+                                    "segments": 64,
+                                    "tubeSegments": 10,
+                                    "conformTo": "muzzle",
+                                    "attachTo": "muzzle",
+                                    "materials": ["thread"],
+                                    "conformOffset": 0.008
+                                  }
+                                ]
+                              },
+                              {
+                                "name": "eyeL",
+                                "type": "group",
+                                "position": [-0.23, 0.1, 0.6],
+                                "rotation": [-0.15, -0.35, 0],
+                                "scale": [1.2, 1.2, 1.2],
+                                "children": [
+                                  {
+                                    "name": "buttonL",
+                                    "type": "extrude",
+                                    "d": "M -0.085 0 A 0.085 0.085 0 1 0 0.085 0 A 0.085 0.085 0 1 0 -0.085 0 Z M -0.037 -0.025 A 0.012 0.012 0 1 0 -0.013 -0.025 A 0.012 0.012 0 1 0 -0.037 -0.025 Z M 0.013 -0.025 A 0.012 0.012 0 1 0 0.037 -0.025 A 0.012 0.012 0 1 0 0.013 -0.025 Z M -0.037 0.025 A 0.012 0.012 0 1 0 -0.013 0.025 A 0.012 0.012 0 1 0 -0.037 0.025 Z M 0.013 0.025 A 0.012 0.012 0 1 0 0.037 0.025 A 0.012 0.012 0 1 0 0.013 0.025 Z",
+                                    "depth": 0.03,
+                                    "chamferRadius": 0.008,
+                                    "bevelSegments": 6,
+                                    "curveSegments": 32,
+                                    "center": true,
+                                    "materials": ["button", "button", "button"]
+                                  },
+                                  {
+                                    "name": "rimL",
+                                    "type": "torus",
+                                    "radius": 0.07,
+                                    "tubeRadius": 0.012,
+                                    "segments": 64,
+                                    "tubeSegments": 16,
+                                    "position": [0, 0, 0.022],
+                                    "rotation": [1.5708, 0, 0],
+                                    "materials": ["button"]
+                                  }
+                                ]
+                              },
+                              {
+                                "name": "eyeR",
+                                "type": "group",
+                                "position": [0.23, 0.1, 0.6],
+                                "rotation": [-0.15, 0.35, 0],
+                                "scale": [1.2, 1.2, 1.2],
+                                "children": [
+                                  {
+                                    "name": "buttonR",
+                                    "type": "extrude",
+                                    "d": "M -0.085 0 A 0.085 0.085 0 1 0 0.085 0 A 0.085 0.085 0 1 0 -0.085 0 Z M -0.037 -0.025 A 0.012 0.012 0 1 0 -0.013 -0.025 A 0.012 0.012 0 1 0 -0.037 -0.025 Z M 0.013 -0.025 A 0.012 0.012 0 1 0 0.037 -0.025 A 0.012 0.012 0 1 0 0.013 -0.025 Z M -0.037 0.025 A 0.012 0.012 0 1 0 -0.013 0.025 A 0.012 0.012 0 1 0 -0.037 0.025 Z M 0.013 0.025 A 0.012 0.012 0 1 0 0.037 0.025 A 0.012 0.012 0 1 0 0.013 0.025 Z",
+                                    "depth": 0.03,
+                                    "chamferRadius": 0.008,
+                                    "bevelSegments": 6,
+                                    "curveSegments": 32,
+                                    "center": true,
+                                    "materials": ["button", "button", "button"]
+                                  },
+                                  {
+                                    "name": "rimR",
+                                    "type": "torus",
+                                    "radius": 0.07,
+                                    "tubeRadius": 0.012,
+                                    "segments": 64,
+                                    "tubeSegments": 16,
+                                    "position": [0, 0, 0.022],
+                                    "rotation": [1.5708, 0, 0],
+                                    "materials": ["button"]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "name": "upperArmL",
+                        "type": "joint",
+                        "position": [-0.58, 0.03, 0.1],
+                        "children": [
+                          {
+                            "name": "forearmL",
+                            "type": "joint",
+                            "position": [-0.17, -0.28, 0.02],
+                            "children": [
+                              { "name": "handL", "type": "joint", "position": [-0.17, -0.28, 0], "length": 0.08 }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "name": "upperArmR",
+                        "type": "joint",
+                        "position": [0.58, 0.03, 0.1],
+                        "children": [
+                          {
+                            "name": "forearmR",
+                            "type": "joint",
+                            "position": [0.17, -0.28, 0.02],
+                            "children": [
+                              { "name": "handR", "type": "joint", "position": [0.17, -0.28, 0], "length": 0.08 }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "name": "bowRoot",
+                        "type": "joint",
+                        "position": [0, 0.12, 0.63],
+                        "length": 0.2,
+                        "children": [
+                          {
+                            "name": "bowKnot",
+                            "type": "sphere",
+                            "radius": 0.065,
+                            "segments": 40,
+                            "scale": [1, 0.9, 0.7],
+                            "materials": ["bow"]
+                          },
+                          {
+                            "name": "bowL",
+                            "type": "sphere",
+                            "radius": 0.14,
+                            "segments": 48,
+                            "position": [-0.14, 0, -0.03],
+                            "rotation": [0, -0.2, 0.25],
+                            "scale": [1, 0.62, 0.35],
+                            "materials": ["bow"]
+                          },
+                          {
+                            "name": "bowR",
+                            "type": "sphere",
+                            "radius": 0.14,
+                            "segments": 48,
+                            "position": [0.14, 0, -0.03],
+                            "rotation": [0, 0.2, -0.25],
+                            "scale": [1, 0.62, 0.35],
+                            "materials": ["bow"]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "thighL",
+                "type": "joint",
+                "position": [-0.44, -0.07, 0.05],
+                "children": [
+                  {
+                    "name": "shinL",
+                    "type": "joint",
+                    "position": [0, -0.05, 0.31],
+                    "children": [
+                      {
+                        "name": "footL",
+                        "type": "joint",
+                        "position": [0, -0.03, 0.43],
+                        "length": 0.1,
+                        "children": [
+                          {
+                            "name": "footPadL",
+                            "type": "sphere",
+                            "radius": 0.2,
+                            "segments": 48,
+                            "scale": [0.95, 0.95, 0.25],
+                            "materials": ["pad"]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "thighR",
+                "type": "joint",
+                "position": [0.44, -0.07, 0.05],
+                "children": [
+                  {
+                    "name": "shinR",
+                    "type": "joint",
+                    "position": [0, -0.05, 0.31],
+                    "children": [
+                      {
+                        "name": "footR",
+                        "type": "joint",
+                        "position": [0, -0.03, 0.43],
+                        "length": 0.1,
+                        "children": [
+                          {
+                            "name": "footPadR",
+                            "type": "sphere",
+                            "radius": 0.2,
+                            "segments": 48,
+                            "scale": [0.95, 0.95, 0.25],
+                            "materials": ["pad"]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          { "name": "footLCtrl", "type": "group", "position": [-0.44, -1.1, 0.79] },
+          { "name": "footRCtrl", "type": "group", "position": [0.44, -1.1, 0.79] },
+          { "name": "kneeLPole", "type": "group", "position": [-0.44, -0.8, 1.2] },
+          { "name": "kneeRPole", "type": "group", "position": [0.44, -0.8, 1.2] },
+          {
+            "name": "body",
+            "type": "sphere",
+            "radius": 0.75,
+            "segments": 72,
+            "position": [0, -0.55, 0],
+            "scale": [1, 1.1, 0.9],
+            "skin": { "joints": ["hips", "spine", "chest"] },
+            "materials": ["fur"]
+          },
+          {
+            "name": "belly",
+            "type": "sphere",
+            "radius": 0.48,
+            "segments": 64,
+            "position": [0, -0.64, 0.55],
+            "scale": [1, 1.15, 0.45],
+            "skin": { "joints": ["hips", "spine", "chest"] },
+            "materials": ["lightFur"]
+          },
+          {
+            "name": "armL",
+            "type": "sphere",
+            "radius": 0.24,
+            "segments": 64,
+            "position": [-0.75, -0.4, 0.12],
+            "rotation": [0, 0, -0.55],
+            "scale": [1, 1.7, 1],
+            "skin": { "joints": ["upperArmL", "forearmL"], "influences": 2 },
+            "materials": ["fur"]
+          },
+          {
+            "name": "armR",
+            "type": "sphere",
+            "radius": 0.24,
+            "segments": 64,
+            "position": [0.75, -0.4, 0.12],
+            "rotation": [0, 0, 0.55],
+            "scale": [1, 1.7, 1],
+            "skin": { "joints": ["upperArmR", "forearmR"], "influences": 2 },
+            "materials": ["fur"]
+          },
+          {
+            "name": "legL",
+            "type": "lathe",
+            "segments": 64,
+            "position": [-0.44, -1.1, -0.08],
+            "rotation": [1.5708, 0, 0],
+            "profile": [
+              [0, 0],
+              [0.17, 0.02],
+              [0.25, 0.1],
+              [0.285, 0.25],
+              [0.29, 0.42],
+              [0.28, 0.58],
+              [0.26, 0.7],
+              [0.235, 0.79],
+              [0.21, 0.845],
+              [0.17, 0.875],
+              [0.1, 0.886],
+              [0, 0.888]
+            ],
+            "skin": { "joints": ["thighL", "shinL"], "influences": 2 },
+            "materials": ["fur"]
+          },
+          {
+            "name": "legR",
+            "type": "lathe",
+            "segments": 64,
+            "position": [0.44, -1.1, -0.08],
+            "rotation": [1.5708, 0, 0],
+            "profile": [
+              [0, 0],
+              [0.17, 0.02],
+              [0.25, 0.1],
+              [0.285, 0.25],
+              [0.29, 0.42],
+              [0.28, 0.58],
+              [0.26, 0.7],
+              [0.235, 0.79],
+              [0.21, 0.845],
+              [0.17, 0.875],
+              [0.1, 0.886],
+              [0, 0.888]
+            ],
+            "skin": { "joints": ["thighR", "shinR"], "influences": 2 },
+            "materials": ["fur"]
+          }
+        ]
+      }
+    ],
+    "states": {
+      "rest": { "nodes": { "bear": {} }, "timeline": "idle" },
+      "standing": {
+        "nodes": {
+          "hips": { "translateY": -0.55 },
+          "footLCtrl": { "translateY": -1.36, "translateZ": 0.12 },
+          "footRCtrl": { "translateY": -1.36, "translateZ": 0.12 }
+        },
+        "timeline": "idle",
+        "camera": { "position": [0, 0.6, 7.3], "lookAt": [0, 0.15, 0] }
+      },
+      "dancing": {
+        "nodes": {
+          "hips": { "translateY": -0.55 },
+          "footLCtrl": { "translateY": -1.36, "translateZ": 0.12 },
+          "footRCtrl": { "translateY": -1.36, "translateZ": 0.12 }
+        },
+        "timeline": "danceLoop",
+        "blendIn": 220,
+        "blendOut": 260,
+        "camera": { "position": [0, 0.6, 7.3], "lookAt": [0, 0.15, 0] }
+      }
+    },
+    "constraints": [
+      { "type": "ik", "chain": ["thighL", "shinL"], "target": "footLCtrl", "pole": "kneeLPole" },
+      { "type": "ik", "chain": ["thighR", "shinR"], "target": "footRCtrl", "pole": "kneeRPole" },
+      { "type": "springFollow", "node": "earLJ", "stiffness": 160, "damping": 9, "maxAngle": 0.4 },
+      { "type": "springFollow", "node": "earRJ", "stiffness": 160, "damping": 9, "maxAngle": 0.4 },
+      { "type": "springFollow", "node": "bowRoot", "stiffness": 200, "damping": 8, "maxAngle": 0.35 }
+    ],
+    "layers": [{ "name": "breath", "mask": ["chest"], "timeline": "breathe", "mode": "additive", "weight": 1 }]
+  },
+  "timelines": {
+    "stateTransition": {
+      "duration": 33,
+      "tracks": [{ "target": "transition", "prop": "x-pose", "keys": [[0, 0, "spring(0.82, 0.42)"], [33, 1]] }]
+    },
+    "idle": {
+      "duration": 240,
+      "tracks": [
+        {
+          "target": "neck",
+          "prop": "rotateZ",
+          "keys": [[0, 0, "easeInOut"], [60, 0.05, "easeInOut"], [180, -0.05, "easeInOut"], [240, 0]]
+        },
+        { "target": "neck", "prop": "rotateX", "keys": [[0, 0, "easeInOut"], [120, 0.04, "easeInOut"], [240, 0]] },
+        { "target": "upperArmL", "prop": "rotateZ", "keys": [[0, 0, "easeInOut"], [120, -0.05, "easeInOut"], [240, 0]] },
+        { "target": "upperArmR", "prop": "rotateZ", "keys": [[0, 0, "easeInOut"], [120, 0.05, "easeInOut"], [240, 0]] },
+        { "target": "forearmL", "prop": "rotateZ", "keys": [[0, 0, "easeInOut"], [120, -0.08, "easeInOut"], [240, 0]] },
+        { "target": "forearmR", "prop": "rotateZ", "keys": [[0, 0, "easeInOut"], [120, 0.08, "easeInOut"], [240, 0]] }
+      ]
+    },
+    "breathe": {
+      "duration": 200,
+      "tracks": [
+        { "target": "chest", "prop": "translateY", "keys": [[0, 0, "easeInOut"], [100, 0.014, "easeInOut"], [200, 0]] },
+        { "target": "chest", "prop": "rotateX", "keys": [[0, 0, "easeInOut"], [100, -0.02, "easeInOut"], [200, 0]] }
+      ]
+    },
+    "danceLoop": {
+      "duration": 60,
+      "tracks": [
+        {
+          "target": "hips",
+          "prop": "translateY",
+          "keys": [[0, 0, "easeOut"], [15, -0.07, "easeIn"], [30, 0, "easeOut"], [45, -0.07, "easeIn"], [60, 0]]
+        },
+        { "target": "hips", "prop": "rotateZ", "keys": [[0, 0.08, "easeInOut"], [30, -0.08, "easeInOut"], [60, 0.08]] },
+        { "target": "hips", "prop": "rotateY", "keys": [[0, 0.2, "easeInOut"], [30, -0.2, "easeInOut"], [60, 0.2]] },
+        {
+          "target": "chest",
+          "prop": "rotateZ",
+          "keys": [[0, -0.06, "easeInOut"], [30, 0.06, "easeInOut"], [60, -0.06]]
+        },
+        { "target": "neck", "prop": "rotateZ", "keys": [[0, -0.12, "easeInOut"], [30, 0.12, "easeInOut"], [60, -0.12]] },
+        {
+          "target": "neck",
+          "prop": "rotateX",
+          "keys": [[0, 0, "easeOut"], [15, 0.06, "easeIn"], [30, 0, "easeOut"], [45, 0.06, "easeIn"], [60, 0]]
+        },
+        { "target": "upperArmL", "prop": "rotateZ", "keys": [[0, -2, "easeInOut"], [30, -0.3, "easeInOut"], [60, -2]] },
+        {
+          "target": "forearmL",
+          "prop": "rotateZ",
+          "keys": [[0, -0.3, "easeInOut"], [30, -0.8, "easeInOut"], [60, -0.3]]
+        },
+        { "target": "upperArmR", "prop": "rotateZ", "keys": [[0, 0.3, "easeInOut"], [30, 2, "easeInOut"], [60, 0.3]] },
+        { "target": "forearmR", "prop": "rotateZ", "keys": [[0, 0.8, "easeInOut"], [30, 0.3, "easeInOut"], [60, 0.8]] },
+        {
+          "target": "footLCtrl",
+          "prop": "translateY",
+          "keys": [[0, 0, "easeOut"], [6, 0.1, "easeIn"], [14, 0, "linear"], [60, 0]]
+        },
+        {
+          "target": "footLCtrl",
+          "prop": "translateZ",
+          "keys": [[0, 0, "easeOut"], [6, 0.05, "easeIn"], [14, 0, "linear"], [60, 0]]
+        },
+        {
+          "target": "footRCtrl",
+          "prop": "translateY",
+          "keys": [[0, 0, "linear"], [30, 0, "easeOut"], [36, 0.1, "easeIn"], [44, 0, "linear"], [60, 0]]
+        },
+        {
+          "target": "footRCtrl",
+          "prop": "translateZ",
+          "keys": [[0, 0, "linear"], [30, 0, "easeOut"], [36, 0.05, "easeIn"], [44, 0, "linear"], [60, 0]]
+        }
+      ]
+    },
+    "waveHello": {
+      "duration": 90,
+      "tracks": [
+        {
+          "target": "upperArmR",
+          "prop": "rotateZ",
+          "keys": [[0, 0, "easeOut"], [18, 2, "easeInOut"], [72, 2, "easeInOut"], [90, 0]]
+        },
+        {
+          "target": "forearmR",
+          "prop": "rotateZ",
+          "keys": [
+            [0, 0, "easeOut"],
+            [18, 0.5, "easeInOut"],
+            [28, -0.3, "easeInOut"],
+            [38, 0.5, "easeInOut"],
+            [48, -0.3, "easeInOut"],
+            [58, 0.5, "easeInOut"],
+            [72, 0, "easeInOut"],
+            [90, 0]
+          ]
+        },
+        {
+          "target": "neck",
+          "prop": "rotateZ",
+          "keys": [[0, 0, "easeOut"], [20, -0.14, "easeInOut"], [70, -0.12, "easeInOut"], [90, 0]]
+        }
+      ]
+    },
+    "talkBabble": {
+      "duration": 120,
+      "tracks": [
+        {
+          "target": "lipLine",
+          "prop": "morph.open",
+          "keys": [
+            [0, 0, "easeInOut"],
+            [6, 0.7, "easeInOut"],
+            [12, 0.35, "easeInOut"],
+            [18, 1, "easeInOut"],
+            [24, 0.35, "easeInOut"],
+            [32, 0.7, "easeInOut"],
+            [38, 0.35, "easeInOut"],
+            [44, 1, "easeInOut"],
+            [52, 0, "easeInOut"],
+            [62, 0, "easeInOut"],
+            [68, 0.7, "easeInOut"],
+            [74, 0.35, "easeInOut"],
+            [82, 1, "easeInOut"],
+            [90, 0.35, "easeInOut"],
+            [98, 0.7, "easeInOut"],
+            [108, 0, "linear"],
+            [120, 0]
+          ]
+        },
+        {
+          "target": "mouthHole",
+          "prop": "d",
+          "keys": [
+            [
+              0,
+              "M -0.12 0.025 Q -0.06 -0.045 0 0.005 Q 0.06 -0.045 0.12 0.025 Q 0.06 -0.06 0 -0.005 Q -0.06 -0.06 -0.12 0.025 Z",
+              "easeInOut"
+            ],
+            [
+              6,
+              "M -0.113 0.0215 Q -0.0635 -0.0247 0 0.0099 Q 0.0635 -0.0247 0.113 0.0215 Q 0.0635 -0.12125 0 -0.089 Q -0.0635 -0.12125 -0.113 0.0215 Z",
+              "easeInOut"
+            ],
+            [
+              12,
+              "M -0.1165 0.02325 Q -0.06175 -0.03485 0 0.00745 Q 0.06175 -0.03485 0.1165 0.02325 Q 0.06175 -0.090625 0 -0.047 Q -0.06175 -0.090625 -0.1165 0.02325 Z",
+              "easeInOut"
+            ],
+            [
+              18,
+              "M -0.11 0.02 Q -0.065 -0.016 0 0.012 Q 0.065 -0.016 0.11 0.02 Q 0.065 -0.1475 0 -0.125 Q -0.065 -0.1475 -0.11 0.02 Z",
+              "easeInOut"
+            ],
+            [
+              24,
+              "M -0.1165 0.02325 Q -0.06175 -0.03485 0 0.00745 Q 0.06175 -0.03485 0.1165 0.02325 Q 0.06175 -0.090625 0 -0.047 Q -0.06175 -0.090625 -0.1165 0.02325 Z",
+              "easeInOut"
+            ],
+            [
+              32,
+              "M -0.113 0.0215 Q -0.0635 -0.0247 0 0.0099 Q 0.0635 -0.0247 0.113 0.0215 Q 0.0635 -0.12125 0 -0.089 Q -0.0635 -0.12125 -0.113 0.0215 Z",
+              "easeInOut"
+            ],
+            [
+              38,
+              "M -0.1165 0.02325 Q -0.06175 -0.03485 0 0.00745 Q 0.06175 -0.03485 0.1165 0.02325 Q 0.06175 -0.090625 0 -0.047 Q -0.06175 -0.090625 -0.1165 0.02325 Z",
+              "easeInOut"
+            ],
+            [
+              44,
+              "M -0.11 0.02 Q -0.065 -0.016 0 0.012 Q 0.065 -0.016 0.11 0.02 Q 0.065 -0.1475 0 -0.125 Q -0.065 -0.1475 -0.11 0.02 Z",
+              "easeInOut"
+            ],
+            [
+              52,
+              "M -0.12 0.025 Q -0.06 -0.045 0 0.005 Q 0.06 -0.045 0.12 0.025 Q 0.06 -0.06 0 -0.005 Q -0.06 -0.06 -0.12 0.025 Z",
+              "easeInOut"
+            ],
+            [
+              62,
+              "M -0.12 0.025 Q -0.06 -0.045 0 0.005 Q 0.06 -0.045 0.12 0.025 Q 0.06 -0.06 0 -0.005 Q -0.06 -0.06 -0.12 0.025 Z",
+              "easeInOut"
+            ],
+            [
+              68,
+              "M -0.113 0.0215 Q -0.0635 -0.0247 0 0.0099 Q 0.0635 -0.0247 0.113 0.0215 Q 0.0635 -0.12125 0 -0.089 Q -0.0635 -0.12125 -0.113 0.0215 Z",
+              "easeInOut"
+            ],
+            [
+              74,
+              "M -0.1165 0.02325 Q -0.06175 -0.03485 0 0.00745 Q 0.06175 -0.03485 0.1165 0.02325 Q 0.06175 -0.090625 0 -0.047 Q -0.06175 -0.090625 -0.1165 0.02325 Z",
+              "easeInOut"
+            ],
+            [
+              82,
+              "M -0.11 0.02 Q -0.065 -0.016 0 0.012 Q 0.065 -0.016 0.11 0.02 Q 0.065 -0.1475 0 -0.125 Q -0.065 -0.1475 -0.11 0.02 Z",
+              "easeInOut"
+            ],
+            [
+              90,
+              "M -0.1165 0.02325 Q -0.06175 -0.03485 0 0.00745 Q 0.06175 -0.03485 0.1165 0.02325 Q 0.06175 -0.090625 0 -0.047 Q -0.06175 -0.090625 -0.1165 0.02325 Z",
+              "easeInOut"
+            ],
+            [
+              98,
+              "M -0.113 0.0215 Q -0.0635 -0.0247 0 0.0099 Q 0.0635 -0.0247 0.113 0.0215 Q 0.0635 -0.12125 0 -0.089 Q -0.0635 -0.12125 -0.113 0.0215 Z",
+              "easeInOut"
+            ],
+            [
+              108,
+              "M -0.12 0.025 Q -0.06 -0.045 0 0.005 Q 0.06 -0.045 0.12 0.025 Q 0.06 -0.06 0 -0.005 Q -0.06 -0.06 -0.12 0.025 Z",
+              "linear"
+            ],
+            [
+              120,
+              "M -0.12 0.025 Q -0.06 -0.045 0 0.005 Q 0.06 -0.045 0.12 0.025 Q 0.06 -0.06 0 -0.005 Q -0.06 -0.06 -0.12 0.025 Z"
+            ]
+          ]
+        },
+        {
+          "target": "tongue",
+          "prop": "d",
+          "keys": [
+            [0, "M -0.015 -0.004 Q 0 -0.01 0.015 -0.004 Q 0 0 -0.015 -0.004 Z", "easeInOut"],
+            [6, "M -0.0322 -0.0388 Q 0 -0.0688 0.0322 -0.0388 Q 0 -0.027 -0.0322 -0.0388 Z", "easeInOut"],
+            [12, "M -0.0193 -0.0127 Q 0 -0.0247 0.0193 -0.0127 Q 0 -0.0067 -0.0193 -0.0127 Z", "easeInOut"],
+            [18, "M -0.05 -0.075 Q 0 -0.13 0.05 -0.075 Q 0 -0.055 -0.05 -0.075 Z", "easeInOut"],
+            [24, "M -0.0193 -0.0127 Q 0 -0.0247 0.0193 -0.0127 Q 0 -0.0067 -0.0193 -0.0127 Z", "easeInOut"],
+            [32, "M -0.0322 -0.0388 Q 0 -0.0688 0.0322 -0.0388 Q 0 -0.027 -0.0322 -0.0388 Z", "easeInOut"],
+            [38, "M -0.0193 -0.0127 Q 0 -0.0247 0.0193 -0.0127 Q 0 -0.0067 -0.0193 -0.0127 Z", "easeInOut"],
+            [44, "M -0.05 -0.075 Q 0 -0.13 0.05 -0.075 Q 0 -0.055 -0.05 -0.075 Z", "easeInOut"],
+            [52, "M -0.015 -0.004 Q 0 -0.01 0.015 -0.004 Q 0 0 -0.015 -0.004 Z", "easeInOut"],
+            [62, "M -0.015 -0.004 Q 0 -0.01 0.015 -0.004 Q 0 0 -0.015 -0.004 Z", "easeInOut"],
+            [68, "M -0.0322 -0.0388 Q 0 -0.0688 0.0322 -0.0388 Q 0 -0.027 -0.0322 -0.0388 Z", "easeInOut"],
+            [74, "M -0.0193 -0.0127 Q 0 -0.0247 0.0193 -0.0127 Q 0 -0.0067 -0.0193 -0.0127 Z", "easeInOut"],
+            [82, "M -0.05 -0.075 Q 0 -0.13 0.05 -0.075 Q 0 -0.055 -0.05 -0.075 Z", "easeInOut"],
+            [90, "M -0.0193 -0.0127 Q 0 -0.0247 0.0193 -0.0127 Q 0 -0.0067 -0.0193 -0.0127 Z", "easeInOut"],
+            [98, "M -0.0322 -0.0388 Q 0 -0.0688 0.0322 -0.0388 Q 0 -0.027 -0.0322 -0.0388 Z", "easeInOut"],
+            [108, "M -0.015 -0.004 Q 0 -0.01 0.015 -0.004 Q 0 0 -0.015 -0.004 Z", "linear"],
+            [120, "M -0.015 -0.004 Q 0 -0.01 0.015 -0.004 Q 0 0 -0.015 -0.004 Z"]
+          ]
+        },
+        {
+          "target": "neck",
+          "prop": "rotateX",
+          "keys": [
+            [0, 0, "easeInOut"],
+            [18, -0.07, "easeInOut"],
+            [44, 0.05, "easeInOut"],
+            [82, -0.07, "easeInOut"],
+            [120, 0]
+          ]
+        },
+        {
+          "target": "neck",
+          "prop": "rotateZ",
+          "keys": [[0, 0, "easeInOut"], [30, 0.08, "easeInOut"], [70, -0.06, "easeInOut"], [120, 0]]
+        },
+        {
+          "target": "upperArmL",
+          "prop": "rotateZ",
+          "keys": [
+            [0, 0, "easeInOut"],
+            [20, -0.9, "easeInOut"],
+            [40, -0.6, "easeInOut"],
+            [60, -1, "easeInOut"],
+            [95, -0.5, "easeInOut"],
+            [120, 0]
+          ]
+        },
+        {
+          "target": "forearmL",
+          "prop": "rotateZ",
+          "keys": [[0, 0, "easeInOut"], [20, -0.6, "easeInOut"], [60, -0.8, "easeInOut"], [120, 0]]
+        }
+      ]
+    }
+  }
+}

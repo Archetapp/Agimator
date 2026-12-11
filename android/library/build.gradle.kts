@@ -115,6 +115,7 @@ abstract class SyncBbaGoldenAssets @Inject constructor(private val fs: FileSyste
     @get:InputFiles abstract val fixtures: ConfigurableFileCollection
     @get:InputFiles abstract val visualDocs: ConfigurableFileCollection
     @get:InputFiles abstract val animations: ConfigurableFileCollection
+    @get:InputFiles abstract val perfInput: ConfigurableFileCollection
     @get:InputFiles abstract val theme: ConfigurableFileCollection
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
@@ -124,6 +125,7 @@ abstract class SyncBbaGoldenAssets @Inject constructor(private val fs: FileSyste
             from(fixtures) { into("bba/fixtures/scene3d") }
             from(visualDocs) { into("bba/fixtures/visual/docs") }
             from(animations) { into("bba/animations") }
+            from(perfInput) { into("bba/perf") }
             from(theme) { into("bba/theme") }
             into(outputDir)
         }
@@ -135,6 +137,7 @@ val syncGoldenAssets = tasks.register<SyncBbaGoldenAssets>("syncBbaGoldenAssets"
     // The toneLab golden scenes (fixtures/scene3d/goldens/scenes.json) live with the other visual fixtures.
     visualDocs.from(rootDir.resolve("../fixtures/visual/docs"))
     animations.from(rootDir.resolve("../animations"))
+    perfInput.from(providers.gradleProperty("bbaPerfInput"))
     theme.from(rootDir.resolve("../theme"))
 }
 
