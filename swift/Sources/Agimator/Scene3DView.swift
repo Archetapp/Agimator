@@ -1294,6 +1294,7 @@ public final class BBAScene3DController: ObservableObject {
   @Published public private(set) var isCustomOrbit: Bool = false
 
   public private(set) var currentPose: BBAScene3DEvaluatedPose
+  private var currentRestPose: BBAScene3DEvaluatedPose
   public var onPoseChanged: ((BBAScene3DEvaluatedPose) -> Void)?
   public var onCue: ((String, Double?) -> Void)?
   public var onEvent: ((String) -> Void)?
@@ -1304,12 +1305,14 @@ public final class BBAScene3DController: ObservableObject {
   private var activeDragPitch: Double = 0
 
   private var transitionPlayer: BBAPlayer?
+  private var transitionBlendingLoops: Bool = false
   private var actionPlayer: BBAPlayer?
   private var idleTimer: Timer?
   private var idleTimeline: BBATimeline?
   private var idleTimelineName: String?
   private var idleSpeed: Double = 1.0
   private var idleStartTime: CFTimeInterval = CACurrentMediaTime()
+  private var idleClockOrigins: [String: CFTimeInterval] = [:]
   private var resolveColor: BBAColorResolver?
   public private(set) var timelineParams: [String: Double] = [:]
 
@@ -1330,7 +1333,9 @@ public final class BBAScene3DController: ObservableObject {
     )
     self.scene3d = resolved
     self.currentState = resolved.initialState
-    self.currentPose = BBAScene3DEvaluator.evaluateState(resolved, state: resolved.initialState)
+    let initial = BBAScene3DEvaluator.evaluateState(resolved, state: resolved.initialState)
+    self.currentRestPose = initial
+    self.currentPose = initial
     syncIdleLoop()
   }
 
@@ -1359,32 +1364,44 @@ public final class BBAScene3DController: ObservableObject {
   public func snap(to state: String) {
     transitionPlayer?.stop()
     transitionPlayer = nil
+    transitionBlendingLoops = false
     actionPlayer?.stop()
     actionPlayer = nil
     clearOrbitInternal()
     currentState = state
-    currentPose = BBAScene3DEvaluator.evaluateState(scene3d, state: state)
-    onPoseChanged?(currentPose)
     syncIdleLoop()
+    currentRestPose = BBAScene3DEvaluator.evaluateState(scene3d, state: state)
+    currentPose = applyActiveLoop(to: currentRestPose)
+    onPoseChanged?(currentPose)
   }
 
   public func transition(to targetState: String) {
     actionPlayer?.stop()
     actionPlayer = nil
+    let wasBlendingLoops = transitionBlendingLoops
     transitionPlayer?.stop()
     transitionPlayer = nil
+    transitionBlendingLoops = false
 
     let fromState = currentState
-    let liveStart = currentPose
+    let prevLoopName = idleTimelineName
+    let startRest = currentRestPose
+    let startBase = currentPose
     clearOrbitInternal()
     currentState = targetState
 
     guard let rule = BBAScene3DEvaluator.findTransition(scene3d, from: fromState, to: targetState),
           document.timelines[rule.timeline] != nil else {
-      currentPose = BBAScene3DEvaluator.evaluateState(scene3d, state: targetState)
+      syncIdleLoop()
+      currentRestPose = BBAScene3DEvaluator.evaluateState(scene3d, state: targetState)
+      currentPose = applyActiveLoop(to: currentRestPose)
       onPoseChanged?(currentPose)
       return
     }
+
+    prepareActiveLoopTimeline()
+    let sharedLoop = !wasBlendingLoops && prevLoopName != nil && prevLoopName == idleTimelineName && idleTimeline != nil
+    transitionBlendingLoops = !sharedLoop
 
     let targetName = rule.target ?? "transition"
     do {
@@ -1398,13 +1415,34 @@ public final class BBAScene3DController: ObservableObject {
       )
       player.onFrame { [weak self] frame, _ in
         guard let self else { return }
-        self.currentPose = BBAScene3DEvaluator.evaluateTransitionFrame(
+        let endRest = BBAScene3DEvaluator.evaluateState(
           self.scene3d,
-          startPose: liveStart,
-          toState: targetState,
+          state: targetState,
+          orbitYaw: self.orbitYaw + self.activeDragYaw,
+          orbitPitch: self.orbitPitch + self.activeDragPitch
+        )
+        let restPose = BBAScene3DEvaluator.evaluateTransitionToPose(
+          self.scene3d,
+          startPose: startRest,
+          endPose: endRest,
           frame: frame,
           targetName: targetName
         )
+        let basePose: BBAScene3DEvaluatedPose
+        if sharedLoop {
+          basePose = self.applyActiveLoop(to: restPose)
+        } else {
+          let liveEnd = self.applyActiveLoop(to: endRest)
+          basePose = BBAScene3DEvaluator.evaluateTransitionToPose(
+            self.scene3d,
+            startPose: startBase,
+            endPose: liveEnd,
+            frame: frame,
+            targetName: targetName
+          )
+        }
+        self.currentRestPose = restPose
+        self.currentPose = basePose
         self.onPoseChanged?(self.currentPose)
       }
       player.on("*") { [weak self] cue in
@@ -1420,14 +1458,24 @@ public final class BBAScene3DController: ObservableObject {
       player.onEnd { [weak self] in
         guard let self else { return }
         self.transitionPlayer = nil
+        self.transitionBlendingLoops = false
+        self.currentRestPose = BBAScene3DEvaluator.evaluateState(
+          self.scene3d,
+          state: targetState,
+          orbitYaw: self.orbitYaw + self.activeDragYaw,
+          orbitPitch: self.orbitPitch + self.activeDragPitch
+        )
         self.syncIdleLoop()
       }
       self.transitionPlayer = player
       player.play()
     } catch {
       NSLog("BrainblastAnimator: Failed to start scene3d transition \(rule.timeline): \(error)")
-      currentPose = BBAScene3DEvaluator.evaluateState(scene3d, state: targetState)
+      transitionBlendingLoops = false
+      currentRestPose = BBAScene3DEvaluator.evaluateState(scene3d, state: targetState)
+      currentPose = applyActiveLoop(to: currentRestPose)
       onPoseChanged?(currentPose)
+      syncIdleLoop()
     }
   }
 
@@ -1607,10 +1655,8 @@ public final class BBAScene3DController: ObservableObject {
     return nil
   }
 
-  private func syncIdleLoop() {
+  private func prepareActiveLoopTimeline() {
     guard let cfg = resolveActiveLoopConfig() else {
-      idleTimer?.invalidate()
-      idleTimer = nil
       idleTimeline = nil
       idleTimelineName = nil
       return
@@ -1618,17 +1664,38 @@ public final class BBAScene3DController: ObservableObject {
     if idleTimelineName != cfg.timeline || idleTimeline == nil {
       let prepared = BBAPreparer.prepare(document, timeline: cfg.timeline, params: timelineParams, resolveColor: resolveColor)
       guard let tl = prepared.timeline, tl.duration > 0 else {
-        idleTimer?.invalidate()
-        idleTimer = nil
         idleTimeline = nil
         idleTimelineName = nil
         return
       }
       idleTimeline = tl
       idleTimelineName = cfg.timeline
-      idleStartTime = CACurrentMediaTime()
+      if let origin = idleClockOrigins[cfg.timeline] {
+        idleStartTime = origin
+      } else {
+        let now = CACurrentMediaTime()
+        idleClockOrigins[cfg.timeline] = now
+        idleStartTime = now
+      }
     }
     idleSpeed = cfg.speed
+  }
+
+  private func applyActiveLoop(to restPose: BBAScene3DEvaluatedPose) -> BBAScene3DEvaluatedPose {
+    guard let tl = idleTimeline, tl.duration > 0 else { return restPose }
+    let elapsed = max(0.0, CACurrentMediaTime() - idleStartTime)
+    let f = (elapsed * tl.fps * idleSpeed).truncatingRemainder(dividingBy: tl.duration)
+    let frame = tl.sample(atFrame: f)
+    return BBAScene3DEvaluator.evaluateIdleFrame(scene3d, basePose: restPose, frame: frame)
+  }
+
+  private func syncIdleLoop() {
+    prepareActiveLoopTimeline()
+    guard idleTimeline != nil else {
+      idleTimer?.invalidate()
+      idleTimer = nil
+      return
+    }
     if idleTimer == nil {
       let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] t in
         guard let self else {
@@ -1645,17 +1712,15 @@ public final class BBAScene3DController: ObservableObject {
   }
 
   private func tickIdleLoop() {
-    guard transitionPlayer == nil, actionPlayer == nil, let tl = idleTimeline, tl.duration > 0 else { return }
-    let elapsed = max(0.0, CACurrentMediaTime() - idleStartTime)
-    let f = (elapsed * tl.fps * idleSpeed).truncatingRemainder(dividingBy: tl.duration)
-    let frame = tl.sample(atFrame: f)
+    guard transitionPlayer == nil, actionPlayer == nil, idleTimeline != nil else { return }
     let basePose = BBAScene3DEvaluator.evaluateState(
       scene3d,
       state: currentState,
       orbitYaw: orbitYaw + activeDragYaw,
       orbitPitch: orbitPitch + activeDragPitch
     )
-    currentPose = BBAScene3DEvaluator.evaluateIdleFrame(scene3d, basePose: basePose, frame: frame)
+    currentRestPose = basePose
+    currentPose = applyActiveLoop(to: basePose)
     onPoseChanged?(currentPose)
   }
 
@@ -1668,12 +1733,13 @@ public final class BBAScene3DController: ObservableObject {
   }
 
   private func reapplyCurrentState() {
-    currentPose = BBAScene3DEvaluator.evaluateState(
+    currentRestPose = BBAScene3DEvaluator.evaluateState(
       scene3d,
       state: currentState,
       orbitYaw: orbitYaw + activeDragYaw,
       orbitPitch: orbitPitch + activeDragPitch
     )
+    currentPose = applyActiveLoop(to: currentRestPose)
     onPoseChanged?(currentPose)
   }
 

@@ -2022,7 +2022,8 @@ function interpolateNodeTransform(
   }
   let d: string | undefined;
   if (s.d && e.d) {
-    d = s.d === e.d ? e.d : (interpolatePathData(s.d, e.d, t) ?? (t < 0.5 ? s.d : e.d));
+    const dt = Math.max(0, Math.min(1, t));
+    d = s.d === e.d ? e.d : (interpolatePathData(s.d, e.d, dt) ?? (dt < 0.5 ? s.d : e.d));
   } else {
     d = t < 0.5 ? (s.d ?? e.d) : (e.d ?? s.d);
   }
@@ -2151,6 +2152,43 @@ export function evaluateScene3DTransition(
 ): Scene3DEvaluatedPose {
   const frame = sampleTimeline(timeline, frameNumber);
   return evaluateScene3DTransitionFrame(scene, startPose, toState, frame, targetName);
+}
+
+/** Interpolates from `startPose` to an arbitrary live `endPose` driven by a transition timeline frame. */
+export function evaluateScene3DTransitionToPose(
+  scene: Scene3D,
+  startPose: Scene3DEvaluatedPose,
+  endPose: Scene3DEvaluatedPose,
+  frame: Frame,
+  targetName = "transition",
+): Scene3DEvaluatedPose {
+  const poseT = frameScalar(frame, targetName, "x-pose", 1);
+  const nodes: Record<string, Scene3DNodeTransform> = {};
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+  for (const [name, node] of Object.entries(scene.nodeMap)) {
+    const s = startPose.nodes[name] ?? node.base;
+    const e = endPose.nodes[name] ?? node.base;
+    const t = frameScalar(frame, targetName, node.blendTrack, poseT);
+    const lift = node.liftTrack ? frameScalar(frame, targetName, node.liftTrack, 0) : 0;
+    nodes[name] = interpolateNodeTransform(s, e, t, lift);
+  }
+  const pose: Scene3DEvaluatedPose = {
+    nodes,
+    cameraPosition: [
+      lerp(startPose.cameraPosition[0], endPose.cameraPosition[0], poseT),
+      lerp(startPose.cameraPosition[1], endPose.cameraPosition[1], poseT),
+      lerp(startPose.cameraPosition[2], endPose.cameraPosition[2], poseT),
+    ],
+    cameraLookAt: [
+      lerp(startPose.cameraLookAt[0], endPose.cameraLookAt[0], poseT),
+      lerp(startPose.cameraLookAt[1], endPose.cameraLookAt[1], poseT),
+      lerp(startPose.cameraLookAt[2], endPose.cameraLookAt[2], poseT),
+    ],
+    cameraFov: lerp(startPose.cameraFov, endPose.cameraFov, poseT),
+    ...(endPose.materials ? { materials: endPose.materials } : startPose.materials ? { materials: startPose.materials } : {}),
+  };
+  return applyScene3DConstraints(scene, pose);
 }
 
 export function evaluateScene3DTransitionFrame(
@@ -3280,20 +3318,30 @@ function computeSafeBevelOffsets(
   const n = contour.length;
   if (bevel <= 1e-7 || n < 3) return contour.map(() => [0, 0] as Vec2);
 
-  // 1. Clamp each vertex's inset against distance to non-adjacent edges (so thin tips taper cleanly)
+  // 1. Clamp each vertex's inset against distance to opposing non-adjacent edges (so thin tips taper cleanly
+  // without crushing smooth subdivided curves against their own neighboring arc segments)
   const amounts = new Array<number>(n).fill(bevel);
   for (let i = 0; i < n; i++) {
     const p = contour[i]!;
     const m = miter[i]!;
     const mLen = Math.hypot(m[0], m[1]) || 1;
+    const mnx = m[0] / mLen, mny = m[1] / mLen;
     let minClearSq = Infinity;
     for (let j = 0; j < n; j++) {
       if (j === i || (j + 1) % n === i) continue;
-      const dSq = pointToSegmentDistSq2D(p, contour[j]!, contour[(j + 1) % n]!);
+      const a = contour[j]!, b = contour[(j + 1) % n]!;
+      const edx = b[0] - a[0], edy = b[1] - a[1];
+      const el = Math.hypot(edx, edy) || 1;
+      const enx = -edy / el, eny = edx / el;
+      // Skip same-facing neighboring curve segments; only clamp against opposing walls
+      if (enx * mnx + eny * mny > -0.15) continue;
+      const dSq = pointToSegmentDistSq2D(p, a, b);
       if (dSq < minClearSq) minClearSq = dSq;
     }
-    const maxSafe = (Math.sqrt(minClearSq) * 0.42) / mLen;
-    if (maxSafe < amounts[i]!) amounts[i] = Math.max(0, maxSafe);
+    if (Number.isFinite(minClearSq)) {
+      const maxSafe = (Math.sqrt(minClearSq) * 0.42) / mLen;
+      if (maxSafe < amounts[i]!) amounts[i] = Math.max(0, maxSafe);
+    }
   }
 
   // 2. Smoothly taper bevel amounts into narrow tips without ever exceeding any vertex's safe limit

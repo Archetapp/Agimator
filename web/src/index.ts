@@ -157,6 +157,7 @@ export {
   evaluateScene3DState,
   evaluateScene3DTransition,
   evaluateScene3DTransitionFrame,
+  evaluateScene3DTransitionToPose,
   evaluateSubdividedPlaneMesh,
   evaluateTorusMesh,
   evaluateTubeMesh,

@@ -56,7 +56,8 @@ class Scene3DController(
     var currentState: String by mutableStateOf(scene.initialState)
         private set
 
-    private var _currentPose: Scene3DEvaluatedPose = Scene3DEvaluator.evaluateState(scene, scene.initialState)
+    private var _currentRestPose: Scene3DEvaluatedPose = Scene3DEvaluator.evaluateState(scene, scene.initialState)
+    private var _currentPose: Scene3DEvaluatedPose = _currentRestPose
     private var composePoseState: Scene3DEvaluatedPose by mutableStateOf(_currentPose)
     private val poseListeners = ArrayList<(Scene3DEvaluatedPose) -> Unit>(2)
 
@@ -90,12 +91,14 @@ class Scene3DController(
     fun setProps(newProps: Map<String, Json>) {
         currentProps.putAll(newProps)
         scene = Scene3DEvaluator.prepare(document, allParams, resolveColor, colorSlots, currentProps)
-        publishPose(Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch))
+        _currentRestPose = Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch)
+        publishPose(applyActiveLoopToPose(_currentRestPose, System.nanoTime()))
     }
 
     private var orbitYaw = 0.0
     private var orbitPitch = 0.0
     private var transitionJob: Job? = null
+    private var transitionBlendingLoops = false
     private var actionJob: Job? = null
     private var idleJob: Job? = null
 
@@ -118,15 +121,46 @@ class Scene3DController(
     }
 
     private var activeLoopPrepared: Timeline? = null
+    private var activeLoopName: String? = null
     private var activeLoopSpeed: Double = 1.0
     private var activeLoopStartNanos: Long = -1L
     private val loopClockOrigins = LinkedHashMap<String, Long>()
 
-    private fun evaluateLiveBasePose(nowNanos: Long): Scene3DEvaluatedPose {
-        val rest = Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch)
+    private fun prepareActiveLoop() {
+        val cfg = resolveActiveLoopConfig()
+        if (cfg == null) {
+            activeLoopPrepared = null
+            activeLoopName = null
+            return
+        }
+        val (timelineName, speed) = cfg
+        if (activeLoopName != timelineName || activeLoopPrepared == null) {
+            val prepared = try {
+                Preparer.prepare(document, timelineName, params = timelineParams, resolveColor = resolveColor ?: Preparer.defaultColors(document))
+            } catch (_: Exception) {
+                activeLoopPrepared = null
+                activeLoopName = null
+                return
+            }
+            if (prepared.duration <= 0.0) {
+                activeLoopPrepared = null
+                activeLoopName = null
+                return
+            }
+            activeLoopPrepared = prepared
+            activeLoopName = timelineName
+            activeLoopStartNanos = loopClockOrigins[timelineName] ?: -1L
+        }
+        activeLoopSpeed = speed
+    }
+
+    private fun applyActiveLoopToPose(rest: Scene3DEvaluatedPose, nowNanos: Long): Scene3DEvaluatedPose {
         val prepared = activeLoopPrepared
         if (prepared != null && prepared.duration > 0.0) {
-            if (activeLoopStartNanos < 0L) activeLoopStartNanos = nowNanos
+            if (activeLoopStartNanos < 0L) {
+                activeLoopStartNanos = nowNanos
+                activeLoopName?.let { loopClockOrigins[it] = nowNanos }
+            }
             val elapsedSec = max(0.0, (nowNanos - activeLoopStartNanos) / 1_000_000_000.0)
             val f = (elapsedSec * prepared.fps * activeLoopSpeed) % prepared.duration
             val idleFrame = Sampler.timeline(prepared, f)
@@ -135,28 +169,17 @@ class Scene3DController(
         return rest
     }
 
+    private fun evaluateLiveBasePose(nowNanos: Long): Scene3DEvaluatedPose {
+        val rest = Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch)
+        return applyActiveLoopToPose(rest, nowNanos)
+    }
+
     private fun syncIdleLoop() {
         idleJob?.cancel()
         idleJob = null
-        val cfg = resolveActiveLoopConfig()
-        if (cfg == null) {
-            activeLoopPrepared = null
-            return
-        }
-        val (timelineName, speed) = cfg
-        val prepared = try {
-            Preparer.prepare(document, timelineName, params = timelineParams, resolveColor = resolveColor ?: Preparer.defaultColors(document))
-        } catch (_: Exception) {
-            activeLoopPrepared = null
-            return
-        }
-        if (prepared.duration <= 0.0) {
-            activeLoopPrepared = null
-            return
-        }
-        activeLoopPrepared = prepared
-        activeLoopSpeed = speed
-        activeLoopStartNanos = loopClockOrigins[timelineName] ?: -1L
+        prepareActiveLoop()
+        val prepared = activeLoopPrepared ?: return
+        val timelineName = activeLoopName ?: return
         idleJob = scope.launch {
             var cachedState = ""
             var cachedYaw = Double.NaN
@@ -171,9 +194,6 @@ class Scene3DController(
                     nanos
                 }
                 if (transitionJob?.isActive == true || actionJob?.isActive == true) continue
-                val elapsedSec = max(0.0, (nowNanos - activeLoopStartNanos) / 1_000_000_000.0)
-                val f = (elapsedSec * prepared.fps * speed) % prepared.duration
-                val frame = Sampler.timeline(prepared, f)
                 val basePose = if (cachedBase != null && cachedState == currentState && cachedYaw == orbitYaw && cachedPitch == orbitPitch) {
                     cachedBase!!
                 } else {
@@ -184,7 +204,8 @@ class Scene3DController(
                         cachedBase = it
                     }
                 }
-                publishPose(Scene3DEvaluator.evaluateIdleFrame(scene, basePose, frame))
+                _currentRestPose = basePose
+                publishPose(applyActiveLoopToPose(basePose, nowNanos))
             }
         }
     }
@@ -192,7 +213,8 @@ class Scene3DController(
     fun resetOrbit() {
         orbitYaw = 0.0
         orbitPitch = 0.0
-        publishPose(Scene3DEvaluator.evaluateState(scene, currentState))
+        _currentRestPose = Scene3DEvaluator.evaluateState(scene, currentState)
+        publishPose(applyActiveLoopToPose(_currentRestPose, System.nanoTime()))
     }
 
     fun setSlotColor(slot: String, rgba: List<Double>) {
@@ -213,26 +235,37 @@ class Scene3DController(
 
     fun transition(toState: String) {
         actionJob?.cancel()
+        val wasBlendingLoops = transitionBlendingLoops
         transitionJob?.cancel()
+        transitionBlendingLoops = false
         val from = currentState
-        val startPose = currentPose
+        val prevLoopName = activeLoopName
+        val startRest = _currentRestPose
+        val startBase = currentPose
         orbitYaw = 0.0
         orbitPitch = 0.0
         currentState = toState
 
         val rule = Scene3DEvaluator.findTransition(scene, from, toState)
         if (rule == null || rule.timeline !in document.timelines) {
-            publishPose(Scene3DEvaluator.evaluateState(scene, toState))
             syncIdleLoop()
+            _currentRestPose = Scene3DEvaluator.evaluateState(scene, toState)
+            publishPose(applyActiveLoopToPose(_currentRestPose, System.nanoTime()))
             return
         }
+        prepareActiveLoop()
+        val sharedLoop = !wasBlendingLoops && prevLoopName != null && prevLoopName == activeLoopName && activeLoopPrepared != null
+        transitionBlendingLoops = !sharedLoop
+
         val prepared = Preparer.prepare(document, rule.timeline, params = timelineParams, resolveColor = resolveColor ?: Preparer.defaultColors(document))
         val targetName = rule.target ?: "transition"
         transitionJob = scope.launch {
             var startNanos = -1L
             var prevFrame = -1.0
             while (true) {
+                var frameNowNanos = 0L
                 val frame = withFrameNanos { nanos ->
+                    frameNowNanos = nanos
                     if (startNanos < 0L) startNanos = nanos
                     ((nanos - startNanos) / 1_000_000_000.0) * prepared.fps
                 }
@@ -241,9 +274,21 @@ class Scene3DController(
                     onCue?.invoke(cue.emit, cue.value)
                 }
                 prevFrame = clamped
-                publishPose(Scene3DEvaluator.evaluateTransition(scene, startPose, toState, prepared, clamped, targetName))
+                val sampled = Sampler.timeline(prepared, clamped)
+                val endRest = Scene3DEvaluator.evaluateState(scene, toState, orbitYaw, orbitPitch)
+                val restPose = Scene3DEvaluator.evaluateTransitionToPose(scene, startRest, endRest, sampled, targetName)
+                val basePose = if (sharedLoop) {
+                    applyActiveLoopToPose(restPose, frameNowNanos)
+                } else {
+                    val liveEnd = applyActiveLoopToPose(endRest, frameNowNanos)
+                    Scene3DEvaluator.evaluateTransitionToPose(scene, startBase, liveEnd, sampled, targetName)
+                }
+                _currentRestPose = restPose
+                publishPose(basePose)
                 if (clamped >= prepared.duration) break
             }
+            transitionBlendingLoops = false
+            _currentRestPose = Scene3DEvaluator.evaluateState(scene, toState, orbitYaw, orbitPitch)
             syncIdleLoop()
         }
     }

@@ -1788,9 +1788,10 @@ object Scene3DEvaluator {
             allKeys.addAll(s.morphWeights.keys)
             allKeys.addAll(e.morphWeights.keys)
             for (k in allKeys) mw[k] = lerp(s.morphWeights[k] ?: 0.0, e.morphWeights[k] ?: 0.0)
+            val dt = t.coerceIn(0.0, 1.0)
             val blendedD = when {
-                s.d != null && e.d != null && s.d != e.d -> PathData.interpolate(s.d!!, e.d!!, t)
-                t >= 0.5 -> e.d ?: s.d
+                s.d != null && e.d != null && s.d != e.d -> PathData.interpolate(s.d!!, e.d!!, dt)
+                dt >= 0.5 -> e.d ?: s.d
                 else -> s.d ?: e.d
             }
             nodes[name] = Scene3DNodeTransform(
@@ -1852,21 +1853,25 @@ object Scene3DEvaluator {
         targetName: String = "transition",
     ): Scene3DEvaluatedPose = evaluateTransitionFrame(scene, startPose, toState, Sampler.timeline(timeline, frame), targetName)
 
-    fun evaluateTransitionFrame(
+    fun evaluateTransitionToPose(
         scene: Scene3D,
         startPose: Scene3DEvaluatedPose,
-        toState: String,
+        endPose: Scene3DEvaluatedPose,
         frame: Map<String, Map<String, Value>>,
         targetName: String = "transition",
     ): Scene3DEvaluatedPose {
-        val endState = scene.states[toState]
         val poseT = frame[targetName]?.get("x-pose")?.scalar ?: 1.0
         val nodes = LinkedHashMap<String, Scene3DNodeTransform>()
         fun lerp(a: Double, b: Double, t: Double) = a + (b - a) * t
+        fun lerpPhase2Pi(a: Double, b: Double, t: Double): Double {
+            val tau = PI * 2.0
+            val diff = ((((b - a) % tau) + PI * 3.0) % tau) - PI
+            return a + diff * t
+        }
 
         for ((name, node) in scene.nodeMap) {
             val s = startPose.nodes[name] ?: node.base
-            val e = endState?.nodes?.get(name) ?: node.base
+            val e = endPose.nodes[name] ?: node.base
             val t = frame[targetName]?.get(node.blendTrack)?.scalar ?: poseT
             val lift = node.liftTrack?.let { frame[targetName]?.get(it)?.scalar } ?: 0.0
             val mw = LinkedHashMap<String, Double>()
@@ -1874,9 +1879,10 @@ object Scene3DEvaluator {
             allKeys.addAll(s.morphWeights.keys)
             allKeys.addAll(e.morphWeights.keys)
             for (k in allKeys) mw[k] = lerp(s.morphWeights[k] ?: 0.0, e.morphWeights[k] ?: 0.0, t)
+            val dt = t.coerceIn(0.0, 1.0)
             val blendedD = when {
-                s.d != null && e.d != null && s.d != e.d -> PathData.interpolate(s.d!!, e.d!!, t)
-                t >= 0.5 -> e.d ?: s.d
+                s.d != null && e.d != null && s.d != e.d -> PathData.interpolate(s.d!!, e.d!!, dt)
+                dt >= 0.5 -> e.d ?: s.d
                 else -> s.d ?: e.d
             }
             nodes[name] = Scene3DNodeTransform(
@@ -1895,10 +1901,10 @@ object Scene3DEvaluator {
                 cornerCurl = lerp(s.cornerCurl, e.cornerCurl, t),
                 waveLobes = lerp(s.waveLobes, e.waveLobes, t),
                 waveAmplitude = lerp(s.waveAmplitude, e.waveAmplitude, t),
-                wavePhase = lerp(s.wavePhase, e.wavePhase, t),
+                wavePhase = lerpPhase2Pi(s.wavePhase, e.wavePhase, t),
                 waveSecondaryLobes = lerp(s.waveSecondaryLobes, e.waveSecondaryLobes, t),
                 waveSecondaryAmplitude = lerp(s.waveSecondaryAmplitude, e.waveSecondaryAmplitude, t),
-                waveSecondaryPhase = lerp(s.waveSecondaryPhase, e.waveSecondaryPhase, t),
+                waveSecondaryPhase = lerpPhase2Pi(s.waveSecondaryPhase, e.waveSecondaryPhase, t),
                 d = blendedD,
                 morphWeights = mw,
                 materials = if (t >= 0.5) (e.materials ?: s.materials) else (s.materials ?: e.materials),
@@ -1906,26 +1912,34 @@ object Scene3DEvaluator {
                 visible = e.visible,
             )
         }
-        val endCam = endState?.cameraPosition ?: scene.camera.position
-        val endLook = endState?.cameraLookAt ?: scene.camera.lookAt
-        val endFov = endState?.cameraFov ?: scene.camera.fov
-        val mats = if (poseT >= 0.5) endState?.materials?.takeIf { it.isNotEmpty() }?.let { LinkedHashMap(it) } else startPose.materials?.let { LinkedHashMap(it) }
+        val mats = if (poseT >= 0.5) endPose.materials?.let { LinkedHashMap(it) } else startPose.materials?.let { LinkedHashMap(it) }
         val pose = Scene3DEvaluatedPose(
             nodes = nodes,
             cameraPosition = Vec3(
-                lerp(startPose.cameraPosition.x, endCam.x, poseT),
-                lerp(startPose.cameraPosition.y, endCam.y, poseT),
-                lerp(startPose.cameraPosition.z, endCam.z, poseT),
+                lerp(startPose.cameraPosition.x, endPose.cameraPosition.x, poseT),
+                lerp(startPose.cameraPosition.y, endPose.cameraPosition.y, poseT),
+                lerp(startPose.cameraPosition.z, endPose.cameraPosition.z, poseT),
             ),
             cameraLookAt = Vec3(
-                lerp(startPose.cameraLookAt.x, endLook.x, poseT),
-                lerp(startPose.cameraLookAt.y, endLook.y, poseT),
-                lerp(startPose.cameraLookAt.z, endLook.z, poseT),
+                lerp(startPose.cameraLookAt.x, endPose.cameraLookAt.x, poseT),
+                lerp(startPose.cameraLookAt.y, endPose.cameraLookAt.y, poseT),
+                lerp(startPose.cameraLookAt.z, endPose.cameraLookAt.z, poseT),
             ),
-            cameraFov = lerp(startPose.cameraFov, endFov, poseT),
+            cameraFov = lerp(startPose.cameraFov, endPose.cameraFov, poseT),
             materials = mats,
         )
         return applyConstraints(scene, pose)
+    }
+
+    fun evaluateTransitionFrame(
+        scene: Scene3D,
+        startPose: Scene3DEvaluatedPose,
+        toState: String,
+        frame: Map<String, Map<String, Value>>,
+        targetName: String = "transition",
+    ): Scene3DEvaluatedPose {
+        val endPose = evaluateState(scene, toState)
+        return evaluateTransitionToPose(scene, startPose, endPose, frame, targetName)
     }
 
     fun applyTimelineFrame(

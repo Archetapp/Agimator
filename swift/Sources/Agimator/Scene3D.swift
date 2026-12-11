@@ -2012,7 +2012,8 @@ public enum BBAScene3DEvaluator {
     }
     let morphedD: String?
     if let sd = s.d, let ed = e.d {
-      morphedD = sd == ed ? ed : BBAPathData.interpolate(sd, ed, progress: t)
+      let dt = min(1.0, max(0.0, t))
+      morphedD = sd == ed ? ed : BBAPathData.interpolate(sd, ed, progress: dt)
     } else {
       morphedD = t < 0.5 ? (s.d ?? e.d) : (e.d ?? s.d)
     }
@@ -2100,6 +2101,44 @@ public enum BBAScene3DEvaluator {
   ) -> BBAScene3DEvaluatedPose {
     let sampled = timeline.sample(atFrame: frame)
     return evaluateTransitionFrame(scene, startPose: startPose, toState: toState, frame: sampled, targetName: targetName)
+  }
+
+  public static func evaluateTransitionToPose(
+    _ scene: BBAScene3D,
+    startPose: BBAScene3DEvaluatedPose,
+    endPose: BBAScene3DEvaluatedPose,
+    frame: BBAFrame,
+    targetName: String = "transition"
+  ) -> BBAScene3DEvaluatedPose {
+    let poseT = frame[targetName]?["x-pose"]?.scalar ?? 1.0
+    var nodes: [String: BBAScene3DNodeTransform] = [:]
+    func lerp(_ a: Double, _ b: Double, _ t: Double) -> Double { a + (b - a) * t }
+
+    for (name, node) in scene.nodeMap {
+      let s = startPose.nodes[name] ?? node.base
+      let e = endPose.nodes[name] ?? node.base
+      let t = frame[targetName]?[node.blendTrack]?.scalar ?? poseT
+      let lift = node.liftTrack.flatMap { frame[targetName]?[$0]?.scalar } ?? 0.0
+      nodes[name] = interpolateTransform(s, e, t, lift: lift)
+    }
+
+    let pose = BBAScene3DEvaluatedPose(
+      nodes: nodes,
+      cameraPosition: (
+        lerp(startPose.cameraPosition.x, endPose.cameraPosition.x, poseT),
+        lerp(startPose.cameraPosition.y, endPose.cameraPosition.y, poseT),
+        lerp(startPose.cameraPosition.z, endPose.cameraPosition.z, poseT)
+      ),
+      cameraLookAt: (
+        lerp(startPose.cameraLookAt.x, endPose.cameraLookAt.x, poseT),
+        lerp(startPose.cameraLookAt.y, endPose.cameraLookAt.y, poseT),
+        lerp(startPose.cameraLookAt.z, endPose.cameraLookAt.z, poseT)
+      ),
+      cameraFov: lerp(startPose.cameraFov, endPose.cameraFov, poseT),
+      peel: nil,
+      materials: endPose.materials ?? startPose.materials
+    )
+    return applyConstraints(scene, pose: pose)
   }
 
   public static func evaluateTransitionFrame(
@@ -3221,14 +3260,23 @@ public enum BBAScene3DEvaluator {
     for i in 0..<n {
       let p = contour[i], m = miter[i]
       let mLen = max(hypot(m.x, m.y), 1e-8)
+      let mnx = m.x / mLen, mny = m.y / mLen
       var minClearSq = Double.infinity
       for j in 0..<n {
         if j == i || (j + 1) % n == i { continue }
-        let dSq = pointToSegmentDistSq2D(p, contour[j], contour[(j + 1) % n])
+        let a = contour[j], b = contour[(j + 1) % n]
+        let edx = b.x - a.x, edy = b.y - a.y
+        let el = max(hypot(edx, edy), 1e-6)
+        let enx = -edy / el, eny = edx / el
+        // Skip same-facing neighboring curve segments; only clamp against opposing walls
+        if enx * mnx + eny * mny > -0.15 { continue }
+        let dSq = pointToSegmentDistSq2D(p, a, b)
         if dSq < minClearSq { minClearSq = dSq }
       }
-      let maxSafe = (sqrt(minClearSq) * 0.42) / mLen
-      if maxSafe < amounts[i] { amounts[i] = max(0.0, maxSafe) }
+      if minClearSq.isFinite {
+        let maxSafe = (sqrt(minClearSq) * 0.42) / mLen
+        if maxSafe < amounts[i] { amounts[i] = max(0.0, maxSafe) }
+      }
     }
     for _ in 0..<2 {
       let prev = amounts

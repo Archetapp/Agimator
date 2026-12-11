@@ -23,6 +23,7 @@ import {
   evaluateScene3DNodeMeshes,
   evaluateScene3DState,
   evaluateScene3DTransition,
+  evaluateScene3DTransitionToPose,
   evaluateSubdividedPlaneMesh,
   evaluateTorusMesh,
   evaluateTubeMesh,
@@ -1399,4 +1400,120 @@ test("blendScene3DPoses wraps periodic wavePhase shortest-arc mod 2pi and orbi3d
   // Distance between -2pi and 0 modulo 2pi is 0, so midpoint stays congruent to 0 (no backward unwind!)
   const modDiff = Math.abs(Math.sin(mid.nodes.blobBody!.wavePhase));
   assert.ok(modDiff < 1e-6, `Expected shortest-arc phase wrap with zero unwind, got ${mid.nodes.blobBody!.wavePhase}`);
+});
+
+test("WebScene3DController keeps shared loop and cursor bindings continuous across pose transitions with zero settle snap", () => {
+  const orbiRaw = JSON.parse(fs.readFileSync(path.join(ROOT, "animations", "orbi3d.agim"), "utf8"));
+  const checked = checkDocument(orbiRaw);
+  assert.deepEqual(checked.issues, []);
+  const doc = checked.doc!;
+
+  // Clamped spring overshoot on SVG path morph: t > 1 must clamp cleanly to endPose.d
+  const scene = prepareScene3D(doc.scene3d!, {}, { defaultParams: doc.params });
+  const idleRest = evaluateScene3DState(scene, "idle");
+  const happyRest = evaluateScene3DState(scene, "happy");
+  const overshot = evaluateScene3DTransitionToPose(scene, idleRest, happyRest, { transition: { "x-pose": 1.08 } }, "transition");
+  assert.equal(overshot.nodes.leftEye!.d, happyRest.nodes.leftEye!.d, "path morph must clamp t>1 to target path without extrapolating");
+
+  const origRaf = globalThis.requestAnimationFrame;
+  const origCancel = globalThis.cancelAnimationFrame;
+  const origPerfNow = performance.now.bind(performance);
+  let virtualNow = 1000;
+  let nextId = 1;
+  const rafQueue = new Map<number, FrameRequestCallback>();
+  globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+    const id = nextId++;
+    rafQueue.set(id, cb);
+    return id;
+  }) as typeof requestAnimationFrame;
+  globalThis.cancelAnimationFrame = ((id: number) => {
+    rafQueue.delete(id);
+  }) as typeof cancelAnimationFrame;
+  performance.now = () => virtualNow;
+
+  const manualClock: Clock = {
+    now: () => virtualNow,
+    request: (fn) => globalThis.requestAnimationFrame(() => fn()),
+    cancel: (id) => globalThis.cancelAnimationFrame(id as number),
+  };
+
+  const stepFrame = (dtMs = 1000 / 60) => {
+    virtualNow += dtMs;
+    const entries = [...rafQueue.entries()];
+    rafQueue.clear();
+    for (const [, cb] of entries) cb(virtualNow);
+  };
+
+  const fakeCanvas = {
+    width: 400,
+    height: 400,
+    getContext: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as HTMLCanvasElement;
+
+  try {
+    const controller = new WebScene3DController(doc, fakeCanvas, { interactive: false, clock: manualClock });
+
+    // Run idle (breathe3d) + hovered pointer for 2.5s so wavePhase is ~-2.5 rad and cursor gaze spring is settled
+    controller.setPointer(0.9, 0.25, true);
+    for (let i = 0; i < 150; i++) stepFrame();
+
+    const prePhase = controller.currentPose.nodes.blobBody!.wavePhase;
+    const preEyeGazeY = controller.currentPose.nodes.eyeGaze!.rotateY;
+    assert.ok(prePhase < -1.0, `Expected breathe3d wavePhase to have advanced away from 0, got ${prePhase}`);
+
+    // Start shared-loop pose transition: idle (breathe3d) -> happy (breathe3d)
+    controller.transition("happy");
+    let prevPhase = prePhase;
+    let maxStepPhaseJump = 0;
+    let maxStepGazeJump = 0;
+    let prevGazeY = preEyeGazeY;
+
+    // Step across the full 33-frame transition plus 10 settled idle frames after onEnd
+    for (let i = 0; i < 45; i++) {
+      stepFrame();
+      const curPhase = controller.currentPose.nodes.blobBody!.wavePhase;
+      const curGazeY = controller.currentPose.nodes.eyeGaze!.rotateY;
+      // Circular phase difference mod 2pi
+      const rawDiff = curPhase - prevPhase;
+      const wrappedDiff = ((((rawDiff % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      maxStepPhaseJump = Math.max(maxStepPhaseJump, Math.abs(wrappedDiff));
+      maxStepGazeJump = Math.max(maxStepGazeJump, Math.abs(curGazeY - prevGazeY));
+      // Wave must keep advancing in breathe3d's negative direction, never rewinding toward 0
+      assert.ok(wrappedDiff <= 0.005, `Frame ${i}: blobBody.wavePhase rewound by ${wrappedDiff} rad during shared-loop transition`);
+      prevPhase = curPhase;
+      prevGazeY = curGazeY;
+    }
+
+    assert.ok(maxStepPhaseJump < 0.08, `Expected smooth wavePhase through transition and settle, max jump was ${maxStepPhaseJump}`);
+    assert.ok(maxStepGazeJump < 0.04, `Expected no double-applied cursor gaze jump on transition start/settle, max jump was ${maxStepGazeJump}`);
+
+    // Now test mismatched-loop transition: happy (breathe3d) -> thinking (thinking3d)
+    prevPhase = controller.currentPose.nodes.blobBody!.wavePhase;
+    prevGazeY = controller.currentPose.nodes.eyeGaze!.rotateY;
+    let maxCrossLoopSettleJump = 0;
+    controller.transition("thinking");
+    for (let i = 0; i < 45; i++) {
+      stepFrame();
+      const curPhase = controller.currentPose.nodes.blobBody!.wavePhase;
+      const rawDiff = curPhase - prevPhase;
+      const wrappedDiff = ((((rawDiff % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      if (i >= 30) {
+        maxCrossLoopSettleJump = Math.max(maxCrossLoopSettleJump, Math.abs(wrappedDiff));
+      }
+      prevPhase = curPhase;
+    }
+    assert.ok(
+      maxCrossLoopSettleJump < 0.08,
+      `Expected seamless settle into thinking3d without snap, max settle jump was ${maxCrossLoopSettleJump}`,
+    );
+
+    controller.destroy();
+  } finally {
+    globalThis.requestAnimationFrame = origRaf;
+    globalThis.cancelAnimationFrame = origCancel;
+    performance.now = origPerfNow;
+  }
 });

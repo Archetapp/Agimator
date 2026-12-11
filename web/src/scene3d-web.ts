@@ -28,6 +28,7 @@ import {
   evaluateScene3DNodeMeshes,
   evaluateScene3DState,
   evaluateScene3DTransitionFrame,
+  evaluateScene3DTransitionToPose,
   evaluateSubdividedPlaneMesh,
   evaluateTorusMesh,
   evaluateTubeMesh,
@@ -2267,9 +2268,14 @@ export class WebScene3DController {
   renderer: Scene3DWebRenderer;
   currentState: string;
   currentPose: Scene3DEvaluatedPose;
+  /** Pure resting/transitioned pose before ambient loop timelines and reactive pointer bindings. */
+  private currentRestPose: Scene3DEvaluatedPose;
+  /** Live base pose (resting/transitioned + active loop or action) before reactive pointer bindings. */
+  private currentBasePose: Scene3DEvaluatedPose;
   private orbitYaw = 0;
   private orbitPitch = 0;
   private transitionPlayer: Player | null = null;
+  private transitionBlendingLoops = false;
   private actionPlayer: Player | null = null;
   private activeActionName: string | null = null;
   private activeActionFrame = 0;
@@ -2295,6 +2301,7 @@ export class WebScene3DController {
   private idleRaf = 0;
   private idleStartMs = 0;
   private lastTickMs = 0;
+  private lastBindingsMs = 0;
   private stateTimelineStartMs = 0;
   private stateTimelineBlendStartMs = 0;
   private readonly timelineClockOrigins = new Map<string, number>();
@@ -2347,7 +2354,9 @@ export class WebScene3DController {
     this.renderer = new Scene3DWebRenderer(canvas, this.scene);
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
     this.currentState = this.scene.initialState;
-    this.currentPose = evaluateScene3DState(this.scene, this.currentState);
+    this.currentRestPose = evaluateScene3DState(this.scene, this.currentState);
+    this.currentBasePose = this.currentRestPose;
+    this.currentPose = this.currentRestPose;
     if (options.componentTextures) {
       for (const [k, cdoc] of Object.entries(options.componentTextures)) {
         this.registerComponentTexture(k, cdoc);
@@ -2403,7 +2412,7 @@ export class WebScene3DController {
         this.stateTimelineBlendStartMs = now;
         const blend = resolveBlendConfig(cfg.blendIn, this.theme);
         this.stateTimelineBlendInMs = blend ? blend.durationMs : 0;
-        this.stateTimelineBlendInStartPose = captureBlendStart && blend ? this.currentPose : null;
+        this.stateTimelineBlendInStartPose = captureBlendStart && blend ? this.currentBasePose : null;
       } catch {
         this.idlePrepared = null;
         this.stateTimelineName = null;
@@ -2413,25 +2422,34 @@ export class WebScene3DController {
     }
   }
 
+  /** Layers the active continuous state/idle timeline at `now` onto `restPose` (before bindings). */
+  private applyActiveLoopToPose(restPose: Scene3DEvaluatedPose, now: number): Scene3DEvaluatedPose {
+    if (!this.idlePrepared || this.idlePrepared.duration <= 0) return restPose;
+    const elapsedSec = Math.max(0, (now - this.stateTimelineStartMs) * 0.001);
+    const f = (elapsedSec * this.idlePrepared.fps * this.stateTimelineSpeed) % this.idlePrepared.duration;
+    const frame = sampleTimeline(this.idlePrepared, f);
+    let loopedPose = evaluateScene3DIdleFrame(this.scene, restPose, frame);
+    if (this.stateTimelineBlendInMs > 0 && this.stateTimelineBlendInStartPose) {
+      const w = Math.min(1, (now - this.stateTimelineBlendStartMs) / this.stateTimelineBlendInMs);
+      if (w < 1) {
+        loopedPose = blendScene3DPoses(this.scene, this.stateTimelineBlendInStartPose, loopedPose, w);
+      } else {
+        this.stateTimelineBlendInStartPose = null;
+      }
+    }
+    return loopedPose;
+  }
+
   /** Evaluates the current resting state plus any live continuous ambient/state timeline at `now`. */
   private evaluateLiveBasePose(now: number): Scene3DEvaluatedPose {
-    let pose = evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
-    if (this.idlePrepared && this.idlePrepared.duration > 0) {
-      const elapsedSec = Math.max(0, (now - this.stateTimelineStartMs) * 0.001);
-      const f = (elapsedSec * this.idlePrepared.fps * this.stateTimelineSpeed) % this.idlePrepared.duration;
-      const frame = sampleTimeline(this.idlePrepared, f);
-      let loopedPose = evaluateScene3DIdleFrame(this.scene, pose, frame);
-      if (this.stateTimelineBlendInMs > 0 && this.stateTimelineBlendInStartPose) {
-        const w = Math.min(1, (now - this.stateTimelineBlendStartMs) / this.stateTimelineBlendInMs);
-        if (w < 1) {
-          loopedPose = blendScene3DPoses(this.scene, this.stateTimelineBlendInStartPose, loopedPose, w);
-        } else {
-          this.stateTimelineBlendInStartPose = null;
-        }
-      }
-      pose = loopedPose;
-    }
-    return pose;
+    const rest = evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
+    return this.applyActiveLoopToPose(rest, now);
+  }
+
+  private stepBindingsDt(now: number): number {
+    const raw = this.lastBindingsMs > 0 ? (now - this.lastBindingsMs) * 0.001 : 1 / 60;
+    this.lastBindingsMs = now;
+    return raw > 0 ? Math.min(0.05, raw) : 1 / 60;
   }
 
   private needsFrameLoop(): boolean {
@@ -2459,14 +2477,15 @@ export class WebScene3DController {
       const busy = Boolean(this.transitionPlayer || this.actionPlayer);
       if (busy) return;
 
-      let pose = this.evaluateLiveBasePose(now);
+      const rest = evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
+      let basePose = this.applyActiveLoopToPose(rest, now);
 
       // Layer action blend-out crossfade back to resting / state-timeline pose
       if (this.actionBlendOut) {
         const elapsed = now - this.actionBlendOut.startMs;
         const rawP = Math.min(1, Math.max(0, elapsed / this.actionBlendOut.durationMs));
         const eased = this.actionBlendOut.easing(rawP, this.actionBlendOut.durationMs * 0.001);
-        pose = blendScene3DPoses(this.scene, this.actionBlendOut.fromPose, pose, eased);
+        basePose = blendScene3DPoses(this.scene, this.actionBlendOut.fromPose, basePose, eased);
         if (rawP >= 1) {
           const cb = this.actionBlendOut.onComplete;
           this.actionBlendOut = null;
@@ -2474,9 +2493,14 @@ export class WebScene3DController {
         }
       }
 
+      this.currentRestPose = rest;
+      this.currentBasePose = basePose;
+      this.lastBindingsMs = now;
+
       // Layer continuous hover/pointer reactive bindings with spring smoothing
+      let pose = basePose;
       if (this.scene.bindings.length > 0) {
-        const res = evaluateScene3DBindings(this.scene, pose, {
+        const res = evaluateScene3DBindings(this.scene, basePose, {
           hovered: this.hovered,
           pressed: this.pressed,
           pointerX: this.pointerX,
@@ -2603,11 +2627,14 @@ export class WebScene3DController {
     this.actionBlendOut = null;
     this.transitionPlayer?.cancel();
     this.transitionPlayer = null;
+    this.transitionBlendingLoops = false;
     this.orbitYaw = 0;
     this.orbitPitch = 0;
     this.currentState = state;
     this.prepareActiveLoopTimeline(false);
-    this.currentPose = this.applyBindingsInstant(evaluateScene3DState(this.scene, state), 0);
+    this.currentRestPose = evaluateScene3DState(this.scene, state);
+    this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
+    this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
     this.syncComponentTextures();
     this.renderer.render(this.currentPose, { timeSec: this.timeSec });
     this.onStateChange?.(state);
@@ -2641,10 +2668,9 @@ export class WebScene3DController {
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
     for (const entry of this.componentTextures.values()) entry.lastKey = undefined;
     if (!this.scrubFrozen) {
-      this.currentPose = this.applyBindingsInstant(
-        evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch }),
-        0,
-      );
+      this.currentRestPose = evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
+      this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
+      this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
     }
     this.syncComponentTextures();
     this.renderer.render(this.currentPose, { timeSec: this.timeSec });
@@ -2670,10 +2696,9 @@ export class WebScene3DController {
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
     for (const entry of this.componentTextures.values()) entry.lastKey = undefined;
     if (!this.scrubFrozen) {
-      this.currentPose = this.applyBindingsInstant(
-        evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch }),
-        0,
-      );
+      this.currentRestPose = evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
+      this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
+      this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
     }
     this.syncComponentTextures();
     this.renderer.render(this.currentPose, { timeSec: this.timeSec });
@@ -2700,8 +2725,9 @@ export class WebScene3DController {
 
     if (!this.idleRaf && this.needsFrameLoop()) this.syncIdleLoop();
     if (!this.transitionPlayer && !this.actionPlayer && !this.idleRaf) {
-      const basePose = evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
-      this.currentPose = this.applyBindingsInstant(basePose, 1 / 60);
+      this.currentRestPose = evaluateScene3DState(this.scene, this.currentState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
+      this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
+      this.currentPose = this.applyBindingsInstant(this.currentBasePose, 1 / 60);
       this.syncComponentTextures();
       this.renderer.render(this.currentPose, { timeSec: this.timeSec });
     }
@@ -2851,11 +2877,15 @@ export class WebScene3DController {
     this.actionPlayer = null;
     this.activeActionName = null;
     this.actionBlendOut = null;
+    const wasBlendingLoops = this.transitionBlendingLoops;
     this.transitionPlayer?.cancel();
     this.transitionPlayer = null;
+    this.transitionBlendingLoops = false;
 
     const fromState = this.currentState;
-    const startPose = this.currentPose;
+    const prevLoopName = this.stateTimelineName;
+    const startRestPose = this.currentRestPose;
+    const startBasePose = this.currentBasePose;
     this.currentState = toState;
     if (!options?.preserveOrbit) {
       this.orbitYaw = 0;
@@ -2866,23 +2896,45 @@ export class WebScene3DController {
     const rule = findScene3DTransition(this.scene, fromState, toState);
     if (!rule || !this.document.timelines[rule.timeline]) {
       this.prepareActiveLoopTimeline(true);
-      this.currentPose = this.applyBindingsInstant(
-        evaluateScene3DState(this.scene, toState, { yaw: this.orbitYaw, pitch: this.orbitPitch }),
-        0,
-      );
+      this.currentRestPose = evaluateScene3DState(this.scene, toState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
+      this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
+      this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
       this.syncComponentTextures();
       this.renderer.render(this.currentPose, { timeSec: this.timeSec });
       if (!this.idleRaf && this.needsFrameLoop()) this.syncIdleLoop();
       return;
     }
 
+    // Activate target state's continuous loop immediately so shared ambient timelines
+    // (like breathe3d) flow uninterrupted through the transition with zero snap on settle,
+    // and mismatched loops crossfade smoothly into the live target loop instead of static rest.
+    this.prepareActiveLoopTimeline(false);
+    const sharedLoop = Boolean(
+      !wasBlendingLoops &&
+      prevLoopName &&
+      prevLoopName === this.stateTimelineName &&
+      this.idlePrepared,
+    );
+    this.transitionBlendingLoops = !sharedLoop;
+
     const targetName = rule.target ?? "transition";
     const player = new Player(
       this.document,
       rule.timeline,
       (frame: Frame) => {
-        const transPose = evaluateScene3DTransitionFrame(this.scene, startPose, toState, frame, targetName);
-        this.currentPose = this.applyBindingsInstant(transPose, 1 / 60);
+        const now = this.nowMs();
+        const endRestPose = evaluateScene3DState(this.scene, toState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
+        const restPose = evaluateScene3DTransitionToPose(this.scene, startRestPose, endRestPose, frame, targetName);
+        let basePose: Scene3DEvaluatedPose;
+        if (sharedLoop) {
+          basePose = this.applyActiveLoopToPose(restPose, now);
+        } else {
+          const liveEndPose = this.applyActiveLoopToPose(endRestPose, now);
+          basePose = evaluateScene3DTransitionToPose(this.scene, startBasePose, liveEndPose, frame, targetName);
+        }
+        this.currentRestPose = restPose;
+        this.currentBasePose = basePose;
+        this.currentPose = this.applyBindingsInstant(basePose, this.stepBindingsDt(now));
         this.syncComponentTextures();
         this.renderer.render(this.currentPose, { timeSec: this.timeSec });
       },
@@ -2895,7 +2947,8 @@ export class WebScene3DController {
     player.on("*", (cue) => this.onEvent?.(cue.emit, cue.value));
     player.onEnd(() => {
       this.transitionPlayer = null;
-      this.prepareActiveLoopTimeline(true);
+      this.transitionBlendingLoops = false;
+      this.currentRestPose = evaluateScene3DState(this.scene, toState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
       this.syncComponentTextures();
       this.renderer.render(this.currentPose, { timeSec: this.timeSec });
       if (!this.idleRaf && this.needsFrameLoop()) this.syncIdleLoop();
@@ -2921,6 +2974,7 @@ export class WebScene3DController {
     this.actionBlendOut = null;
     this.transitionPlayer?.cancel();
     this.transitionPlayer = null;
+    this.transitionBlendingLoops = false;
 
     const mergedParams: Record<string, number> = {
       ...this.timelineParams,
@@ -2928,7 +2982,7 @@ export class WebScene3DController {
     };
     // Ensure the active state's continuous ambient loop stays alive underneath the action layer
     this.prepareActiveLoopTimeline(false);
-    const startLivePose = this.currentPose;
+    const startLivePose = this.currentBasePose;
     const blendIn = resolveBlendConfig(action.blendIn, this.theme);
     const blendOut = resolveBlendConfig(action.blendOut, this.theme);
     const actionStartMs = this.nowMs();
@@ -2952,7 +3006,8 @@ export class WebScene3DController {
             pose = blendScene3DPoses(this.scene, startLivePose, pose, w);
           }
         }
-        this.currentPose = this.applyBindingsInstant(pose, 1 / 60);
+        this.currentBasePose = pose;
+        this.currentPose = this.applyBindingsInstant(pose, this.stepBindingsDt(now));
         this.syncComponentTextures();
         this.renderer.render(this.currentPose, { timeSec: this.timeSec });
       },
@@ -2964,7 +3019,7 @@ export class WebScene3DController {
     );
     player.on("*", (cue) => this.onEvent?.(cue.emit, cue.value));
     player.onEnd(() => {
-      const endPose = this.currentPose;
+      const endPose = this.currentBasePose;
       this.actionPlayer = null;
       this.activeActionName = null;
 
@@ -2996,7 +3051,9 @@ export class WebScene3DController {
         };
         if (!this.idleRaf) this.syncIdleLoop();
       } else {
-        this.currentPose = this.applyBindingsInstant(this.evaluateLiveBasePose(this.nowMs()), 0);
+        const liveBase = this.evaluateLiveBasePose(this.nowMs());
+        this.currentBasePose = liveBase;
+        this.currentPose = this.applyBindingsInstant(liveBase, 0);
         this.syncComponentTextures();
         this.renderer.render(this.currentPose, { timeSec: this.timeSec });
         finishAction();
@@ -3015,6 +3072,8 @@ export class WebScene3DController {
   showScrubbedPose(pose: Scene3DEvaluatedPose, timeSec = 0): void {
     this.scrubFrozen = true;
     this.stop();
+    this.currentRestPose = pose;
+    this.currentBasePose = pose;
     this.currentPose = pose;
     this.timeSec = timeSec;
     this.syncComponentTextures();
@@ -3070,13 +3129,12 @@ export class WebScene3DController {
       orbit.maxOrbitPitch,
       Math.max(-orbit.maxOrbitPitch, this.orbitPitch + deltaY * orbit.pitchSensitivity * degToRad),
     );
-    this.currentPose = this.applyBindingsInstant(
-      evaluateScene3DState(this.scene, this.currentState, {
-        yaw: this.orbitYaw,
-        pitch: this.orbitPitch,
-      }),
-      0,
-    );
+    this.currentRestPose = evaluateScene3DState(this.scene, this.currentState, {
+      yaw: this.orbitYaw,
+      pitch: this.orbitPitch,
+    });
+    this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
+    this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
     this.renderer.render(this.currentPose, { timeSec: this.timeSec });
   }
 
@@ -3097,6 +3155,7 @@ export class WebScene3DController {
     this.stopIdleLoop();
     this.transitionPlayer?.cancel();
     this.transitionPlayer = null;
+    this.transitionBlendingLoops = false;
     this.actionPlayer?.cancel();
     this.actionPlayer = null;
     this.activeActionName = null;
