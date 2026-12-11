@@ -266,6 +266,23 @@ export function pruneThemeForDocument(docRaw: JsonObject, themeRaw: JsonObject |
   }
   if (refs.size === 0) return null;
 
+  // Materials a scene uses bring their `use` bases and the theme colors they name.
+  const themeMaterials = themeRaw.materials && typeof themeRaw.materials === "object" && !Array.isArray(themeRaw.materials)
+    ? (themeRaw.materials as Record<string, unknown>)
+    : {};
+  const pendingMaterials = [...refs].filter((ref) => ref in themeMaterials);
+  while (pendingMaterials.length > 0) {
+    const entry = themeMaterials[pendingMaterials.pop()!];
+    const text = JSON.stringify(entry ?? {});
+    let mm: RegExpExecArray | null;
+    const re = /token:([a-zA-Z0-9._-]+)/g;
+    while ((mm = re.exec(text)) !== null) {
+      if (refs.has(mm[1]!)) continue;
+      refs.add(mm[1]!);
+      if (mm[1]! in themeMaterials) pendingMaterials.push(mm[1]!);
+    }
+  }
+
   const pickRecord = (section: unknown, extraKeys: string[] = []): Record<string, unknown> | undefined => {
     if (!section || typeof section !== "object" || Array.isArray(section)) return undefined;
     const rec = section as Record<string, unknown>;
@@ -282,6 +299,7 @@ export function pruneThemeForDocument(docRaw: JsonObject, themeRaw: JsonObject |
   const spacing = pickRecord(themeRaw.spacing);
   const shadows = pickRecord(themeRaw.shadows);
   const motion = pickRecord(themeRaw.motion);
+  const materials = pickRecord(themeRaw.materials);
 
   const neededFonts = new Set<string>();
   if (textStyles) {
@@ -293,7 +311,7 @@ export function pruneThemeForDocument(docRaw: JsonObject, themeRaw: JsonObject |
   }
   const fonts = pickRecord(themeRaw.fonts, [...neededFonts]);
 
-  if (!colors && !textStyles && !radii && !spacing && !shadows && !motion && !fonts) return null;
+  if (!colors && !textStyles && !radii && !spacing && !shadows && !motion && !materials && !fonts) return null;
 
   const pruned: JsonObject = {
     name: typeof themeRaw.name === "string" ? themeRaw.name : "shared",
@@ -306,6 +324,7 @@ export function pruneThemeForDocument(docRaw: JsonObject, themeRaw: JsonObject |
     ...(spacing ? { spacing: spacing as JsonObject } : {}),
     ...(shadows ? { shadows: shadows as JsonObject } : {}),
     ...(motion ? { motion: motion as JsonObject } : {}),
+    ...(materials ? { materials: materials as JsonObject } : {}),
   };
 
   const checked = checkTheme(pruned);

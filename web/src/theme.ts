@@ -1,5 +1,6 @@
 import { parseColorRef } from "./component-color.js";
 import { EasingError, parseEasing } from "./easing.js";
+import { checkThemeMaterials, flattenThemeMaterial, type ThemeMaterialToken } from "./material.js";
 import type { ColorResolver, Issue, RGBA } from "./types.js";
 
 /** A light or dark rendering of the theme. */
@@ -64,7 +65,11 @@ export interface Theme {
   spacing?: Record<string, ThemeScalarToken>;
   shadows?: Record<string, ThemeShadowToken>;
   motion?: Record<string, ThemeMotionToken>;
+  /** 3D surface presets `scene3d` materials start from with `"use": "token:material.<path>"`. See `spec/bundle.md` §1. */
+  materials?: Record<string, ThemeMaterialToken>;
 }
+
+export type { ThemeMaterialToken } from "./material.js";
 
 const HEX = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const TOKEN_PATH = /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$/;
@@ -181,6 +186,8 @@ export function checkTheme(json: unknown): { theme?: Theme; issues: Issue[] } {
     }
   }
 
+  if (json.materials !== undefined) checkThemeMaterials(json.materials, colors, issues);
+
   return issues.length > 0
     ? { issues }
     : {
@@ -241,4 +248,9 @@ export function themeShadow(theme: Theme | undefined, token: string): ThemeShado
 /** A motion preset token (without `token:`), or undefined. */
 export function themeMotion(theme: Theme | undefined, token: string): ThemeMotionToken | undefined {
   return theme?.motion?.[token];
+}
+
+/** A material token's fields with its `use` chain applied (without `token:`), or undefined. */
+export function themeMaterial(theme: Theme | undefined, token: string): Omit<ThemeMaterialToken, "use" | "doc"> | undefined {
+  return flattenThemeMaterial(theme?.materials, token);
 }

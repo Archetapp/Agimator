@@ -1,6 +1,6 @@
 {
   "name": "agimator",
-  "doc": "Agimator workspace design system tokens (colors, fonts, text styles, corner radii, spacing, shadows, and motion presets), the source every runtime resolves token: values from.",
+  "doc": "Agimator workspace design system tokens (colors, fonts, text styles, corner radii, spacing, shadows, motion presets, and 3D materials), the source every runtime resolves token: values from.",
   "bbaTheme": 0,
   "appearances": [
     "light",
@@ -1477,6 +1477,327 @@
       "duration": 0.25,
       "easing": "ease",
       "doc": "Tutor composer focus/listening border transition (tutorComposer)"
+    }
+  },
+  "materials": {
+    "material.plastic.matte": {
+      "color": "#E9EAEE",
+      "roughness": 0.62,
+      "metalness": 0,
+      "doc": "Matte injection-molded plastic: soft broad highlight, no coat"
+    },
+    "material.plastic.glossy": {
+      "color": "#E9EAEE",
+      "roughness": 0.22,
+      "metalness": 0,
+      "clearcoat": 0.35,
+      "doc": "Glossy toy plastic: tight highlight with a thin lacquer"
+    },
+    "material.rubber.softTouch": {
+      "color": "#2B2D33",
+      "roughness": 0.92,
+      "metalness": 0,
+      "doc": "Soft-touch rubber / silicone: almost no highlight"
+    },
+    "material.clay.matte": {
+      "color": "#DCCDBF",
+      "roughness": 0.96,
+      "metalness": 0,
+      "doc": "Unglazed clay / plaster: fully diffuse"
+    },
+    "material.ceramic.glazed": {
+      "color": "#F4F1EA",
+      "roughness": 0.42,
+      "metalness": 0,
+      "clearcoat": 1,
+      "doc": "Glazed ceramic: diffuse body under a mirror glaze"
+    },
+    "material.toy.smooth": {
+      "color": "token:shared.text.navy",
+      "roughness": 0.34,
+      "metalness": 0.05,
+      "clearcoat": 0.5,
+      "iridescence": 0.03,
+      "doc": "Smooth vinyl character skin with a soft lacquer and a hint of thin-film (Orbi body)"
+    },
+    "material.toy.eye": {
+      "color": "token:shared.surfaces.page",
+      "roughness": 0.14,
+      "metalness": 0,
+      "clearcoat": 0.85,
+      "doc": "Wet glossy eye white (Orbi eye)"
+    },
+    "material.paper.matte": {
+      "color": "#FBF8F1",
+      "texture": "procedural:paperGrain",
+      "roughness": 0.88,
+      "metalness": 0,
+      "wrap": "repeat",
+      "doc": "Uncoated paper with procedural grain"
+    },
+    "material.fabric.linen": {
+      "color": "#C9B79C",
+      "texture": "procedural:linenCloth",
+      "roughness": 0.9,
+      "metalness": 0,
+      "sheen": 0.35,
+      "sheenColor": "#F3E9D8",
+      "sheenRoughness": 0.8,
+      "wrap": "repeat",
+      "doc": "Woven linen cloth (book covers) with a faint fiber sheen"
+    },
+    "material.fabric.velvet": {
+      "color": "#5B1A3A",
+      "roughness": 0.95,
+      "metalness": 0,
+      "sheen": 1,
+      "sheenColor": "#E8A6C4",
+      "sheenRoughness": 0.65,
+      "doc": "Velvet: dark body with a bright grazing-angle pile glow"
+    },
+    "material.fabric.felt": {
+      "color": "#3E6B8C",
+      "roughness": 0.98,
+      "metalness": 0,
+      "sheen": 0.7,
+      "sheenColor": "#BFD6E6",
+      "sheenRoughness": 0.95,
+      "doc": "Wool felt: fully matte with a soft, broad fuzz"
+    },
+    "material.fabric.satin": {
+      "color": "#E8DCF5",
+      "roughness": 0.28,
+      "metalness": 0,
+      "sheen": 0.6,
+      "sheenColor": "#FFFFFF",
+      "sheenRoughness": 0.25,
+      "anisotropy": 0.55,
+      "doc": "Satin / silk: tight rim sheen and highlights drawn along the weave"
+    },
+    "material.toy.plush": {
+      "color": "#F2C9A0",
+      "roughness": 0.95,
+      "metalness": 0,
+      "sheen": 0.9,
+      "sheenColor": "#FFF4E6",
+      "sheenRoughness": 0.85,
+      "doc": "Plush toy fabric: soft fuzzy silhouette glow (shell fur comes later)"
+    },
+    "material.fruit.peach": {
+      "color": "#F6A77B",
+      "roughness": 0.7,
+      "metalness": 0,
+      "sheen": 0.5,
+      "sheenColor": "#FFE2CF",
+      "sheenRoughness": 0.9,
+      "doc": "Peach skin: fine velvety fuzz over a waxy body"
+    },
+    "material.hair.glossy": {
+      "color": "#3B2618",
+      "roughness": 0.4,
+      "metalness": 0,
+      "anisotropy": 0.9,
+      "anisotropyRotation": 1.5708,
+      "sheen": 0.25,
+      "sheenColor": "#8A6A50",
+      "sheenRoughness": 0.5,
+      "doc": "Sculpted glossy hair: highlight band across the strands (UV v runs along the hair)"
+    },
+    "material.metal.chrome": {
+      "color": "#C4C5C4",
+      "roughness": 0.06,
+      "metalness": 1,
+      "doc": "Polished chrome: mirror conductor"
+    },
+    "material.metal.silver": {
+      "color": "#FCFAF5",
+      "roughness": 0.12,
+      "metalness": 1,
+      "doc": "Polished silver"
+    },
+    "material.metal.gold": {
+      "color": "#FFE39D",
+      "roughness": 0.16,
+      "metalness": 1,
+      "doc": "Polished gold"
+    },
+    "material.metal.copper": {
+      "color": "#FAD1C2",
+      "roughness": 0.28,
+      "metalness": 1,
+      "doc": "Satin copper"
+    },
+    "material.metal.brass": {
+      "color": "#F5E4AE",
+      "roughness": 0.3,
+      "metalness": 1,
+      "doc": "Satin brass"
+    },
+    "material.metal.aluminum": {
+      "color": "#F5F6F6",
+      "roughness": 0.42,
+      "metalness": 1,
+      "doc": "Bead-blasted aluminum"
+    },
+    "material.metal.titanium": {
+      "color": "#C2BBB3",
+      "roughness": 0.32,
+      "metalness": 1,
+      "anisotropy": 0.3,
+      "doc": "Satin titanium with a light machined grain"
+    },
+    "material.metal.brushedSteel": {
+      "color": "#C5C7C8",
+      "texture": "procedural:brushedMetal",
+      "roughness": 0.36,
+      "metalness": 1,
+      "anisotropy": 0.85,
+      "wrap": "repeat",
+      "doc": "Brushed stainless steel: streaks with highlights stretched along the grain"
+    },
+    "material.metal.holoFoil": {
+      "color": "#D8DCE6",
+      "texture": "procedural:holoFoil",
+      "roughness": 0.2,
+      "metalness": 1,
+      "iridescence": 1,
+      "doc": "Holographic foil: rainbow thin-film over a metal"
+    },
+    "material.paint.car": {
+      "color": "#B3122E",
+      "roughness": 0.38,
+      "metalness": 0.55,
+      "clearcoat": 1,
+      "doc": "Car paint: metallic base under a mirror clearcoat"
+    },
+    "material.paint.candy": {
+      "color": "#E0218A",
+      "roughness": 0.24,
+      "metalness": 0.8,
+      "clearcoat": 1,
+      "doc": "Candy paint: saturated metallic flake under a thick clearcoat"
+    },
+    "material.lacquer.piano": {
+      "color": "#0B0B0D",
+      "roughness": 0.3,
+      "metalness": 0,
+      "clearcoat": 1,
+      "doc": "Piano-black lacquer"
+    },
+    "material.glass.clear": {
+      "color": "#FFFFFF",
+      "roughness": 0.02,
+      "metalness": 0,
+      "transmission": 1,
+      "ior": 1.5,
+      "thickness": 0.5,
+      "attenuationColor": "#FFFFFF",
+      "attenuationDistance": 2.5,
+      "doc": "Clear window glass"
+    },
+    "material.glass.frosted": {
+      "use": "token:material.glass.clear",
+      "roughness": 0.42,
+      "doc": "Frosted / sandblasted glass"
+    },
+    "material.glass.smoked": {
+      "use": "token:material.glass.clear",
+      "thickness": 1,
+      "attenuationColor": "#1A1F2A",
+      "attenuationDistance": 0.8,
+      "clearcoat": 1,
+      "doc": "Smoked obsidian glass: dark volume tint"
+    },
+    "material.glass.prism": {
+      "color": "#FFFFFF",
+      "roughness": 0.02,
+      "metalness": 0,
+      "clearcoat": 1,
+      "iridescence": 0.14,
+      "transmission": 1,
+      "ior": 2.0,
+      "thickness": 1.45,
+      "dispersion": 22,
+      "attenuationColor": "#EEF4FF",
+      "attenuationDistance": 3.0,
+      "opacity": 0.96,
+      "doc": "Dispersive prism crystal with rainbow refraction (Agimator glass mark)"
+    },
+    "material.glass.diamond": {
+      "use": "token:material.glass.clear",
+      "ior": 2.42,
+      "thickness": 1,
+      "dispersion": 12,
+      "clearcoat": 1,
+      "doc": "Cut diamond: very high IOR and fire"
+    },
+    "material.liquid.water": {
+      "color": "#FFFFFF",
+      "roughness": 0.03,
+      "metalness": 0,
+      "transmission": 1,
+      "ior": 1.33,
+      "thickness": 1,
+      "attenuationColor": "#D6F1FF",
+      "attenuationDistance": 3,
+      "doc": "Clear water"
+    },
+    "material.liquid.honey": {
+      "color": "#FFFFFF",
+      "roughness": 0.08,
+      "metalness": 0,
+      "transmission": 1,
+      "ior": 1.49,
+      "thickness": 1,
+      "attenuationColor": "#E39A12",
+      "attenuationDistance": 0.5,
+      "doc": "Honey / amber syrup: strong warm absorption"
+    },
+    "material.gummy.candy": {
+      "color": "#FF6B86",
+      "roughness": 0.38,
+      "metalness": 0,
+      "transmission": 0.7,
+      "ior": 1.4,
+      "thickness": 1,
+      "attenuationColor": "#FF3D63",
+      "attenuationDistance": 0.45,
+      "doc": "Gummy candy: soft translucent body (approximated with rough transmission until subsurface ships)"
+    },
+    "material.pearl.lustre": {
+      "color": "#F3EEE6",
+      "roughness": 0.3,
+      "metalness": 0,
+      "clearcoat": 0.6,
+      "iridescence": 0.55,
+      "doc": "Pearl: soft lustre with a pastel thin-film"
+    },
+    "material.film.soapBubble": {
+      "color": "#FFFFFF",
+      "roughness": 0,
+      "metalness": 0,
+      "transmission": 1,
+      "ior": 1.33,
+      "thickness": 0.02,
+      "iridescence": 1,
+      "doubleSided": true,
+      "doc": "Soap bubble: transparent thin film"
+    },
+    "material.light.neon": {
+      "color": "#FFFFFF",
+      "roughness": 0.4,
+      "metalness": 0,
+      "emissive": "#FF2D95",
+      "emissiveIntensity": 3,
+      "doc": "Neon tube: saturated glow"
+    },
+    "material.light.softGlow": {
+      "color": "#FFFFFF",
+      "roughness": 0.5,
+      "metalness": 0,
+      "emissive": "#FFF4D6",
+      "emissiveIntensity": 1.2,
+      "doc": "Soft white glow for indicators and cores"
     }
   }
 }

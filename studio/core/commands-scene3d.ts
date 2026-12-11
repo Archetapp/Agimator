@@ -577,10 +577,12 @@ export const scene3dCommands: Command[] = [
     name: "scene3d.setMaterial",
     title: "Set 3D material",
     area: "scene3d",
-    doc: "Adds or updates a PBR material in scene3d.materials (supports hex, token:, slot:, procedural:, and component: textures).",
+    doc: "Adds or updates a PBR material in scene3d.materials (supports hex, token:, slot:, procedural:, and component: textures). Set `use` to start from a theme material token (list_theme kind=materials) and override only what differs.",
     args: {
       doc: docArg,
       name: { type: "string", doc: "Material name, e.g. cover or gold" },
+      use: { type: "json", doc: "Theme material token to start from, e.g. token:material.glass.frosted, or null to clear", optional: true },
+      clearOverrides: { type: "boolean", doc: "With use: drop this material's own fields so the theme material shows as-is", optional: true },
       color: { type: "string", doc: "Hex color, token:<name>, or slot:<name>", optional: true },
       texture: { type: "json", doc: "Texture ref (slot:, procedural:, component:) or null to clear", optional: true },
       roughness: { type: "number", doc: "PBR roughness from 0 (glossy) to 1 (matte)", optional: true },
@@ -590,6 +592,11 @@ export const scene3dCommands: Command[] = [
       opacity: { type: "number", doc: "Opacity 0..1 (< 1 enables translucent crystal/glass pass)", optional: true },
       clearcoat: { type: "number", doc: "Glossy clearcoat lacquer layer 0..1", optional: true },
       iridescence: { type: "number", doc: "View-angle holographic rainbow sheen 0..1", optional: true },
+      sheen: { type: "number", doc: "Soft grazing-angle fuzz layer 0..1 (velvet, felt, plush)", optional: true },
+      sheenColor: { type: "json", doc: "Sheen fuzz color (#rrggbb, token:, slot:) or null to clear", optional: true },
+      sheenRoughness: { type: "number", doc: "Sheen spread 0..1 (low = tight silk rim, high = broad velvet glow)", optional: true },
+      anisotropy: { type: "number", doc: "Stretched highlights along the surface tangent 0..1 (brushed metal, satin, hair)", optional: true },
+      anisotropyRotation: { type: "number", doc: "Anisotropy direction rotation in radians (0 = along UV u)", optional: true },
       transmission: { type: "number", doc: "Optical glass transmission 0..1 (refracts background/scene behind mesh)", optional: true },
       ior: { type: "number", doc: "Index of refraction 1.0..2.5 (1.5 glass, 2.0 crystal/flint glass)", optional: true },
       thickness: { type: "number", doc: "Optical volume thickness in scene units (refraction & attenuation)", optional: true },
@@ -603,9 +610,22 @@ export const scene3dCommands: Command[] = [
       const name = requireName(args.name, "material");
       editScene(context, args, (scene) => {
         const mats = isObject(scene.materials) ? scene.materials : (scene.materials = {});
-        const mat = isObject(mats[name]) ? (mats[name] as JsonObject) : (mats[name] = { color: "#ffffff" });
+        const mat = isObject(mats[name])
+          ? (mats[name] as JsonObject)
+          : (mats[name] = typeof args.use === "string" ? {} : { color: "#ffffff" });
+        if (args.use === null) delete mat.use;
+        else if (args.use !== undefined) {
+          if (typeof args.use !== "string" || !/^token:[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$/.test(args.use)) {
+            throw new CommandError('use must be "token:<theme material>", e.g. "token:material.glass.clear"');
+          }
+          mat.use = args.use;
+          if (args.clearOverrides === true) {
+            for (const key of Object.keys(mat)) if (key !== "use" && key !== "componentSync") delete mat[key];
+          }
+        }
         for (const key of [
           "color", "roughness", "metalness", "emissiveIntensity", "opacity", "clearcoat", "iridescence",
+          "sheen", "sheenRoughness", "anisotropy", "anisotropyRotation",
           "transmission", "ior", "thickness", "dispersion", "attenuationDistance", "doubleSided",
         ] as const) {
           if (args[key] !== undefined) mat[key] = args[key]!;
@@ -614,6 +634,8 @@ export const scene3dCommands: Command[] = [
         else if (args.texture !== undefined) mat.texture = args.texture;
         if (args.emissive === null) delete mat.emissive;
         else if (args.emissive !== undefined) mat.emissive = args.emissive;
+        if (args.sheenColor === null) delete mat.sheenColor;
+        else if (args.sheenColor !== undefined) mat.sheenColor = args.sheenColor;
         if (args.attenuationColor === null) delete mat.attenuationColor;
         else if (args.attenuationColor !== undefined) mat.attenuationColor = args.attenuationColor;
         if (args.componentSync === null) delete mat.componentSync;

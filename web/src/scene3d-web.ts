@@ -2577,6 +2577,7 @@ export class WebScene3DController {
       colorSlots: options.colorSlots,
       defaultParams: document.params,
       props: this.sceneProps,
+      theme: this.theme,
     });
     this.renderer = new Scene3DWebRenderer(canvas, this.scene);
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
@@ -2890,6 +2891,7 @@ export class WebScene3DController {
       colorSlots: slotRecord,
       defaultParams: this.document.params,
       props: this.sceneProps,
+      theme: this.theme,
     });
     this.renderer.dispose();
     this.renderer = new Scene3DWebRenderer(this.canvas, this.scene);
@@ -2919,6 +2921,7 @@ export class WebScene3DController {
       colorSlots,
       defaultParams: this.document.params,
       props: this.sceneProps,
+      theme: this.theme,
     });
     this.renderer.dispose();
     this.renderer = new Scene3DWebRenderer(this.canvas, this.scene);

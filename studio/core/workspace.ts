@@ -93,9 +93,10 @@ export class Workspace {
       Boolean(theme.radii && token in theme.radii) ||
       Boolean(theme.spacing && token in theme.spacing) ||
       Boolean(theme.shadows && token in theme.shadows) ||
-      Boolean(theme.motion && token in theme.motion);
+      Boolean(theme.motion && token in theme.motion) ||
+      Boolean(theme.materials && token in theme.materials);
     return documentTokens(document.raw)
       .filter((token) => !hasToken(token))
-      .map((token) => ({ path: `token:${token}`, message: "The theme has no color, text style, radius, spacing, shadow, or motion preset with this name" }));
+      .map((token) => ({ path: `token:${token}`, message: "The theme has no color, text style, radius, spacing, shadow, motion preset, or material with this name" }));
   }
 }

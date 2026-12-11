@@ -1537,7 +1537,7 @@ function renderScene3DStage(
   options?: RenderOgOptions,
 ): { defs: string; body: string } {
   const resolveColor = makeColorResolver(theme, appearance);
-  const scene: Scene3D = prepareScene3D(doc.scene3d!, {}, { resolveColor, defaultParams: doc.params });
+  const scene: Scene3D = prepareScene3D(doc.scene3d!, {}, { resolveColor, defaultParams: doc.params, ...(theme ? { theme } : {}) });
   const stateName = preferredState && scene.states[preferredState] ? preferredState : scene.initialState;
   const pose = evaluateScene3DState(scene, stateName);
 

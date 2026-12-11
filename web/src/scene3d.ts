@@ -9,6 +9,7 @@ import { hsbToRgb, resolveColorRef, rgbToHsb } from "./component-color.js";
 import { interpolatePathData, isValidPathData } from "./component-path.js";
 import type { PropValue } from "./component.js";
 import { evaluateExpression, RESERVED_NAMES } from "./expr.js";
+import { applyMaterialUse, materialUseToken } from "./material.js";
 import { parseHexColor, type Theme } from "./theme.js";
 import type { ColorResolver, Frame, Issue, RGBA, Timeline } from "./types.js";
 import { sampleTimeline } from "./evaluate.js";
@@ -86,6 +87,8 @@ export interface Scene3DWave {
 }
 
 export interface RawScene3DMaterial {
+  /** `token:material.<path>`: start from a theme material token and override its fields (top-level materials only). */
+  use?: string;
   color?: string;
   texture?: string;
   componentSync?: RawScene3DComponentSync;
@@ -101,6 +104,16 @@ export interface RawScene3DMaterial {
   clearcoat?: ScalarExpr;
   /** View-angle thin-film iridescence / holographic rainbow sheen in [0, 1]. */
   iridescence?: ScalarExpr;
+  /** Soft grazing-angle fuzz layer (velvet, felt, plush) in [0, 1] (KHR_materials_sheen / OpenPBR fuzz). */
+  sheen?: ScalarExpr;
+  /** Sheen highlight color (#rrggbb, token:, or slot:); default white. */
+  sheenColor?: string;
+  /** Sheen spread in [0, 1]: low = tight silk rim, high = broad velvet glow (default 0.5). */
+  sheenRoughness?: ScalarExpr;
+  /** Specular stretch along the surface tangent in [0, 1] (brushed metal, satin, hair; KHR_materials_anisotropy). */
+  anisotropy?: ScalarExpr;
+  /** Anisotropy direction rotation around the normal in radians (0 = along the mesh's UV u axis). */
+  anisotropyRotation?: ScalarExpr;
   /** Physically-based optical transmission in [0, 1] (> 0 refracts background & scene behind mesh). */
   transmission?: ScalarExpr;
   /** Index of refraction in [1.0, 2.5] (1.5 glass, 2.0 crystal/flint glass, 2.4 diamond). */
@@ -510,6 +523,11 @@ export interface Scene3DMaterial {
   opacity: number;
   clearcoat: number;
   iridescence: number;
+  sheen: number;
+  sheenColor: RGBA;
+  sheenRoughness: number;
+  anisotropy: number;
+  anisotropyRotation: number;
   transmission: number;
   ior: number;
   thickness: number;
@@ -881,6 +899,10 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
           "opacity",
           "clearcoat",
           "iridescence",
+          "sheen",
+          "sheenRoughness",
+          "anisotropy",
+          "anisotropyRotation",
           "transmission",
           "ior",
           "thickness",
@@ -893,6 +915,9 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
         }
         if (mat.wrap !== undefined && mat.wrap !== "clamp" && mat.wrap !== "repeat") {
           issues.push({ path: `${p}.wrap`, message: 'Must be "clamp" or "repeat"' });
+        }
+        if (mat.use !== undefined && !materialUseToken(mat.use)) {
+          issues.push({ path: `${p}.use`, message: 'Must be "token:<theme material path>", e.g. "token:material.glass.clear"' });
         }
       }
     }
@@ -1087,6 +1112,7 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
               for (const [mName, matOv] of Object.entries(override.materials)) {
                 if (!materialNames.has(mName)) issues.push({ path: `${vp}.materials.${mName}`, message: `No material named "${mName}"` });
                 if (!isObject(matOv)) issues.push({ path: `${vp}.materials.${mName}`, message: "Must be an object" });
+                else if (matOv.use !== undefined) issues.push({ path: `${vp}.materials.${mName}.use`, message: '"use" is only allowed on scene3d.materials, not in variant overrides' });
               }
             }
           }
@@ -1113,6 +1139,7 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
             for (const [mName, matOv] of Object.entries(st.materials)) {
               if (!materialNames.has(mName)) issues.push({ path: `${p}.materials.${mName}`, message: `No material named "${mName}"` });
               if (!isObject(matOv)) issues.push({ path: `${p}.materials.${mName}`, message: "Must be an object" });
+              else if (matOv.use !== undefined) issues.push({ path: `${p}.materials.${mName}.use`, message: '"use" is only allowed on scene3d.materials, not in state overrides' });
             }
           }
         }
@@ -1331,6 +1358,11 @@ function resolveMaterialSpec(
     : base
       ? ([...base.attenuationColor] as RGBA)
       : ([1, 1, 1, 1] as RGBA);
+  const sheenColor = m.sheenColor !== undefined
+    ? resolveScene3DColor(m.sheenColor, resolveColor, colorSlots).rgba
+    : base
+      ? ([...base.sheenColor] as RGBA)
+      : ([1, 1, 1, 1] as RGBA);
   const textureSlot = m.texture !== undefined
     ? (m.texture.startsWith("slot:") ? m.texture.slice(5) : undefined)
     : base?.textureSlot;
@@ -1356,6 +1388,11 @@ function resolveMaterialSpec(
     opacity: Math.max(0, Math.min(1, evalScalar(m.opacity, scope, base?.opacity ?? 1))),
     clearcoat: Math.max(0, Math.min(1, evalScalar(m.clearcoat, scope, base?.clearcoat ?? 0))),
     iridescence: Math.max(0, Math.min(1, evalScalar(m.iridescence, scope, base?.iridescence ?? 0))),
+    sheen: Math.max(0, Math.min(1, evalScalar(m.sheen, scope, base?.sheen ?? 0))),
+    sheenColor,
+    sheenRoughness: Math.max(0, Math.min(1, evalScalar(m.sheenRoughness, scope, base?.sheenRoughness ?? 0.5))),
+    anisotropy: Math.max(0, Math.min(1, evalScalar(m.anisotropy, scope, base?.anisotropy ?? 0))),
+    anisotropyRotation: evalScalar(m.anisotropyRotation, scope, base?.anisotropyRotation ?? 0),
     transmission: Math.max(0, Math.min(1, evalScalar(m.transmission, scope, base?.transmission ?? 0))),
     ior: Math.max(1, Math.min(2.5, evalScalar(m.ior, scope, base?.ior ?? 1.5))),
     thickness: Math.max(0, evalScalar(m.thickness, scope, base?.thickness ?? 0.5)),
@@ -1456,6 +1493,8 @@ export function prepareScene3D(
     colorSlots?: Record<string, RGBA>;
     defaultParams?: Record<string, { default: number }>;
     props?: Record<string, PropValue>;
+    /** The theme whose `materials` a scene material's `use` names (the document's bundle theme). */
+    theme?: Theme;
   } = {},
 ): Scene3D {
   const propDefs = raw.props ?? {};
@@ -1497,7 +1536,7 @@ export function prepareScene3D(
 
   const materials: Record<string, Scene3DMaterial> = {};
   for (const [name, m] of Object.entries(raw.materials ?? {})) {
-    materials[name] = resolveMaterialSpec(name, m, scope, options.resolveColor, options.colorSlots);
+    materials[name] = resolveMaterialSpec(name, applyMaterialUse(m, options.theme?.materials), scope, options.resolveColor, options.colorSlots);
   }
 
   // Apply active variant material overrides

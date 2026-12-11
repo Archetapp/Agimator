@@ -59,6 +59,8 @@ public struct BBATheme: Sendable {
   public let spacing: [String: Double]
   public let shadows: [String: ShadowToken]
   public let motion: [String: MotionToken]
+  /// 3D surface presets (`materials`), flattened through their `use` chains; scene materials start from them with `use`.
+  public let materials: [String: BBARawScene3DMaterial]
 
   public init(
     name: String,
@@ -68,7 +70,8 @@ public struct BBATheme: Sendable {
     radii: [String: Double] = [:],
     spacing: [String: Double] = [:],
     shadows: [String: ShadowToken] = [:],
-    motion: [String: MotionToken] = [:]
+    motion: [String: MotionToken] = [:],
+    materials: [String: BBARawScene3DMaterial] = [:]
   ) {
     self.name = name
     self.appearances = appearances
@@ -78,6 +81,7 @@ public struct BBATheme: Sendable {
     self.spacing = spacing
     self.shadows = shadows
     self.motion = motion
+    self.materials = materials
   }
 
   /// A scalar token's numeric value from `radii` or `spacing` (without `token:`), or nil.
@@ -218,9 +222,32 @@ extension BBATheme {
       else { throw fail("motion.\(token) needs duration and easing") }
       motion[token] = MotionToken(duration: duration, easing: easing)
     }
+    let materialObjects = (root["materials"]?.object ?? [:]).compactMapValues(\.object)
+    var materials: [String: BBARawScene3DMaterial] = [:]
+    for token in materialObjects.keys {
+      materials[token] = BBARawScene3DMaterial.parse(Self.flattenMaterial(token, in: materialObjects))
+    }
     return BBATheme(
       name: root["name"]?.string ?? "", appearances: appearances, colors: colors,
-      textStyles: textStyles, radii: radii, spacing: spacing, shadows: shadows, motion: motion)
+      textStyles: textStyles, radii: radii, spacing: spacing, shadows: shadows, motion: motion,
+      materials: materials)
+  }
+
+  /// A theme material's fields with its `use` chain applied (later entries win), without `use` or `doc`.
+  static func flattenMaterial(_ token: String, in objects: [String: [String: JSONValue]]) -> [String: JSONValue] {
+    var chain: [[String: JSONValue]] = []
+    var seen: Set<String> = []
+    var name: String? = token
+    while let current = name, let obj = objects[current], !seen.contains(current) {
+      seen.insert(current)
+      chain.insert(obj, at: 0)
+      name = obj["use"]?.string.flatMap { $0.hasPrefix("token:") ? String($0.dropFirst(6)) : nil }
+    }
+    var out: [String: JSONValue] = [:]
+    for obj in chain {
+      for (key, value) in obj where key != "use" && key != "doc" { out[key] = value }
+    }
+    return out
   }
 
   /// Parses and checks an `agimator.theme.json` file's text. Throws `BBALoadError`.

@@ -289,7 +289,7 @@ export const BROWSER_AGENT_TOOLS: BrowserToolDef[] = [
   },
   {
     name: "list_theme",
-    description: "Inspect the workspace theme tokens (colors, textStyles, radii, spacing, shadows, motion).",
+    description: "Inspect the workspace theme tokens (colors, textStyles, radii, spacing, shadows, motion, and 3D materials scenes apply with \"use\": \"token:material...\").",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -348,13 +348,14 @@ export const BROWSER_AGENT_TOOLS: BrowserToolDef[] = [
   },
   {
     name: "set_theme_token",
-    description: "Add or update a color, scalar (radii/spacing), shadow, or motion token in the workspace theme.",
+    description: "Add or update a color, scalar (radii/spacing), shadow, motion, or 3D material token in the workspace theme.",
     inputSchema: {
       type: "object",
       properties: {
-        section: { type: "string", description: "colors | radii | spacing | shadows | motion" },
-        token: { type: "string", description: "Dot-separated token path, e.g. shared.accents.mint.base" },
-        value: { description: "Token value object (e.g. { light: '#34d399', dark: '#10b981' } for colors, { value: 12 } for radii/spacing, { duration: 0.25, easing: 'springResponse(0.25, 0.8)' } for motion)" },
+        section: { type: "string", description: "colors | radii | spacing | shadows | motion | materials" },
+        token: { type: "string", description: "Dot-separated token path, e.g. shared.accents.mint.base or material.glass.tinted" },
+        value: { description: "Token value object (e.g. { light: '#34d399', dark: '#10b981' } for colors, { value: 12 } for radii/spacing, { duration: 0.25, easing: 'springResponse(0.25, 0.8)' } for motion, { use: 'token:material.glass.clear', attenuationColor: '#1A1F2A', attenuationDistance: 0.8, doc: '...' } for materials with literal PBR values)" },
+        merge: { type: "boolean", description: "materials only: merge these fields into the existing token instead of replacing it (null removes a field)" },
       },
       required: ["section", "token", "value"],
     },
@@ -453,7 +454,7 @@ export function executeBrowserTool(
     const theme = sandbox.theme();
     if (!theme) return { ok: true, text: "(no theme loaded)" };
     const summary: Record<string, unknown> = {};
-    for (const section of ["colors", "textStyles", "radii", "spacing", "shadows", "motion"] as const) {
+    for (const section of ["colors", "textStyles", "radii", "spacing", "shadows", "motion", "materials"] as const) {
       if (theme[section] && typeof theme[section] === "object") {
         summary[section] = theme[section];
       }
@@ -517,8 +518,8 @@ export function executeBrowserTool(
   if (name === "set_theme_token") {
     const section = String(input.section ?? "");
     const token = String(input.token ?? "");
-    if (!["colors", "radii", "spacing", "shadows", "motion"].includes(section)) {
-      return { ok: false, text: 'section must be "colors", "radii", "spacing", "shadows", or "motion"' };
+    if (!["colors", "radii", "spacing", "shadows", "motion", "materials"].includes(section)) {
+      return { ok: false, text: 'section must be "colors", "radii", "spacing", "shadows", "motion", or "materials"' };
     }
     if (!token) return { ok: false, text: "Missing token name" };
     const currentTheme = sandbox.theme();
@@ -527,7 +528,17 @@ export function executeBrowserTool(
     const bucket = (nextTheme[section] && typeof nextTheme[section] === "object" && !Array.isArray(nextTheme[section])
       ? nextTheme[section]
       : {}) as JsonObject;
-    bucket[token] = input.value ?? null;
+    const existing = bucket[token];
+    if (section === "materials" && input.merge === true && existing && typeof existing === "object" && !Array.isArray(existing) && input.value && typeof input.value === "object" && !Array.isArray(input.value)) {
+      const merged = { ...(existing as JsonObject) };
+      for (const [k, v] of Object.entries(input.value as JsonObject)) {
+        if (v === null) delete merged[k];
+        else merged[k] = v;
+      }
+      bucket[token] = merged;
+    } else {
+      bucket[token] = input.value ?? null;
+    }
     nextTheme[section] = bucket;
     const outcome = sandbox.setTheme(nextTheme, `Set theme ${section}.${token}`);
     if (!outcome.ok) return { ok: false, text: outcome.error };

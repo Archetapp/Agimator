@@ -133,6 +133,7 @@ async function render(input: RenderInput): Promise<{ width: number; height: numb
         resolveColor,
         colorSlots: parsedColorSlots,
         defaultParams: doc.params,
+        theme,
       });
       const stageHeight = input.height ?? 340;
       const dpr = Math.min(4, Math.max(1, input.scale ?? 2));

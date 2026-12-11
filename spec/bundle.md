@@ -24,8 +24,24 @@ The app's colors, text styles, components and animations ship as **one file**, `
 - **spacing** (optional) maps a token path (e.g. `space.md`) to `{ "value": number, "doc"? }`: spacing in points, referenced as `"token:space.md"` in `padding` and `gap`.
 - **shadows** (optional) maps a token path (e.g. `shadow.depthButton`) to `{ "color", "opacity", "radius", "offsetX", "offsetY", "doc"? }`: elevation preset referenced as `"shadow": "token:shadow.depthButton"` on a solid part (explicit `shadowColor`/`shadowOpacity`/`shadowRadius`/`shadowOffsetX`/`shadowOffsetY` fields override individual values).
 - **motion** (optional) maps a token path (e.g. `motion.press`) to `{ "duration", "easing", "doc"? }`: duration in seconds and easing curve, referenced as `"motion": "token:motion.press"` on a component transition.
+- **materials** (optional) maps a token path (e.g. `material.glass.frosted`) to a 3D surface preset: any `scene3d` material field ([scene3d.md](scene3d.md) §4) except `componentSync`, plus `"use"?` and `"doc"?`. A scene material starts from one with `"use": "token:material.glass.frosted"` and overrides any field it sets itself (§1.1).
 
-`bba validate` checks that every `token:` in `animations/` and `components/` names a color, text style, radius, spacing, shadow, or motion preset in the theme.
+### 1.1 Material tokens
+
+```json
+"materials": {
+  "material.glass.clear": { "color": "#FFFFFF", "roughness": 0.02, "transmission": 1, "ior": 1.5, "thickness": 0.5, "doc": "Clear window glass" },
+  "material.glass.frosted": { "use": "token:material.glass.clear", "roughness": 0.42, "doc": "Frosted glass" }
+}
+```
+
+- Fields follow the glTF 2.0 metallic-roughness model and its `KHR_materials_*` extensions (`clearcoat`, `iridescence`, `sheen` as `sheen`/`sheenColor`/`sheenRoughness`, `anisotropy` as `anisotropy`/`anisotropyRotation`, `transmission`, `ior`, `volume` as `thickness`/`attenuationColor`/`attenuationDistance`, `emissive_strength` as `emissiveIntensity`), so a material means the same thing in Agimator, three.js, Filament and Blender. `dispersion` is Agimator's own strength scale (see scene3d.md §4), not glTF's 20/Abbe number.
+- Values are literals: numbers in the field's range, colors as `#rrggbb`, `#rrggbbaa`, `token:<color>` (resolved for the current appearance) or `slot:<name>`, textures as `procedural:<name>` or `slot:<name>`. Expressions belong in the scene that uses the token.
+- `"use": "token:material.<path>"` starts from another material token; its fields apply first, this token's on top. Chains may be any length and must not loop.
+- In a scene, `scene3d.materials.<name>.use` names a token; the token's flattened fields apply first, then the scene material's own fields (which may be expressions). `use` is not allowed in state or variant `materials` overrides: those patch the resolved material. A runtime that finds no such token uses the scene's own fields; `bba validate` reports the unknown token.
+- `wrap` and `doubleSided` inherit like every other field: a scene material sets them only to change the token's value.
+
+`bba validate` checks that every `token:` in `animations/` and `components/` names a color, text style, radius, spacing, shadow, motion preset, or material in the theme.
 
 ## 2. Appearance
 

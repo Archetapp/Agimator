@@ -95,6 +95,11 @@ data class RawScene3DMaterialOverride(
     val clearcoat: Json? = null,
     val iridescence: Json? = null,
     val transmission: Json? = null,
+    val sheen: Json? = null,
+    val sheenColor: String? = null,
+    val sheenRoughness: Json? = null,
+    val anisotropy: Json? = null,
+    val anisotropyRotation: Json? = null,
 )
 
 data class RawScene3DMorphTarget(
@@ -172,25 +177,101 @@ data class RawScene3DLight(
 )
 
 data class RawScene3DMaterial(
-    val color: String?,
-    val texture: String?,
-    val roughness: Json?,
-    val metalness: Json?,
+    val color: String? = null,
+    val texture: String? = null,
+    val roughness: Json? = null,
+    val metalness: Json? = null,
     val emissive: String? = null,
     val emissiveIntensity: Json? = null,
     val opacity: Json? = null,
     val clearcoat: Json? = null,
     val iridescence: Json? = null,
+    /** Grazing-angle fuzz layer in [0, 1] (velvet, felt, plush). */
+    val sheen: Json? = null,
+    val sheenColor: String? = null,
+    val sheenRoughness: Json? = null,
+    /** Specular stretch along the surface tangent in [0, 1] (brushed metal, satin, hair). */
+    val anisotropy: Json? = null,
+    /** Anisotropy direction rotation around the normal, radians (0 = along UV u). */
+    val anisotropyRotation: Json? = null,
     val transmission: Json? = null,
     val ior: Json? = null,
     val thickness: Json? = null,
     val dispersion: Json? = null,
     val attenuationColor: String? = null,
     val attenuationDistance: Json? = null,
-    val wrap: String,
-    val doubleSided: Boolean,
+    /** `clamp` or `repeat`; null inherits (from a theme material, else `clamp`). */
+    val wrap: String? = null,
+    /** Null inherits (from a theme material, else false). */
+    val doubleSided: Boolean? = null,
     val componentSync: RawScene3DComponentSync? = null,
-)
+    /** `token:material.<path>`: start from a theme material and override its fields. See `spec/bundle.md` §1. */
+    val use: String? = null,
+) {
+    /** This material's fields over [base]'s (a theme material), without `use`. */
+    fun applying(base: RawScene3DMaterial): RawScene3DMaterial = RawScene3DMaterial(
+        color = color ?: base.color,
+        texture = texture ?: base.texture,
+        roughness = roughness ?: base.roughness,
+        metalness = metalness ?: base.metalness,
+        emissive = emissive ?: base.emissive,
+        emissiveIntensity = emissiveIntensity ?: base.emissiveIntensity,
+        opacity = opacity ?: base.opacity,
+        clearcoat = clearcoat ?: base.clearcoat,
+        iridescence = iridescence ?: base.iridescence,
+        sheen = sheen ?: base.sheen,
+        sheenColor = sheenColor ?: base.sheenColor,
+        sheenRoughness = sheenRoughness ?: base.sheenRoughness,
+        anisotropy = anisotropy ?: base.anisotropy,
+        anisotropyRotation = anisotropyRotation ?: base.anisotropyRotation,
+        transmission = transmission ?: base.transmission,
+        ior = ior ?: base.ior,
+        thickness = thickness ?: base.thickness,
+        dispersion = dispersion ?: base.dispersion,
+        attenuationColor = attenuationColor ?: base.attenuationColor,
+        attenuationDistance = attenuationDistance ?: base.attenuationDistance,
+        wrap = wrap ?: base.wrap,
+        doubleSided = doubleSided ?: base.doubleSided,
+        componentSync = componentSync ?: base.componentSync,
+    )
+
+    /** This material with its `use` applied from [themeMaterials] (flattened theme tokens). Unknown tokens leave it as is. */
+    fun applyingUse(themeMaterials: Map<String, RawScene3DMaterial>): RawScene3DMaterial {
+        val token = use?.takeIf { it.startsWith("token:") }?.removePrefix("token:") ?: return this
+        val base = themeMaterials[token] ?: return this
+        return applying(base)
+    }
+
+    companion object {
+        /** Parses a material object's fields; does not check them. */
+        fun parse(obj: Json.Obj, componentSync: RawScene3DComponentSync? = null): RawScene3DMaterial = RawScene3DMaterial(
+            color = obj["color"]?.str,
+            texture = obj["texture"]?.str,
+            roughness = obj["roughness"],
+            metalness = obj["metalness"],
+            emissive = obj["emissive"]?.str,
+            emissiveIntensity = obj["emissiveIntensity"],
+            opacity = obj["opacity"],
+            clearcoat = obj["clearcoat"],
+            iridescence = obj["iridescence"],
+            sheen = obj["sheen"],
+            sheenColor = obj["sheenColor"]?.str,
+            sheenRoughness = obj["sheenRoughness"],
+            anisotropy = obj["anisotropy"],
+            anisotropyRotation = obj["anisotropyRotation"],
+            transmission = obj["transmission"],
+            ior = obj["ior"],
+            thickness = obj["thickness"],
+            dispersion = obj["dispersion"],
+            attenuationColor = obj["attenuationColor"]?.str,
+            attenuationDistance = obj["attenuationDistance"],
+            wrap = obj["wrap"]?.str,
+            doubleSided = (obj["doubleSided"] as? Json.Bool)?.value,
+            componentSync = componentSync,
+            use = obj["use"]?.str,
+        )
+    }
+}
 
 data class RawScene3DNode(
     val name: String,
@@ -468,8 +549,14 @@ data class RawScene3D(
                     if (!identifier.matches(mName)) issues += Issue(p, "\"$mName\" must be camelCase")
                     val mObj = mVal.obj
                     if (mObj == null) { issues += Issue(p, "Must be an object"); continue }
-                    val wrap = mObj["wrap"]?.str ?: "clamp"
-                    if (wrap != "clamp" && wrap != "repeat") issues += Issue("$p.wrap", "Must be \"clamp\" or \"repeat\"")
+                    val wrap = mObj["wrap"]?.str
+                    if (wrap != null && wrap != "clamp" && wrap != "repeat") issues += Issue("$p.wrap", "Must be \"clamp\" or \"repeat\"")
+                    mObj["use"]?.let { use ->
+                        val token = use.str?.takeIf { it.startsWith("token:") }?.removePrefix("token:") ?: ""
+                        if (!token.contains('.') || token.startsWith('.') || token.endsWith('.')) {
+                            issues += Issue("$p.use", "Must be \"token:<theme material path>\", e.g. \"token:material.glass.clear\"")
+                        }
+                    }
                     val compSync = mObj["componentSync"]?.obj?.let { cs ->
                         RawScene3DComponentSync(
                             syncState = cs["syncState"],
@@ -479,26 +566,7 @@ data class RawScene3D(
                             resolution = cs["resolution"]?.num?.roundToInt(),
                         )
                     }
-                    materials[mName] = RawScene3DMaterial(
-                        color = mObj["color"]?.str,
-                        texture = mObj["texture"]?.str,
-                        roughness = mObj["roughness"],
-                        metalness = mObj["metalness"],
-                        emissive = mObj["emissive"]?.str,
-                        emissiveIntensity = mObj["emissiveIntensity"],
-                        opacity = mObj["opacity"],
-                        clearcoat = mObj["clearcoat"],
-                        iridescence = mObj["iridescence"],
-                        transmission = mObj["transmission"],
-                        ior = mObj["ior"],
-                        thickness = mObj["thickness"],
-                        dispersion = mObj["dispersion"],
-                        attenuationColor = mObj["attenuationColor"]?.str,
-                        attenuationDistance = mObj["attenuationDistance"],
-                        wrap = wrap,
-                        doubleSided = (mObj["doubleSided"] as? Json.Bool)?.value ?: false,
-                        componentSync = compSync,
-                    )
+                    materials[mName] = RawScene3DMaterial.parse(mObj, compSync)
                 }
             }
 
@@ -682,6 +750,11 @@ data class RawScene3D(
                 clearcoat = obj["clearcoat"],
                 iridescence = obj["iridescence"],
                 transmission = obj["transmission"],
+                sheen = obj["sheen"],
+                sheenColor = obj["sheenColor"]?.str,
+                sheenRoughness = obj["sheenRoughness"],
+                anisotropy = obj["anisotropy"],
+                anisotropyRotation = obj["anisotropyRotation"],
             )
 
             val props = LinkedHashMap<String, RawScene3DProp>()
@@ -1068,6 +1141,11 @@ data class Scene3DMaterial(
     val opacity: Double = 1.0,
     val clearcoat: Double = 0.0,
     val iridescence: Double = 0.0,
+    val sheen: Double = 0.0,
+    val sheenColor: List<Double> = listOf(1.0, 1.0, 1.0, 1.0),
+    val sheenRoughness: Double = 0.5,
+    val anisotropy: Double = 0.0,
+    val anisotropyRotation: Double = 0.0,
     val transmission: Double = 0.0,
     val ior: Double = 1.5,
     val thickness: Double = 0.5,
@@ -1371,6 +1449,11 @@ object Scene3DEvaluator {
             clearcoat = ov.clearcoat?.let { evalScalar(it, scope, base.clearcoat).coerceIn(0.0, 1.0) } ?: base.clearcoat,
             iridescence = ov.iridescence?.let { evalScalar(it, scope, base.iridescence).coerceIn(0.0, 1.0) } ?: base.iridescence,
             transmission = ov.transmission?.let { evalScalar(it, scope, base.transmission).coerceIn(0.0, 1.0) } ?: base.transmission,
+            sheen = ov.sheen?.let { evalScalar(it, scope, base.sheen).coerceIn(0.0, 1.0) } ?: base.sheen,
+            sheenColor = ov.sheenColor?.let { resolveColorSpec(it, resolveColor, colorSlots).first } ?: base.sheenColor,
+            sheenRoughness = ov.sheenRoughness?.let { evalScalar(it, scope, base.sheenRoughness).coerceIn(0.0, 1.0) } ?: base.sheenRoughness,
+            anisotropy = ov.anisotropy?.let { evalScalar(it, scope, base.anisotropy).coerceIn(0.0, 1.0) } ?: base.anisotropy,
+            anisotropyRotation = ov.anisotropyRotation?.let { evalScalar(it, scope, base.anisotropyRotation) } ?: base.anisotropyRotation,
         )
     }
 
@@ -1416,10 +1499,13 @@ object Scene3DEvaluator {
         }
 
         val materials = LinkedHashMap<String, Scene3DMaterial>()
-        for ((name, m) in raw.materials) {
+        val themeMaterials = document.theme?.materials ?: emptyMap()
+        for ((name, declared) in raw.materials) {
+            val m = declared.applyingUse(themeMaterials)
             val (rgba, slot) = resolveColorSpec(m.color, resolveColor, colorSlots)
             val emissiveRgba = if (m.emissive != null) resolveColorSpec(m.emissive, resolveColor, colorSlots).first else listOf(0.0, 0.0, 0.0, 1.0)
             val attenRgba = if (m.attenuationColor != null) resolveColorSpec(m.attenuationColor, resolveColor, colorSlots).first else listOf(1.0, 1.0, 1.0, 1.0)
+            val sheenRgba = if (m.sheenColor != null) resolveColorSpec(m.sheenColor, resolveColor, colorSlots).first else listOf(1.0, 1.0, 1.0, 1.0)
             val texSlot = m.texture?.takeIf { it.startsWith("slot:") }?.removePrefix("slot:")
             val compTex = m.texture?.takeIf { it.startsWith("component:") }?.removePrefix("component:")
             val procTex = m.texture?.takeIf { it.startsWith("procedural:") }?.removePrefix("procedural:")
@@ -1437,14 +1523,19 @@ object Scene3DEvaluator {
                 opacity = min(1.0, max(0.0, evalScalar(m.opacity, scope, 1.0))),
                 clearcoat = min(1.0, max(0.0, evalScalar(m.clearcoat, scope, 0.0))),
                 iridescence = min(1.0, max(0.0, evalScalar(m.iridescence, scope, 0.0))),
+                sheen = min(1.0, max(0.0, evalScalar(m.sheen, scope, 0.0))),
+                sheenColor = sheenRgba,
+                sheenRoughness = min(1.0, max(0.0, evalScalar(m.sheenRoughness, scope, 0.5))),
+                anisotropy = min(1.0, max(0.0, evalScalar(m.anisotropy, scope, 0.0))),
+                anisotropyRotation = evalScalar(m.anisotropyRotation, scope, 0.0),
                 transmission = min(1.0, max(0.0, evalScalar(m.transmission, scope, 0.0))),
                 ior = min(2.5, max(1.0, evalScalar(m.ior, scope, 1.5))),
                 thickness = max(0.0, evalScalar(m.thickness, scope, 0.5)),
                 dispersion = max(0.0, evalScalar(m.dispersion, scope, 0.0)),
                 attenuationColor = attenRgba,
                 attenuationDistance = max(0.01, evalScalar(m.attenuationDistance, scope, 2.5)),
-                wrap = m.wrap,
-                doubleSided = m.doubleSided,
+                wrap = m.wrap ?: "clamp",
+                doubleSided = m.doubleSided ?: false,
                 componentSync = m.componentSync,
             )
         }

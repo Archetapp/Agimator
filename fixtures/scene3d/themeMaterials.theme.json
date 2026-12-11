@@ -1,0 +1,19 @@
+{
+  "bbaTheme": 0,
+  "name": "themeMaterialsFixture",
+  "appearances": ["light", "dark"],
+  "fonts": {},
+  "textStyles": {},
+  "colors": {
+    "brand.ink": { "light": "#112233", "dark": "#445566" },
+    "brand.glow": { "light": "#FF2D95", "dark": "#FF7AB8" }
+  },
+  "materials": {
+    "material.glass.clear": { "color": "#FFFFFF", "roughness": 0.02, "metalness": 0, "transmission": 1, "ior": 1.5, "thickness": 0.5, "attenuationColor": "#FFFFFF", "attenuationDistance": 2.5, "doc": "Clear glass" },
+    "material.glass.frosted": { "use": "token:material.glass.clear", "roughness": 0.42, "doc": "Frosted glass" },
+    "material.glass.inked": { "use": "token:material.glass.frosted", "attenuationColor": "token:brand.ink", "attenuationDistance": 0.8, "dispersion": 4, "doc": "Three-level chain with a theme color" },
+    "material.metal.brushed": { "color": "#C5C7C8", "metalness": 1, "roughness": 0.34, "anisotropy": 0.8, "anisotropyRotation": 1.5708, "texture": "procedural:brushedMetal", "wrap": "repeat", "doubleSided": true, "doc": "Texture, wrap and doubleSided inherit" },
+    "material.fabric.velvet": { "color": "#5A1730", "roughness": 0.9, "sheen": 1, "sheenColor": "token:brand.glow", "sheenRoughness": 0.7, "doc": "Sheen with a theme color" },
+    "material.light.neon": { "color": "#FFFFFF", "roughness": 0.4, "emissive": "token:brand.glow", "emissiveIntensity": 3, "doc": "Emissive with a theme color" }
+  }
+}

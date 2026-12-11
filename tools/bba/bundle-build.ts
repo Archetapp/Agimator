@@ -26,10 +26,11 @@ export function unknownTokens(text: string, theme: unknown): Issue[] {
     Boolean(checked.radii && token in checked.radii) ||
     Boolean(checked.spacing && token in checked.spacing) ||
     Boolean(checked.shadows && token in checked.shadows) ||
-    Boolean(checked.motion && token in checked.motion);
+    Boolean(checked.motion && token in checked.motion) ||
+    Boolean(checked.materials && token in checked.materials);
   return fileTokens(text)
     .filter((token) => !hasToken(token))
-    .map((token) => ({ path: `token:${token}`, message: "The theme has no color, text style, radius, spacing, shadow, or motion preset with this name" }));
+    .map((token) => ({ path: `token:${token}`, message: "The theme has no color, text style, radius, spacing, shadow, motion preset, or material with this name" }));
 }
 
 /** The bundle text: the theme plus every file in `animations/` and `components/`, checked. */

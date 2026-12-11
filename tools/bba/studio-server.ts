@@ -760,7 +760,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     }
     if (body.theme && workspace.theme) {
       const merged = JSON.parse(JSON.stringify(workspace.theme)) as JsonObject;
-      for (const section of ["colors", "fonts", "textStyles", "radii", "spacing", "shadows", "motion"] as const) {
+      for (const section of ["colors", "fonts", "textStyles", "radii", "spacing", "shadows", "motion", "materials"] as const) {
         const incoming = body.theme[section];
         if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) continue;
         const target = (merged[section] && typeof merged[section] === "object" && !Array.isArray(merged[section])

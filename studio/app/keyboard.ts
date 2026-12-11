@@ -24,7 +24,7 @@ import {
   type ThemeSection,
 } from "./store.js";
 
-export const THEME_SECTIONS: ThemeSection[] = ["colors", "fonts", "textStyles", "radii", "spacing", "shadows", "motion"];
+export const THEME_SECTIONS: ThemeSection[] = ["colors", "fonts", "textStyles", "radii", "spacing", "shadows", "motion", "materials"];
 export const LIBRARY_FILTERS: LibraryFilter[] = ["all", "2d", "3d", "effects"];
 const COMPONENT_ZOOMS = [1, 2, 3, 4] as const;
 const CANVAS_ZOOMS = [0.75, 1, 1.5, 2] as const;
@@ -194,9 +194,29 @@ export function getVisibleThemeItems(
       .filter((k) => !needle || k.toLowerCase().includes(needle))
       .sort((a, b) => a.localeCompare(b));
   }
+  if (themeSection === "materials") {
+    return groupThemeMaterials(theme, needle).flatMap(([, tokens]) => tokens);
+  }
   return Object.keys(theme.motion ?? {})
     .filter((k) => !needle || k.toLowerCase().includes(needle))
     .sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * Theme material tokens grouped by family (`material.glass.clear` → `glass`), families and tokens in theme-file order,
+ * filtered by `needle` (lowercase) against the token path and its doc.
+ */
+export function groupThemeMaterials(theme: Theme, needle = ""): Array<[string, string[]]> {
+  const groups = new Map<string, string[]>();
+  for (const [token, entry] of Object.entries(theme.materials ?? {})) {
+    if (needle && !token.toLowerCase().includes(needle) && !(entry.doc ?? "").toLowerCase().includes(needle)) continue;
+    const parts = token.split(".");
+    const family = parts.length >= 3 ? parts[1]! : parts[0]!;
+    const list = groups.get(family) ?? [];
+    list.push(token);
+    groups.set(family, list);
+  }
+  return [...groups.entries()];
 }
 
 /** Ordered color namespaces shown in the Theme sidebar when in Colors. */

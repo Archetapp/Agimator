@@ -178,6 +178,8 @@ public struct BBARawScene3DLight: Sendable, Equatable {
 }
 
 public struct BBARawScene3DMaterial: Sendable, Equatable {
+  /// `token:material.<path>`: start from a theme material and override its fields. See `spec/bundle.md` §1.
+  public let use: String?
   public let color: String?
   public let texture: String?
   public let roughness: BBANumberOrString?
@@ -187,15 +189,91 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
   public let opacity: BBANumberOrString?
   public let clearcoat: BBANumberOrString?
   public let iridescence: BBANumberOrString?
+  /// Grazing-angle fuzz layer in [0, 1] (velvet, felt, plush).
+  public let sheen: BBANumberOrString?
+  public let sheenColor: String?
+  public let sheenRoughness: BBANumberOrString?
+  /// Specular stretch along the surface tangent in [0, 1] (brushed metal, satin, hair).
+  public let anisotropy: BBANumberOrString?
+  /// Anisotropy direction rotation around the normal, radians (0 = along UV u).
+  public let anisotropyRotation: BBANumberOrString?
   public let transmission: BBANumberOrString?
   public let ior: BBANumberOrString?
   public let thickness: BBANumberOrString?
   public let dispersion: BBANumberOrString?
   public let attenuationColor: String?
   public let attenuationDistance: BBANumberOrString?
-  public let wrap: String
-  public let doubleSided: Bool
+  /// `clamp` or `repeat`; nil inherits (from a theme material, else `clamp`).
+  public let wrap: String?
+  /// nil inherits (from a theme material, else false).
+  public let doubleSided: Bool?
   public let componentSync: BBARawScene3DComponentSync?
+
+  /// Parses a material object's fields; does not check them.
+  static func parse(_ obj: [String: JSONValue], componentSync: BBARawScene3DComponentSync? = nil) -> BBARawScene3DMaterial {
+    BBARawScene3DMaterial(
+      use: obj["use"]?.string,
+      color: obj["color"]?.string,
+      texture: obj["texture"]?.string,
+      roughness: obj["roughness"]?.numberOrString,
+      metalness: obj["metalness"]?.numberOrString,
+      emissive: obj["emissive"]?.string,
+      emissiveIntensity: obj["emissiveIntensity"]?.numberOrString,
+      opacity: obj["opacity"]?.numberOrString,
+      clearcoat: obj["clearcoat"]?.numberOrString,
+      iridescence: obj["iridescence"]?.numberOrString,
+      sheen: obj["sheen"]?.numberOrString,
+      sheenColor: obj["sheenColor"]?.string,
+      sheenRoughness: obj["sheenRoughness"]?.numberOrString,
+      anisotropy: obj["anisotropy"]?.numberOrString,
+      anisotropyRotation: obj["anisotropyRotation"]?.numberOrString,
+      transmission: obj["transmission"]?.numberOrString,
+      ior: obj["ior"]?.numberOrString,
+      thickness: obj["thickness"]?.numberOrString,
+      dispersion: obj["dispersion"]?.numberOrString,
+      attenuationColor: obj["attenuationColor"]?.string,
+      attenuationDistance: obj["attenuationDistance"]?.numberOrString,
+      wrap: obj["wrap"]?.string,
+      doubleSided: obj["doubleSided"]?.bool,
+      componentSync: componentSync
+    )
+  }
+
+  /// This material's fields over `base`'s (a theme material), without `use`.
+  func applying(over base: BBARawScene3DMaterial) -> BBARawScene3DMaterial {
+    BBARawScene3DMaterial(
+      use: nil,
+      color: color ?? base.color,
+      texture: texture ?? base.texture,
+      roughness: roughness ?? base.roughness,
+      metalness: metalness ?? base.metalness,
+      emissive: emissive ?? base.emissive,
+      emissiveIntensity: emissiveIntensity ?? base.emissiveIntensity,
+      opacity: opacity ?? base.opacity,
+      clearcoat: clearcoat ?? base.clearcoat,
+      iridescence: iridescence ?? base.iridescence,
+      sheen: sheen ?? base.sheen,
+      sheenColor: sheenColor ?? base.sheenColor,
+      sheenRoughness: sheenRoughness ?? base.sheenRoughness,
+      anisotropy: anisotropy ?? base.anisotropy,
+      anisotropyRotation: anisotropyRotation ?? base.anisotropyRotation,
+      transmission: transmission ?? base.transmission,
+      ior: ior ?? base.ior,
+      thickness: thickness ?? base.thickness,
+      dispersion: dispersion ?? base.dispersion,
+      attenuationColor: attenuationColor ?? base.attenuationColor,
+      attenuationDistance: attenuationDistance ?? base.attenuationDistance,
+      wrap: wrap ?? base.wrap,
+      doubleSided: doubleSided ?? base.doubleSided,
+      componentSync: componentSync ?? base.componentSync
+    )
+  }
+
+  /// This material with its `use` applied from `themeMaterials` (flattened theme tokens). Unknown tokens leave it as is.
+  func applyingUse(_ themeMaterials: [String: BBARawScene3DMaterial]) -> BBARawScene3DMaterial {
+    guard let use, use.hasPrefix("token:"), let base = themeMaterials[String(use.dropFirst(6))] else { return self }
+    return applying(over: base)
+  }
 }
 
 public struct BBARawScene3DNode: Sendable, Equatable {
@@ -432,6 +510,11 @@ public struct BBAScene3DMaterial: Sendable {
   public let opacity: Double
   public let clearcoat: Double
   public let iridescence: Double
+  public let sheen: Double
+  public let sheenColor: BBARGBA
+  public let sheenRoughness: Double
+  public let anisotropy: Double
+  public let anisotropyRotation: Double
   public let transmission: Double
   public let ior: Double
   public let thickness: Double
@@ -791,30 +874,16 @@ extension BBARawScene3D {
     }
 
     func parseMaterialObj(_ obj: [String: JSONValue], path p: String) -> BBARawScene3DMaterial {
-      let wrap = obj["wrap"]?.string ?? "clamp"
-      if wrap != "clamp" && wrap != "repeat" {
+      if let wrap = obj["wrap"]?.string, wrap != "clamp" && wrap != "repeat" {
         issues.append(BBAIssue(path: "\(p).wrap", message: "Must be \"clamp\" or \"repeat\""))
       }
-      return BBARawScene3DMaterial(
-        color: obj["color"]?.string,
-        texture: obj["texture"]?.string,
-        roughness: obj["roughness"]?.numberOrString,
-        metalness: obj["metalness"]?.numberOrString,
-        emissive: obj["emissive"]?.string,
-        emissiveIntensity: obj["emissiveIntensity"]?.numberOrString,
-        opacity: obj["opacity"]?.numberOrString,
-        clearcoat: obj["clearcoat"]?.numberOrString,
-        iridescence: obj["iridescence"]?.numberOrString,
-        transmission: obj["transmission"]?.numberOrString,
-        ior: obj["ior"]?.numberOrString,
-        thickness: obj["thickness"]?.numberOrString,
-        dispersion: obj["dispersion"]?.numberOrString,
-        attenuationColor: obj["attenuationColor"]?.string,
-        attenuationDistance: obj["attenuationDistance"]?.numberOrString,
-        wrap: wrap,
-        doubleSided: obj["doubleSided"]?.bool ?? false,
-        componentSync: parseComponentSync(obj["componentSync"])
-      )
+      if let use = obj["use"] {
+        let token = use.string.flatMap { $0.hasPrefix("token:") ? String($0.dropFirst(6)) : nil } ?? ""
+        if !token.contains(".") || token.hasPrefix(".") || token.hasSuffix(".") {
+          issues.append(BBAIssue(path: "\(p).use", message: "Must be \"token:<theme material path>\", e.g. \"token:material.glass.clear\""))
+        }
+      }
+      return BBARawScene3DMaterial.parse(obj, componentSync: parseComponentSync(obj["componentSync"]))
     }
 
     func parsePropVal(_ j: JSONValue) -> BBAPropValue? {
@@ -1518,7 +1587,8 @@ public enum BBAScene3DEvaluator {
       params: params,
       props: props,
       resolveColor: resolveColor,
-      colorSlots: colorSlots
+      colorSlots: colorSlots,
+      themeMaterials: document.theme?.materials ?? [:]
     )
   }
 
@@ -1571,6 +1641,9 @@ public enum BBAScene3DEvaluator {
     let attenRes = m.attenuationColor != nil
       ? resolveSceneColor(m.attenuationColor, resolveColor: resolveColor, colorSlots: colorSlots).rgba
       : (base?.attenuationColor ?? (1.0, 1.0, 1.0, 1.0))
+    let sheenColorRes = m.sheenColor != nil
+      ? resolveSceneColor(m.sheenColor, resolveColor: resolveColor, colorSlots: colorSlots).rgba
+      : (base?.sheenColor ?? (1.0, 1.0, 1.0, 1.0))
     let textureSlot = m.texture != nil
       ? (m.texture!.hasPrefix("slot:") ? String(m.texture!.dropFirst(5)) : nil)
       : base?.textureSlot
@@ -1595,14 +1668,19 @@ public enum BBAScene3DEvaluator {
       opacity: min(1.0, max(0.0, try evalScalar(m.opacity, scope: scope, fallback: base?.opacity ?? 1.0))),
       clearcoat: min(1.0, max(0.0, try evalScalar(m.clearcoat, scope: scope, fallback: base?.clearcoat ?? 0.0))),
       iridescence: min(1.0, max(0.0, try evalScalar(m.iridescence, scope: scope, fallback: base?.iridescence ?? 0.0))),
+      sheen: min(1.0, max(0.0, try evalScalar(m.sheen, scope: scope, fallback: base?.sheen ?? 0.0))),
+      sheenColor: sheenColorRes,
+      sheenRoughness: min(1.0, max(0.0, try evalScalar(m.sheenRoughness, scope: scope, fallback: base?.sheenRoughness ?? 0.5))),
+      anisotropy: min(1.0, max(0.0, try evalScalar(m.anisotropy, scope: scope, fallback: base?.anisotropy ?? 0.0))),
+      anisotropyRotation: try evalScalar(m.anisotropyRotation, scope: scope, fallback: base?.anisotropyRotation ?? 0.0),
       transmission: min(1.0, max(0.0, try evalScalar(m.transmission, scope: scope, fallback: base?.transmission ?? 0.0))),
       ior: min(2.5, max(1.0, try evalScalar(m.ior, scope: scope, fallback: base?.ior ?? 1.5))),
       thickness: max(0.0, try evalScalar(m.thickness, scope: scope, fallback: base?.thickness ?? 0.5)),
       dispersion: max(0.0, try evalScalar(m.dispersion, scope: scope, fallback: base?.dispersion ?? 0.0)),
       attenuationColor: attenRes,
       attenuationDistance: max(0.01, try evalScalar(m.attenuationDistance, scope: scope, fallback: base?.attenuationDistance ?? 2.5)),
-      wrap: m.wrap,
-      doubleSided: m.doubleSided || (base?.doubleSided ?? false)
+      wrap: m.wrap ?? base?.wrap ?? "clamp",
+      doubleSided: m.doubleSided ?? base?.doubleSided ?? false
     )
   }
 
@@ -1612,7 +1690,8 @@ public enum BBAScene3DEvaluator {
     params: [String: Double] = [:],
     props: [String: BBAPropValue] = [:],
     resolveColor: BBAColorResolver? = nil,
-    colorSlots: [String: BBARGBA] = [:]
+    colorSlots: [String: BBARGBA] = [:],
+    themeMaterials: [String: BBARawScene3DMaterial] = [:]
   ) throws -> BBAScene3D {
     let resolvedProps = resolveProps(raw.props, supplied: props)
     var scope: [String: Double] = ["unit": 1]
@@ -1650,7 +1729,7 @@ public enum BBAScene3DEvaluator {
 
     var materials: [String: BBAScene3DMaterial] = [:]
     for (name, m) in raw.materials {
-      materials[name] = try resolveMaterial(name: name, raw: m, base: nil, scope: scope, resolveColor: resolveColor, colorSlots: colorSlots)
+      materials[name] = try resolveMaterial(name: name, raw: m.applyingUse(themeMaterials), base: nil, scope: scope, resolveColor: resolveColor, colorSlots: colorSlots)
     }
 
     var activeVariants: [BBARawScene3DVariantOverride] = []

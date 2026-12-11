@@ -1,0 +1,357 @@
+{
+  "appearance": "light",
+  "materials": {
+    "lens": {
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "roughness": 0.42,
+      "metalness": 0,
+      "emissive": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "emissiveIntensity": 0,
+      "opacity": 1,
+      "clearcoat": 0,
+      "iridescence": 0,
+      "sheen": 0,
+      "sheenColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "sheenRoughness": 0.5,
+      "anisotropy": 0,
+      "anisotropyRotation": 0,
+      "transmission": 1,
+      "ior": 1.5,
+      "thickness": 0.5,
+      "dispersion": 0,
+      "attenuationColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "attenuationDistance": 2.5,
+      "wrap": "clamp",
+      "doubleSided": false,
+      "proceduralTexture": null
+    },
+    "inkedLens": {
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "roughness": 0.42,
+      "metalness": 0,
+      "emissive": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "emissiveIntensity": 0,
+      "opacity": 1,
+      "clearcoat": 0,
+      "iridescence": 0,
+      "sheen": 0,
+      "sheenColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "sheenRoughness": 0.5,
+      "anisotropy": 0,
+      "anisotropyRotation": 0,
+      "transmission": 1,
+      "ior": 1.5,
+      "thickness": 1,
+      "dispersion": 4,
+      "attenuationColor": [
+        0.066667,
+        0.133333,
+        0.2,
+        1
+      ],
+      "attenuationDistance": 0.8,
+      "wrap": "clamp",
+      "doubleSided": false,
+      "proceduralTexture": null
+    },
+    "panel": {
+      "color": [
+        0.772549,
+        0.780392,
+        0.784314,
+        1
+      ],
+      "roughness": 0.6,
+      "metalness": 1,
+      "emissive": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "emissiveIntensity": 0,
+      "opacity": 1,
+      "clearcoat": 0,
+      "iridescence": 0,
+      "sheen": 0,
+      "sheenColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "sheenRoughness": 0.5,
+      "anisotropy": 0.8,
+      "anisotropyRotation": 1.5708,
+      "transmission": 0,
+      "ior": 1.5,
+      "thickness": 0.5,
+      "dispersion": 0,
+      "attenuationColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "attenuationDistance": 2.5,
+      "wrap": "clamp",
+      "doubleSided": true,
+      "proceduralTexture": "brushedMetal"
+    },
+    "sign": {
+      "color": [
+        0.066667,
+        0.133333,
+        0.2,
+        1
+      ],
+      "roughness": 0.4,
+      "metalness": 0,
+      "emissive": [
+        1,
+        0.176471,
+        0.584314,
+        1
+      ],
+      "emissiveIntensity": 1.5,
+      "opacity": 1,
+      "clearcoat": 0,
+      "iridescence": 0,
+      "sheen": 0,
+      "sheenColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "sheenRoughness": 0.5,
+      "anisotropy": 0,
+      "anisotropyRotation": 0,
+      "transmission": 0,
+      "ior": 1.5,
+      "thickness": 0.5,
+      "dispersion": 0,
+      "attenuationColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "attenuationDistance": 2.5,
+      "wrap": "clamp",
+      "doubleSided": false,
+      "proceduralTexture": null
+    },
+    "unknownBase": {
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "roughness": 0.9,
+      "metalness": 0,
+      "emissive": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "emissiveIntensity": 0,
+      "opacity": 1,
+      "clearcoat": 0,
+      "iridescence": 0,
+      "sheen": 0,
+      "sheenColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "sheenRoughness": 0.5,
+      "anisotropy": 0,
+      "anisotropyRotation": 0,
+      "transmission": 0,
+      "ior": 1.5,
+      "thickness": 0.5,
+      "dispersion": 0,
+      "attenuationColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "attenuationDistance": 2.5,
+      "wrap": "clamp",
+      "doubleSided": false,
+      "proceduralTexture": null
+    },
+    "plain": {
+      "color": [
+        0.501961,
+        0.501961,
+        0.501961,
+        1
+      ],
+      "roughness": 0.7,
+      "metalness": 0,
+      "emissive": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "emissiveIntensity": 0,
+      "opacity": 1,
+      "clearcoat": 0,
+      "iridescence": 0,
+      "sheen": 0,
+      "sheenColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "sheenRoughness": 0.5,
+      "anisotropy": 0,
+      "anisotropyRotation": 0,
+      "transmission": 0,
+      "ior": 1.5,
+      "thickness": 0.5,
+      "dispersion": 0,
+      "attenuationColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "attenuationDistance": 2.5,
+      "wrap": "clamp",
+      "doubleSided": false,
+      "proceduralTexture": null
+    },
+    "velvet": {
+      "color": [
+        0.352941,
+        0.090196,
+        0.188235,
+        1
+      ],
+      "roughness": 0.9,
+      "metalness": 0,
+      "emissive": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "emissiveIntensity": 0,
+      "opacity": 1,
+      "clearcoat": 0,
+      "iridescence": 0,
+      "sheen": 0.5,
+      "sheenColor": [
+        1,
+        0.176471,
+        0.584314,
+        1
+      ],
+      "sheenRoughness": 1,
+      "anisotropy": 0,
+      "anisotropyRotation": 0,
+      "transmission": 0,
+      "ior": 1.5,
+      "thickness": 0.5,
+      "dispersion": 0,
+      "attenuationColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "attenuationDistance": 2.5,
+      "wrap": "clamp",
+      "doubleSided": false,
+      "proceduralTexture": null
+    },
+    "satin": {
+      "color": [
+        0.847059,
+        0.815686,
+        0.941176,
+        1
+      ],
+      "roughness": 0.3,
+      "metalness": 0,
+      "emissive": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "emissiveIntensity": 0,
+      "opacity": 1,
+      "clearcoat": 0,
+      "iridescence": 0,
+      "sheen": 0.6,
+      "sheenColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "sheenRoughness": 0.5,
+      "anisotropy": 0.5,
+      "anisotropyRotation": -0.7854,
+      "transmission": 0,
+      "ior": 1.5,
+      "thickness": 0.5,
+      "dispersion": 0,
+      "attenuationColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "attenuationDistance": 2.5,
+      "wrap": "clamp",
+      "doubleSided": false,
+      "proceduralTexture": null
+    }
+  }
+}

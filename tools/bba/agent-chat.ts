@@ -229,6 +229,7 @@ export function formatDesignSystemSnapshot(theme: Theme | null): string {
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([k, v]) => `${k}(${Math.round(v.duration * 1000)}ms ${v.easing})`)
     .join(", ");
+  const materials = Object.keys(theme.materials ?? {}).join(", ");
 
   return [
     `\n\nLive Workspace Design System ("${theme.name}", Light & Dark):`,
@@ -238,6 +239,7 @@ export function formatDesignSystemSnapshot(theme: Theme | null): string {
     spacing ? `- Spacing (${Object.keys(theme.spacing ?? {}).length}): ${spacing}` : "",
     shadows ? `- Shadows (${Object.keys(theme.shadows ?? {}).length}): ${shadows}` : "",
     motion ? `- Motion (${Object.keys(theme.motion ?? {}).length}): ${motion}` : "",
+    materials ? `- 3D Materials (${Object.keys(theme.materials ?? {}).length}, apply with "use": "token:<material>" in scene3d.materials): ${materials}` : "",
   ]
     .filter(Boolean)
     .join("\n");

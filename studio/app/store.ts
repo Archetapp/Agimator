@@ -74,7 +74,7 @@ export type LibraryFilter = "all" | "2d" | "3d" | "effects";
 export type SidebarFocus = "library" | "outline";
 
 /** Categories inside the Theme & Design System Studio. */
-export type ThemeSection = "colors" | "fonts" | "textStyles" | "radii" | "spacing" | "shadows" | "motion";
+export type ThemeSection = "colors" | "fonts" | "textStyles" | "radii" | "spacing" | "shadows" | "motion" | "materials";
 
 /** What is selected. Fields that don't apply are null. */
 export interface Selection {
@@ -307,7 +307,7 @@ const DEFAULT_SCENE3D_STAGE: StudioState["scene3dStage"] = { mode: "pose", fromS
 export const VIEW_STORAGE_KEY = "agimator.studio.view.v1";
 
 const VALID_AREAS = new Set<Area>(["library", "theme", "explore"]);
-const VALID_THEME_SECTIONS = new Set<ThemeSection>(["colors", "fonts", "textStyles", "radii", "spacing", "shadows", "motion"]);
+const VALID_THEME_SECTIONS = new Set<ThemeSection>(["colors", "fonts", "textStyles", "radii", "spacing", "shadows", "motion", "materials"]);
 
 export interface PersistedStudioView {
   appearance?: Appearance;

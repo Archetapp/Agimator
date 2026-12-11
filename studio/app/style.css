@@ -5878,3 +5878,31 @@ a.rail-btn:hover {
   opacity: 0.55;
   cursor: default;
 }
+
+/* Theme ▸ Materials */
+.material-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.25;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--s-border-subtle);
+}
+.material-thumb.large { aspect-ratio: 1; }
+.material-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.material-thumb-loading {
+  width: 46%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.55), rgba(127, 127, 140, 0.25) 60%, rgba(127, 127, 140, 0.12));
+  animation: material-thumb-pulse 1.2s ease-in-out infinite;
+}
+@keyframes material-thumb-pulse { 50% { opacity: 0.45; } }
+.material-uses { font-family: var(--s-mono); font-size: 10px; }
+.material-source {
+  margin-left: 6px;
+  font: 500 9.5px var(--s-mono);
+  color: var(--s-text-muted);
+  opacity: 0.8;
+}

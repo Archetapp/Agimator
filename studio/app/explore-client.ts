@@ -189,6 +189,7 @@ function renderScene3DWebGLDataUrl(payload: SharePayload): string | null {
       resolveColor,
       colorSlots: bookTextures ? { clothColor: bookTextures.clothColor } : undefined,
       defaultParams: doc.params,
+      theme,
     });
     const canvas = document.createElement("canvas");
     canvas.width = 640;

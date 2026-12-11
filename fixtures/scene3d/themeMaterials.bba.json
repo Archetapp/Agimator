@@ -1,0 +1,30 @@
+{
+  "bba": 0,
+  "name": "themeMaterials",
+  "doc": "Scene materials that start from theme material tokens with `use` (spec/bundle.md §1, spec/scene3d.md §4). Resolved against themeMaterials.theme.json in the light appearance.",
+  "fps": 60,
+  "params": { "frost": { "default": 0.25 } },
+  "timelines": {},
+  "scene3d": {
+    "materials": {
+      "lens": { "use": "token:material.glass.frosted" },
+      "inkedLens": { "use": "token:material.glass.inked", "thickness": "frost * 4" },
+      "panel": { "use": "token:material.metal.brushed", "roughness": 0.6, "wrap": "clamp" },
+      "sign": { "use": "token:material.light.neon", "emissiveIntensity": 1.5, "color": "token:brand.ink" },
+      "unknownBase": { "use": "token:material.not.there", "roughness": 0.9 },
+      "plain": { "color": "#808080", "roughness": 0.7 },
+      "velvet": { "use": "token:material.fabric.velvet", "sheen": "frost * 2", "sheenRoughness": 1.4 },
+      "satin": { "color": "#D8D0F0", "roughness": 0.3, "sheen": 0.6, "sheenColor": "#FFFFFF", "anisotropy": 0.5, "anisotropyRotation": -0.7854 }
+    },
+    "nodes": [
+      { "name": "lensBall", "type": "sphere", "radius": 1, "materials": ["lens"] },
+      { "name": "inkedBall", "type": "sphere", "radius": 1, "materials": ["inkedLens"] },
+      { "name": "panelBox", "type": "box", "width": 1, "height": 1, "depth": 0.1, "materials": ["panel"] },
+      { "name": "signBox", "type": "box", "width": 1, "height": 0.4, "depth": 0.1, "materials": ["sign"] },
+      { "name": "unknownBall", "type": "sphere", "radius": 0.5, "materials": ["unknownBase"] },
+      { "name": "plainBall", "type": "sphere", "radius": 0.5, "materials": ["plain"] },
+      { "name": "velvetBall", "type": "sphere", "radius": 0.5, "materials": ["velvet"] },
+      { "name": "satinBall", "type": "sphere", "radius": 0.5, "materials": ["satin"] }
+    ]
+  }
+}

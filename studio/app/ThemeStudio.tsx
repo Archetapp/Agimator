@@ -18,6 +18,7 @@ import { EasingCurveSvg, EasingPicker } from "./EasingPicker.js";
 import { Group, Head } from "./fields.js";
 import { Icon } from "./icons.js";
 import { stepPrimaryList } from "./keyboard.js";
+import { createMaterial, MaterialGallery, MaterialInspector } from "./MaterialsStudio.js";
 import { select, setSidebarFocus, toast, update, updateTheme, useStudio, type ThemeSection } from "./store.js";
 import { cssColor, webTextStyle } from "./theme-css.js";
 
@@ -144,6 +145,7 @@ const SECTIONS: Array<{ id: ThemeSection; label: string; icon: string }> = [
   { id: "spacing", label: "Spacing", icon: "grid" },
   { id: "shadows", label: "Shadows", icon: "components" },
   { id: "motion", label: "Motion", icon: "curve" },
+  { id: "materials", label: "Materials", icon: "cube" },
 ];
 
 const WEIGHTS: Array<[number, string]> = [
@@ -179,6 +181,7 @@ export function ThemeSidebar(): ReactElement {
     spacing: theme?.spacing ? Object.keys(theme.spacing).length : 0,
     shadows: theme?.shadows ? Object.keys(theme.shadows).length : 0,
     motion: theme?.motion ? Object.keys(theme.motion).length : 0,
+    materials: theme?.materials ? Object.keys(theme.materials).length : 0,
   };
 
   const colorNamespaces = useMemo(() => {
@@ -322,6 +325,7 @@ export function ThemeCanvas(): ReactElement {
   const [newFontWeb, setNewFontWeb] = useState('"Inter", system-ui, sans-serif');
   const [newFontIos, setNewFontIos] = useState("default");
   const [newFontAndroid, setNewFontAndroid] = useState("sans-serif");
+  const [newBase, setNewBase] = useState("");
 
   useEffect(() => {
     setCreating(false);
@@ -360,6 +364,10 @@ export function ThemeCanvas(): ReactElement {
     else if (themeSection === "spacing") { setNewName("space.section"); setNewVal("20"); }
     else if (themeSection === "shadows") setNewName("shadow.card");
     else if (themeSection === "motion") setNewName("motion.snappy");
+    else if (themeSection === "materials") {
+      setNewName("material.custom.newMaterial");
+      setNewBase("");
+    }
   };
 
   const handleCreate = async () => {
@@ -432,6 +440,13 @@ export function ThemeCanvas(): ReactElement {
         update({ themeSelection: name });
         toast(`Added shadow ${name}`);
       }
+    } else if (themeSection === "materials") {
+      const ok = await createMaterial(theme, name, newBase || null);
+      if (ok) {
+        setCreating(false);
+        update({ themeSelection: name });
+        toast(`Added material ${name}`);
+      }
     } else if (themeSection === "motion") {
       const ok = await updateTheme((draft) => {
         const map = isObject(draft.motion) ? (draft.motion as JsonObject) : (draft.motion = {});
@@ -465,7 +480,9 @@ export function ThemeCanvas(): ReactElement {
               ? "+ Add Space"
               : themeSection === "shadows"
                 ? "+ Add Shadow"
-                : "+ Add Motion";
+                : themeSection === "materials"
+                  ? "+ Add Material"
+                  : "+ Add Motion";
 
   const radiiList = Object.entries(theme.radii ?? {}).filter(([k]) => !needle || k.toLowerCase().includes(needle)).sort((a, b) => a[1].value - b[1].value);
   const spacingList = Object.entries(theme.spacing ?? {}).filter(([k]) => !needle || k.toLowerCase().includes(needle)).sort((a, b) => a[1].value - b[1].value);
@@ -563,6 +580,19 @@ export function ThemeCanvas(): ReactElement {
                 <input type="color" value={newDark} onChange={(e) => setNewDark(e.target.value)} />
               </label>
             </>
+          ) : null}
+          {themeSection === "materials" ? (
+            <label className="creator-color-pick">
+              <span>Start from</span>
+              <select value={newBase} onChange={(e) => setNewBase(e.target.value)}>
+                <option value="">Blank</option>
+                {Object.keys(theme.materials ?? {}).map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
           ) : null}
           {themeSection === "radii" || themeSection === "spacing" ? (
             <label className="creator-color-pick">
@@ -843,6 +873,8 @@ export function ThemeCanvas(): ReactElement {
           )
         ) : null}
 
+        {themeSection === "materials" ? <MaterialGallery theme={theme} needle={needle} onCreate={openCreator} /> : null}
+
         {themeSection === "motion" ? (
           motionList.length === 0 ? (
             <div className="theme-empty">
@@ -992,7 +1024,7 @@ export function ThemeInspector(): ReactElement {
           <b>{theme.name} Theme</b>
         </div>
         <div className="note">
-          Click any color, font, text style, radius, spacing, shadow, or motion preset to edit it live. Changes immediately update every component preview and save to <code>theme/agimator.theme.json</code> on ⌘S.
+          Click any color, font, text style, radius, spacing, shadow, motion preset, or material to edit it live. Changes immediately update every component preview and save to <code>theme/agimator.theme.json</code> on ⌘S.
         </div>
         <div className="chips">
           <span className="code-pill">{Object.keys(theme.colors).length} colors</span>
@@ -1002,6 +1034,7 @@ export function ThemeInspector(): ReactElement {
           <span className="code-pill">{Object.keys(theme.spacing ?? {}).length} spacing</span>
           <span className="code-pill">{Object.keys(theme.shadows ?? {}).length} shadows</span>
           <span className="code-pill">{Object.keys(theme.motion ?? {}).length} motion</span>
+          <span className="code-pill">{Object.keys(theme.materials ?? {}).length} materials</span>
         </div>
       </div>
     );
@@ -1469,6 +1502,11 @@ export function ThemeInspector(): ReactElement {
         </button>
       </>
     );
+  }
+
+  /* ---- Material Inspector ---- */
+  if (themeSection === "materials" && theme.materials?.[themeSelection]) {
+    return <MaterialInspector key={themeSelection} theme={theme} token={themeSelection} usedBy={usedBy} />;
   }
 
   /* ---- Shadow Inspector ---- */

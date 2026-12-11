@@ -16,11 +16,16 @@ import {
   prepareTimeline,
   resolveScene3DActionParams,
   sampleTimeline,
+  MATERIAL_FIELDS,
+  materialUseToken,
   themeColor,
   themeColorResolver,
+  themeMaterial,
   type RGBA,
   type Scene3DDebugMode,
+  type Theme,
 } from "../../web/src/index.js";
+import { materialPreviewDocument, type MaterialPreviewShape } from "../../studio/core/material-preview.js";
 import {
   createRegistry,
   describeDocument,
@@ -113,7 +118,7 @@ const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Reference)
   - "slot:<slotName>" — host-supplied runtime image
   - "component:<componentDocName>" — renders an Agimator 2D component live into a PBR texture! Add \`componentSync: { syncState?, syncProps?, syncPointer?, syncTimeline?, resolution? }\` to keep the 2D texture synchronized with 3D state, props, hover/pointer, and timelines (pair with a \`conformTo\` subdivided \`plane\` for curved 3D facial decals!).
   - "procedural:pageEdges" | "procedural:linenCloth" | "procedural:paperGrain" | "procedural:brushedMetal" | "procedural:radialMetal" | "procedural:knurledEdge" | "procedural:holoFoil" | "procedural:starfield"
-- PBR properties: roughness (0..1), metalness (0..1), emissive + emissiveIntensity, opacity (< 1 enables translucent pass), clearcoat (0..1), iridescence (0..1), transmission (0..1 optical glass refraction), ior (1.0..2.5), thickness, dispersion (>= 0 chromatic prism rainbow caustics), attenuationColor + attenuationDistance, wrap, doubleSided.
+- PBR properties: roughness (0..1), metalness (0..1), emissive + emissiveIntensity, opacity (< 1 enables translucent pass), clearcoat (0..1), iridescence (0..1), sheen (0..1) + sheenColor + sheenRoughness (fuzz: velvet, felt, plush), anisotropy (0..1) + anisotropyRotation (radians; brushed metal, satin, hair), transmission (0..1 optical glass refraction), ior (1.0..2.5), thickness, dispersion (>= 0 chromatic prism rainbow caustics), attenuationColor + attenuationDistance, wrap, doubleSided.
 - Top-level scene3d.backdrop ("slot:<name>", "component:<name>", or "procedural:starfield") provides a transmission-only refraction backdrop while keeping canvas alpha transparent.
 
 4. Scene3D Props, Variants, States, Transitions, Actions, Bindings, Idle & Constraints
@@ -233,10 +238,10 @@ const readTools: Tool[] = [
   },
   {
     name: "list_theme",
-    description: "Lists available theme color tokens (Light and Dark hex), text styles, corner radii, spacing, shadows, and motion presets in the workspace. Use this before referencing token:<name> so you never guess a token.",
+    description: "Lists available theme color tokens (Light and Dark hex), text styles, corner radii, spacing, shadows, motion presets, and 3D materials in the workspace. Use this before referencing token:<name> so you never guess a token.",
     inputSchema: schema({
-      filter: { type: "string", description: "Optional case-insensitive substring filter, e.g. 'button' or 'surface'" },
-      kind: { type: "string", enum: ["colors", "textStyles", "radii", "spacing", "shadows", "motion", "all"], description: "Default: all" },
+      filter: { type: "string", description: "Optional case-insensitive substring filter, e.g. 'button', 'surface' or 'glass'" },
+      kind: { type: "string", enum: ["colors", "textStyles", "radii", "spacing", "shadows", "motion", "materials", "all"], description: "Default: all" },
     }),
     async call(args, backend) {
       const workspace = await backend.workspace();
@@ -311,6 +316,16 @@ const readTools: Tool[] = [
           }
         }
       }
+      if ((kind === "all" || kind === "materials") && checked.theme.materials) {
+        const materials = Object.entries(checked.theme.materials).filter(
+          ([t, spec]) => !filter || t.toLowerCase().includes(filter) || (spec.doc ?? "").toLowerCase().includes(filter),
+        );
+        if (materials.length > 0) {
+          if (lines.length > 0) lines.push("");
+          lines.push(`Materials (${materials.length}) — apply in a scene with "materials": { "<name>": { "use": "token:<material>", ...overrides } }:`);
+          for (const [token, spec] of materials) lines.push(`- token:${token}  ${materialSummary(checked.theme, token)}${spec.doc ? `  — ${spec.doc}` : ""}`);
+        }
+      }
       return text(lines.join("\n"));
     },
   },
@@ -353,6 +368,7 @@ const readTools: Tool[] = [
         colorSlots,
         defaultParams: checked.doc.params,
         ...(props ? { props } : {}),
+        ...(theme ? { theme } : {}),
       });
       const stateName = typeof args.state === "string" ? args.state : scene.initialState;
       const orbitArg = args.orbitYaw !== undefined || args.orbitPitch !== undefined
@@ -487,7 +503,7 @@ const readTools: Tool[] = [
           scene3dCount += 1;
           try {
             const loaded = checkDocument(doc.raw).doc!;
-            const scene = prepareScene3D(loaded.scene3d!, {}, { resolveColor, defaultParams: loaded.params });
+            const scene = prepareScene3D(loaded.scene3d!, {}, { resolveColor, defaultParams: loaded.params, ...(theme ? { theme } : {}) });
             for (const st of Object.keys(scene.states)) {
               const pose = evaluateScene3DState(scene, st);
               for (const [nodeName, t] of Object.entries(pose.nodes)) {
@@ -736,22 +752,22 @@ const writeTools: Tool[] = [
   {
     name: "set_theme_token",
     description:
-      "Creates or updates a design-system token in the workspace theme (colors, textStyles, radii, spacing, shadows, or motion). Use this when the user creates a custom color palette or asks for a new reusable token so components reference token:<name> instead of hardcoded values.",
+      "Creates or replaces a design-system token in the workspace theme (colors, textStyles, radii, spacing, shadows, motion, or materials). Use this when the user creates a custom color palette or asks for a new reusable token so components reference token:<name> instead of hardcoded values. To tweak a material field by field, prefer edit_material.",
     inputSchema: schema(
       {
         section: {
           type: "string",
-          enum: ["colors", "textStyles", "radii", "spacing", "shadows", "motion"],
+          enum: ["colors", "textStyles", "radii", "spacing", "shadows", "motion", "materials"],
           description: "Theme token category to add or update",
         },
         token: {
           type: "string",
-          description: "Dot-separated camelCase token path, e.g. 'brand.accent.coral', 'radius.pillCard', 'space.hero', 'shadow.glow', or 'motion.snappy'",
+          description: "Dot-separated camelCase token path, e.g. 'brand.accent.coral', 'radius.pillCard', 'space.hero', 'shadow.glow', 'motion.snappy', or 'material.glass.tinted'",
         },
         value: {
           type: "object",
           description:
-            "Token definition matching the section: colors={light:'#rrggbb', dark:'#rrggbb', doc?}, radii/spacing={value:number, doc?}, shadows={color:'token:...'|'#rrggbb', opacity, radius, offsetX, offsetY, doc?}, motion={duration:seconds, easing, doc?}, textStyles={font, size, weight, lineHeight, scalesWith?, tracking?, doc?}",
+            "Token definition matching the section: colors={light:'#rrggbb', dark:'#rrggbb', doc?}, radii/spacing={value:number, doc?}, shadows={color:'token:...'|'#rrggbb', opacity, radius, offsetX, offsetY, doc?}, motion={duration:seconds, easing, doc?}, textStyles={font, size, weight, lineHeight, scalesWith?, tracking?, doc?}, materials={use?:'token:material...', color?, roughness?, metalness?, clearcoat?, transmission?, ior?, ... (literal values; see edit_material), doc?}",
         },
       },
       ["section", "token", "value"],
@@ -760,8 +776,8 @@ const writeTools: Tool[] = [
       const section = String(args.section ?? "");
       const token = String(args.token ?? "").replace(/^token:/, "").trim();
       const value = args.value;
-      if (!["colors", "textStyles", "radii", "spacing", "shadows", "motion"].includes(section)) {
-        return text(`Invalid section "${section}". Use colors, textStyles, radii, spacing, shadows, or motion.`, true);
+      if (!["colors", "textStyles", "radii", "spacing", "shadows", "motion", "materials"].includes(section)) {
+        return text(`Invalid section "${section}". Use colors, textStyles, radii, spacing, shadows, motion, or materials.`, true);
       }
       if (!isObject(value)) return text("value must be a JSON object.", true);
       const workspace = await backend.workspace();
@@ -771,6 +787,87 @@ const writeTools: Tool[] = [
       group[token] = value as JsonObject;
       const outcome = await backend.updateTheme(draft, `Set ${section}.${token}`);
       return text(outcome.text, !outcome.ok);
+    },
+  },
+  {
+    name: "edit_material",
+    description: `Creates or edits a 3D material token in the workspace theme (theme.materials, spec/bundle.md §1.1) field by field: set fields, unset fields, change its base (use) or doc. Scenes apply it with "use": "token:<material>". Materials follow glTF/OpenPBR conventions. Fields (literal values only):\n${MATERIAL_FIELDS.map((f) => `- ${f.name} (${f.kind}${f.min !== undefined ? `, ${f.min}..${f.max ?? `${f.uiMax}+`}` : f.uiMin !== undefined ? `, typically ${f.uiMin}..${f.uiMax}` : ""}): ${f.doc}`).join("\n")}\nRecipes: matte = roughness 0.6-0.95; glossy plastic = roughness ~0.2 + clearcoat 0.3; metals = metalness 1 with the metal's reflectance color (gold #FFE39D, copper #FAD1C2, chrome #C4C5C4); frosted glass = transmission 1 + roughness 0.3-0.5; tinted glass = attenuationColor + short attenuationDistance; crystal = ior 2-2.4 + dispersion; pearl/soap = iridescence; velvet/felt/plush = roughness 0.8-1 + sheen 0.8-1 with a lighter sheenColor and sheenRoughness 0.6-0.9; silk/satin = sheen ~0.6 + sheenRoughness 0.2-0.35 + anisotropy ~0.5; brushed metal = metalness 1 + roughness 0.3-0.45 + anisotropy 0.6-0.9 (anisotropyRotation 1.5708 turns the brush 90°). Call preview_material to look at the result before and after saving.`,
+    inputSchema: schema(
+      {
+        token: { type: "string", description: "Material token path, e.g. 'material.glass.tinted' (created if missing)" },
+        set: { type: "object", description: "Fields to set, e.g. {\"roughness\": 0.4, \"attenuationColor\": \"#1A1F2A\"}" },
+        unset: { type: "array", items: { type: "string" }, description: "Fields to remove so they inherit from `use` (or the default)" },
+        use: { type: ["string", "null"], description: "Base material to start from ('token:material.glass.clear'), or null to make it standalone" },
+        doc: { type: "string", description: "What this surface is for" },
+      },
+      ["token"],
+    ),
+    async call(args, backend) {
+      const token = String(args.token ?? "").replace(/^token:/, "").trim();
+      const workspace = await backend.workspace();
+      if (!workspace.theme) return text("No theme loaded in this workspace.", true);
+      const draft = structuredClone(workspace.theme);
+      const group = isObject(draft.materials) ? (draft.materials as JsonObject) : (draft.materials = {});
+      const existed = isObject(group[token]);
+      const entry = existed ? (group[token] as JsonObject) : (group[token] = {});
+      if (isObject(args.set)) for (const [k, v] of Object.entries(args.set)) entry[k] = v as Json;
+      if (Array.isArray(args.unset)) for (const k of args.unset) delete entry[String(k)];
+      if (args.use === null) delete entry.use;
+      else if (typeof args.use === "string") entry.use = args.use.startsWith("token:") ? args.use : `token:${args.use}`;
+      if (typeof args.doc === "string") entry.doc = args.doc;
+      const checked = checkTheme(draft);
+      if (checked.issues.length > 0) return text(checked.issues.map((i) => `${i.path}: ${i.message}`).join("\n"), true);
+      const outcome = await backend.updateTheme(draft, `${existed ? "Edit" : "Add"} material ${token}`);
+      if (!outcome.ok) return text(outcome.text, true);
+      return text(`${outcome.text}\ntoken:${token}  ${materialSummary(checked.theme!, token)}`);
+    },
+  },
+  {
+    name: "preview_material",
+    description:
+      "Renders a theme material token on a sample shape (sphere, blob or torus) with the real WebGL runtime in headless Chrome, as a PNG, with two colored bars behind it so refraction, tint and dispersion show. Pass `set` to try field changes without saving (or to preview a material that doesn't exist yet), then commit them with edit_material.",
+    inputSchema: schema(
+      {
+        token: { type: "string", description: "Material token path, e.g. 'material.glass.frosted'" },
+        set: { type: "object", description: "Unsaved field overrides to try, e.g. {\"roughness\": 0.2}" },
+        use: { type: "string", description: "Unsaved base material to try, e.g. 'token:material.glass.clear'" },
+        shape: { type: "string", enum: ["sphere", "blob", "torus"], description: "Default sphere" },
+        appearance: { type: "string", enum: ["light", "dark", "both"], description: "Default both" },
+      },
+      ["token"],
+    ),
+    async call(args, backend, root) {
+      const token = String(args.token ?? "").replace(/^token:/, "").trim();
+      const workspace = await backend.workspace();
+      if (!workspace.theme) return text("No theme loaded in this workspace.", true);
+      const draft = structuredClone(workspace.theme);
+      const group = isObject(draft.materials) ? (draft.materials as JsonObject) : (draft.materials = {});
+      const entry = isObject(group[token]) ? (group[token] as JsonObject) : (group[token] = {});
+      if (isObject(args.set)) for (const [k, v] of Object.entries(args.set)) entry[k] = v as Json;
+      if (typeof args.use === "string") entry.use = args.use.startsWith("token:") ? args.use : `token:${args.use}`;
+      const checked = checkTheme(draft);
+      if (checked.issues.length > 0) return text(checked.issues.map((i) => `${i.path}: ${i.message}`).join("\n"), true);
+      const shape = (args.shape === "blob" || args.shape === "torus" ? args.shape : "sphere") as MaterialPreviewShape;
+      const appearances = args.appearance === "light" ? ["light" as const] : args.appearance === "dark" ? ["dark" as const] : ["light" as const, "dark" as const];
+      try {
+        const png = await renderFrame(root, {
+          raw: materialPreviewDocument(token, shape, "light", "bars") as JsonObject,
+          theme: draft,
+          state: null,
+          appearances,
+          width: 300,
+          height: 300,
+        });
+        const unsaved = isObject(args.set) || typeof args.use === "string" ? " (unsaved changes)" : "";
+        return {
+          content: [
+            { type: "image", data: png.toString("base64"), mimeType: "image/png" },
+            { type: "text", text: `token:${token}${unsaved}  ${materialSummary(checked.theme!, token)}` },
+          ],
+        };
+      } catch (error) {
+        return text(`Couldn't render: ${(error as Error).message}`, true);
+      }
     },
   },
   {
@@ -1318,6 +1415,7 @@ Authoring guidelines:
   - **Shadows**: \`shadow: "token:shadow.depthButton"\` (or \`shadow.chip\`, \`shadow.card\`, \`shadow.popover\`, \`shadow.banner\`, \`shadow.toast\`, \`shadow.floating\`), with per-state overrides like \`face.shadowOpacity: 0\` when pressed.
   - **Motion & Physics**: \`transitions: [{ to: "pressed", motion: "token:motion.press" }, { from: "pressed", motion: "token:motion.release", blendMode: "inertial" }]\`. In addition to \`spring(...)\` and \`springResponse(...)\`, you can author perceptual SwiftUI-aligned \`springBounce(duration, bounce[, velocity])\` springs, Spider-Verse stepped \`steps(count[, jumpTerm])\` cadence, and O(1) \`blendMode: "inertial"\` velocity-preserving transitions!
   - Need a brand-new reusable color, radius, spacing, shadow, or motion token (e.g. from a user's custom palette)? Add it cleanly with \`set_theme_token\` instead of hardcoding raw numbers or hex values!
+  - **3D Materials**: scene3d surfaces start from theme material tokens — \`"materials": { "body": { "use": "token:material.glass.frosted", "roughness": 0.3 } }\` (or \`scene3d.setMaterial\` with \`use\`). Call \`list_theme\` (kind: materials) first and reuse a token (glass, metal, plastic, paint, ceramic, pearl, neon, …) before hand-tuning PBR numbers. To create or tune a reusable surface, iterate with \`preview_material\` (try \`set\` overrides unsaved), then save with \`edit_material\`; a one-off tweak for a single scene belongs in that scene's material override, not the theme.
 - Collaborative Design Decisions: When a user asks to build a new UI component, badge, card, or restyle an existing element and hasn't specified the color palette, surface tone, shape language, or feel, proactively present an interactive \`palette\` widget with 3–4 prefilled \`presets\` (using real theme tokens + optional \`radius\`/\`shadow\`/\`motion\`), optional \`scales\`, and \`allowCustom: true\` so the user can pick a prefilled palette in 1 click, customize any role or scale, or build their own custom palette before/while iterating!
 - For 3D scenes, start from \`scene3d.create\` presets (box, coin, card, book, blank) and compose with \`scene3d.addNode\`, \`scene3d.setNode\` (supports in-place \`type\` conversion and \`null\` field clearing), \`scene3d.setMaterial\` (\`slot:\`, \`component:\` + \`componentSync\`, \`procedural:pageEdges|linenCloth|paperGrain|brushedMetal|radialMetal|knurledEdge|holoFoil|starfield\`, optical glass \`transmission\`/\`ior\`/\`dispersion\`), \`scene3d.setProp\`, \`scene3d.setVariant\`, \`scene3d.setBindings\`, \`scene3d.setState\` (with per-state \`timeline\`/\`materials\`/\`blendIn\`/\`blendOut\`), \`scene3d.setTransition\`, \`scene3d.addConstraint\`, \`scene3d.setAction\` (with \`params\`/\`blendIn\`/\`blendOut\`/\`then\`), \`timeline.setParams\`, \`scene3d.setInteraction\` (orbit, raycast \`node\` tap/press, hover), and \`scene3d.setShadow\`.
 - 3D Spatial, Organic Character & Curvature Rules (CRITICAL):
@@ -1328,3 +1426,12 @@ Authoring guidelines:
   5. Check \`get_spec\` (topic="capabilities") before claiming a capability is missing! If a requested 3D/component feature genuinely isn't shipped yet (e.g. trim paths, 2D SDF goo, NPR cel/outline shaders, drag/scroll bindings, skeletal rigs, procedural audio/haptics), be honest, offer the closest shipped primitive instead of a broken hack, and offer to file it with \`submit_feature_request\` (including \`priority: "p0"|"p1"|"p2"|"p3"\` and confirming with the user before submitting). Calling \`submit_feature_request\` automatically displays a \`feedback\` report confirmation widget in the Studio Agent Dock.
 - While Agimator Studio (\`npm run studio\`) is open, edits are staged for review (Apply/Discard); call \`present_widget\` so the user immediately sees and interacts with what you created or changed, plus a \`suggestions\` or \`tweak\` widget to iterate effortlessly.
 - Live App Vision (CRITICAL): You CAN see the user's live running app! Whenever the user asks about their live app, simulator, device, or why a component/animation looks or behaves a certain way live (e.g. "why does it show loading?", "check the live app", "look at what's on screen"), IMMEDIATELY call \`inspect_live_app\` (and \`list_live_apps\` if you need to switch between multiple connected apps/simulators). Do NOT say you can't see the live app — look first, inspect the screenshot plus any reported live \`BBAComponentView\` props/state/timeline details, and diagnose from what's actually on screen!`;
+
+/** A material token's effective non-default fields, for agent-facing listings. */
+function materialSummary(theme: Theme, token: string): string {
+  const flat = themeMaterial(theme, token) as Record<string, unknown> | undefined;
+  if (!flat) return "(unknown material)";
+  const base = materialUseToken(theme.materials?.[token]?.use);
+  const parts = MATERIAL_FIELDS.filter((f) => flat[f.name] !== undefined && flat[f.name] !== f.default).map((f) => `${f.name}=${String(flat[f.name])}`);
+  return `${base ? `use=token:${base}  ` : ""}${parts.join(" ")}`;
+}

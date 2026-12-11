@@ -1516,6 +1516,11 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
+              "use": {
+                "type": "string",
+                "pattern": "^token:[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*)+$",
+                "description": "Theme material token to start from (spec/bundle.md §1.1)"
+              },
               "color": {
                 "$ref": "#/$defs/scene3dColor"
               },
@@ -1541,6 +1546,21 @@
                 "$ref": "#/$defs/scalar"
               },
               "iridescence": {
+                "$ref": "#/$defs/scalar"
+              },
+              "sheen": {
+                "$ref": "#/$defs/scalar"
+              },
+              "sheenColor": {
+                "$ref": "#/$defs/scene3dColor"
+              },
+              "sheenRoughness": {
+                "$ref": "#/$defs/scalar"
+              },
+              "anisotropy": {
+                "$ref": "#/$defs/scalar"
+              },
+              "anisotropyRotation": {
                 "$ref": "#/$defs/scalar"
               },
               "transmission": {

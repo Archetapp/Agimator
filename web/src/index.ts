@@ -116,6 +116,7 @@ export {
   parseHexColor,
   themeColor,
   themeColorResolver,
+  themeMaterial,
   themeMotion,
   themeRadius,
   themeScalar,
@@ -131,6 +132,19 @@ export {
   type ThemeShadowToken,
   type ThemeTextStyle,
 } from "./theme.js";
+export {
+  applyMaterialUse,
+  checkThemeMaterials,
+  flattenThemeMaterial,
+  materialUseToken,
+  MATERIAL_FIELDS,
+  PROCEDURAL_TEXTURES,
+  STARTER_MATERIALS,
+  type MaterialFieldGroup,
+  type MaterialFieldInfo,
+  type MaterialFieldKind,
+  type ThemeMaterialToken,
+} from "./material.js";
 export { currentAppearance, onAppearanceChange, setAppearance } from "./appearance.js";
 export { BundleError, checkBundle, loadBundle, type Bundle } from "./bundle.js";
 export { imageUrl, registerImages } from "./images.js";

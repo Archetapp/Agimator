@@ -23,6 +23,8 @@ class AnimatorTheme internal constructor(
     val spacing: Map<String, Double> = emptyMap(),
     val shadows: Map<String, ShadowToken> = emptyMap(),
     val motion: Map<String, MotionToken> = emptyMap(),
+    /** 3D surface presets (`materials`), flattened through their `use` chains; scene materials start from them with `use`. */
+    val materials: Map<String, RawScene3DMaterial> = emptyMap(),
 ) {
     /** A text style with its Android font family (`sans-serif`, `serif`, `monospace`, `default` or a font name). [tracking] is extra space after each character, in points. */
     data class TextStyle(val family: String, val size: Double, val weight: Int, val lineHeight: Double, val scalesWith: String?, val tracking: Double = 0.0)
@@ -145,7 +147,27 @@ class AnimatorTheme internal constructor(
                     easing = obj["easing"]?.str ?: fail("motion.$token needs an easing"),
                 )
             }
-            return AnimatorTheme(root["name"]?.str ?: "", appearances, colors, textStyles, radii, spacing, shadows, motion)
+            val materialObjects = LinkedHashMap<String, Json.Obj>()
+            for ((token, value) in root["materials"]?.obj?.map ?: emptyMap()) value.obj?.let { materialObjects[token] = it }
+            val materials = LinkedHashMap<String, RawScene3DMaterial>()
+            for (token in materialObjects.keys) materials[token] = RawScene3DMaterial.parse(flattenMaterial(token, materialObjects))
+            return AnimatorTheme(root["name"]?.str ?: "", appearances, colors, textStyles, radii, spacing, shadows, motion, materials)
+        }
+
+        /** A theme material's fields with its `use` chain applied (later entries win), without `use` or `doc`. */
+        internal fun flattenMaterial(token: String, objects: Map<String, Json.Obj>): Json.Obj {
+            val chain = ArrayDeque<Json.Obj>()
+            val seen = mutableSetOf<String>()
+            var name: String? = token
+            while (name != null && name !in seen) {
+                val obj = objects[name] ?: break
+                seen += name
+                chain.addFirst(obj)
+                name = obj["use"]?.str?.takeIf { it.startsWith("token:") }?.removePrefix("token:")
+            }
+            val out = LinkedHashMap<String, Json>()
+            for (obj in chain) for ((key, value) in obj.entries) if (key != "use" && key != "doc") out[key] = value
+            return Json.Obj(out.entries.map { it.key to it.value })
         }
     }
 }

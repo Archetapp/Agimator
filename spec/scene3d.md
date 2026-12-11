@@ -53,6 +53,7 @@ A map of `name -> material`:
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
+| `use` | string | none | `token:material.<path>`: start from a theme material token ([bundle.md](bundle.md) §1.1); this material's own fields override the token's. Top-level `materials` only, not state or variant overrides |
 | `color` | color ref | `#FFFFFF` | Base/fallback albedo (`#RRGGBB`, `#RRGGBBAA`, `token:...`, or `slot:<name>`, with optional HSB/alpha modifiers `saturation(x)`, `brightness(x)`, `alpha(x)`) |
 | `texture` | string | none | Optional texture binding: `slot:<name>` (host-supplied image/bitmap), `component:<name>` (a BrainblastAnimator `component` document rendered to a texture), or built-in procedural textures (`procedural:pageEdges`, `procedural:linenCloth`, `procedural:paperGrain`, `procedural:brushedMetal`, `procedural:radialMetal`, `procedural:knurledEdge`, `procedural:holoFoil`, `procedural:starfield`) |
 | `componentSync` | object | none | Live sync options for `component:<name>` textures: `{ syncState?: boolean \| Record<string, string>, syncProps?: boolean \| Record<string, string>, syncPointer?: boolean, syncTimeline?: boolean \| Record<string, string>, resolution?: number }` |
@@ -63,6 +64,11 @@ A map of `name -> material`:
 | `opacity` | scalar/expr | `1.0` | Surface opacity in `[0, 1]` (`< 1` renders in translucent pass) |
 | `clearcoat` | scalar/expr | `0.0` | Glossy clearcoat lacquer strength in `[0, 1]` |
 | `iridescence` | scalar/expr | `0.0` | View-angle thin-film iridescence sheen in `[0, 1]` |
+| `sheen` | scalar/expr | `0.0` | Grazing-angle fuzz layer in `[0, 1]` for velvet, felt, peach skin and plush (glTF `KHR_materials_sheen`, OpenPBR fuzz). Adds a Charlie-distribution retro-reflective lobe on top of the base and dims the base by the sheen's directional albedo |
+| `sheenColor` | color ref | `#FFFFFF` | Sheen highlight color; the lobe's strength is `sheen × sheenColor` |
+| `sheenRoughness` | scalar/expr | `0.5` | Sheen spread in `[0, 1]`: low gives a tight silk/satin rim, high a broad velvet glow |
+| `anisotropy` | scalar/expr | `0.0` | Stretches specular highlights along the surface tangent, in `[0, 1]` (brushed metal, satin, hair, vinyl). Tangent roughness is `mix(roughness², 1, anisotropy²)` and bitangent roughness stays `roughness²`, as in glTF `KHR_materials_anisotropy` |
+| `anisotropyRotation` | scalar/expr | `0.0` | Rotation of the anisotropy direction around the normal, in radians. `0` runs along the mesh's UV `u` axis; meshes without usable UVs fall back to the tangent of the world up axis around the normal |
 | `transmission` | scalar/expr | `0.0` | Physically-based optical transmission in `[0, 1]` (`> 0` refracts opaque scene nodes and any `scene3d.backdrop` through the mesh) |
 | `ior` | scalar/expr | `1.5` | Index of refraction in `[1.0, 2.5]` (`1.5` glass, `2.0` crystal/flint glass, `2.4` diamond) |
 | `thickness` | scalar/expr | `0.5` | Optical volume thickness (scene units) controlling refraction displacement and Beer–Lambert absorption |
@@ -71,6 +77,8 @@ A map of `name -> material`:
 | `attenuationDistance` | scalar/expr | `2.5` | Attenuation distance in scene units (`> 0`) |
 | `wrap` | `"clamp" \| "repeat"` | `"clamp"` | UV wrap mode |
 | `doubleSided` | boolean | `false` | Render both faces |
+
+Defaults apply only when neither the material nor the theme token it `use`s sets the field. `fixtures/scene3d/themeMaterials.bba.json` (with `themeMaterials.theme.json`) checks `use` resolution on every runtime.
 
 Optional top-level `scene3d.backdrop` (`slot:<name>`, `component:<name>`, or `procedural:starfield`) provides a background texture sampled **only during the optical transmission pass** (keeping the main canvas alpha-transparent so transmissive glass can refract a live host 2D canvas or constellation behind it).
 
