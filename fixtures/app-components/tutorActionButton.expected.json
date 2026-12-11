@@ -49,7 +49,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "micGlyph": {
@@ -68,7 +71,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "arrowGlyph": {
           "translateX": 0,
@@ -86,7 +91,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.62,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "stopBox": {
           "translateX": 0,
@@ -97,7 +104,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stopGlyph": {
           "translateX": 0,
@@ -127,7 +135,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         }
       }
@@ -174,7 +185,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "micGlyph": {
@@ -193,7 +207,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "arrowGlyph": {
           "translateX": 0,
@@ -211,7 +227,9 @@
           "stroke": [0.5333, 0.5333, 0.5333, 1],
           "strokeWidth": 2.62,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "stopBox": {
           "translateX": 0,
@@ -222,7 +240,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stopGlyph": {
           "translateX": 0,
@@ -252,7 +271,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         }
       }
@@ -298,7 +320,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "micGlyph": {
@@ -317,7 +342,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "arrowGlyph": {
           "translateX": 0,
@@ -335,7 +362,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.62,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "stopBox": {
           "translateX": 0,
@@ -346,7 +375,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stopGlyph": {
           "translateX": 0,
@@ -376,7 +406,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         }
       }
@@ -423,7 +456,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "micGlyph": {
@@ -442,7 +478,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "arrowGlyph": {
           "translateX": 0,
@@ -460,7 +498,9 @@
           "stroke": [0.5333, 0.5333, 0.5333, 1],
           "strokeWidth": 2.62,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "stopBox": {
           "translateX": 0,
@@ -471,7 +511,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stopGlyph": {
           "translateX": 0,
@@ -501,7 +542,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         }
       }
@@ -547,7 +591,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "micGlyph": {
@@ -566,7 +613,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "arrowGlyph": {
           "translateX": 0,
@@ -584,7 +633,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.62,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "stopBox": {
           "translateX": 0,
@@ -595,7 +646,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stopGlyph": {
           "translateX": 0,
@@ -625,7 +677,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         }
       }
@@ -672,7 +727,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "micGlyph": {
@@ -691,7 +749,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "arrowGlyph": {
           "translateX": 0,
@@ -709,7 +769,9 @@
           "stroke": [0.5333, 0.5333, 0.5333, 1],
           "strokeWidth": 2.62,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "stopBox": {
           "translateX": 0,
@@ -720,7 +782,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stopGlyph": {
           "translateX": 0,
@@ -750,7 +813,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         }
       }
@@ -796,7 +862,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "micGlyph": {
@@ -815,7 +884,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "arrowGlyph": {
           "translateX": 0,
@@ -833,7 +904,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.62,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "stopBox": {
           "translateX": 0,
@@ -844,7 +917,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stopGlyph": {
           "translateX": 0,
@@ -874,7 +948,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         }
       }

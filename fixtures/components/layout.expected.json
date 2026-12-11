@@ -59,7 +59,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "header": {
           "translateX": 0,
@@ -70,7 +73,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "icon": {
           "translateX": 0,
@@ -100,7 +104,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "title": {
           "translateX": 0,
@@ -125,7 +132,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badge": {
           "translateX": 0,
@@ -155,7 +163,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "count": {
           "translateX": 0,
@@ -194,7 +205,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "back": {
           "translateX": 0,
@@ -238,7 +250,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "floating": {
           "translateX": 4,
@@ -268,7 +283,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "column": {
           "translateX": 0,
@@ -279,7 +297,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "first": {
           "translateX": 0,
@@ -309,7 +328,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "grow": {
           "translateX": 0,
@@ -339,7 +361,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "last": {
           "translateX": 0,
@@ -409,7 +434,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "header": {
           "translateX": 0,
@@ -420,7 +448,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "icon": {
           "translateX": 0,
@@ -450,7 +479,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "title": {
           "translateX": 0,
@@ -475,7 +507,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badge": {
           "translateX": 0,
@@ -505,7 +538,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "count": {
           "translateX": 0,
@@ -544,7 +580,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "back": {
           "translateX": 0,
@@ -588,7 +625,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "floating": {
           "translateX": 4,
@@ -618,7 +658,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "column": {
           "translateX": 0,
@@ -629,7 +672,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "first": {
           "translateX": 0,
@@ -659,7 +703,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "grow": {
           "translateX": 0,
@@ -689,7 +736,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "last": {
           "translateX": 0,
@@ -759,7 +809,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "header": {
           "translateX": 0,
@@ -770,7 +823,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "icon": {
           "translateX": 0,
@@ -800,7 +854,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "title": {
           "translateX": 0,
@@ -825,7 +882,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badge": {
           "translateX": 0,
@@ -855,7 +913,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "count": {
           "translateX": 0,
@@ -894,7 +955,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "back": {
           "translateX": 0,
@@ -938,7 +1000,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "floating": {
           "translateX": 4,
@@ -968,7 +1033,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "column": {
           "translateX": 0,
@@ -979,7 +1047,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "first": {
           "translateX": 0,
@@ -1009,7 +1078,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "grow": {
           "translateX": 0,
@@ -1039,7 +1111,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "last": {
           "translateX": 0,

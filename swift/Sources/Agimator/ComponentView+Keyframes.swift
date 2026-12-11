@@ -44,7 +44,7 @@
           }
         }
       }
-      return baked
+      return baked + gooKeyframes(samples, parts: parts)
     }
 
     /// Adds linear keyframe animations for baked values over `duration` from host time `begin`.
@@ -149,9 +149,10 @@
     /// Removes the keyframes added under `prefix` from every layer.
     func removeAnimations(prefix: String) {
       if animatedLayers == nil, !shown.isEmpty {
-        animatedLayers = component.parts.flatMap { part in
-          shown[part.name].map { layerValues(part, $0).map(\.layer) } ?? []
-        }
+        animatedLayers =
+          component.parts.flatMap { part in
+            shown[part.name].map { layerValues(part, $0).map(\.layer) } ?? []
+          } + gooLayers.values.map { $0 as CALayer }
       }
       for layer in animatedLayers ?? [] { layer.removeAnimations(forKeyPrefix: prefix) }
     }

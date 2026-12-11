@@ -24,6 +24,7 @@ object ComponentResolver {
     private val numberFields = setOf(
         "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "strokeWidth", "shadowOpacity",
         "shadowRadius", "shadowOffsetX", "shadowOffsetY", "anchorX", "anchorY", "extrude", "tiltX", "tiltY", "viewAngle", "perspective", "trim", "trimStart",
+        "trimEnd", "trimOffset", "blendRadius",
     ) + ComponentWave.animatableFields + ComponentWave.staticFields
     private val colorFields = setOf("fill", "stroke", "shadowColor", "color", "extrudeFill", "backFill")
     private val baseDefaults: Look = mapOf(
@@ -39,12 +40,16 @@ object ComponentResolver {
         "extrude" to LookValue.Num(0.0), "extrudeFill" to clear, "extrudeRest" to LookValue.Num(0.0),
         "tiltX" to LookValue.Num(0.0), "tiltY" to LookValue.Num(0.0), "viewAngle" to LookValue.Num(Math.PI / 6),
         "clip" to LookValue.Num(0.0), "trim" to LookValue.Num(1.0), "trimStart" to LookValue.Num(0.0),
+        "trimEnd" to LookValue.Num(1.0), "trimOffset" to LookValue.Num(0.0),
         "gradient" to LookValue.Vec(emptyList()),
     )
     private val pathDefaults: Look = mapOf(
         "fill" to clear, "d" to LookValue.Txt(""), "viewBox" to clear,
         "stroke" to clear, "strokeWidth" to LookValue.Num(0.0), "trim" to LookValue.Num(1.0), "trimStart" to LookValue.Num(0.0),
+        "trimEnd" to LookValue.Num(1.0), "trimOffset" to LookValue.Num(0.0),
     )
+    /** Containers that can merge their solid children into liquid goo (spec §3.10). */
+    private val containerDefaults: Look = mapOf("blendRadius" to LookValue.Num(0.0))
     private val imageDefaults: Look = mapOf("src" to LookValue.Txt(""), "fit" to LookValue.Txt("contain"))
 
     /** A path's `viewBox` as `[x, y, width, height]`; `[0, 0, 0, 0]` when missing. */
@@ -213,6 +218,7 @@ object ComponentResolver {
             } else if (part.kind == Component.Part.Kind.Image) {
                 look.putAll(imageDefaults)
             }
+            if (part.kind == Component.Part.Kind.Group || part.kind == Component.Part.Kind.Rect) look.putAll(containerDefaults)
             val shadowRef = fields["shadow"]?.str
             if (shadowRef != null && shadowRef.startsWith("token:")) {
                 val preset = theme?.shadows?.get(shadowRef.removePrefix("token:"))

@@ -47,6 +47,20 @@ An ordered list of lights:
 - `color`: color reference (`#RRGGBB`, `#RRGGBBAA`, `token:...`, or `slot:<name>`). Defaults to `#FFFFFF`.
 - `rotation`: optional `[rx, ry, rz]` Euler angles in radians (expressions may use `deg`), used by `"directional"` lights.
 
+### 3.3 View transform (`toneMapping`, `dither`, `edrHeadroomMax`)
+
+RFC-11. Without `toneMapping` a scene keeps the original look: shading in gamma-encoded sRGB with a soft highlight shoulder. With it, shading runs in linear light and a view transform maps the result to the display:
+
+1. Base colors (material colors and textures), emissive colors, light colors and the transmission backdrop are decoded from sRGB to linear (format §5.1) before lighting.
+2. After lighting, `toneMapping` maps linear radiance to display light: `"pbrNeutral"` (Khronos PBR Neutral: colors up to the 0.76 knee pass unchanged apart from a black offset of at most 0.04, so a lit 3D surface shows the same token as the 2D UI around it), `"agx"` (AgX base look, as three.js ships it), `"aces2"` (the ACES 2.0 tonescale applied to luminance with hue kept; colors brighter than the peak lose chroma toward their own gray until they fit; ACES 2.0's full JMh appearance model is not implemented), or `"none"` (clip).
+3. The result is sRGB-encoded for output.
+
+`dither: true` adds triangular noise `(ign(p) + ign(p + 5.588238) − 1) / 255` to each encoded channel, where `ign(p) = fract(52.9829189 · fract(0.06711056·x + 0.00583715·y))` at pixel center `p = (x, y)`, so dark gradients don't band. It works with or without `toneMapping`.
+
+`edrHeadroomMax` (1–16, default 1) is the most headroom above SDR white the view transform may use when the display offers extended dynamic range; `pbrNeutral`, `aces2` and `none` then raise their white point to `min(edrHeadroomMax, display headroom)`, so midtones stay put and only highlights exceed 1.0. `agx` stays SDR. Renderers without an EDR surface use 1.
+
+`web/src/tone-mapping.ts` is the reference; `fixtures/color/color.expected.json` lists each mapper's output for given radiance and headroom (match within 1e−4).
+
 ## 4. PBR materials (`materials`)
 
 A map of `name -> material`:

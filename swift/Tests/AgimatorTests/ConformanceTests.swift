@@ -5,9 +5,15 @@ import XCTest
 /// The cross-platform contract, ported from `web/test/conformance.test.ts`:
 /// every fixture's samples within 1e-4 and its cues in exactly the listed order.
 final class ConformanceTests: XCTestCase {
-  static let root = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    .deletingLastPathComponent()
+  /// The repository root; `AGIMATOR_ROOT` overrides it (the iOS Simulator can't read ~/Documents, so tests run from a copy).
+  static let root: URL = {
+    if let override = ProcessInfo.processInfo.environment["AGIMATOR_ROOT"], !override.isEmpty {
+      return URL(fileURLWithPath: override)
+    }
+    return URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent()
+  }()
   static let tolerance = 1e-4
 
   func testEveryFixtureMatchesItsExpectedValues() throws {

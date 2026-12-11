@@ -435,6 +435,32 @@ export function Scene3DInspector({ document }: { document: WorkspaceDocument }):
             <option value="softPastel">Soft Pastel</option>
           </select>
         </div>
+        <div className="field">
+          <label className="static">tone map</label>
+          <select
+            value={typeof scene.toneMapping === "string" ? scene.toneMapping : "legacy"}
+            onChange={(e) => void run("scene3d.setToneMapping", { doc: document.name, toneMapping: e.target.value })}
+          >
+            <option value="legacy">Legacy (gamma)</option>
+            <option value="pbrNeutral">PBR Neutral (brand-exact)</option>
+            <option value="agx">AgX (filmic)</option>
+            <option value="aces2">ACES 2.0</option>
+            <option value="none">None (clip)</option>
+          </select>
+        </div>
+        <div className="field">
+          <label className="static">dither</label>
+          <input
+            type="checkbox"
+            checked={scene.dither === true}
+            onChange={(e) => void run("scene3d.setToneMapping", { doc: document.name, dither: e.target.checked })}
+          />
+        </div>
+        <ValueField
+          label="EDR max"
+          value={typeof scene.edrHeadroomMax === "number" ? scene.edrHeadroomMax : 1}
+          onCommit={(value) => void run("scene3d.setToneMapping", { doc: document.name, edrHeadroomMax: value })}
+        />
       </Group>
 
       <Group title="Camera" collapsible defaultOpen={false}>

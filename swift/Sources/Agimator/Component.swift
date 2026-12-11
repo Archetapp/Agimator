@@ -245,7 +245,7 @@ extension BBAComponent {
       "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity",
       "strokeWidth", "shadowOpacity", "shadowRadius", "shadowOffsetX", "shadowOffsetY",
       "anchorX", "anchorY", "extrude", "tiltX", "tiltY", "viewAngle", "perspective",
-      "trim", "trimStart", "width", "height", "minWidth", "minHeight", "maxWidth",
+      "trim", "trimStart", "trimEnd", "trimOffset", "blendRadius", "width", "height", "minWidth", "minHeight", "maxWidth",
       "padding", "gap", "present", "cornerRadius", "outset", "maxLines", "minScale",
     ]
     func isIdentChar(_ ch: Character) -> Bool {

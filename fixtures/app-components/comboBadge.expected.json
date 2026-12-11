@@ -57,7 +57,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "confetti": {
           "translateX": 0,
@@ -68,7 +69,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "bit0": {
           "translateX": 0,
@@ -98,7 +100,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit1": {
           "translateX": 0,
@@ -116,7 +121,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit2": {
           "translateX": 0,
@@ -134,7 +141,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit3": {
           "translateX": 0,
@@ -164,7 +173,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit4": {
           "translateX": 0,
@@ -194,7 +206,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit5": {
           "translateX": 0,
@@ -224,6 +239,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit6": {
@@ -254,6 +271,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit7": {
@@ -284,7 +303,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit8": {
           "translateX": 0,
@@ -314,6 +336,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit9": {
@@ -344,6 +368,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit10": {
@@ -362,7 +388,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit11": {
           "translateX": 0,
@@ -380,7 +408,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit12": {
           "translateX": 0,
@@ -398,7 +428,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit13": {
           "translateX": 0,
@@ -428,6 +460,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit14": {
@@ -446,7 +480,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit15": {
           "translateX": 0,
@@ -476,6 +512,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit16": {
@@ -494,7 +532,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit17": {
           "translateX": 0,
@@ -524,7 +564,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit18": {
           "translateX": 0,
@@ -554,7 +597,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit19": {
           "translateX": 0,
@@ -584,7 +630,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit20": {
           "translateX": 0,
@@ -614,6 +663,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit21": {
@@ -644,6 +695,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit22": {
@@ -674,6 +727,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit23": {
@@ -704,6 +759,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit24": {
@@ -734,6 +791,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit25": {
@@ -764,7 +823,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit26": {
           "translateX": 0,
@@ -782,7 +844,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit27": {
           "translateX": 0,
@@ -812,7 +876,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit28": {
           "translateX": 0,
@@ -842,6 +909,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit29": {
@@ -872,6 +941,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "row": {
@@ -883,7 +954,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "word": {
           "translateX": 0,
@@ -967,7 +1039,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "confetti": {
           "translateX": 0,
@@ -978,7 +1051,8 @@
           "rotate": 0,
           "opacity": 0.55,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "bit0": {
           "translateX": 0,
@@ -1008,7 +1082,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit1": {
           "translateX": 0,
@@ -1026,7 +1103,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit2": {
           "translateX": 0,
@@ -1044,7 +1123,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit3": {
           "translateX": 0,
@@ -1074,7 +1155,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit4": {
           "translateX": 0,
@@ -1104,7 +1188,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit5": {
           "translateX": 0,
@@ -1134,6 +1221,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit6": {
@@ -1164,6 +1253,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit7": {
@@ -1194,7 +1285,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit8": {
           "translateX": 0,
@@ -1224,6 +1318,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit9": {
@@ -1254,6 +1350,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit10": {
@@ -1272,7 +1370,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit11": {
           "translateX": 0,
@@ -1290,7 +1390,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit12": {
           "translateX": 0,
@@ -1308,7 +1410,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit13": {
           "translateX": 0,
@@ -1338,6 +1442,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit14": {
@@ -1356,7 +1462,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit15": {
           "translateX": 0,
@@ -1386,6 +1494,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit16": {
@@ -1404,7 +1514,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit17": {
           "translateX": 0,
@@ -1434,7 +1546,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit18": {
           "translateX": 0,
@@ -1464,7 +1579,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit19": {
           "translateX": 0,
@@ -1494,7 +1612,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit20": {
           "translateX": 0,
@@ -1524,6 +1645,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit21": {
@@ -1554,6 +1677,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit22": {
@@ -1584,6 +1709,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit23": {
@@ -1614,6 +1741,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit24": {
@@ -1644,6 +1773,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit25": {
@@ -1674,7 +1805,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit26": {
           "translateX": 0,
@@ -1692,7 +1826,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit27": {
           "translateX": 0,
@@ -1722,7 +1858,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit28": {
           "translateX": 0,
@@ -1752,6 +1891,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit29": {
@@ -1782,6 +1923,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "row": {
@@ -1793,7 +1936,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "word": {
           "translateX": 0,
@@ -1877,7 +2021,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "confetti": {
           "translateX": 0,
@@ -1888,7 +2033,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "bit0": {
           "translateX": 0,
@@ -1918,7 +2064,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit1": {
           "translateX": 0,
@@ -1936,7 +2085,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit2": {
           "translateX": 0,
@@ -1954,7 +2105,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit3": {
           "translateX": 0,
@@ -1984,7 +2137,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit4": {
           "translateX": 0,
@@ -2014,7 +2170,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit5": {
           "translateX": 0,
@@ -2044,6 +2203,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit6": {
@@ -2074,6 +2235,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit7": {
@@ -2104,7 +2267,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit8": {
           "translateX": 0,
@@ -2134,6 +2300,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit9": {
@@ -2164,6 +2332,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit10": {
@@ -2182,7 +2352,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit11": {
           "translateX": 0,
@@ -2200,7 +2372,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit12": {
           "translateX": 0,
@@ -2218,7 +2392,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit13": {
           "translateX": 0,
@@ -2248,6 +2424,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit14": {
@@ -2266,7 +2444,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit15": {
           "translateX": 0,
@@ -2296,6 +2476,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit16": {
@@ -2314,7 +2496,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit17": {
           "translateX": 0,
@@ -2344,7 +2528,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit18": {
           "translateX": 0,
@@ -2374,7 +2561,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit19": {
           "translateX": 0,
@@ -2404,7 +2594,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit20": {
           "translateX": 0,
@@ -2434,6 +2627,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit21": {
@@ -2464,6 +2659,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit22": {
@@ -2494,6 +2691,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit23": {
@@ -2524,6 +2723,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit24": {
@@ -2554,6 +2755,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit25": {
@@ -2584,7 +2787,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit26": {
           "translateX": 0,
@@ -2602,7 +2808,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "bit27": {
           "translateX": 0,
@@ -2632,7 +2840,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "bit28": {
           "translateX": 0,
@@ -2662,6 +2873,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "bit29": {
@@ -2692,6 +2905,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "row": {
@@ -2703,7 +2918,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "word": {
           "translateX": 0,

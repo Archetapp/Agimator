@@ -6,7 +6,7 @@ import { ExpressionError, evaluateExpression } from "./expr.js";
 
 export const ANIMATABLE_SCALAR_FIELDS = new Set<string>([
   "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "strokeWidth", "shadowOpacity", "shadowRadius",
-  "shadowOffsetX", "shadowOffsetY", "extrude", "tiltX", "tiltY", "trim", "trimStart",
+  "shadowOffsetX", "shadowOffsetY", "extrude", "tiltX", "tiltY", "trim", "trimStart", "trimEnd", "trimOffset", "blendRadius",
   ...WAVE_ANIMATABLE_FIELDS,
 ]);
 

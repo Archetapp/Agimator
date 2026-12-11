@@ -1,3 +1,4 @@
+import { mixColor } from "./color-space.js";
 import { interpolatePathData } from "./component-path.js";
 import { PROPERTIES } from "./props.js";
 import type { Cue, Frame, Key, Timeline, Track, Value } from "./types.js";
@@ -45,6 +46,9 @@ export function sampleTrack(track: Track, frame: number, fps: number): Value {
   if (start.easing.isHold) return start.value;
   const length = end.frame - start.frame;
   const progress = start.easing.progress((frame - start.frame) / length, length / fps);
+  if (track.kind === "color" && track.colorSpace && track.colorSpace !== "srgb") {
+    return mixColor(start.value as number[], end.value as number[], progress, track.colorSpace, track.hueMode);
+  }
   return lerp(start.value, end.value, progress);
 }
 

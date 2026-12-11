@@ -161,7 +161,20 @@ class Preparer {
       }
       keys.push({ frame, value, easing: PROPERTIES[raw.prop]?.holdOnly ? parseEasing("hold") : easing });
     });
-    return { target: raw.target, prop: raw.prop, kind, keys };
+    if ((raw.colorSpace !== undefined || raw.hueMode !== undefined) && kind !== "color") {
+      this.issues.push({ path: `${path}.${raw.colorSpace !== undefined ? "colorSpace" : "hueMode"}`, message: `Only color tracks mix in a color space; "${raw.prop}" isn't a color` });
+    }
+    if (raw.hueMode !== undefined && raw.colorSpace !== "oklch") {
+      this.issues.push({ path: `${path}.hueMode`, message: 'hueMode only applies to colorSpace "oklch"' });
+    }
+    return {
+      target: raw.target,
+      prop: raw.prop,
+      kind,
+      keys,
+      ...(raw.colorSpace !== undefined ? { colorSpace: raw.colorSpace } : {}),
+      ...(raw.hueMode !== undefined ? { hueMode: raw.hueMode } : {}),
+    };
   }
 }
 

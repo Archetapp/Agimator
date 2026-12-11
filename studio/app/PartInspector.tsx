@@ -91,6 +91,11 @@ function Layout({ a, type, state }: { a: Access; type: string; state: string | n
           <Row label="Padding" onClear={a.clear("padding")}>
             <FourField value={a.value("padding")} labels={["T", "R", "B", "L"]} onCommit={(value) => a.commit("padding", value)} onPreview={(value) => a.preview("padding", value)} />
           </Row>
+          {type === "group" || type === "rect" ? (
+            <Row label="Liquid goo" overridden={a.overridden("blendRadius")} onClear={a.clear("blendRadius")}>
+              <Num a={a} field="blendRadius" label="" fallback={0} />
+            </Row>
+          ) : null}
         </>
       ) : null}
     </Group>
@@ -119,6 +124,17 @@ function Appearance({ a, type }: { a: Access; type: string }): ReactElement {
           </Row>
         ) : null}
       </Group>
+      {type === "rect" || type === "ellipse" || type === "path" ? (
+        <Group title="Trim" collapsible defaultOpen={["trim", "trimStart", "trimEnd", "trimOffset"].some((field) => a.value(field) !== undefined)}>
+          <Row label="Start · End">
+            <Num a={a} field="trimStart" label="S" fallback={0} />
+            <Num a={a} field="trimEnd" label="E" fallback={1} />
+          </Row>
+          <Row label="Offset" overridden={a.overridden("trimOffset")} onClear={a.clear("trimOffset")}>
+            <Num a={a} field="trimOffset" label="" fallback={0} />
+          </Row>
+        </Group>
+      ) : null}
       {type === "rect" || type === "ellipse" ? (
         <Group title="Shadow" collapsible defaultOpen={Boolean(a.value("shadow") || a.value("shadowColor") || a.value("shadowOpacity"))}>
           {shadowTokens.length > 0 ? (

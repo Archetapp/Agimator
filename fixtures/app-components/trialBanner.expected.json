@@ -107,7 +107,10 @@
           "clip": 1,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "row": {
           "translateX": 0,
@@ -118,7 +121,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badgeBox": {
           "translateX": 0,
@@ -129,7 +133,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badge": {
           "translateX": 0,
@@ -159,6 +164,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "badgeIcon": {
@@ -177,7 +184,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "badgeSlot": {
           "translateX": 0,
@@ -188,7 +197,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "copy": {
           "translateX": 0,
@@ -199,7 +209,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "titleText": {
           "translateX": 0,
@@ -225,7 +236,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "subtitleText": {
           "translateX": 0,
@@ -251,7 +263,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "meter": {
           "translateX": 0,
@@ -262,7 +275,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segmentBox0": {
           "translateX": 0,
@@ -273,7 +287,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment0": {
           "translateX": 0,
@@ -303,7 +318,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill0": {
           "translateX": 0,
@@ -333,7 +351,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox1": {
           "translateX": 0,
@@ -344,7 +365,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment1": {
           "translateX": 0,
@@ -374,7 +396,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill1": {
           "translateX": 0,
@@ -404,7 +429,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox2": {
           "translateX": 0,
@@ -415,7 +443,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment2": {
           "translateX": 0,
@@ -445,7 +474,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill2": {
           "translateX": 0,
@@ -475,7 +507,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox3": {
           "translateX": 0,
@@ -486,7 +521,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment3": {
           "translateX": 0,
@@ -516,7 +552,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill3": {
           "translateX": 0,
@@ -546,7 +585,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox4": {
           "translateX": 0,
@@ -557,7 +599,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment4": {
           "translateX": 0,
@@ -587,7 +630,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill4": {
           "translateX": 0,
@@ -617,7 +663,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox5": {
           "translateX": 0,
@@ -628,7 +677,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment5": {
           "translateX": 0,
@@ -658,7 +708,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill5": {
           "translateX": 0,
@@ -688,7 +741,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox6": {
           "translateX": 0,
@@ -699,7 +755,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment6": {
           "translateX": 0,
@@ -729,7 +786,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill6": {
           "translateX": 0,
@@ -759,7 +819,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "tilesBox": {
           "translateX": 0,
@@ -770,7 +833,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "countdownTiles": {
           "translateX": 0,
@@ -781,7 +845,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaTextBox": {
           "translateX": 0,
@@ -792,7 +857,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaText": {
           "translateX": 0,
@@ -817,7 +883,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaButton": {
           "translateX": 0,
@@ -847,7 +914,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "ctaLabel": {
           "translateX": 0,
@@ -872,7 +942,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stackedButton": {
           "translateX": 0,
@@ -902,7 +973,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "stackedLabel": {
           "translateX": 0,
@@ -1001,7 +1075,10 @@
           "clip": 1,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "row": {
           "translateX": 0,
@@ -1012,7 +1089,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badgeBox": {
           "translateX": 0,
@@ -1023,7 +1101,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badge": {
           "translateX": 0,
@@ -1053,6 +1132,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "badgeIcon": {
@@ -1071,7 +1152,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "badgeSlot": {
           "translateX": 0,
@@ -1082,7 +1165,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "copy": {
           "translateX": 0,
@@ -1093,7 +1177,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "titleText": {
           "translateX": 0,
@@ -1119,7 +1204,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "subtitleText": {
           "translateX": 0,
@@ -1145,7 +1231,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "meter": {
           "translateX": 0,
@@ -1156,7 +1243,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segmentBox0": {
           "translateX": 0,
@@ -1167,7 +1255,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment0": {
           "translateX": 0,
@@ -1197,7 +1286,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill0": {
           "translateX": 0,
@@ -1227,7 +1319,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox1": {
           "translateX": 0,
@@ -1238,7 +1333,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment1": {
           "translateX": 0,
@@ -1268,7 +1364,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill1": {
           "translateX": 0,
@@ -1298,7 +1397,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox2": {
           "translateX": 0,
@@ -1309,7 +1411,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment2": {
           "translateX": 0,
@@ -1339,7 +1442,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill2": {
           "translateX": 0,
@@ -1369,7 +1475,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox3": {
           "translateX": 0,
@@ -1380,7 +1489,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment3": {
           "translateX": 0,
@@ -1410,7 +1520,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill3": {
           "translateX": 0,
@@ -1440,7 +1553,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox4": {
           "translateX": 0,
@@ -1451,7 +1567,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment4": {
           "translateX": 0,
@@ -1481,7 +1598,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill4": {
           "translateX": 0,
@@ -1511,7 +1631,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox5": {
           "translateX": 0,
@@ -1522,7 +1645,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment5": {
           "translateX": 0,
@@ -1552,7 +1676,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill5": {
           "translateX": 0,
@@ -1582,7 +1709,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox6": {
           "translateX": 0,
@@ -1593,7 +1723,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment6": {
           "translateX": 0,
@@ -1623,7 +1754,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill6": {
           "translateX": 0,
@@ -1653,7 +1787,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "tilesBox": {
           "translateX": 0,
@@ -1664,7 +1801,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "countdownTiles": {
           "translateX": 0,
@@ -1675,7 +1813,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaTextBox": {
           "translateX": 0,
@@ -1686,7 +1825,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaText": {
           "translateX": 0,
@@ -1711,7 +1851,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaButton": {
           "translateX": 0,
@@ -1741,7 +1882,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "ctaLabel": {
           "translateX": 0,
@@ -1766,7 +1910,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stackedButton": {
           "translateX": 0,
@@ -1796,7 +1941,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "stackedLabel": {
           "translateX": 0,
@@ -1894,7 +2042,10 @@
           "clip": 1,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "row": {
           "translateX": 0,
@@ -1905,7 +2056,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badgeBox": {
           "translateX": 0,
@@ -1916,7 +2068,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badge": {
           "translateX": 0,
@@ -1946,6 +2099,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "badgeIcon": {
@@ -1964,7 +2119,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "badgeSlot": {
           "translateX": 0,
@@ -1975,7 +2132,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "copy": {
           "translateX": 0,
@@ -1986,7 +2144,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "titleText": {
           "translateX": 0,
@@ -2012,7 +2171,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "subtitleText": {
           "translateX": 0,
@@ -2038,7 +2198,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "meter": {
           "translateX": 0,
@@ -2049,7 +2210,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segmentBox0": {
           "translateX": 0,
@@ -2060,7 +2222,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment0": {
           "translateX": 0,
@@ -2090,7 +2253,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill0": {
           "translateX": 0,
@@ -2120,7 +2286,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox1": {
           "translateX": 0,
@@ -2131,7 +2300,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment1": {
           "translateX": 0,
@@ -2161,7 +2331,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill1": {
           "translateX": 0,
@@ -2191,7 +2364,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox2": {
           "translateX": 0,
@@ -2202,7 +2378,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment2": {
           "translateX": 0,
@@ -2232,7 +2409,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill2": {
           "translateX": 0,
@@ -2262,7 +2442,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox3": {
           "translateX": 0,
@@ -2273,7 +2456,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment3": {
           "translateX": 0,
@@ -2303,7 +2487,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill3": {
           "translateX": 0,
@@ -2333,7 +2520,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox4": {
           "translateX": 0,
@@ -2344,7 +2534,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment4": {
           "translateX": 0,
@@ -2374,7 +2565,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill4": {
           "translateX": 0,
@@ -2404,7 +2598,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox5": {
           "translateX": 0,
@@ -2415,7 +2612,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment5": {
           "translateX": 0,
@@ -2445,7 +2643,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill5": {
           "translateX": 0,
@@ -2475,7 +2676,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox6": {
           "translateX": 0,
@@ -2486,7 +2690,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment6": {
           "translateX": 0,
@@ -2516,7 +2721,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill6": {
           "translateX": 0,
@@ -2546,7 +2754,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "tilesBox": {
           "translateX": 0,
@@ -2557,7 +2768,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "countdownTiles": {
           "translateX": 0,
@@ -2568,7 +2780,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaTextBox": {
           "translateX": 0,
@@ -2579,7 +2792,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaText": {
           "translateX": 0,
@@ -2604,7 +2818,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaButton": {
           "translateX": 0,
@@ -2634,7 +2849,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "ctaLabel": {
           "translateX": 0,
@@ -2659,7 +2877,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stackedButton": {
           "translateX": 0,
@@ -2689,7 +2908,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "stackedLabel": {
           "translateX": 0,
@@ -2787,7 +3009,10 @@
           "clip": 1,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "row": {
           "translateX": 0,
@@ -2798,7 +3023,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badgeBox": {
           "translateX": 0,
@@ -2809,7 +3035,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badge": {
           "translateX": 0,
@@ -2839,6 +3066,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "badgeIcon": {
@@ -2857,7 +3086,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "badgeSlot": {
           "translateX": 0,
@@ -2868,7 +3099,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "copy": {
           "translateX": 0,
@@ -2879,7 +3111,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "titleText": {
           "translateX": 0,
@@ -2905,7 +3138,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "subtitleText": {
           "translateX": 0,
@@ -2931,7 +3165,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "meter": {
           "translateX": 0,
@@ -2942,7 +3177,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segmentBox0": {
           "translateX": 0,
@@ -2953,7 +3189,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment0": {
           "translateX": 0,
@@ -2983,7 +3220,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill0": {
           "translateX": 0,
@@ -3013,7 +3253,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox1": {
           "translateX": 0,
@@ -3024,7 +3267,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment1": {
           "translateX": 0,
@@ -3054,7 +3298,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill1": {
           "translateX": 0,
@@ -3084,7 +3331,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox2": {
           "translateX": 0,
@@ -3095,7 +3345,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment2": {
           "translateX": 0,
@@ -3125,7 +3376,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill2": {
           "translateX": 0,
@@ -3155,7 +3409,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox3": {
           "translateX": 0,
@@ -3166,7 +3423,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment3": {
           "translateX": 0,
@@ -3196,7 +3454,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill3": {
           "translateX": 0,
@@ -3226,7 +3487,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox4": {
           "translateX": 0,
@@ -3237,7 +3501,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment4": {
           "translateX": 0,
@@ -3267,7 +3532,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill4": {
           "translateX": 0,
@@ -3297,7 +3565,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox5": {
           "translateX": 0,
@@ -3308,7 +3579,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment5": {
           "translateX": 0,
@@ -3338,7 +3610,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill5": {
           "translateX": 0,
@@ -3368,7 +3643,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox6": {
           "translateX": 0,
@@ -3379,7 +3657,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment6": {
           "translateX": 0,
@@ -3409,7 +3688,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill6": {
           "translateX": 0,
@@ -3439,7 +3721,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "tilesBox": {
           "translateX": 0,
@@ -3450,7 +3735,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "countdownTiles": {
           "translateX": 0,
@@ -3461,7 +3747,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaTextBox": {
           "translateX": 0,
@@ -3472,7 +3759,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaText": {
           "translateX": 0,
@@ -3497,7 +3785,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaButton": {
           "translateX": 0,
@@ -3527,7 +3816,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "ctaLabel": {
           "translateX": 0,
@@ -3552,7 +3844,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stackedButton": {
           "translateX": 0,
@@ -3582,7 +3875,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "stackedLabel": {
           "translateX": 0,
@@ -3680,7 +3976,10 @@
           "clip": 1,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "row": {
           "translateX": 0,
@@ -3691,7 +3990,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badgeBox": {
           "translateX": 0,
@@ -3702,7 +4002,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badge": {
           "translateX": 0,
@@ -3732,6 +4033,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "badgeIcon": {
@@ -3750,7 +4053,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "badgeSlot": {
           "translateX": 0,
@@ -3761,7 +4066,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "copy": {
           "translateX": 0,
@@ -3772,7 +4078,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "titleText": {
           "translateX": 0,
@@ -3798,7 +4105,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "subtitleText": {
           "translateX": 0,
@@ -3824,7 +4132,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "meter": {
           "translateX": 0,
@@ -3835,7 +4144,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segmentBox0": {
           "translateX": 0,
@@ -3846,7 +4156,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment0": {
           "translateX": 0,
@@ -3876,7 +4187,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill0": {
           "translateX": 0,
@@ -3906,7 +4220,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox1": {
           "translateX": 0,
@@ -3917,7 +4234,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment1": {
           "translateX": 0,
@@ -3947,7 +4265,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill1": {
           "translateX": 0,
@@ -3977,7 +4298,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox2": {
           "translateX": 0,
@@ -3988,7 +4312,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment2": {
           "translateX": 0,
@@ -4018,7 +4343,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill2": {
           "translateX": 0,
@@ -4048,7 +4376,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox3": {
           "translateX": 0,
@@ -4059,7 +4390,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment3": {
           "translateX": 0,
@@ -4089,7 +4421,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill3": {
           "translateX": 0,
@@ -4119,7 +4454,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox4": {
           "translateX": 0,
@@ -4130,7 +4468,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment4": {
           "translateX": 0,
@@ -4160,7 +4499,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill4": {
           "translateX": 0,
@@ -4190,7 +4532,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox5": {
           "translateX": 0,
@@ -4201,7 +4546,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment5": {
           "translateX": 0,
@@ -4231,7 +4577,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill5": {
           "translateX": 0,
@@ -4261,7 +4610,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox6": {
           "translateX": 0,
@@ -4272,7 +4624,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment6": {
           "translateX": 0,
@@ -4302,7 +4655,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill6": {
           "translateX": 0,
@@ -4332,7 +4688,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "tilesBox": {
           "translateX": 0,
@@ -4343,7 +4702,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "countdownTiles": {
           "translateX": 0,
@@ -4354,7 +4714,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaTextBox": {
           "translateX": 0,
@@ -4365,7 +4726,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaText": {
           "translateX": 0,
@@ -4390,7 +4752,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaButton": {
           "translateX": 0,
@@ -4420,7 +4783,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "ctaLabel": {
           "translateX": 0,
@@ -4445,7 +4811,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stackedButton": {
           "translateX": 0,
@@ -4475,7 +4842,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "stackedLabel": {
           "translateX": 0,
@@ -4573,7 +4943,10 @@
           "clip": 1,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "row": {
           "translateX": 0,
@@ -4584,7 +4957,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badgeBox": {
           "translateX": 0,
@@ -4595,7 +4969,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badge": {
           "translateX": 0,
@@ -4625,6 +5000,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "badgeIcon": {
@@ -4643,7 +5020,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "badgeSlot": {
           "translateX": 0,
@@ -4654,7 +5033,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "copy": {
           "translateX": 0,
@@ -4665,7 +5045,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "titleText": {
           "translateX": 0,
@@ -4691,7 +5072,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "subtitleText": {
           "translateX": 0,
@@ -4717,7 +5099,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "meter": {
           "translateX": 0,
@@ -4728,7 +5111,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segmentBox0": {
           "translateX": 0,
@@ -4739,7 +5123,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment0": {
           "translateX": 0,
@@ -4769,7 +5154,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill0": {
           "translateX": 0,
@@ -4799,7 +5187,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox1": {
           "translateX": 0,
@@ -4810,7 +5201,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment1": {
           "translateX": 0,
@@ -4840,7 +5232,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill1": {
           "translateX": 0,
@@ -4870,7 +5265,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox2": {
           "translateX": 0,
@@ -4881,7 +5279,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment2": {
           "translateX": 0,
@@ -4911,7 +5310,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill2": {
           "translateX": 0,
@@ -4941,7 +5343,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox3": {
           "translateX": 0,
@@ -4952,7 +5357,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment3": {
           "translateX": 0,
@@ -4982,7 +5388,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill3": {
           "translateX": 0,
@@ -5012,7 +5421,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox4": {
           "translateX": 0,
@@ -5023,7 +5435,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment4": {
           "translateX": 0,
@@ -5053,7 +5466,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill4": {
           "translateX": 0,
@@ -5083,7 +5499,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox5": {
           "translateX": 0,
@@ -5094,7 +5513,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment5": {
           "translateX": 0,
@@ -5124,7 +5544,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill5": {
           "translateX": 0,
@@ -5154,7 +5577,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox6": {
           "translateX": 0,
@@ -5165,7 +5591,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment6": {
           "translateX": 0,
@@ -5195,7 +5622,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill6": {
           "translateX": 0,
@@ -5225,7 +5655,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "tilesBox": {
           "translateX": 0,
@@ -5236,7 +5669,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "countdownTiles": {
           "translateX": 0,
@@ -5247,7 +5681,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaTextBox": {
           "translateX": 0,
@@ -5258,7 +5693,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaText": {
           "translateX": 0,
@@ -5283,7 +5719,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaButton": {
           "translateX": 0,
@@ -5313,7 +5750,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "ctaLabel": {
           "translateX": 0,
@@ -5338,7 +5778,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stackedButton": {
           "translateX": 0,
@@ -5368,7 +5809,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "stackedLabel": {
           "translateX": 0,
@@ -5466,7 +5910,10 @@
           "clip": 1,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "row": {
           "translateX": 0,
@@ -5477,7 +5924,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badgeBox": {
           "translateX": 0,
@@ -5488,7 +5936,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badge": {
           "translateX": 0,
@@ -5518,6 +5967,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "badgeIcon": {
@@ -5536,7 +5987,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "badgeSlot": {
           "translateX": 0,
@@ -5547,7 +6000,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "copy": {
           "translateX": 0,
@@ -5558,7 +6012,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "titleText": {
           "translateX": 0,
@@ -5584,7 +6039,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "subtitleText": {
           "translateX": 0,
@@ -5610,7 +6066,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "meter": {
           "translateX": 0,
@@ -5621,7 +6078,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segmentBox0": {
           "translateX": 0,
@@ -5632,7 +6090,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment0": {
           "translateX": 0,
@@ -5662,7 +6121,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill0": {
           "translateX": 0,
@@ -5692,7 +6154,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox1": {
           "translateX": 0,
@@ -5703,7 +6168,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment1": {
           "translateX": 0,
@@ -5733,7 +6199,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill1": {
           "translateX": 0,
@@ -5763,7 +6232,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox2": {
           "translateX": 0,
@@ -5774,7 +6246,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment2": {
           "translateX": 0,
@@ -5804,7 +6277,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill2": {
           "translateX": 0,
@@ -5834,7 +6310,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox3": {
           "translateX": 0,
@@ -5845,7 +6324,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment3": {
           "translateX": 0,
@@ -5875,7 +6355,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill3": {
           "translateX": 0,
@@ -5905,7 +6388,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox4": {
           "translateX": 0,
@@ -5916,7 +6402,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment4": {
           "translateX": 0,
@@ -5946,7 +6433,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill4": {
           "translateX": 0,
@@ -5976,7 +6466,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox5": {
           "translateX": 0,
@@ -5987,7 +6480,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment5": {
           "translateX": 0,
@@ -6017,7 +6511,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill5": {
           "translateX": 0,
@@ -6047,7 +6544,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox6": {
           "translateX": 0,
@@ -6058,7 +6558,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment6": {
           "translateX": 0,
@@ -6088,7 +6589,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill6": {
           "translateX": 0,
@@ -6118,7 +6622,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "tilesBox": {
           "translateX": 0,
@@ -6129,7 +6636,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "countdownTiles": {
           "translateX": 0,
@@ -6140,7 +6648,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaTextBox": {
           "translateX": 0,
@@ -6151,7 +6660,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaText": {
           "translateX": 0,
@@ -6176,7 +6686,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaButton": {
           "translateX": 0,
@@ -6206,7 +6717,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "ctaLabel": {
           "translateX": 0,
@@ -6231,7 +6745,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stackedButton": {
           "translateX": 0,
@@ -6261,7 +6776,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "stackedLabel": {
           "translateX": 0,
@@ -6359,7 +6877,10 @@
           "clip": 1,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "row": {
           "translateX": 0,
@@ -6370,7 +6891,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badgeBox": {
           "translateX": 0,
@@ -6381,7 +6903,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "badge": {
           "translateX": 0,
@@ -6411,6 +6934,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "badgeIcon": {
@@ -6429,7 +6954,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "badgeSlot": {
           "translateX": 0,
@@ -6440,7 +6967,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "copy": {
           "translateX": 0,
@@ -6451,7 +6979,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "titleText": {
           "translateX": 0,
@@ -6477,7 +7006,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "subtitleText": {
           "translateX": 0,
@@ -6503,7 +7033,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "meter": {
           "translateX": 0,
@@ -6514,7 +7045,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segmentBox0": {
           "translateX": 0,
@@ -6525,7 +7057,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment0": {
           "translateX": 0,
@@ -6555,7 +7088,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill0": {
           "translateX": 0,
@@ -6585,7 +7121,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox1": {
           "translateX": 0,
@@ -6596,7 +7135,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment1": {
           "translateX": 0,
@@ -6626,7 +7166,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill1": {
           "translateX": 0,
@@ -6656,7 +7199,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox2": {
           "translateX": 0,
@@ -6667,7 +7213,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment2": {
           "translateX": 0,
@@ -6697,7 +7244,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill2": {
           "translateX": 0,
@@ -6727,7 +7277,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox3": {
           "translateX": 0,
@@ -6738,7 +7291,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment3": {
           "translateX": 0,
@@ -6768,7 +7322,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill3": {
           "translateX": 0,
@@ -6798,7 +7355,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox4": {
           "translateX": 0,
@@ -6809,7 +7369,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment4": {
           "translateX": 0,
@@ -6839,7 +7400,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill4": {
           "translateX": 0,
@@ -6869,7 +7433,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox5": {
           "translateX": 0,
@@ -6880,7 +7447,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment5": {
           "translateX": 0,
@@ -6910,7 +7478,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill5": {
           "translateX": 0,
@@ -6940,7 +7511,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentBox6": {
           "translateX": 0,
@@ -6951,7 +7525,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segment6": {
           "translateX": 0,
@@ -6981,7 +7556,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "segmentFill6": {
           "translateX": 0,
@@ -7011,7 +7589,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "tilesBox": {
           "translateX": 0,
@@ -7022,7 +7603,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "countdownTiles": {
           "translateX": 0,
@@ -7033,7 +7615,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaTextBox": {
           "translateX": 0,
@@ -7044,7 +7627,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaText": {
           "translateX": 0,
@@ -7069,7 +7653,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "ctaButton": {
           "translateX": 0,
@@ -7099,7 +7684,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "ctaLabel": {
           "translateX": 0,
@@ -7124,7 +7712,8 @@
           "rotate": 0,
           "opacity": 0,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "stackedButton": {
           "translateX": 0,
@@ -7154,7 +7743,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "stackedLabel": {
           "translateX": 0,

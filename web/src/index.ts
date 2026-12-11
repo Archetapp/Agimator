@@ -248,6 +248,8 @@ export {
   scene3dMaterialUniforms,
   srgbToLinear,
   Scene3DWebRenderer,
+  TONE_MAPPING_GLSL,
+  toneMapCode,
   WebScene3DController,
   type Scene3DDebugMode,
   type Scene3DMaterialUniforms,
@@ -259,3 +261,25 @@ export {
   type WebScene3DOptions,
 } from "./scene3d-web.js";
 export { FlightStageController, type FlightRect, type FlightStageOptions } from "./flight.js";
+export {
+  ACHROMATIC,
+  COLOR_SPACES,
+  gamutMapOklch,
+  HUE_MODES,
+  isColorSpace,
+  isHueMode,
+  linearSrgbToOklab,
+  linearToSrgb,
+  mixColor,
+  mixHue,
+  oklabToLinearSrgb,
+  oklabToOklch,
+  oklabToSrgb,
+  oklchToOklab,
+  srgbToLinear,
+  srgbToOklab,
+  type ColorMix,
+  type ColorSpaceName,
+  type HueMode,
+} from "./color-space.js";
+export { aces2, aces2Tonescale, agx, ditherOffset, isToneMapping, pbrNeutral, TONE_MAPPINGS, toneMap, type ToneMapping } from "./tone-mapping.js";

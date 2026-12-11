@@ -4,6 +4,8 @@ import {
   type BindingSpringState,
   type ComponentPointer,
 } from "./component-bindings.js";
+import { srgbToLinear } from "./color-space.js";
+import type { ToneMapping } from "./tone-mapping.js";
 import {
   applyComponentTimeline,
   prepareComponentTimeline,

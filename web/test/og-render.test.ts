@@ -191,3 +191,47 @@ test("withOgRenderVersion appends cache-busting revision once", () => {
   assert.equal(versioned, `${base}&v=${OG_RENDER_VERSION}`);
   assert.equal(withOgRenderVersion(versioned), versioned);
 });
+
+test("share previews draw liquid goo (blendRadius) as one evenodd silhouette and wrapped trimOffset strokes (#20)", () => {
+  const goo = JSON.parse(readFileSync(join(ROOT, "fixtures/visual/docs/gooLab.bba.json"), "utf8")) as JsonObject;
+  const trim = JSON.parse(readFileSync(join(ROOT, "fixtures/visual/docs/trimLab.bba.json"), "utf8")) as JsonObject;
+  const gooSvg = renderShareOgSvg({ v: 1, doc: { name: "gooLab", kind: "component", raw: goo }, state: "merged" }, { deflate: deflateSync });
+  const silhouettes = gooSvg.match(/fill-rule="evenodd"/g) ?? [];
+  assert.equal(silhouettes.length, 2, "the island and the blob each draw one goo silhouette");
+  assert.doesNotMatch(gooSvg, /<ellipse|rx="18"/, "blended children don't also draw themselves");
+  const trimSvg = renderShareOgSvg({ v: 1, doc: { name: "trimLab", kind: "component", raw: trim }, state: "rest" }, { deflate: deflateSync });
+  const dashes = [...trimSvg.matchAll(/stroke-dasharray="([^"]+)"/g)].map((match) => match[1]!.split(" ").map(Number));
+  assert.ok(dashes.some((dash) => dash.length === 4), "an offset window that wraps draws two dashes");
+  for (const dash of dashes) {
+    const drawn = dash.length === 4 ? dash[0]! + dash[2]! : dash[0]!;
+    assert.ok(drawn > 0.29 && drawn < 0.51, `drawn length ${drawn} is a trim window (0.3 to 0.5)`);
+  }
+});
+
+test("share previews tone-map scene3d like the live renderer: PBR Neutral keeps the brand hue the legacy look shifts (#21)", async () => {
+  const { decodePng } = await import("../../tools/bba/png.js");
+  const { oklabToOklch, srgbToOklab } = await import("../../web/src/color-space.js");
+  const raw = JSON.parse(readFileSync(join(ROOT, "fixtures/visual/docs/toneLab.bba.json"), "utf8")) as JsonObject;
+  const ballHue = (scene: Record<string, unknown>) => {
+    const doc = { ...raw, scene3d: { ...(raw.scene3d as JsonObject), ...scene } } as JsonObject;
+    const svg = renderShareOgSvg({ v: 1, doc: { name: "toneLab", kind: "animation", raw: doc }, appearance: "dark" }, { deflate: deflateSync, rasterScale: 0.5 });
+    const match = svg.match(/href="data:image\/png;base64,([^"]+)"/);
+    assert.ok(match, "expected a rasterized 3D layer");
+    const image = decodePng(Buffer.from(match[1]!, "base64"));
+    const sum = [0, 0, 0];
+    let n = 0;
+    for (let i = 0; i < image.data.length; i += 4) {
+      const [r, g, b, a] = [image.data[i]! / 255, image.data[i + 1]! / 255, image.data[i + 2]! / 255, image.data[i + 3]!];
+      if (a < 250 || !(r > 0.5 && r > g + 0.15 && g > b)) continue; // the orange ball, not the navy cube or blue orb
+      sum[0]! += r; sum[1]! += g; sum[2]! += b; n++;
+    }
+    assert.ok(n > 200, `found the ball (${n} px)`);
+    return oklabToOklch(...srgbToOklab(sum[0]! / n, sum[1]! / n, sum[2]! / n))[2];
+  };
+  const brand = oklabToOklch(...srgbToOklab(0xfa / 255, 0x6b / 255, 0x36 / 255))[2];
+  const gap = (h: number) => Math.abs(((h - brand + 540) % 360) - 180);
+  const neutral = gap(ballHue({ toneMapping: "pbrNeutral" }));
+  const legacy = gap(ballHue({}));
+  assert.ok(neutral < 6, `PBR Neutral preview hue is ${neutral.toFixed(1)}° from the brand`);
+  assert.ok(legacy > neutral + 4, `legacy preview hue gap ${legacy.toFixed(1)}° vs PBR Neutral ${neutral.toFixed(1)}°`);
+});

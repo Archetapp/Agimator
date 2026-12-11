@@ -1,0 +1,58 @@
+{
+  "bba": 0,
+  "name": "colorSpaces",
+  "doc": "RFC-11 color tracks: the same blue→yellow fade mixed in srgb, linearSrgb, oklab and oklch (both hue directions), a translucent fade (premultiplied mix), a gray endpoint (no hue), and a spring overshoot past the last key.",
+  "fps": 60,
+  "targets": { "srgb": {}, "linear": {}, "lab": {}, "lch": {}, "longWay": {}, "fade": {}, "gray": {}, "overshoot": {} },
+  "timelines": {
+    "main": {
+      "duration": 20,
+      "tracks": [
+        { "target": "srgb", "prop": "backgroundColor", "keys": [[0, "token:brand.blue"], [20, "token:brand.yellow"]] },
+        {
+          "target": "linear",
+          "prop": "backgroundColor",
+          "colorSpace": "linearSrgb",
+          "keys": [[0, "token:brand.blue"], [20, "token:brand.yellow"]]
+        },
+        {
+          "target": "lab",
+          "prop": "backgroundColor",
+          "colorSpace": "oklab",
+          "keys": [[0, "token:brand.blue"], [20, "token:brand.yellow"]]
+        },
+        {
+          "target": "lch",
+          "prop": "backgroundColor",
+          "colorSpace": "oklch",
+          "keys": [[0, "token:brand.blue", "easeInOut"], [20, "token:brand.yellow"]]
+        },
+        {
+          "target": "longWay",
+          "prop": "borderColor",
+          "colorSpace": "oklch",
+          "hueMode": "longer",
+          "keys": [[0, "token:brand.blue"], [20, "token:brand.yellow"]]
+        },
+        {
+          "target": "fade",
+          "prop": "backgroundColor",
+          "colorSpace": "oklab",
+          "keys": [[0, "token:brand.redGlass"], [20, "token:brand.blue"]]
+        },
+        {
+          "target": "gray",
+          "prop": "shadowColor",
+          "colorSpace": "oklch",
+          "keys": [[0, "token:brand.gray"], [10, "token:brand.red", "hold"], [20, "token:brand.white"]]
+        },
+        {
+          "target": "overshoot",
+          "prop": "backgroundColor",
+          "colorSpace": "oklch",
+          "keys": [[0, "token:brand.red", "spring(0.4)"], [20, "token:brand.blue"]]
+        }
+      ]
+    }
+  }
+}

@@ -7,6 +7,7 @@ const docArg = { type: "string", doc: "The scene3d document's name" } as const;
 const NODE_TYPES = ["group", "box", "roundedBoard", "plane", "cylinder", "sphere", "waveSphere", "torus", "lathe", "extrude", "tube", "sparkle", "mesh", "peelingSheet"];
 const LIGHT_TYPES = ["ambient", "directional"];
 const ENVIRONMENTS = ["studio", "warmJewelry", "dramaticDark", "softPastel"];
+const TONE_MAPPING_CHOICES = ["pbrNeutral", "agx", "aces2", "none"];
 const PRESETS = ["blank", "box", "coin", "card", "book"];
 
 function sceneOf(raw: JsonObject): JsonObject {
@@ -1046,6 +1047,32 @@ export const scene3dCommands: Command[] = [
         if (args.environment !== undefined) scene.environment = String(args.environment);
         if (args.backdrop === null) delete scene.backdrop;
         else if (args.backdrop !== undefined) scene.backdrop = String(args.backdrop);
+      });
+    },
+  },
+  {
+    name: "scene3d.setToneMapping",
+    title: "Set 3D tone mapping",
+    area: "scene3d",
+    doc: "Sets the view transform (RFC-11): pbrNeutral keeps brand colors exact, agx is filmic, aces2 is the ACES 2.0 tonescale, none clips, legacy removes it (original gamma-space look). Also turns dithering on or off and caps EDR headroom.",
+    args: {
+      doc: docArg,
+      toneMapping: { type: "string", doc: "View transform; legacy removes the field", values: [...TONE_MAPPING_CHOICES, "legacy"], optional: true },
+      dither: { type: "boolean", doc: "Add ±1 LSB triangular noise before 8-bit output so dark gradients don't band", optional: true },
+      edrHeadroomMax: { type: "json", doc: "Most EDR headroom (1–16 × SDR white) highlights may use, or null to clear", optional: true },
+    },
+    run(context, args) {
+      editScene(context, args, (scene) => {
+        if (args.toneMapping === "legacy") delete scene.toneMapping;
+        else if (args.toneMapping !== undefined) scene.toneMapping = String(args.toneMapping);
+        if (args.dither === false) delete scene.dither;
+        else if (args.dither === true) scene.dither = true;
+        if (args.edrHeadroomMax === null) delete scene.edrHeadroomMax;
+        else if (args.edrHeadroomMax !== undefined) {
+          const value = Number(args.edrHeadroomMax);
+          if (!Number.isFinite(value) || value < 1 || value > 16) throw new CommandError("edrHeadroomMax must be a number from 1 to 16");
+          scene.edrHeadroomMax = value;
+        }
       });
     },
   },

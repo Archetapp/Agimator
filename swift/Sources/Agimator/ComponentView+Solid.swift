@@ -209,15 +209,29 @@
         values["path"] = drawing
         values["fillColor"] = Self.cgColor(look["fill"])
         let strokeWidth = look["strokeWidth"]?.number ?? 0
-        let start = min(max(look["trimStart"]?.number ?? 0, 0), 1)
-        let end = min(max(look["trim"]?.number ?? 1, 0), 1)
-        values["strokeColor"] = Self.cgColor(look["stroke"]) ?? CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0)
+        let strokeColor = Self.cgColor(look["stroke"]) ?? CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0)
+        // One piece on the layer's own stroke; a window wrapped past the path's end draws its second piece
+        // on `pathTrimWraps` (spec §3.1 `trimOffset`). An empty window keeps start == end, as before.
+        let pieces = BBATrim.pathTrimSegments(look)
+        let clampedStart = min(max(look["trimStart"]?.number ?? 0, 0), 1)
+        let main = pieces.first ?? (clampedStart, clampedStart)
+        values["strokeColor"] = strokeColor
         values["lineWidth"] = NSNumber(value: strokeWidth)
-        values["strokeStart"] = NSNumber(value: start)
-        values["strokeEnd"] = NSNumber(value: max(end, start))
+        values["strokeStart"] = NSNumber(value: main.start)
+        values["strokeEnd"] = NSNumber(value: max(main.end, main.start))
         values["lineCap"] = CAShapeLayerLineCap.round.rawValue
         values["lineJoin"] = CAShapeLayerLineJoin.round.rawValue
-        guard let gradient = pathGradients[part.name] else { return [(layer, values)] }
+        var extra: [(layer: CALayer, values: [String: Any])] = []
+        if let wrap = pathTrimWraps[part.name] {
+          let second = pieces.count > 1 ? pieces[1] : nil
+          extra.append((wrap, [
+            "bounds": NSValue(cgRect: CGRect(origin: .zero, size: bounds.size)),
+            "position": NSValue(cgPoint: CGPoint(x: bounds.midX, y: bounds.midY)),
+            "path": drawing, "strokeColor": strokeColor, "lineWidth": NSNumber(value: strokeWidth),
+            "strokeStart": NSNumber(value: second?.start ?? 0), "strokeEnd": NSNumber(value: second?.end ?? 0),
+          ]))
+        }
+        guard let gradient = pathGradients[part.name] else { return [(layer, values)] + extra }
         let gradVector = look["gradient"]?.vector ?? []
         let hasGradient = gradVector.count >= 15
         var gradValues = Self.gradientValues(gradVector, bounds: bounds)
@@ -227,8 +241,7 @@
           "position": NSValue(cgPoint: CGPoint(x: bounds.midX, y: bounds.midY)),
           "path": hasGradient ? drawing : CGMutablePath(),
         ]
-        return [
-          (layer, values),
+        return [(layer, values)] + extra + [
           (gradient.gradient, gradValues),
           (gradient.mask, mask),
         ]
@@ -381,10 +394,9 @@
     /// so a fill that reaches 1 keeps one path from frame to frame: Core Animation can't blend the twice-traced path into
     /// the closed one, and for a frame it drew a lap and a half with a stray cap past 12 o'clock.
     static func strokeTrim(_ look: BBALook) -> (start: Double, length: Double, trimmed: Bool) {
-      let from = look["trimStart"]?.number ?? 0
-      let length = min(1, max(0, (look["trim"]?.number ?? 1) - from))
-      let start = (from.truncatingRemainder(dividingBy: 1) + 1).truncatingRemainder(dividingBy: 1)
-      let setsTrim = look["trim"] != nil || look["trimStart"] != nil
+      let (start, length) = BBATrim.solidTrim(look)
+      let setsTrim =
+        look["trim"] != nil || look["trimStart"] != nil || look["trimEnd"] != nil || look["trimOffset"] != nil
       return (start, length, setsTrim || length < 1 || start > 0)
     }
 

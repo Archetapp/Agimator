@@ -1,3 +1,4 @@
+import { COLOR_SPACES, isColorSpace, isHueMode } from "./color-space.js";
 import { gradientProblem, parseColorRef } from "./component-color.js";
 import { CORNER_STYLES } from "./corners.js";
 import { checkComponentBindings, checkComponentTimelines, checkComponentTriggers, isValidBlendDuration } from "./component-check-timelines.js";
@@ -292,7 +293,7 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
         const path = `component.transitions[${index}]`;
         if (!isObject(entry)) return fail(path, "Must be an object");
         for (const key of Object.keys(entry)) {
-          if (!["from", "to", "duration", "easing", "motion", "blendMode", "inertialDuration"].includes(key)) {
+          if (!["from", "to", "duration", "easing", "motion", "blendMode", "inertialDuration", "colorSpace", "hueMode"].includes(key)) {
             fail(`${path}.${key}`, `Unknown field "${key}"`);
           }
         }
@@ -306,6 +307,11 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
         if (entry.inertialDuration !== undefined && (typeof entry.inertialDuration !== "number" || !Number.isFinite(entry.inertialDuration) || entry.inertialDuration <= 0)) {
           fail(`${path}.inertialDuration`, "Must be a positive number in milliseconds");
         }
+        if (entry.colorSpace !== undefined && !isColorSpace(entry.colorSpace)) {
+          fail(`${path}.colorSpace`, `Must be one of ${COLOR_SPACES.map((name) => `"${name}"`).join(", ")}`);
+        }
+        if (entry.hueMode !== undefined && !isHueMode(entry.hueMode)) fail(`${path}.hueMode`, 'Must be "shorter" or "longer"');
+        else if (entry.hueMode !== undefined && entry.colorSpace !== "oklch") fail(`${path}.hueMode`, 'hueMode only applies to colorSpace "oklch"');
         if (entry.motion !== undefined && (typeof entry.motion !== "string" || !TOKEN.test(entry.motion))) {
           fail(`${path}.motion`, 'Needs a motion token, like "token:motion.press"');
         }

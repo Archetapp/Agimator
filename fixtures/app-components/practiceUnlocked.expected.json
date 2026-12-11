@@ -133,7 +133,10 @@
           "clip": 1,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "segments": {
@@ -164,7 +167,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "segPill": {
@@ -195,7 +201,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "segAll": {
@@ -207,7 +216,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segAllOff": {
           "translateX": 0,
@@ -248,7 +258,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segMathOff": {
           "translateX": 0,
@@ -289,7 +300,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segReadingOff": {
           "translateX": 0,
@@ -330,7 +342,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segWritingOff": {
           "translateX": 0,
@@ -371,7 +384,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "topicsLabelText": {
           "translateX": 0,
@@ -397,7 +411,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipAlgebraBase": {
           "translateX": 0,
@@ -427,7 +442,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipAlgebraSelected": {
@@ -458,7 +476,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipAlgebraRing": {
@@ -489,6 +510,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipAlgebraDot": {
@@ -519,6 +542,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipAlgebraCheck": {
@@ -537,7 +562,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipAlgebraLabel": {
           "translateX": 35,
@@ -563,7 +590,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipAdvancedBase": {
           "translateX": 0,
@@ -593,7 +621,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipAdvancedSelected": {
@@ -624,7 +655,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipAdvancedRing": {
@@ -655,6 +689,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipAdvancedDot": {
@@ -685,6 +721,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipAdvancedCheck": {
@@ -703,7 +741,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipAdvancedLabel": {
           "translateX": 35,
@@ -729,7 +769,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipGeometryBase": {
           "translateX": 0,
@@ -759,7 +800,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipGeometrySelected": {
@@ -790,7 +834,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipGeometryRing": {
@@ -821,6 +868,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipGeometryDot": {
@@ -851,6 +900,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipGeometryCheck": {
@@ -869,7 +920,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipGeometryLabel": {
           "translateX": 35,
@@ -895,7 +948,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipDataBase": {
           "translateX": 0,
@@ -925,7 +979,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipDataSelected": {
@@ -956,7 +1013,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipDataRing": {
@@ -987,6 +1047,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipDataDot": {
@@ -1017,6 +1079,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipDataCheck": {
@@ -1035,7 +1099,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipDataLabel": {
           "translateX": 35,
@@ -1061,7 +1127,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "difficultyLabelText": {
           "translateX": 0,
@@ -1087,7 +1154,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipEasyBase": {
           "translateX": 0,
@@ -1117,7 +1185,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipEasySelected": {
@@ -1148,7 +1219,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipEasyRing": {
@@ -1179,6 +1253,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipEasyDot": {
@@ -1209,6 +1285,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipEasyCheck": {
@@ -1227,7 +1305,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipEasyLabel": {
           "translateX": 35,
@@ -1253,7 +1333,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipMediumBase": {
           "translateX": 0,
@@ -1283,7 +1364,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipMediumSelected": {
@@ -1314,7 +1398,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipMediumRing": {
@@ -1345,6 +1432,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipMediumDot": {
@@ -1375,6 +1464,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipMediumCheck": {
@@ -1393,7 +1484,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipMediumLabel": {
           "translateX": 35,
@@ -1419,7 +1512,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipHardBase": {
           "translateX": 0,
@@ -1449,7 +1543,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipHardSelected": {
@@ -1480,7 +1577,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipHardRing": {
@@ -1511,6 +1611,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipHardDot": {
@@ -1541,6 +1643,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipHardCheck": {
@@ -1559,7 +1663,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipHardLabel": {
           "translateX": 35,
@@ -1585,7 +1691,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "questionsLabelText": {
           "translateX": 0,
@@ -1611,7 +1718,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "value5": {
           "translateX": 0,
@@ -1701,7 +1809,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "sliderBar": {
           "translateX": 0,
@@ -1731,7 +1842,10 @@
           "clip": 1,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "sliderFill": {
           "translateX": -103.33,
@@ -1761,7 +1875,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "thumb": {
           "translateX": 208.67,
@@ -1791,6 +1908,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "footer": {
@@ -1802,7 +1921,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "footerRule": {
           "translateX": 0,
@@ -1832,7 +1952,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "footerText": {
           "translateX": 0,
@@ -1877,6 +2000,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         }
       }
@@ -2000,7 +2125,10 @@
           "clip": 1,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "segments": {
@@ -2031,7 +2159,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "segPill": {
@@ -2062,7 +2193,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "segAll": {
@@ -2074,7 +2208,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segAllOff": {
           "translateX": 0,
@@ -2115,7 +2250,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segMathOff": {
           "translateX": 0,
@@ -2156,7 +2292,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segReadingOff": {
           "translateX": 0,
@@ -2197,7 +2334,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "segWritingOff": {
           "translateX": 0,
@@ -2238,7 +2376,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "topicsLabelText": {
           "translateX": 0,
@@ -2264,7 +2403,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipAlgebraBase": {
           "translateX": 0,
@@ -2294,7 +2434,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipAlgebraSelected": {
@@ -2325,7 +2468,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipAlgebraRing": {
@@ -2356,6 +2502,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipAlgebraDot": {
@@ -2386,6 +2534,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipAlgebraCheck": {
@@ -2404,7 +2554,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipAlgebraLabel": {
           "translateX": 35,
@@ -2430,7 +2582,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipAdvancedBase": {
           "translateX": 0,
@@ -2460,7 +2613,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipAdvancedSelected": {
@@ -2491,7 +2647,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipAdvancedRing": {
@@ -2522,6 +2681,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipAdvancedDot": {
@@ -2552,6 +2713,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipAdvancedCheck": {
@@ -2570,7 +2733,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipAdvancedLabel": {
           "translateX": 35,
@@ -2596,7 +2761,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipGeometryBase": {
           "translateX": 0,
@@ -2626,7 +2792,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipGeometrySelected": {
@@ -2657,7 +2826,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipGeometryRing": {
@@ -2688,6 +2860,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipGeometryDot": {
@@ -2718,6 +2892,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipGeometryCheck": {
@@ -2736,7 +2912,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipGeometryLabel": {
           "translateX": 35,
@@ -2762,7 +2940,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipDataBase": {
           "translateX": 0,
@@ -2792,7 +2971,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipDataSelected": {
@@ -2823,7 +3005,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipDataRing": {
@@ -2854,6 +3039,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipDataDot": {
@@ -2884,6 +3071,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipDataCheck": {
@@ -2902,7 +3091,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipDataLabel": {
           "translateX": 35,
@@ -2928,7 +3119,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "difficultyLabelText": {
           "translateX": 0,
@@ -2954,7 +3146,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipEasyBase": {
           "translateX": 0,
@@ -2984,7 +3177,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipEasySelected": {
@@ -3015,7 +3211,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipEasyRing": {
@@ -3046,6 +3245,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipEasyDot": {
@@ -3076,6 +3277,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipEasyCheck": {
@@ -3094,7 +3297,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipEasyLabel": {
           "translateX": 35,
@@ -3120,7 +3325,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipMediumBase": {
           "translateX": 0,
@@ -3150,7 +3356,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipMediumSelected": {
@@ -3181,7 +3390,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipMediumRing": {
@@ -3212,6 +3424,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipMediumDot": {
@@ -3242,6 +3456,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipMediumCheck": {
@@ -3260,7 +3476,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipMediumLabel": {
           "translateX": 35,
@@ -3286,7 +3504,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "chipHardBase": {
           "translateX": 0,
@@ -3316,7 +3535,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipHardSelected": {
@@ -3347,7 +3569,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "chipHardRing": {
@@ -3378,6 +3603,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipHardDot": {
@@ -3408,6 +3635,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "chipHardCheck": {
@@ -3426,7 +3655,9 @@
           "stroke": [1, 1, 1, 1],
           "strokeWidth": 2.4,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         },
         "chipHardLabel": {
           "translateX": 35,
@@ -3452,7 +3683,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "questionsLabelText": {
           "translateX": 0,
@@ -3478,7 +3710,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "value5": {
           "translateX": 0,
@@ -3568,7 +3801,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "sliderBar": {
           "translateX": 0,
@@ -3598,7 +3834,10 @@
           "clip": 1,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "sliderFill": {
           "translateX": -103.33,
@@ -3628,7 +3867,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "thumb": {
           "translateX": 208.67,
@@ -3658,6 +3900,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         },
         "footer": {
@@ -3669,7 +3913,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5
+          "anchorY": 0.5,
+          "blendRadius": 0
         },
         "footerRule": {
           "translateX": 0,
@@ -3699,7 +3944,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": []
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
         },
         "footerText": {
           "translateX": 0,
@@ -3744,6 +3992,8 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": []
         }
       }

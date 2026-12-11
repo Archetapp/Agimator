@@ -29,6 +29,10 @@ import { formatDocumentText, printJson } from "./format.js";
 import { listCommands, runCommand } from "./commands-cli.js";
 import { appComponentHeader } from "./app-component-fixtures.js";
 import { roundedRectOutline, type CornerStyle } from "../../web/src/corners.js";
+import { gooContours, type GooShape } from "../../web/src/component-goo.js";
+import { pathTrimSegments, solidTrim } from "../../web/src/component-trim.js";
+import { type ColorSpaceName, type HueMode, mixColor, oklabToOklch, srgbToLinear, srgbToOklab } from "../../web/src/color-space.js";
+import { aces2Tonescale, ditherOffset, TONE_MAPPINGS, toneMap } from "../../web/src/tone-mapping.js";
 import type { JsonObject } from "../../studio/core/index.js";
 import { callMcpTool, startMcp } from "./mcp.js";
 import { runMcpHttpCli } from "./mcp-http.js";
@@ -165,6 +169,81 @@ function cornerFixtures(check: boolean): number {
   return 1;
 }
 
+/** Writes `text` to `path` unless it is already there; reports it. Returns 1 when it was out of date. */
+function syncFile(path: string, text: string, check: boolean): number {
+  if (existsSync(path) && text === readFileSync(path, "utf8")) return 0;
+  if (check) console.log(`out of date: ${display(path)}`);
+  else {
+    writeFileSync(path, text);
+    console.log(`wrote ${display(path)}`);
+  }
+  return 1;
+}
+
+/** Rewrites fixtures/goo/goo.expected.json: each case's traced loops from the reference (spec components.md §3.10). */
+function gooFixtures(check: boolean): number {
+  const path = join(ROOT, "fixtures/goo/goo.expected.json");
+  const file = JSON.parse(readFileSync(path, "utf8")) as { doc: string; cases: Array<{ name: string; blendRadius: number; shapes: GooShape[] }> };
+  const cases = file.cases.map(({ name, blendRadius, shapes }) => ({
+    name,
+    blendRadius,
+    shapes,
+    loops: gooContours(shapes, blendRadius).map((loop) => loop.map((value) => +value.toFixed(6))),
+  }));
+  return syncFile(path, printJson({ doc: file.doc, cases }), check);
+}
+
+/** Rewrites fixtures/trim/trim.expected.json: each look's solid window and path pieces (spec components.md §3.1). */
+function trimFixtures(check: boolean): number {
+  const path = join(ROOT, "fixtures/trim/trim.expected.json");
+  const file = JSON.parse(readFileSync(path, "utf8")) as { doc: string; cases: Array<{ look: Record<string, number> }> };
+  const round = (value: number) => +value.toFixed(9);
+  const cases = file.cases.map(({ look }) => {
+    const solid = solidTrim(look);
+    return { look, solid: { start: round(solid.start), length: round(solid.length) }, path: pathTrimSegments(look).map(([a, b]) => [round(a), round(b)]) };
+  });
+  return syncFile(path, printJson({ doc: file.doc, cases }), check);
+}
+
+interface ColorFixture {
+  doc: string;
+  conversions: Array<{ srgb: [number, number, number] }>;
+  mixes: Array<{ from: number[]; to: number[]; t: number; space: ColorSpaceName; hueMode?: HueMode }>;
+  toneMapping: Array<{ rgb: [number, number, number]; headroom?: number }>;
+  tonescale: Array<{ x: number; headroom?: number }>;
+  dither: Array<{ x: number; y: number }>;
+}
+
+function colorFixtures(check: boolean): number {
+  const path = join(ROOT, "fixtures/color/color.expected.json");
+  const file = JSON.parse(readFileSync(path, "utf8")) as ColorFixture;
+  const round = (value: number) => +value.toFixed(7);
+  const all = (values: readonly number[]) => values.map(round);
+  const result = {
+    doc: file.doc,
+    conversions: file.conversions.map(({ srgb }) => {
+      const lab = srgbToOklab(srgb[0], srgb[1], srgb[2]);
+      return { srgb, linear: all(srgb.map(srgbToLinear)), oklab: all(lab), oklch: all(oklabToOklch(lab[0], lab[1], lab[2])) };
+    }),
+    mixes: file.mixes.map(({ from, to, t, space, hueMode }) => ({
+      from,
+      to,
+      t,
+      space,
+      ...(hueMode ? { hueMode } : {}),
+      result: all(mixColor(from, to, t, space, hueMode)),
+    })),
+    toneMapping: file.toneMapping.map(({ rgb, headroom }) => ({
+      rgb,
+      ...(headroom !== undefined ? { headroom } : {}),
+      ...Object.fromEntries(TONE_MAPPINGS.map((mapping) => [mapping, all(toneMap(mapping, rgb[0], rgb[1], rgb[2], headroom ?? 1))])),
+    })),
+    tonescale: file.tonescale.map(({ x, headroom }) => ({ x, ...(headroom !== undefined ? { headroom } : {}), value: round(aces2Tonescale(x, headroom ?? 1)) })),
+    dither: file.dither.map(({ x, y }) => ({ x, y, value: +ditherOffset(x, y).toFixed(9) })),
+  };
+  return syncFile(path, printJson(result), check);
+}
+
 function fixtures(args: string[]): number {
   const check = args.includes("--check");
   const folder = join(ROOT, "fixtures");
@@ -201,6 +280,9 @@ function fixtures(args: string[]): number {
   }
   stale += appComponentFixtures(check);
   stale += cornerFixtures(check);
+  stale += gooFixtures(check);
+  stale += trimFixtures(check);
+  stale += colorFixtures(check);
   if (stale === 0) console.log("Expected values are up to date.");
   return check && stale > 0 ? 1 : 0;
 }

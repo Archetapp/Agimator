@@ -1,0 +1,70 @@
+{
+  "doc": "Visual regression cases (fixtures/visual): each renders one component alone on a clear background at `scale` pixels per point, colors from `colors`. web/ holds the web runtime's goldens; Swift and Flutter compare their own renders against them for cross-runtime parity. Regenerate with `UPDATE_VISUAL=1 npm test`.",
+  "scale": 2,
+  "colors": {
+    "visual.ink": [
+      0.11,
+      0.12,
+      0.16,
+      1
+    ],
+    "visual.accent": [
+      0.98,
+      0.42,
+      0.21,
+      1
+    ],
+    "visual.soft": [
+      0.86,
+      0.91,
+      1.0,
+      1
+    ]
+  },
+  "cases": [
+    {
+      "name": "goo-apart",
+      "doc": "fixtures/visual/docs/gooLab.bba.json",
+      "state": "apart"
+    },
+    {
+      "name": "goo-bridging",
+      "doc": "fixtures/visual/docs/gooLab.bba.json",
+      "state": "bridging"
+    },
+    {
+      "name": "goo-merged",
+      "doc": "fixtures/visual/docs/gooLab.bba.json",
+      "state": "merged"
+    },
+    {
+      "name": "goo-hard-union",
+      "doc": "fixtures/visual/docs/gooLab.bba.json",
+      "state": "hard"
+    },
+    {
+      "name": "goo-squeeze-mid",
+      "doc": "fixtures/visual/docs/gooLab.bba.json",
+      "state": "apart",
+      "timeline": "squeeze",
+      "frame": 30
+    },
+    {
+      "name": "trim-rest",
+      "doc": "fixtures/visual/docs/trimLab.bba.json",
+      "state": "rest"
+    },
+    {
+      "name": "trim-slid",
+      "doc": "fixtures/visual/docs/trimLab.bba.json",
+      "state": "slid"
+    },
+    {
+      "name": "trim-sweep-mid",
+      "doc": "fixtures/visual/docs/trimLab.bba.json",
+      "state": "rest",
+      "timeline": "sweep",
+      "frame": 40
+    }
+  ]
+}

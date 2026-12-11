@@ -28,7 +28,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5667
+          "anchorY": 0.5667,
+          "blendRadius": 0
         },
         "shackle": {
           "translateX": 0,
@@ -47,6 +48,8 @@
           "strokeWidth": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [
             0,
             0.5,
@@ -93,7 +96,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.686275, 0.686275, 0.686275, 0.75, 1, 0.686275, 0.686275, 0.686275, 1]
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.686275, 0.686275, 0.686275, 0.75, 1, 0.686275, 0.686275, 0.686275, 1],
+          "blendRadius": 0
         },
         "keyhole": {
           "translateX": 0,
@@ -111,7 +117,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         }
       }
     },
@@ -136,7 +144,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5667
+          "anchorY": 0.5667,
+          "blendRadius": 0
         },
         "shackle": {
           "translateX": 0,
@@ -155,6 +164,8 @@
           "strokeWidth": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [0, 0.5, 0.1333, 0.5, 0.4583, 0, 0.101961, 0.309804, 0.8, 0.75, 1, 0.101961, 0.309804, 0.8, 1]
         },
         "body": {
@@ -185,7 +196,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.101961, 0.309804, 0.8, 0.75, 1, 0.101961, 0.309804, 0.8, 1]
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.101961, 0.309804, 0.8, 0.75, 1, 0.101961, 0.309804, 0.8, 1],
+          "blendRadius": 0
         },
         "keyhole": {
           "translateX": 0,
@@ -203,7 +217,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         }
       }
     },
@@ -228,7 +244,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5667
+          "anchorY": 0.5667,
+          "blendRadius": 0
         },
         "shackle": {
           "translateX": 0,
@@ -247,6 +264,8 @@
           "strokeWidth": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [
             0,
             0.5,
@@ -293,7 +312,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.133333, 0.772549, 0.368627, 0.75, 1, 0.133333, 0.772549, 0.368627, 1]
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.133333, 0.772549, 0.368627, 0.75, 1, 0.133333, 0.772549, 0.368627, 1],
+          "blendRadius": 0
         },
         "keyhole": {
           "translateX": 0,
@@ -311,7 +333,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         }
       }
     },
@@ -336,7 +360,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5667
+          "anchorY": 0.5667,
+          "blendRadius": 0
         },
         "shackle": {
           "translateX": 0,
@@ -355,6 +380,8 @@
           "strokeWidth": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [0, 0.5, 0.1333, 0.5, 0.4583, 0, 1, 0.294118, 0.294118, 0.75, 1, 1, 0.294118, 0.294118, 1]
         },
         "body": {
@@ -385,7 +412,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": [0, 0.5, 0, 0.5, 1, 0, 1, 0.294118, 0.294118, 0.75, 1, 1, 0.294118, 0.294118, 1]
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [0, 0.5, 0, 0.5, 1, 0, 1, 0.294118, 0.294118, 0.75, 1, 1, 0.294118, 0.294118, 1],
+          "blendRadius": 0
         },
         "keyhole": {
           "translateX": 0,
@@ -403,7 +433,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         }
       }
     },
@@ -428,7 +460,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5667
+          "anchorY": 0.5667,
+          "blendRadius": 0
         },
         "shackle": {
           "translateX": 0,
@@ -447,6 +480,8 @@
           "strokeWidth": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [
             0,
             0.5,
@@ -493,7 +528,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.686275, 0.686275, 0.686275, 0.75, 1, 0.686275, 0.686275, 0.686275, 1]
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.686275, 0.686275, 0.686275, 0.75, 1, 0.686275, 0.686275, 0.686275, 1],
+          "blendRadius": 0
         },
         "keyhole": {
           "translateX": 0,
@@ -511,7 +549,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         }
       }
     },
@@ -536,7 +576,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5667
+          "anchorY": 0.5667,
+          "blendRadius": 0
         },
         "shackle": {
           "translateX": 0,
@@ -555,6 +596,8 @@
           "strokeWidth": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [0, 0.5, 0.1333, 0.5, 0.4583, 0, 0.101961, 0.309804, 0.8, 0.75, 1, 0.101961, 0.309804, 0.8, 1]
         },
         "body": {
@@ -585,7 +628,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.101961, 0.309804, 0.8, 0.75, 1, 0.101961, 0.309804, 0.8, 1]
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.101961, 0.309804, 0.8, 0.75, 1, 0.101961, 0.309804, 0.8, 1],
+          "blendRadius": 0
         },
         "keyhole": {
           "translateX": 0,
@@ -603,7 +649,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         }
       }
     },
@@ -628,7 +676,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5667
+          "anchorY": 0.5667,
+          "blendRadius": 0
         },
         "shackle": {
           "translateX": 0,
@@ -647,6 +696,8 @@
           "strokeWidth": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [
             0,
             0.5,
@@ -693,7 +744,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.133333, 0.772549, 0.368627, 0.75, 1, 0.133333, 0.772549, 0.368627, 1]
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.133333, 0.772549, 0.368627, 0.75, 1, 0.133333, 0.772549, 0.368627, 1],
+          "blendRadius": 0
         },
         "keyhole": {
           "translateX": 0,
@@ -711,7 +765,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         }
       }
     },
@@ -736,7 +792,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5667
+          "anchorY": 0.5667,
+          "blendRadius": 0
         },
         "shackle": {
           "translateX": 0,
@@ -755,6 +812,8 @@
           "strokeWidth": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [0, 0.5, 0.1333, 0.5, 0.4583, 0, 1, 0.294118, 0.294118, 0.75, 1, 1, 0.294118, 0.294118, 1]
         },
         "body": {
@@ -785,7 +844,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": [0, 0.5, 0, 0.5, 1, 0, 1, 0.294118, 0.294118, 0.75, 1, 1, 0.294118, 0.294118, 1]
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [0, 0.5, 0, 0.5, 1, 0, 1, 0.294118, 0.294118, 0.75, 1, 1, 0.294118, 0.294118, 1],
+          "blendRadius": 0
         },
         "keyhole": {
           "translateX": 0,
@@ -803,7 +865,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         }
       }
     },
@@ -828,7 +892,8 @@
           "rotate": 0,
           "opacity": 1,
           "anchorX": 0.5,
-          "anchorY": 0.5667
+          "anchorY": 0.5667,
+          "blendRadius": 0
         },
         "shackle": {
           "translateX": 0,
@@ -847,6 +912,8 @@
           "strokeWidth": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [
             0,
             0.5,
@@ -893,7 +960,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
-          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.686275, 0.686275, 0.686275, 0.75, 1, 0.686275, 0.686275, 0.686275, 1]
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [0, 0.5, 0, 0.5, 1, 0, 0.686275, 0.686275, 0.686275, 0.75, 1, 0.686275, 0.686275, 0.686275, 1],
+          "blendRadius": 0
         },
         "keyhole": {
           "translateX": 0,
@@ -911,7 +981,9 @@
           "stroke": [0, 0, 0, 0],
           "strokeWidth": 0,
           "trim": 1,
-          "trimStart": 0
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0
         }
       }
     }

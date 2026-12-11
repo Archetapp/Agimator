@@ -3,9 +3,15 @@ import Foundation
 import XCTest
 
 final class Scene3DConformanceTests: XCTestCase {
-  static let root = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    .deletingLastPathComponent()
+  /// The repository root; `AGIMATOR_ROOT` overrides it (the iOS Simulator can't read ~/Documents, so tests run from a copy).
+  static let root: URL = {
+    if let override = ProcessInfo.processInfo.environment["AGIMATOR_ROOT"], !override.isEmpty {
+      return URL(fileURLWithPath: override)
+    }
+    return URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent()
+  }()
   static let tolerance = 1e-4
 
   func testHardcoverBookScene3DMatchesReferenceFixture() throws {

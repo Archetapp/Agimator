@@ -28,6 +28,12 @@
     var solids: [String: SolidLayers] = [:]
     /// Each path part's gradient (spec §3.1), over its fill and masked to its drawing.
     var pathGradients: [String: (gradient: CAGradientLayer, mask: CAShapeLayer)] = [:]
+    /// Each path part's second stroke piece, for a trim window `trimOffset` wraps past the path's end (spec §3.1).
+    var pathTrimWraps: [String: CAShapeLayer] = [:]
+    /// Each group's or rect's liquid goo silhouette (spec §3.10), under its children; built for containers with blendable children.
+    var gooLayers: [String: CAShapeLayer] = [:]
+    /// The last traced goo outline per container, keyed by its inputs, so equal samples trace once.
+    var gooTraces: [String: (key: [Double], path: CGPath)] = [:]
     /// Every layer a look can animate, found once, since parts never gain or lose layers after they are built.
     var animatedLayers: [CALayer]?
     /// The part a touch started on when it is a button of its own (spec §7), while the touch lasts.
@@ -57,7 +63,7 @@
     private var layoutBounds: CGSize?
     private var measuredSize: CGSize = .zero
     /// Part frames as last put on the views, so a prop change that moves nothing skips a relayout.
-    private var appliedFrames: [String: BBAPartFrame] = [:]
+    var appliedFrames: [String: BBAPartFrame] = [:]
     /// Looks by props and state: a press flips between two states many times with the same props.
     var looksCache: [BBALooksKey: [String: BBALook]] = [:]
     /// Layouts by props and proposed size: hosts ask `sizeThatFits` and the intrinsic size on every pass.
@@ -355,6 +361,13 @@
         let parent = part.parent.flatMap { partViews[$0] } ?? self
         parent.addSubview(view)
         if part.kind == .path {
+          let wrap = CAShapeLayer()
+          wrap.fillColor = nil
+          wrap.lineCap = .round
+          wrap.lineJoin = .round
+          wrap.strokeEnd = 0
+          view.layer.addSublayer(wrap)
+          pathTrimWraps[part.name] = wrap
           let gradient = CAGradientLayer()
           let mask = CAShapeLayer()
           gradient.mask = mask
@@ -374,6 +387,7 @@
         partViews[name]?.layer.insertSublayer(solid.fill, at: 0)
         partViews[name]?.layer.addSublayer(solid.shade)
       }
+      buildGooLayers()
     }
 
     /// Text, fonts and anchors, which states never change.
@@ -503,6 +517,11 @@
             view.layer.cornerCurve =
               BBACorners.isContinuous(Self.cornerStyle(look)) ? .continuous : .circular
           }
+        }
+      }
+      if !gooLayers.isEmpty {
+        for (layer, values) in gooValues(looks) {
+          for (keyPath, value) in values { layer.setValue(value, forKeyPath: keyPath) }
         }
       }
       CATransaction.commit()

@@ -31,6 +31,7 @@ import {
   type LookVelocities,
 } from "./component-bindings.js";
 import { createShapeStroke, createPathDrawing, createSolid, css, drawPath, drawSolid, type Solid } from "./component-dom-draw.js";
+import { gooContours, gooPathData, gooShape, type GooShape } from "./component-goo.js";
 import {
   applyComponentTimeline,
   componentTimelineCues,
@@ -172,6 +173,12 @@ export class DomComponent {
   };
   private readonly handlers = new Map<string, Array<(value?: number) => void>>();
   private readonly paths = new Map<string, SVGPathElement>();
+  /** Each part's laid-out frame relative to its parent, for liquid goo (spec §3.10). */
+  private readonly frames = new Map<string, LayoutFrame>();
+  /** A goo container's merged silhouette, drawn under its children. */
+  private readonly gooLayers = new Map<string, SVGPathElement>();
+  /** What each goo layer last drew, so an unchanged frame is not traced again. */
+  private readonly gooDrawn = new Map<string, string>();
   /** The look each part was last drawn with, so a frame only touches the parts that changed. */
   private readonly drawn = new Map<string, Look>();
   /** Parts that are buttons of their own (spec §7): their event by part name. */
@@ -440,6 +447,7 @@ export class DomComponent {
     const solid = this.solids.get(name);
     if (solid) Object.assign(solid.element.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
     this.faceSizes.set(name, [width, height]);
+    this.frames.set(name, [x, y, width, height]);
   }
 
   private computeState(): string {
@@ -483,6 +491,8 @@ export class DomComponent {
       easing: this.running.transition.easing,
       ...(this.running.transition.blendMode ? { blendMode: this.running.transition.blendMode } : {}),
       ...(this.running.transition.inertialDurationSec !== undefined ? { inertialDurationSec: left / this.doc.fps } : {}),
+      ...(this.running.transition.colorSpace ? { colorSpace: this.running.transition.colorSpace } : {}),
+      ...(this.running.transition.hueMode ? { hueMode: this.running.transition.hueMode } : {}),
     };
   }
 
@@ -627,7 +637,61 @@ export class DomComponent {
       }
       if (type === "image") drawImage(element, look);
     }
+    this.drawGoo(looks);
     this.updatePartButtons(looks);
+  }
+
+  /**
+   * Liquid goo (spec §3.10): every group or rect with `blendRadius` > 0 draws its childless rect and ellipse
+   * children as one smooth-min merged silhouette, filled with the first one's fill, under its other children.
+   * The blended children themselves are hidden while it does.
+   */
+  private drawGoo(looks: Record<string, Look>): void {
+    for (const [name, info] of this.parts) {
+      if (info.type !== "group" && info.type !== "rect") continue;
+      const radius = typeof looks[name]?.blendRadius === "number" ? (looks[name]!.blendRadius as number) : 0;
+      const layer = this.gooLayers.get(name);
+      if (radius <= 0 && !layer) continue;
+      const blended = info.children.filter((child) => {
+        const childInfo = this.parts.get(child);
+        return childInfo !== undefined && isSolid(childInfo.type) && childInfo.children.length === 0;
+      });
+      const active = radius > 0;
+      const shapes: GooShape[] = [];
+      let fill: number[] | undefined;
+      if (active) {
+        for (const child of blended) {
+          const look = looks[child];
+          const frame = this.frames.get(child);
+          if (!look || !frame || frame[2] <= 0 || frame[3] <= 0) continue;
+          if ((typeof look.opacity === "number" ? look.opacity : 1) <= 0) continue;
+          shapes.push(gooShape(this.parts.get(child)!.type, frame, look));
+          fill ??= look.fill as number[] | undefined;
+        }
+      }
+      const signature = active ? JSON.stringify([radius, fill, shapes]) : "";
+      if (this.gooDrawn.get(name) === signature) continue;
+      this.gooDrawn.set(name, signature);
+      for (const child of blended) {
+        const visibility = active ? "hidden" : "";
+        this.elements.get(child)!.style.visibility = visibility;
+        const solid = this.solids.get(child);
+        if (solid) solid.element.style.visibility = visibility;
+      }
+      let path = layer;
+      if (!path) {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("data-goo", name);
+        Object.assign(svg.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", overflow: "visible", pointerEvents: "none" });
+        path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("fill-rule", "evenodd");
+        svg.append(path);
+        this.elements.get(name)!.prepend(svg);
+        this.gooLayers.set(name, path);
+      }
+      path.setAttribute("d", active ? gooPathData(gooContours(shapes, radius)) : "");
+      path.setAttribute("fill", active && fill ? css(fill) : "none");
+    }
   }
 
   /**

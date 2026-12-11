@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -495,10 +496,12 @@ private fun ComponentPart(
             }
             .drawWithContent {
                 val look = shown.value[name] ?: return@drawWithContent drawContent()
+                if (isGooBlended(component, part, shown.value)) return@drawWithContent
                 val focused = ring != null && ring.part == name
                 if (part.kind == Component.Part.Kind.Path) drawPathPart(look, drawCache)
                 if (part.kind == Component.Part.Kind.Image) drawImagePart(look)
                 if (!part.kind.isSolid) {
+                    if (part.kind == Component.Part.Kind.Group) drawGoo(component, part, look, layout, shown.value, drawCache)
                     if (focused) drawFocusRing(look, ring!!, resolveColor, oval = false)
                     return@drawWithContent drawContent()
                 }
@@ -511,6 +514,7 @@ private fun ComponentPart(
                     val face = cachedFacePath(look, oval, drawCache)
                     drawFlatShadow(look, face, drawCache)
                     drawFace(look, oval, face)
+                    drawGoo(component, part, look, layout, shown.value, drawCache)
                     val square = !oval && ((look["cornerRadius"] as? LookValue.Vec)?.parts ?: emptyList()).all { it == 0.0 }
                     when {
                         look.num("clip", 0.0) == 0.0 -> drawContent()
@@ -534,6 +538,7 @@ private fun ComponentPart(
                 }) {
                     val face = cachedFacePath(look, oval, drawCache)
                     drawFace(look, oval, face)
+                    drawGoo(component, part, look, layout, shown.value, drawCache)
                     val square = !oval && ((look["cornerRadius"] as? LookValue.Vec)?.parts ?: emptyList()).all { it == 0.0 }
                     when {
                         look.num("clip", 0.0) == 0.0 -> this@drawWithContent.drawContent()
@@ -622,6 +627,57 @@ private class PartDrawCache {
         android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
     }
     val tiltMatrix = Matrix()
+
+    var gooKey: Any? = null
+    var gooPath: Path? = null
+    var gooColor: Color? = null
+}
+
+/** True when [part] is a childless rect or ellipse inside a group or rect whose `blendRadius` is above 0: its parent draws it as goo (spec §3.10). */
+private fun isGooBlended(component: Component, part: Component.Part, shown: Map<String, Look>): Boolean {
+    if (!part.kind.isSolid || part.children.isNotEmpty()) return false
+    val parentName = part.parent ?: return false
+    val parent = component.part(parentName) ?: return false
+    if (parent.kind != Component.Part.Kind.Group && parent.kind != Component.Part.Kind.Rect) return false
+    return (shown[parentName]?.num("blendRadius", 0.0) ?: 0.0) > 0.0
+}
+
+/**
+ * Liquid goo (spec §3.10): a group or rect with `blendRadius` > 0 fills its childless rect and ellipse children's
+ * smooth-min merged outline ([ComponentGoo.contours]) with the first one's fill, under its other children.
+ */
+private fun DrawScope.drawGoo(component: Component, part: Component.Part, look: Look, layout: ComponentLayout, shown: Map<String, Look>, cache: PartDrawCache) {
+    val radius = look.num("blendRadius", 0.0)
+    if (radius <= 0.0) return
+    val shapes = ArrayList<ComponentGoo.Shape>()
+    var fill: List<Double>? = null
+    for (childName in part.children) {
+        val child = component.part(childName) ?: continue
+        if (!child.kind.isSolid || child.children.isNotEmpty()) continue
+        val childLook = shown[childName] ?: continue
+        val frame = layout.frames[childName] ?: continue
+        if (frame.width <= 0.0 || frame.height <= 0.0) continue
+        if (childLook.num("opacity", 1.0) <= 0.0) continue
+        shapes += ComponentGoo.shape(child.kind, listOf(frame.x, frame.y, frame.width, frame.height), childLook)
+        if (fill == null) fill = (childLook["fill"] as? LookValue.Vec)?.parts
+    }
+    val key = listOf(radius, fill, shapes, density)
+    if (cache.gooKey != key) {
+        val path = Path().apply { fillType = PathFillType.EvenOdd }
+        for (loop in ComponentGoo.contours(shapes, radius)) {
+            for (index in loop.indices step 2) {
+                val x = (loop[index] * density).toFloat()
+                val y = (loop[index + 1] * density).toFloat()
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+        }
+        cache.gooKey = key
+        cache.gooPath = path
+        cache.gooColor = fill?.takeIf { it.size == 4 }?.let { animatorColor(it) }
+    }
+    val color = cache.gooColor ?: return
+    drawPath(cache.gooPath ?: return, color)
 }
 
 private val parsedPathCache = object : LinkedHashMap<String, PathData>(64, 0.75f, true) {
@@ -739,15 +795,17 @@ private fun DrawScope.drawPathPart(look: Look, cache: PartDrawCache) {
     drawGradient(look, path)
 }
 
-/** A path's stroke (spec §3.1): centered with round caps and joins, `strokeWidth` points wide, from `trimStart` to `trim` of its length. */
+/**
+ * A path's stroke (spec §3.1): centered with round caps and joins, `strokeWidth` points wide, drawn along the
+ * pieces [ComponentTrim.pathTrimSegments] gives: from `trimStart` to the end, slid by `trimOffset` and wrapped.
+ */
 private fun DrawScope.drawPathStroke(look: Look, path: Path) {
     val width = look.num("strokeWidth", 0.0)
-    val start = look.num("trimStart", 0.0).coerceIn(0.0, 1.0)
-    val end = look.num("trim", 1.0).coerceIn(0.0, 1.0)
     val color = look.color("stroke") ?: return
-    if (width <= 0.0 || end <= start) return
+    val pieces = ComponentTrim.pathTrimSegments(look)
+    if (width <= 0.0 || pieces.isEmpty()) return
     val stroke = Stroke(width = (width * density).toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-    if (start <= 0.0 && end >= 1.0) {
+    if (pieces.size == 1 && pieces[0].first <= 0.0 && pieces[0].second >= 1.0) {
         drawPath(path, color, style = stroke)
         return
     }
@@ -755,7 +813,7 @@ private fun DrawScope.drawPathStroke(look: Look, path: Path) {
     measure.setPath(path, false)
     val length = measure.length
     val piece = Path()
-    measure.getSegment((start * length).toFloat(), (end * length).toFloat(), piece, true)
+    for ((start, end) in pieces) measure.getSegment((start * length).toFloat(), (end * length).toFloat(), piece, true)
     drawPath(piece, color, style = stroke)
 }
 
@@ -966,9 +1024,9 @@ private fun DrawScope.drawFace(look: Look, oval: Boolean, face: Path) {
     val strokeWidth = look.num("strokeWidth", 0.0).toFloat() * density
     val stroke = look.color("stroke")
     if (strokeWidth <= 0 || stroke == null) return
-    val from = look.num("trimStart", 0.0)
-    val length = (look.num("trim", 1.0) - from).coerceIn(0.0, 1.0).toFloat()
-    val start = (((from % 1.0) + 1.0) % 1.0).toFloat()
+    val window = ComponentTrim.solidTrim(look)
+    val length = window.length.toFloat()
+    val start = window.start.toFloat()
     val trimmed = length < 1f || start > 0f
     if (!oval && !trimmed) return drawPath(facePath(look, oval, strokeInset(look, strokeWidth)), stroke, style = Stroke(strokeWidth))
     if (length <= 0f) return

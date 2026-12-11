@@ -5,6 +5,7 @@ import {
   type BindingSpringSpec,
   type BindingSpringState,
 } from "./component-bindings.js";
+import { isToneMapping, TONE_MAPPINGS, type ToneMapping } from "./tone-mapping.js";
 import { hsbToRgb, resolveColorRef, rgbToHsb } from "./component-color.js";
 import { interpolatePathData, isValidPathData } from "./component-path.js";
 import type { PropValue } from "./component.js";
@@ -468,6 +469,15 @@ export interface RawScene3D {
   let?: Record<string, ScalarExpr>;
   /** Procedural studio lighting environment preset for reflections & ambiance. */
   environment?: Scene3DEnvironment;
+  /**
+   * View transform (RFC-11): light in linear sRGB, then map radiance to the display with Khronos PBR Neutral, AgX,
+   * the ACES 2.0 tonescale, or a plain clip. Left out, the renderer keeps its original gamma-space look.
+   */
+  toneMapping?: ToneMapping;
+  /** Adds ±1 LSB triangular noise before 8-bit output so dark gradients don't band. */
+  dither?: boolean;
+  /** The most EDR headroom (× SDR white) highlights may use on displays that have it; 1 (default) keeps SDR. */
+  edrHeadroomMax?: number;
   /** Optional transmission-only refraction backdrop (`slot:<name>`, `component:<name>`, or `procedural:starfield`). */
   backdrop?: string;
   camera?: RawScene3DCamera;
@@ -691,6 +701,10 @@ export interface Scene3DOrbitConfig {
 export interface Scene3D {
   scope: Record<string, number>;
   environment: Scene3DEnvironment;
+  /** The view transform; undefined keeps the legacy gamma-space shading. */
+  toneMapping?: ToneMapping;
+  dither: boolean;
+  edrHeadroomMax: number;
   backdropSlot?: string;
   backdropComponent?: string;
   backdropProcedural?: string;
@@ -831,7 +845,7 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
     return;
   }
   const allowedTop = new Set([
-    "doc", "let", "environment", "backdrop", "camera", "lights", "materials", "props", "variants", "nodes",
+    "doc", "let", "environment", "toneMapping", "dither", "edrHeadroomMax", "backdrop", "camera", "lights", "materials", "props", "variants", "nodes",
     "initialState", "states", "transitions", "constraints", "bindings", "actions", "idle", "interaction", "flight", "shadow",
   ]);
   for (const k of Object.keys(raw)) {
@@ -839,6 +853,13 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
   }
   if (raw.environment !== undefined && (typeof raw.environment !== "string" || !ENVIRONMENTS.has(raw.environment))) {
     issues.push({ path: "scene3d.environment", message: 'Must be "studio", "warmJewelry", "dramaticDark", or "softPastel"' });
+  }
+  if (raw.toneMapping !== undefined && !isToneMapping(raw.toneMapping)) {
+    issues.push({ path: "scene3d.toneMapping", message: `Must be ${TONE_MAPPINGS.map((name) => `"${name}"`).join(", ")}` });
+  }
+  if (raw.dither !== undefined && typeof raw.dither !== "boolean") issues.push({ path: "scene3d.dither", message: "Must be true or false" });
+  if (raw.edrHeadroomMax !== undefined && (typeof raw.edrHeadroomMax !== "number" || !(raw.edrHeadroomMax >= 1 && raw.edrHeadroomMax <= 16))) {
+    issues.push({ path: "scene3d.edrHeadroomMax", message: "Must be a number from 1 to 16 (times SDR white)" });
   }
   if (raw.let !== undefined) {
     if (!isObject(raw.let)) issues.push({ path: "scene3d.let", message: "Must be an object" });
@@ -1908,6 +1929,9 @@ export function prepareScene3D(
   return {
     scope,
     environment: raw.environment ?? "studio",
+    ...(raw.toneMapping ? { toneMapping: raw.toneMapping } : {}),
+    dither: raw.dither === true,
+    edrHeadroomMax: raw.edrHeadroomMax ?? 1,
     ...(backdropSlot ? { backdropSlot } : {}),
     ...(backdropComponent ? { backdropComponent } : {}),
     ...(backdropProcedural ? { backdropProcedural } : {}),

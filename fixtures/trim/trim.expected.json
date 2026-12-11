@@ -1,0 +1,38 @@
+{
+  "doc": "Stroke trim windows every runtime must draw (spec components.md §3.1), from web/src/component-trim.ts. Inputs: a look's trim, trimStart, trimEnd and trimOffset (missing fields take their defaults); solid is a rect or ellipse stroke's start in [0, 1) and length, path the [start, end] pieces of a path's stroke, within 1e-9.",
+  "cases": [
+    { "look": {}, "solid": { "start": 0, "length": 1 }, "path": [[0, 1]] },
+    { "look": { "trim": 0.4 }, "solid": { "start": 0, "length": 0.4 }, "path": [[0, 0.4]] },
+    { "look": { "trimEnd": 0.4 }, "solid": { "start": 0, "length": 0.4 }, "path": [[0, 0.4]] },
+    { "look": { "trim": 0.8, "trimEnd": 0.9 }, "solid": { "start": 0, "length": 0.7 }, "path": [[0, 0.7]] },
+    { "look": { "trimStart": 0.2, "trimEnd": 0.7 }, "solid": { "start": 0.2, "length": 0.5 }, "path": [[0.2, 0.7]] },
+    {
+      "look": { "trimStart": 0.2, "trimEnd": 0.7, "trimOffset": 0.5 },
+      "solid": { "start": 0.7, "length": 0.5 },
+      "path": [[0.7, 1], [0, 0.2]]
+    },
+    { "look": { "trimStart": 0.9, "trim": 1.15 }, "solid": { "start": 0.9, "length": 0.25 }, "path": [[0.9, 1]] },
+    { "look": { "trimStart": -0.25, "trimEnd": 0.5 }, "solid": { "start": 0.75, "length": 0.75 }, "path": [[0, 0.5]] },
+    {
+      "look": { "trimStart": 0.1, "trimEnd": 0.4, "trimOffset": -0.35 },
+      "solid": { "start": 0.75, "length": 0.3 },
+      "path": [[0.75, 1], [0, 0.05]]
+    },
+    {
+      "look": { "trimStart": 0, "trimEnd": 1, "trimOffset": 0.3 },
+      "solid": { "start": 0.3, "length": 1 },
+      "path": [[0, 1]]
+    },
+    { "look": { "trimStart": 0.6, "trimEnd": 0.5 }, "solid": { "start": 0.6, "length": 0 }, "path": [] },
+    {
+      "look": { "trimStart": 0.25, "trimEnd": 0.75, "trimOffset": 2.5 },
+      "solid": { "start": 0.75, "length": 0.5 },
+      "path": [[0.75, 1], [0, 0.25]]
+    },
+    {
+      "look": { "trimEnd": 0.3, "trimOffset": 0.85 },
+      "solid": { "start": 0.85, "length": 0.3 },
+      "path": [[0.85, 1], [0, 0.15]]
+    }
+  ]
+}

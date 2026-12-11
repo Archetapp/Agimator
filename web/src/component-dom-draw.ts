@@ -1,3 +1,4 @@
+import { pathTrimSegments, solidTrim } from "./component-trim.js";
 import type { Look } from "./component.js";
 import { solidGeometry, type SolidGeometry } from "./component-solid.js";
 import { resolvedPathData } from "./component-wave.js";
@@ -130,10 +131,7 @@ export function createShapeStroke(element: HTMLElement): SVGPathElement {
 
 /** Where a trimmed stroke starts (0 to 1, from 12 o'clock clockwise) and how much of the way round it runs; it may run on past 12 o'clock. */
 export function strokeTrim(look: Look): { start: number; length: number } {
-  const trim = typeof look.trim === "number" ? look.trim : 1;
-  const from = typeof look.trimStart === "number" ? look.trimStart : 0;
-  const length = Math.min(1, Math.max(0, trim - from));
-  return { start: ((from % 1) + 1) % 1, length };
+  return solidTrim(look);
 }
 
 /** True when a rect's stroke is trimmed, so it draws as a path rather than an inset border. */
@@ -240,9 +238,8 @@ export function drawPath(element: HTMLElement, path: SVGPathElement, look: Look,
  */
 function drawPathStroke(path: SVGPathElement, look: Look, viewBox: number[], size: [number, number]): void {
   const width = typeof look.strokeWidth === "number" ? look.strokeWidth : 0;
-  const start = Math.max(0, Math.min(1, typeof look.trimStart === "number" ? look.trimStart : 0));
-  const end = Math.max(0, Math.min(1, typeof look.trim === "number" ? look.trim : 1));
-  if (width <= 0 || end <= start) {
+  const pieces = pathTrimSegments(look);
+  if (width <= 0 || pieces.length === 0) {
     path.setAttribute("stroke", "none");
     return;
   }
@@ -252,8 +249,15 @@ function drawPathStroke(path: SVGPathElement, look: Look, viewBox: number[], siz
   path.setAttribute("stroke-linecap", "round");
   path.setAttribute("stroke-linejoin", "round");
   path.setAttribute("pathLength", "1");
-  path.setAttribute("stroke-dasharray", start <= 0 && end >= 1 ? "none" : `${end - start} 2`);
-  path.setAttribute("stroke-dashoffset", String(-start));
+  const [first, second] = pieces as [[number, number], [number, number] | undefined];
+  if (second) {
+    // A window wrapped past the end: dash [0, second end], gap, dash [first start, 1].
+    path.setAttribute("stroke-dasharray", `${second[1]} ${first[0] - second[1]} ${1 - first[0]} 1`);
+    path.setAttribute("stroke-dashoffset", "0");
+  } else {
+    path.setAttribute("stroke-dasharray", first[0] <= 0 && first[1] >= 1 ? "none" : `${first[1] - first[0]} 2`);
+    path.setAttribute("stroke-dashoffset", String(-first[0]));
+  }
 }
 
 /**

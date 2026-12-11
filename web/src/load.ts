@@ -1,3 +1,4 @@
+import { COLOR_SPACES, isColorSpace, isHueMode } from "./color-space.js";
 import { checkComponent } from "./component-check.js";
 import type { RawComponent } from "./component.js";
 import { RESERVED_NAMES } from "./expr.js";
@@ -182,7 +183,11 @@ class Checker {
       this.fail(path, "Must be an object");
       return;
     }
-    this.allowOnly(raw, ["target", "prop", "keys", "doc"], path);
+    this.allowOnly(raw, ["target", "prop", "keys", "colorSpace", "hueMode", "doc"], path);
+    if (raw.colorSpace !== undefined && !isColorSpace(raw.colorSpace)) {
+      this.fail(`${path}.colorSpace`, `Must be one of ${COLOR_SPACES.map((name) => `"${name}"`).join(", ")}`);
+    }
+    if (raw.hueMode !== undefined && !isHueMode(raw.hueMode)) this.fail(`${path}.hueMode`, 'Must be "shorter" or "longer"');
     this.docField(raw, path);
     if (typeof raw.target !== "string") this.fail(`${path}.target`, "Needs a target name");
     if (typeof raw.prop !== "string") this.fail(`${path}.prop`, "Needs a property name");

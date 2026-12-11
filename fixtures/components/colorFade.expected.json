@@ -1,0 +1,157 @@
+{
+  "tokens": {
+    "shared.status.info": [0.1, 0.25, 0.95, 1],
+    "shared.status.success": [0.2, 0.8, 0.4, 1],
+    "shared.status.warning": [0.98, 0.85, 0.1, 1],
+    "shared.status.successGlass": [0.2, 0.8, 0.4, 0.25],
+    "shared.text.primary": [0.1, 0.1, 0.12, 0.9]
+  },
+  "measure": { "perChar": 10, "lineHeight": 20 },
+  "cases": [
+    {
+      "size": [120, 40],
+      "state": "idle",
+      "measured": [120, 40],
+      "frames": { "card": [0, 0, 120, 40], "bar": [0, 17, 120, 6] },
+      "looks": {
+        "card": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.1, 0.25, 0.95, 1],
+          "stroke": [0.1, 0.25, 0.95, 1],
+          "strokeWidth": 2,
+          "cornerRadius": [8, 8, 8, 8],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
+        },
+        "bar": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.1, 0.1, 0.12, 0.9],
+          "stroke": [0, 0, 0, 0],
+          "strokeWidth": 0,
+          "cornerRadius": [0, 0, 0, 0],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
+        }
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "from": {},
+      "to": { "done": true },
+      "states": ["idle", "done"],
+      "frames": 20,
+      "samples": [
+        {
+          "frame": 0,
+          "looks": {
+            "card": { "fill": [0.1, 0.25, 0.95, 1], "stroke": [0.1, 0.25, 0.95, 1] },
+            "bar": { "fill": [0.1, 0.1, 0.12, 0.9] }
+          }
+        },
+        {
+          "frame": 5,
+          "looks": {
+            "card": { "fill": [0, 0.422232, 0.738271, 1], "stroke": [0, 0.458965, 0.71395, 1] },
+            "bar": { "fill": [0.107483, 0.120722, 0.153867, 0.816045] }
+          }
+        },
+        {
+          "frame": 10,
+          "looks": {
+            "card": { "fill": [0, 0.591331, 0.652005, 1], "stroke": [0.000005, 0.702634, 0.627188, 1] },
+            "bar": { "fill": [0.070701, 0.235451, 0.276835, 0.575] }
+          }
+        },
+        {
+          "frame": 15,
+          "looks": {
+            "card": { "fill": [0.000003, 0.748288, 0.539157, 1], "stroke": [0.735685, 0.851182, 0.125751, 1] },
+            "bar": { "fill": [0, 0.540307, 0.402481, 0.333955] }
+          }
+        },
+        {
+          "frame": 20,
+          "looks": {
+            "card": { "fill": [0.2, 0.8, 0.4, 1], "stroke": [0.98, 0.85, 0.1, 1] },
+            "bar": { "fill": [0.2, 0.8, 0.4, 0.25] }
+          }
+        }
+      ]
+    },
+    {
+      "from": {},
+      "to": { "loud": true },
+      "states": ["idle", "loud"],
+      "frames": 10,
+      "samples": [
+        { "frame": 0, "looks": { "card": { "fill": [0.1, 0.25, 0.95, 1] } } },
+        { "frame": 5, "looks": { "card": { "fill": [1, 0.304595, 0.56966, 1] } } },
+        { "frame": 10, "looks": { "card": { "fill": [0.98, 0.85, 0.1, 1] } } }
+      ]
+    },
+    {
+      "from": { "done": true },
+      "to": {},
+      "states": ["done", "idle"],
+      "frames": 10,
+      "samples": [
+        {
+          "frame": 5,
+          "looks": {
+            "card": { "fill": [0.000001, 0.58016, 0.716268, 1], "stroke": [0.507389, 0.623327, 0.716051, 1] },
+            "bar": { "fill": [0.147969, 0.234423, 0.184078, 0.575] }
+          }
+        }
+      ]
+    }
+  ]
+}

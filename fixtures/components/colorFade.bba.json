@@ -1,0 +1,44 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "colorFade",
+  "doc": "RFC-11: a state transition that mixes fills (one translucent) and strokes in oklch, the longer way round for the badge.",
+  "fps": 60,
+  "component": {
+    "props": { "done": { "type": "bool" }, "loud": { "type": "bool" } },
+    "width": 120,
+    "height": 40,
+    "parts": {
+      "card": {
+        "type": "rect",
+        "width": "fill",
+        "height": "fill",
+        "cornerRadius": 8,
+        "fill": "token:shared.status.info",
+        "stroke": "token:shared.status.info",
+        "strokeWidth": 2,
+        "children": { "bar": { "type": "rect", "width": "fill", "height": 6, "fill": "token:shared.text.primary" } }
+      }
+    },
+    "variants": {},
+    "states": {
+      "idle": {},
+      "done": {
+        "card.fill": "token:shared.status.success",
+        "card.stroke": "token:shared.status.warning",
+        "bar.fill": "token:shared.status.successGlass"
+      },
+      "loud": { "card.fill": "token:shared.status.warning" }
+    },
+    "machine": [
+      { "when": { "loud": true }, "state": "loud" },
+      { "when": { "done": true }, "state": "done" },
+      { "state": "idle" }
+    ],
+    "transitions": [
+      { "from": "idle", "to": "done", "duration": 20, "easing": "easeInOut", "colorSpace": "oklch" },
+      { "to": "loud", "duration": 10, "colorSpace": "oklch", "hueMode": "longer" },
+      { "from": "done", "to": "idle", "duration": 10, "colorSpace": "oklab" }
+    ]
+  }
+}

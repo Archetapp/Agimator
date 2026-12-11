@@ -5,7 +5,7 @@ const KEY_ORDER: Record<string, string[]> = {
   node: ["type", "doc", "x", "y", "width", "height", "cornerRadius", "fill", "widthScale", "count", "seed", "start", "life", "let", "shape", "props"],
   param: ["default", "min", "max", "doc"],
   timeline: ["doc", "duration", "tracks", "cues"],
-  track: ["target", "prop", "keys", "doc"],
+  track: ["target", "prop", "colorSpace", "hueMode", "keys", "doc"],
   cue: ["at", "emit", "value", "doc"],
 };
 

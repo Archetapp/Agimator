@@ -40,7 +40,7 @@ Any other field is an error, so typos are caught.
 `{ "duration": time, "tracks"?: [track], "cues"?: [cue], "doc"?: string }`
 
 - `duration` is in frames and may be an expression. The timeline ends when the playhead reaches it.
-- **Track**: `{ "target", "prop", "keys": [key, ...], "doc"? }`. Several tracks may animate the same `target.prop` when the property adds or multiplies (§7): their values **stack**, summed or multiplied in file order. A property that replaces (colors, `cornerRadius`, `x-` properties) may have only one track per timeline.
+- **Track**: `{ "target", "prop", "colorSpace"?, "hueMode"?, "keys": [key, ...], "doc"? }`. `colorSpace` and `hueMode` apply to color tracks only (§5.1). Several tracks may animate the same `target.prop` when the property adds or multiplies (§7): their values **stack**, summed or multiplied in file order. A property that replaces (colors, `cornerRadius`, `x-` properties) may have only one track per timeline.
 - **Key**: `[time, value]` or `[time, value, easing]`. Times are frames, may be expressions, must not decrease, and must lie in `[0, duration]`. The easing shapes the segment that *starts* at that key; it defaults to `linear`, and on the last key it is ignored.
 - **Cue**: `{ "at": time, "emit": name, "value"?: number, "doc"? }`. Names are dotted camelCase (`landed`, `haptic.tick`).
 
@@ -97,6 +97,24 @@ To sample a track at frame `f`:
 4. Otherwise `p = (f − k.frame) / (n.frame − k.frame)`, `e = easing(p, (n.frame − k.frame) / fps)`, and the value is `k.value + (n.value − k.value) · e`. This applies per component for points and colors. `e` may go outside 0–1 (overshoot), and values are not clamped.
 
 Frames may be fractional; a player samples at whatever time the display clock gives it.
+
+### 5.1 Color spaces (`colorSpace`, `hueMode`)
+
+A color track mixes `k.value` and `n.value` at `e` in its `colorSpace` (RFC-11). Colors are straight-alpha sRGB `[r, g, b, a]`.
+
+| `colorSpace` | Mix |
+|---|---|
+| `"srgb"` (default) | Per component as stored, alpha included: the step 4 formula. Files without `colorSpace` sample exactly as before. |
+| `"linearSrgb"` | Decode r, g, b to linear light (IEC 61966-2-1, extended to negatives by symmetry), premultiply by alpha, mix, divide by the mixed alpha, encode. |
+| `"oklab"` | Convert to OKLab (Ottosson; the CSS Color 4 matrices, `cbrt` for the cube root), premultiply L, a, b by alpha, mix, divide by the mixed alpha, convert back. |
+| `"oklch"` | As `oklab` in polar form: L and C mix premultiplied; the hue goes `hueMode` round, `"shorter"` (default) or `"longer"` (CSS Color 4 rules). A color with chroma under `1e-4` has no hue and takes the other's. |
+
+- Alpha always mixes linearly; a mixed alpha of 0 skips the division.
+- At `e = 0` and `e = 1` the result is the key's color exactly, and a key fading to an identical color stays put (even `longer`, which CSS would turn a full circle).
+- `oklab` and `oklch` results are brought into the sRGB gamut keeping lightness and hue: if any channel is outside `[−1e−6, 1 + 1e−6]`, halve the chroma interval `[0, C]` 20 times, keep the largest chroma that fits, then clip. Spring overshoot (`e` outside 0–1) extrapolates and is gamut-mapped the same way.
+- `hueMode` without `colorSpace: "oklch"`, or either field on a track that isn't a color, is an error.
+
+`fixtures/colorSpaces.bba.json` samples each space over a timeline and `fixtures/color/color.expected.json` lists conversions and mixes; runtimes match within 1e−4.
 
 ## 6. Easing
 

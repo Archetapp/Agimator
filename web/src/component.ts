@@ -1,3 +1,4 @@
+import { type ColorMix, type ColorSpaceName, type HueMode, isPerceptualMix, mixColor } from "./color-space.js";
 import { resolveColorRef, resolveGradient } from "./component-color.js";
 import type { RawComponentBinding } from "./component-bindings.js";
 import { interpolatePathData } from "./component-path.js";
@@ -53,10 +54,14 @@ export interface RawTransition {
   blendMode?: TransitionBlendMode;
   /** Optional O(1) inertial decay duration in milliseconds (defaults to `duration` / `motion` or 180 ms). */
   inertialDuration?: number;
+  /** How colors (fills, strokes, gradient stops…) mix during the transition (RFC-11); `srgb` when left out. */
+  colorSpace?: ColorSpaceName;
+  /** Which way `oklch` colors turn their hue; `shorter` when left out. */
+  hueMode?: HueMode;
 }
 
 /** Resolved state transition returned by `componentTransition`. */
-export interface ResolvedComponentTransition {
+export interface ResolvedComponentTransition extends ColorMix {
   frames: number;
   easing: Easing;
   blendMode?: TransitionBlendMode;
@@ -173,13 +178,15 @@ export type PartType = RawPart["type"];
 
 const NUMBER_FIELDS = new Set([
   "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity",
-  "strokeWidth", "shadowOpacity", "shadowRadius", "shadowOffsetX", "shadowOffsetY", "anchorX", "anchorY", "extrude", "tiltX", "tiltY", "viewAngle", "perspective", "trim", "trimStart",
+  "strokeWidth", "shadowOpacity", "shadowRadius", "shadowOffsetX", "shadowOffsetY", "anchorX", "anchorY", "extrude", "tiltX", "tiltY", "viewAngle", "perspective", "trim", "trimStart", "trimEnd", "trimOffset", "blendRadius",
   ...WAVE_ANIMATABLE_FIELDS, ...WAVE_STATIC_FIELDS,
 ]);
 const COLOR_FIELDS = new Set(["fill", "stroke", "shadowColor", "color", "extrudeFill", "backFill"]);
 const LAYOUT_FIELDS = new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "padding", "stack", "gap", "present"]);
 export const STATIC_FIELDS = new Set([...LAYOUT_FIELDS, "anchorX", "anchorY", "text", "style", "clip", "lit", "viewAngle", "perspective", "viewBox", "wave", ...WAVE_STATIC_FIELDS, "gradient", "src", "fit", "outset", "textAlign", "maxLines", "strokeAlign", "cornerStyle", "hugLines", "minScale"]);
 
+/** A stroke's trim window (spec §3.1): `trim` and `trimEnd` both end it; `trimOffset` slides it. */
+const TRIM_FIELDS = ["trim", "trimStart", "trimEnd", "trimOffset"];
 const MOTION_FIELDS = ["translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY"];
 const SOLID_FIELDS = [
   "fill", "stroke", "strokeWidth", "shadow", "shadowColor", "shadowOpacity", "shadowRadius", "shadowOffsetX", "shadowOffsetY",
@@ -192,10 +199,10 @@ export function isSolid(type: string): type is "rect" | "ellipse" {
 }
 
 export const FIELDS: Record<PartType, Set<string>> = {
-  group: new Set([...LAYOUT_FIELDS, "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY"]),
-  rect: new Set([...LAYOUT_FIELDS, ...MOTION_FIELDS, ...SOLID_FIELDS, "cornerRadius", "cornerStyle", "trim", "trimStart", "outset"]),
-  ellipse: new Set([...LAYOUT_FIELDS, ...MOTION_FIELDS, ...SOLID_FIELDS, "trim", "trimStart", "outset"]),
-  path: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", ...MOTION_FIELDS, "fill", "gradient", "d", "viewBox", "wave", ...WAVE_ANIMATABLE_FIELDS, ...WAVE_STATIC_FIELDS, "stroke", "strokeWidth", "trim", "trimStart"]),
+  group: new Set([...LAYOUT_FIELDS, "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY", "blendRadius"]),
+  rect: new Set([...LAYOUT_FIELDS, ...MOTION_FIELDS, ...SOLID_FIELDS, "cornerRadius", "cornerStyle", ...TRIM_FIELDS, "outset", "blendRadius"]),
+  ellipse: new Set([...LAYOUT_FIELDS, ...MOTION_FIELDS, ...SOLID_FIELDS, ...TRIM_FIELDS, "outset"]),
+  path: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", ...MOTION_FIELDS, "fill", "gradient", "d", "viewBox", "wave", ...WAVE_ANIMATABLE_FIELDS, ...WAVE_STATIC_FIELDS, "stroke", "strokeWidth", ...TRIM_FIELDS]),
   text: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY", "text", "style", "color", "textAlign", "maxLines", "hugLines", "minScale"]),
   image: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", ...MOTION_FIELDS, "src", "fit"]),
 };
@@ -205,9 +212,11 @@ const CLEAR: number[] = [0, 0, 0, 0];
 const RECT_DEFAULTS: Look = {
   fill: CLEAR, stroke: CLEAR, strokeWidth: 0, cornerRadius: [0, 0, 0, 0],
   shadowColor: CLEAR, shadowOpacity: 0, shadowRadius: 0, shadowOffsetX: 0, shadowOffsetY: 0,
-  extrude: 0, extrudeFill: CLEAR, extrudeRest: 0, tiltX: 0, tiltY: 0, viewAngle: Math.PI / 6, clip: 0, trim: 1, trimStart: 0, gradient: [],
+  extrude: 0, extrudeFill: CLEAR, extrudeRest: 0, tiltX: 0, tiltY: 0, viewAngle: Math.PI / 6, clip: 0, trim: 1, trimStart: 0, trimEnd: 1, trimOffset: 0, gradient: [],
 };
-const PATH_DEFAULTS: Look = { fill: CLEAR, d: "", viewBox: [0, 0, 0, 0], stroke: CLEAR, strokeWidth: 0, trim: 1, trimStart: 0 };
+const PATH_DEFAULTS: Look = { fill: CLEAR, d: "", viewBox: [0, 0, 0, 0], stroke: CLEAR, strokeWidth: 0, trim: 1, trimStart: 0, trimEnd: 1, trimOffset: 0 };
+/** Containers that can merge their solid children into liquid goo (spec §3.10). */
+const CONTAINER_DEFAULTS: Look = { blendRadius: 0 };
 const IMAGE_DEFAULTS: Look = { src: "", fit: "contain" };
 
 /** A rect's resting depth (spec §3.2): its `extrude` with variants but no state. Layout keeps this much room under the face. */
@@ -525,6 +534,7 @@ export function componentLooks(
       ...BASE_DEFAULTS,
       ...(isSolid(type) ? { ...RECT_DEFAULTS, extrudeRest: restingDepth(resting.get(name), scope, name, theme) } : {}),
       ...(type === "path" ? PATH_DEFAULTS : {}),
+      ...(type === "group" || type === "rect" ? CONTAINER_DEFAULTS : {}),
       ...(type === "image" ? IMAGE_DEFAULTS : {}),
     };
     const shadowRaw = fields.shadow;
@@ -865,13 +875,25 @@ export function componentTransition(component: RawComponent, from: string, to: s
       easing: parseEasing(entry.easing ?? preset?.easing),
       blendMode: "inertial",
       inertialDurationSec: durationSec,
+      ...colorMixOf(entry),
     };
   }
-  return rawFrames > 0 ? { frames: rawFrames, easing: parseEasing(entry.easing ?? preset?.easing) } : null;
+  return rawFrames > 0 ? { frames: rawFrames, easing: parseEasing(entry.easing ?? preset?.easing), ...colorMixOf(entry) } : null;
 }
 
-/** Looks part way through a transition: numbers, colors, and SVG paths (`d`) eased from `from` to `to`; everything else takes `to`. */
-export function blendLooks(from: Record<string, Look>, to: Record<string, Look>, progress: number): Record<string, Look> {
+function colorMixOf(entry: RawTransition): ColorMix {
+  return {
+    ...(entry.colorSpace !== undefined ? { colorSpace: entry.colorSpace } : {}),
+    ...(entry.hueMode !== undefined ? { hueMode: entry.hueMode } : {}),
+  };
+}
+
+/**
+ * Looks part way through a transition: numbers, colors, and SVG paths (`d`) eased from `from` to `to`; everything
+ * else takes `to`. Colors and gradient stops mix in `colors.colorSpace` (plain sRGB when left out).
+ */
+export function blendLooks(from: Record<string, Look>, to: Record<string, Look>, progress: number, colors?: ColorMix): Record<string, Look> {
+  const perceptual = isPerceptualMix(colors);
   const blended: Record<string, Look> = {};
   for (const [name, target] of Object.entries(to)) {
     const start = from[name] ?? target;
@@ -879,6 +901,11 @@ export function blendLooks(from: Record<string, Look>, to: Record<string, Look>,
     for (const [field, value] of Object.entries(target)) {
       const was = start[field];
       if (typeof value === "number" && typeof was === "number") look[field] = was + (value - was) * progress;
+      else if (perceptual && COLOR_FIELDS.has(field) && Array.isArray(value) && Array.isArray(was) && was.length === 4 && value.length === 4) {
+        look[field] = mixColor(was as number[], value as number[], progress, colors.colorSpace, colors.hueMode);
+      } else if (perceptual && field === "gradient" && Array.isArray(value) && Array.isArray(was) && was.length === value.length && value.length > 5) {
+        look[field] = blendGradient(was as number[], value as number[], progress, colors);
+      }
       else if (Array.isArray(value) && Array.isArray(was) && was.length === value.length) look[field] = value.map((part, index) => was[index]! + (part - was[index]!) * progress);
       else if (field === "d" && typeof value === "string" && typeof was === "string") look[field] = interpolatePathData(was, value, progress);
       else look[field] = value;
@@ -888,14 +915,24 @@ export function blendLooks(from: Record<string, Look>, to: Record<string, Look>,
   return blended;
 }
 
+/** A resolved gradient (`[radial, sx, sy, ex, ey, (location, r, g, b, a)…]`) part way to another with as many stops. */
+function blendGradient(from: number[], to: number[], progress: number, colors: ColorMix): number[] {
+  const out = from.map((value, index) => value + (to[index]! - value) * progress);
+  for (let stop = 5; stop + 4 < to.length; stop += 5) {
+    const mixed = mixColor(from.slice(stop + 1, stop + 5), to.slice(stop + 1, stop + 5), progress, colors.colorSpace, colors.hueMode);
+    for (let channel = 0; channel < 4; channel++) out[stop + 1 + channel] = mixed[channel]!;
+  }
+  return out;
+}
+
 /** Looks `frame` frames into the transition from `from` looks to `state`'s looks. */
 export function sampleComponentTransition(
-  transition: { frames: number; easing: Easing },
+  transition: { frames: number; easing: Easing } & ColorMix,
   from: Record<string, Look>,
   to: Record<string, Look>,
   frame: number,
   fps: number,
 ): Record<string, Look> {
   const linearProgress = Math.min(Math.max(frame / transition.frames, 0), 1);
-  return blendLooks(from, to, transition.easing.progress(linearProgress, transition.frames / fps));
+  return blendLooks(from, to, transition.easing.progress(linearProgress, transition.frames / fps), transition);
 }

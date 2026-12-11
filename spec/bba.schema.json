@@ -322,6 +322,12 @@
               "inertialDuration": {
                 "type": "number",
                 "exclusiveMinimum": 0
+              },
+              "colorSpace": {
+                "$ref": "#/$defs/colorSpace"
+              },
+              "hueMode": {
+                "$ref": "#/$defs/hueMode"
               }
             },
             "additionalProperties": false
@@ -747,10 +753,26 @@
             "$ref": "#/$defs/key"
           }
         },
+        "colorSpace": {
+          "$ref": "#/$defs/colorSpace"
+        },
+        "hueMode": {
+          "$ref": "#/$defs/hueMode"
+        },
         "doc": {
           "type": "string"
         }
       }
+    },
+    "colorSpace": {
+      "type": "string",
+      "enum": ["srgb", "linearSrgb", "oklab", "oklch"],
+      "description": "Space a color fade mixes in (RFC-11). srgb (default) mixes the stored components; linearSrgb mixes light; oklab/oklch mix perceptually, premultiplied by alpha."
+    },
+    "hueMode": {
+      "type": "string",
+      "enum": ["shorter", "longer"],
+      "description": "Which way an oklch fade turns its hue. Default shorter."
     },
     "cue": {
       "type": "object",
@@ -1084,6 +1106,26 @@
           },
           "wave": {
             "$ref": "#/$defs/componentWave"
+          },
+          "trim": {
+            "$ref": "#/$defs/scalar",
+            "description": "End of a rect, ellipse or path stroke, as a fraction of its length (spec components §3.1). Same as trimEnd; default 1."
+          },
+          "trimStart": {
+            "$ref": "#/$defs/scalar",
+            "description": "Start of a rect, ellipse or path stroke, as a fraction of its length (spec components §3.1); default 0."
+          },
+          "trimEnd": {
+            "$ref": "#/$defs/scalar",
+            "description": "End of a rect, ellipse or path stroke (RFC-03 name for trim; the end is trim + (trimEnd − 1)); default 1."
+          },
+          "trimOffset": {
+            "$ref": "#/$defs/scalar",
+            "description": "Slides a stroke's trim window along its outline, wrapping past the start (spec components §3.1); default 0."
+          },
+          "blendRadius": {
+            "$ref": "#/$defs/scalar",
+            "description": "On a group or rect: merges its childless rect and ellipse children into one liquid silhouette with a polynomial smooth-min of this radius in points (spec components §3.10); default 0 (off)."
           },
           "repeat": {
             "type": "object",
@@ -1455,6 +1497,25 @@
             "dramaticDark",
             "softPastel"
           ]
+        },
+        "toneMapping": {
+          "enum": [
+            "pbrNeutral",
+            "agx",
+            "aces2",
+            "none"
+          ],
+          "description": "View transform (RFC-11). Shading switches to linear sRGB and maps radiance with Khronos PBR Neutral (brand colors exact), AgX, the ACES 2.0 tonescale, or a clip. Omit for the legacy gamma-space look."
+        },
+        "dither": {
+          "type": "boolean",
+          "description": "Adds ±1 LSB triangular noise before 8-bit output so dark gradients don't band."
+        },
+        "edrHeadroomMax": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Most EDR headroom (× SDR white) highlights may use on displays that have it. Default 1."
         },
         "backdrop": {
           "type": "string"

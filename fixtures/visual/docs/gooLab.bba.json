@@ -1,0 +1,128 @@
+{
+  "bba": 0,
+  "name": "gooLab",
+  "fps": 60,
+  "component": {
+    "width": 300,
+    "height": 96,
+    "parts": {
+      "island": {
+        "type": "group",
+        "blendRadius": 18,
+        "padding": 16,
+        "children": {
+          "pill": {
+            "type": "rect",
+            "width": 100,
+            "height": 36,
+            "alignX": "start",
+            "cornerRadius": 18,
+            "fill": "token:visual.ink"
+          },
+          "drop": {
+            "type": "ellipse",
+            "width": 36,
+            "height": 36,
+            "alignX": "start",
+            "fill": "token:visual.ink",
+            "translateX": 150
+          }
+        },
+        "width": 220,
+        "alignX": "start"
+      },
+      "blob": {
+        "type": "group",
+        "blendRadius": 24,
+        "width": 60,
+        "height": 60,
+        "alignX": "end",
+        "alignY": "center",
+        "children": {
+          "a": {
+            "type": "ellipse",
+            "width": 26,
+            "height": 26,
+            "alignX": "start",
+            "alignY": "start",
+            "fill": "token:visual.accent"
+          },
+          "b": {
+            "type": "rect",
+            "width": 28,
+            "height": 16,
+            "cornerRadius": 6,
+            "alignX": "end",
+            "alignY": "center",
+            "fill": "token:visual.accent",
+            "rotate": 0.5
+          },
+          "c": {
+            "type": "ellipse",
+            "width": 20,
+            "height": 26,
+            "alignX": "start",
+            "alignY": "end",
+            "fill": "token:visual.accent",
+            "translateX": 6
+          }
+        }
+      }
+    },
+    "states": {
+      "apart": {},
+      "bridging": {
+        "drop.translateX": 108
+      },
+      "merged": {
+        "drop.translateX": 84,
+        "island.blendRadius": 26
+      },
+      "hard": {
+        "drop.translateX": 84,
+        "island.blendRadius": 0
+      }
+    },
+    "machine": [
+      {
+        "state": "apart"
+      }
+    ],
+    "timelines": {
+      "squeeze": {
+        "duration": 60,
+        "tracks": [
+          {
+            "part": "drop",
+            "field": "translateX",
+            "keys": [
+              [
+                0,
+                0,
+                "easeInOut"
+              ],
+              [
+                60,
+                -66
+              ]
+            ]
+          },
+          {
+            "part": "island",
+            "field": "blendRadius",
+            "keys": [
+              [
+                0,
+                18
+              ],
+              [
+                60,
+                30
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

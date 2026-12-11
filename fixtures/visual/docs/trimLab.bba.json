@@ -1,0 +1,106 @@
+{
+  "bba": 0,
+  "name": "trimLab",
+  "fps": 60,
+  "component": {
+    "width": 240,
+    "height": 96,
+    "states": {
+      "rest": {},
+      "slid": {
+        "ring.trimOffset": 0.3,
+        "squiggle.trimOffset": 0.9,
+        "rim.trimOffset": 0.4
+      }
+    },
+    "machine": [
+      {
+        "state": "rest"
+      }
+    ],
+    "timelines": {
+      "sweep": {
+        "duration": 60,
+        "tracks": [
+          {
+            "part": "ring",
+            "field": "trimOffset",
+            "keys": [
+              [
+                0,
+                0
+              ],
+              [
+                60,
+                1
+              ]
+            ]
+          },
+          {
+            "part": "squiggle",
+            "field": "trimEnd",
+            "keys": [
+              [
+                0,
+                0.25
+              ],
+              [
+                60,
+                1
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "parts": {
+      "row": {
+        "type": "group",
+        "stack": "row",
+        "gap": 16,
+        "padding": 12,
+        "children": {
+          "ring": {
+            "type": "ellipse",
+            "width": 64,
+            "height": 64,
+            "stroke": "token:visual.accent",
+            "strokeWidth": 8,
+            "strokeAlign": "center",
+            "trimStart": 0.1,
+            "trimEnd": 0.45,
+            "trimOffset": 0.8
+          },
+          "squiggle": {
+            "type": "path",
+            "width": 72,
+            "height": 64,
+            "viewBox": [
+              0,
+              0,
+              72,
+              64
+            ],
+            "d": "M4 32 C 16 4, 28 4, 36 32 C 44 60, 56 60, 68 32",
+            "stroke": "token:visual.ink",
+            "strokeWidth": 6,
+            "trimStart": 0.2,
+            "trimEnd": 0.7,
+            "trimOffset": 0.5
+          },
+          "rim": {
+            "type": "rect",
+            "width": 56,
+            "height": 56,
+            "cornerRadius": 14,
+            "fill": "token:visual.soft",
+            "stroke": "token:visual.ink",
+            "strokeWidth": 5,
+            "trimEnd": 0.3,
+            "trimOffset": 0.85
+          }
+        }
+      }
+    }
+  }
+}

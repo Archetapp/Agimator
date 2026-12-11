@@ -1,3 +1,5 @@
+import { linearToSrgb, srgbToLinear } from "../../web/src/color-space.js";
+import { toneMap, type ToneMapping } from "../../web/src/tone-mapping.js";
 import {
   checkDocument,
   checkTheme,
@@ -51,6 +53,30 @@ import {
   type Vec3,
 } from "../../web/src/index.js";
 import type { SharePayload } from "../../studio/app/share-link.js";
+import { gooContours, gooPathData, gooShape } from "../../web/src/component-goo.js";
+import { pathTrimSegments, solidTrim } from "../../web/src/component-trim.js";
+
+/** SVG dash attributes for trim pieces along a `pathLength="1"` stroke; empty when the whole stroke draws (spec components §3.1). */
+function trimDash(pieces: Array<[number, number]>): string {
+  const [first, second] = pieces;
+  if (!first) return "";
+  if (second) return ` pathLength="1" stroke-dasharray="${fmtTrim(second[1])} ${fmtTrim(first[0] - second[1])} ${fmtTrim(1 - first[0])} 1"`;
+  if (first[0] <= 0.001 && first[1] >= 0.999) return "";
+  return ` pathLength="1" stroke-dasharray="${fmtTrim(first[1] - first[0])} 2" stroke-dashoffset="${fmtTrim(-first[0])}"`;
+}
+
+function fmtTrim(value: number): string {
+  return String(+value.toFixed(4));
+}
+
+/** A solid's trim window as pieces of its closed outline from 12 o'clock, wrapping past it. */
+function solidTrimPieces(look: Record<string, unknown>): Array<[number, number]> {
+  const { start, length } = solidTrim(look);
+  if (length <= 0) return [];
+  if (length >= 1) return [[0, 1]];
+  const end = start + length;
+  return end <= 1 ? [[start, end]] : [[start, 1], [0, end - 1]];
+}
 
 const CARD_W = 1200;
 const CARD_H = 630;
@@ -60,7 +86,7 @@ const OG_SANS_FONT = "Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-
 const OG_MONO_FONT = "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace";
 
 /** Bump when OG/stage rendering fixes should bust immutable CDN/browser caches on existing share URLs. */
-export const OG_RENDER_VERSION = "2";
+export const OG_RENDER_VERSION = "4";
 
 export function withOgRenderVersion(url: string): string {
   if (!url || /[?&]v=/.test(url)) return url;
@@ -516,7 +542,28 @@ function renderComponentStage(
       opacity < 0.999 ? `opacity="${fmt(opacity)}"` : "",
     ].filter(Boolean).join(" ");
 
-    const childMarkup = (childrenByParent.get(part.name) ?? []).map(renderPart).join("");
+    const children = childrenByParent.get(part.name) ?? [];
+    // Liquid goo (spec components §3.10): childless solid children merge into one smooth-min silhouette under the rest.
+    const blendRadius = part.type === "group" || part.type === "rect" ? num(look, "blendRadius", 0) : 0;
+    const blended = new Set<string>();
+    let gooMarkup = "";
+    if (blendRadius > 0) {
+      const shapes = [];
+      let gooFill: number[] | undefined;
+      for (const child of children) {
+        if ((child.type !== "rect" && child.type !== "ellipse") || (childrenByParent.get(child.name)?.length ?? 0) > 0) continue;
+        blended.add(child.name);
+        const childLook = looks[child.name];
+        const childFrame = frames[child.name];
+        if (!childLook || !childFrame || childFrame[2] <= 0 || childFrame[3] <= 0 || childLook.present === 0 || num(childLook, "opacity", 1) <= 0) continue;
+        shapes.push(gooShape(child.type, childFrame, childLook));
+        gooFill ??= childLook.fill as number[] | undefined;
+      }
+      const goo = rgbaToSvg(gooFill);
+      const d = shapes.length > 0 ? gooPathData(gooContours(shapes, blendRadius)) : "";
+      if (d && goo.opacity > 0.001) gooMarkup = `<path d="${d}" fill="${goo.color}" fill-opacity="${goo.opacity}" fill-rule="evenodd" />`;
+    }
+    const childMarkup = gooMarkup + children.filter((child) => !blended.has(child.name)).map(renderPart).join("");
 
     if (part.type === "group") {
       return `<g ${gAttrs}>${childMarkup}</g>`;
@@ -605,13 +652,9 @@ function renderComponentStage(
           if (scColor.opacity > 0.001) {
             const inset = look.strokeAlign === "center" ? 0 : strokeW / 2;
             const stD = shapeOutlinePath(w, h, corners, oval, cornerStyle, inset);
-            const trim = num(look, "trim", 1);
-            const trimStart = num(look, "trimStart", 0);
-            const length = clamp(trim - trimStart, 0, 1);
-            const dashAttr = length < 0.999 || trimStart > 0.001
-              ? ` pathLength="1" stroke-dasharray="${fmt(length)} 2" stroke-dashoffset="${fmt(-trimStart)}"`
-              : "";
-            faceParts.push(`<path d="${stD}" fill="none" stroke="${scColor.color}" stroke-opacity="${scColor.opacity}" stroke-width="${fmt(strokeW)}" stroke-linecap="round" stroke-linejoin="round"${dashAttr} />`);
+            const pieces = solidTrimPieces(look);
+            const dashAttr = trimDash(pieces);
+            if (pieces.length > 0) faceParts.push(`<path d="${stD}" fill="none" stroke="${scColor.color}" stroke-opacity="${scColor.opacity}" stroke-width="${fmt(strokeW)}" stroke-linecap="round" stroke-linejoin="round"${dashAttr} />`);
           }
         }
 
@@ -642,13 +685,9 @@ function renderComponentStage(
       const fillC = rgbaToSvg(look.fill as number[] | undefined);
       const strokeW = num(look, "strokeWidth", 0);
       const strokeC = rgbaToSvg(look.stroke as number[] | undefined);
-      const trim = num(look, "trim", 1);
-      const trimStart = num(look, "trimStart", 0);
-      const trimLen = clamp(trim - trimStart, 0, 1);
-      const dashAttr = trimLen < 0.999 || trimStart > 0.001
-        ? ` pathLength="1" stroke-dasharray="${fmt(trimLen)} 2" stroke-dashoffset="${fmt(-trimStart)}"`
-        : "";
-      const strokeAttr = strokeW > 0 && trimLen > 0.001 && strokeC.opacity > 0.001
+      const trimPieces = pathTrimSegments(look);
+      const dashAttr = trimDash(trimPieces);
+      const strokeAttr = strokeW > 0 && trimPieces.length > 0 && strokeC.opacity > 0.001
         ? ` stroke="${strokeC.color}" stroke-opacity="${strokeC.opacity}" stroke-width="${fmt(strokeW / (fit || 1))}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}`
         : "";
       let gradOverlay = "";
@@ -1246,6 +1285,7 @@ function shadePbrCpu(
   lightDirs: Vec3[],
   lightCols: Vec3[],
   envMode: number,
+  toneMapping?: ToneMapping,
 ): RGBA {
   let br = baseRgba[0], bg = baseRgba[1], bb = baseRgba[2];
   // Subtle procedural material modulation
@@ -1262,6 +1302,10 @@ function shadePbrCpu(
   } else if (mat?.textureSlot && br > 0.95 && bg > 0.95 && bb > 0.95) {
     // Tactile slate-navy cover tone when a host cover slot texture isn't bound
     br = 0.17; bg = 0.22; bb = 0.31;
+  }
+  // RFC-11: a tone-mapped scene lights in linear sRGB (as the WebGL shader's linear flow does).
+  if (toneMapping) {
+    br = srgbToLinear(br); bg = srgbToLinear(bg); bb = srgbToLinear(bb);
   }
 
   const V = norm3([camPos[0] - worldPos[0], camPos[1] - worldPos[1], camPos[2] - worldPos[2]]);
@@ -1383,11 +1427,16 @@ function shadePbrCpu(
 
   if (mat?.emissive && (mat.emissiveIntensity ?? 0) > 0) {
     const ei = mat.emissiveIntensity;
-    lit[0] += mat.emissive[0] * ei;
-    lit[1] += mat.emissive[1] * ei;
-    lit[2] += mat.emissive[2] * ei;
+    const em = toneMapping ? mat.emissive.map(srgbToLinear) : mat.emissive;
+    lit[0] += em[0]! * ei;
+    lit[1] += em[1]! * ei;
+    lit[2] += em[2]! * ei;
   }
 
+  if (toneMapping) {
+    const mapped = toneMap(toneMapping, lit[0], lit[1], lit[2]);
+    return [clamp(linearToSrgb(mapped[0]), 0, 1), clamp(linearToSrgb(mapped[1]), 0, 1), clamp(linearToSrgb(mapped[2]), 0, 1), outAlpha];
+  }
   // Soft highlight shoulder
   const soft = (c: number) => clamp(c / (1 + Math.max(c - 0.84, 0) * 0.65), 0, 1);
   return [soft(lit[0]), soft(lit[1]), soft(lit[2]), outAlpha];
@@ -1564,7 +1613,8 @@ function renderScene3DStage(
   const lightCols: Vec3[] = [];
   for (const light of scene.lights) {
     const scale = light.intensity / 1000;
-    const rgb: Vec3 = [light.color[0] * scale, light.color[1] * scale, light.color[2] * scale];
+    const color = scene.toneMapping ? light.color.map(srgbToLinear) : light.color;
+    const rgb: Vec3 = [color[0]! * scale, color[1]! * scale, color[2]! * scale];
     if (light.type === "ambient") {
       ambient = rgb;
     } else if (lightDirs.length < 2) {
@@ -1751,7 +1801,7 @@ function renderScene3DStage(
         const v = a0 * tri.v0 + a1 * tri.v1 + a2 * tri.v2;
 
         const N = norm3([nx, ny, nz]);
-        const rgba = shadePbrCpu(N, [wx, wy, wz], camPos, tri.baseColor, tri.mat, [u, v], ambient, lightDirs, lightCols, envMode);
+        const rgba = shadePbrCpu(N, [wx, wy, wz], camPos, tri.baseColor, tri.mat, [u, v], ambient, lightDirs, lightCols, envMode, scene.toneMapping);
         const off = idx * 4;
 
         if (!blend) {

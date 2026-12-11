@@ -1,0 +1,342 @@
+{
+  "tokens": {
+    "brand.blue": [0.1, 0.25, 0.95, 1],
+    "brand.yellow": [0.98, 0.85, 0.1, 1],
+    "brand.redGlass": [0.95, 0.2, 0.25, 0.3],
+    "brand.red": [0.95, 0.2, 0.25, 1],
+    "brand.gray": [0.5, 0.5, 0.5, 1],
+    "brand.white": [1, 1, 1, 1]
+  },
+  "timelines": {
+    "main": {
+      "samples": [
+        {
+          "frame": -5,
+          "values": {
+            "srgb.backgroundColor": [0.1, 0.25, 0.95, 1],
+            "linear.backgroundColor": [0.1, 0.25, 0.95, 1],
+            "lab.backgroundColor": [0.1, 0.25, 0.95, 1],
+            "lch.backgroundColor": [0.1, 0.25, 0.95, 1],
+            "longWay.borderColor": [0.1, 0.25, 0.95, 1],
+            "fade.backgroundColor": [0.95, 0.2, 0.25, 0.3],
+            "gray.shadowColor": [0.5, 0.5, 0.5, 1],
+            "overshoot.backgroundColor": [0.95, 0.2, 0.25, 1]
+          }
+        },
+        {
+          "frame": 0,
+          "values": {
+            "srgb.backgroundColor": [0.1, 0.25, 0.95, 1],
+            "linear.backgroundColor": [0.1, 0.25, 0.95, 1],
+            "lab.backgroundColor": [0.1, 0.25, 0.95, 1],
+            "lch.backgroundColor": [0.1, 0.25, 0.95, 1],
+            "longWay.borderColor": [0.1, 0.25, 0.95, 1],
+            "fade.backgroundColor": [0.95, 0.2, 0.25, 0.3],
+            "gray.shadowColor": [0.5, 0.5, 0.5, 1],
+            "overshoot.backgroundColor": [0.95, 0.2, 0.25, 1]
+          }
+        },
+        {
+          "frame": 0.25,
+          "values": {
+            "srgb.backgroundColor": [0.111, 0.2575, 0.939375, 1],
+            "linear.backgroundColor": [0.15941, 0.26917, 0.944806, 1],
+            "lab.backgroundColor": [0.104848, 0.266081, 0.945175, 1],
+            "lch.backgroundColor": [0.098467, 0.250494, 0.950101, 1],
+            "longWay.borderColor": [0.165253, 0.246494, 0.954692, 1],
+            "fade.backgroundColor": [0.91976, 0.231144, 0.296081, 0.30875],
+            "gray.shadowColor": [0.514348, 0.496363, 0.494726, 1],
+            "overshoot.backgroundColor": [0.948301, 0.193846, 0.263741, 1]
+          }
+        },
+        {
+          "frame": 1,
+          "values": {
+            "srgb.backgroundColor": [0.144, 0.28, 0.9075, 1],
+            "linear.backgroundColor": [0.265438, 0.318877, 0.928992, 1],
+            "lab.backgroundColor": [0.124329, 0.309085, 0.930481, 1],
+            "lch.backgroundColor": [0.071611, 0.257977, 0.951596, 1],
+            "longWay.borderColor": [0.288562, 0.237617, 0.962892, 1],
+            "fade.backgroundColor": [0.838334, 0.288347, 0.397252, 0.335],
+            "gray.shadowColor": [0.555548, 0.48486, 0.478746, 1],
+            "overshoot.backgroundColor": [0.913887, 0.125847, 0.416412, 1]
+          }
+        },
+        {
+          "frame": 2,
+          "values": {
+            "srgb.backgroundColor": [0.188, 0.31, 0.865, 1],
+            "linear.backgroundColor": [0.356722, 0.37342, 0.907336, 1],
+            "lab.backgroundColor": [0.158243, 0.358106, 0.910343, 1],
+            "lch.backgroundColor": [0, 0.311651, 0.897498, 1],
+            "longWay.borderColor": [0.407347, 0.229787, 0.96058, 1],
+            "fade.backgroundColor": [0.747229, 0.326202, 0.491116, 0.37],
+            "gray.shadowColor": [0.607028, 0.468014, 0.457036, 1],
+            "overshoot.backgroundColor": [0.746309, 0.111919, 0.713754, 1]
+          }
+        },
+        {
+          "frame": 3,
+          "values": {
+            "srgb.backgroundColor": [0.232, 0.34, 0.8225, 1],
+            "linear.backgroundColor": [0.425948, 0.419646, 0.884976, 1],
+            "lab.backgroundColor": [0.197229, 0.400951, 0.889518, 1],
+            "lch.backgroundColor": [0, 0.372718, 0.807546, 1],
+            "longWay.borderColor": [0.507943, 0.226147, 0.944149, 1],
+            "fade.backgroundColor": [0.67121, 0.344322, 0.561322, 0.405],
+            "gray.shadowColor": [0.655503, 0.44921, 0.434791, 1],
+            "overshoot.backgroundColor": [0.44946, 0.182924, 0.925649, 1]
+          }
+        },
+        {
+          "frame": 4,
+          "values": {
+            "srgb.backgroundColor": [0.276, 0.37, 0.78, 1],
+            "linear.backgroundColor": [0.483448, 0.460297, 0.861844, 1],
+            "lab.backgroundColor": [0.238891, 0.439542, 0.867929, 1],
+            "lch.backgroundColor": [0, 0.417622, 0.750523, 1],
+            "longWay.borderColor": [0.59905, 0.225751, 0.915039, 1],
+            "fade.backgroundColor": [0.606575, 0.352274, 0.617228, 0.44],
+            "gray.shadowColor": [0.701669, 0.428118, 0.41191, 1],
+            "overshoot.backgroundColor": [0, 0.337736, 0.775723, 1]
+          }
+        },
+        {
+          "frame": 5,
+          "values": {
+            "srgb.backgroundColor": [0.32, 0.4, 0.7375, 1],
+            "linear.backgroundColor": [0.533425, 0.496891, 0.837866, 1],
+            "lab.backgroundColor": [0.282058, 0.474984, 0.845485, 1],
+            "lch.backgroundColor": [0, 0.458965, 0.71395, 1],
+            "longWay.borderColor": [0.683319, 0.227736, 0.874932, 1],
+            "fade.backgroundColor": [0.550731, 0.354353, 0.663333, 0.475],
+            "gray.shadowColor": [0.746009, 0.404285, 0.388267, 1],
+            "overshoot.backgroundColor": [0.000001, 0.370359, 0.55736, 1]
+          }
+        },
+        {
+          "frame": 6,
+          "values": {
+            "srgb.backgroundColor": [0.364, 0.43, 0.695, 1],
+            "linear.backgroundColor": [0.57807, 0.530369, 0.81295, 1],
+            "lab.backgroundColor": [0.326146, 0.507982, 0.822083, 1],
+            "lch.backgroundColor": [0, 0.50118, 0.691438, 1],
+            "longWay.borderColor": [0.761427, 0.231927, 0.825626, 1],
+            "fade.backgroundColor": [0.501801, 0.352818, 0.702244, 0.51],
+            "gray.shadowColor": [0.788872, 0.377074, 0.363697, 1],
+            "overshoot.backgroundColor": [0, 0.369109, 0.522465, 1]
+          }
+        },
+        {
+          "frame": 7,
+          "values": {
+            "srgb.backgroundColor": [0.408, 0.46, 0.6525, 1],
+            "linear.backgroundColor": [0.618692, 0.56136, 0.786991, 1],
+            "lab.backgroundColor": [0.370852, 0.539015, 0.7976, 1],
+            "lch.backgroundColor": [0.000003, 0.54627, 0.677673, 1],
+            "longWay.borderColor": [0.833215, 0.239134, 0.768908, 1],
+            "fade.backgroundColor": [0.458392, 0.348968, 0.735643, 0.545],
+            "gray.shadowColor": [0.830522, 0.345522, 0.337976, 1],
+            "overshoot.backgroundColor": [0, 0.370286, 0.552042, 1]
+          }
+        },
+        {
+          "frame": 8,
+          "values": {
+            "srgb.backgroundColor": [0.452, 0.49, 0.61, 1],
+            "linear.backgroundColor": [0.656145, 0.59031, 0.759859, 1],
+            "lab.backgroundColor": [0.416015, 0.568425, 0.771891, 1],
+            "lch.backgroundColor": [0, 0.594996, 0.667202, 1],
+            "longWay.borderColor": [0.898146, 0.251054, 0.706417, 1],
+            "fade.backgroundColor": [0.419446, 0.343603, 0.764687, 0.58],
+            "gray.shadowColor": [0.871159, 0.308059, 0.310796, 1],
+            "overshoot.backgroundColor": [0, 0.367, 0.631836, 1]
+          }
+        },
+        {
+          "frame": 9,
+          "values": {
+            "srgb.backgroundColor": [0.496, 0.52, 0.5675, 1],
+            "linear.backgroundColor": [0.691022, 0.617548, 0.7314, 1],
+            "lab.backgroundColor": [0.461545, 0.596464, 0.74478, 1],
+            "lch.backgroundColor": [0.000003, 0.647307, 0.653467, 1],
+            "longWay.borderColor": [0.955539, 0.269721, 0.63951, 1],
+            "fade.backgroundColor": [0.384137, 0.337229, 0.790214, 0.615],
+            "gray.shadowColor": [0.910943, 0.261781, 0.281704, 1],
+            "overshoot.backgroundColor": [0, 0.334833, 0.784866, 1]
+          }
+        },
+        {
+          "frame": 10,
+          "values": {
+            "srgb.backgroundColor": [0.54, 0.55, 0.525, 1],
+            "linear.backgroundColor": [0.723754, 0.643322, 0.701421, 1],
+            "lab.backgroundColor": [0.507389, 0.623327, 0.716051, 1],
+            "lch.backgroundColor": [0.000005, 0.702634, 0.627188, 1],
+            "longWay.borderColor": [1, 0.304595, 0.56966, 1],
+            "fade.backgroundColor": [0.35181, 0.330183, 0.812849, 0.65],
+            "gray.shadowColor": [0.95, 0.2, 0.25, 1],
+            "overshoot.backgroundColor": [0.151919, 0.244229, 0.951818, 1]
+          }
+        },
+        {
+          "frame": 10.25,
+          "values": {
+            "srgb.backgroundColor": [0.551, 0.5575, 0.514375, 1],
+            "linear.backgroundColor": [0.731641, 0.649561, 0.693661, 1],
+            "lab.backgroundColor": [0.518896, 0.629877, 0.708586, 1],
+            "lch.backgroundColor": [0.000006, 0.716844, 0.617033, 1],
+            "longWay.borderColor": [1, 0.329323, 0.553912, 1],
+            "fade.backgroundColor": [0.34413, 0.328345, 0.818114, 0.65875],
+            "gray.shadowColor": [0.95, 0.2, 0.25, 1],
+            "overshoot.backgroundColor": [0.183065, 0.239801, 0.952815, 1]
+          }
+        },
+        {
+          "frame": 11,
+          "values": {
+            "srgb.backgroundColor": [0.584, 0.58, 0.4825, 1],
+            "linear.backgroundColor": [0.754665, 0.667829, 0.669678, 1],
+            "lab.backgroundColor": [0.553518, 0.649165, 0.685434, 1],
+            "lch.backgroundColor": [0.000004, 0.760196, 0.572085, 1],
+            "longWay.borderColor": [1, 0.391969, 0.513477, 1],
+            "fade.backgroundColor": [0.321932, 0.322691, 0.83307, 0.685],
+            "gray.shadowColor": [0.95, 0.2, 0.25, 1],
+            "overshoot.backgroundColor": [0.235831, 0.230783, 0.953717, 1]
+          }
+        },
+        {
+          "frame": 12,
+          "values": {
+            "srgb.backgroundColor": [0.628, 0.61, 0.44, 1],
+            "linear.backgroundColor": [0.784006, 0.691225, 0.635858, 1],
+            "lab.backgroundColor": [0.599915, 0.674099, 0.652581, 1],
+            "lch.backgroundColor": [0.000001, 0.819425, 0.446928, 1],
+            "longWay.borderColor": [1, 0.459869, 0.472217, 1],
+            "fade.backgroundColor": [0.294057, 0.314906, 0.851254, 0.72],
+            "gray.shadowColor": [0.95, 0.2, 0.25, 1],
+            "overshoot.backgroundColor": [0.253845, 0.227317, 0.953639, 1]
+          }
+        },
+        {
+          "frame": 13,
+          "values": {
+            "srgb.backgroundColor": [0.672, 0.64, 0.3975, 1],
+            "linear.backgroundColor": [0.811976, 0.713636, 0.599546, 1],
+            "lab.backgroundColor": [0.646568, 0.698227, 0.617037, 1],
+            "lch.backgroundColor": [0.403635, 0.842123, 0.317705, 1],
+            "longWay.borderColor": [1, 0.518016, 0.441719, 1],
+            "fade.backgroundColor": [0.267804, 0.306937, 0.867699, 0.755],
+            "gray.shadowColor": [0.95, 0.2, 0.25, 1],
+            "overshoot.backgroundColor": [0.235866, 0.230777, 0.953717, 1]
+          }
+        },
+        {
+          "frame": 14,
+          "values": {
+            "srgb.backgroundColor": [0.716, 0.67, 0.355, 1],
+            "linear.backgroundColor": [0.838737, 0.735168, 0.560168, 1],
+            "lab.backgroundColor": [0.693472, 0.721631, 0.578174, 1],
+            "lch.backgroundColor": [0.600813, 0.848901, 0.216496, 1],
+            "longWay.borderColor": [1, 0.570384, 0.418921, 1],
+            "fade.backgroundColor": [0.242831, 0.298856, 0.882649, 0.79],
+            "gray.shadowColor": [0.95, 0.2, 0.25, 1],
+            "overshoot.backgroundColor": [0.195359, 0.237863, 0.953138, 1]
+          }
+        },
+        {
+          "frame": 15,
+          "values": {
+            "srgb.backgroundColor": [0.76, 0.7, 0.3125, 1],
+            "linear.backgroundColor": [0.864421, 0.755908, 0.5169, 1],
+            "lab.backgroundColor": [0.740622, 0.744379, 0.535095, 1],
+            "lch.backgroundColor": [0.735685, 0.851182, 0.125751, 1],
+            "longWay.borderColor": [1, 0.619024, 0.40094, 1],
+            "fade.backgroundColor": [0.218821, 0.290715, 0.896301, 0.825],
+            "gray.shadowColor": [0.95, 0.2, 0.25, 1],
+            "overshoot.backgroundColor": [0.141409, 0.245562, 0.95145, 1]
+          }
+        },
+        {
+          "frame": 16,
+          "values": {
+            "srgb.backgroundColor": [0.804, 0.73, 0.27, 1],
+            "linear.backgroundColor": [0.889138, 0.775931, 0.468482, 1],
+            "lab.backgroundColor": [0.788015, 0.766527, 0.486431, 1],
+            "lch.backgroundColor": [0.832879, 0.851364, 0.057286, 1],
+            "longWay.borderColor": [1, 0.665193, 0.384184, 1],
+            "fade.backgroundColor": [0.195455, 0.282551, 0.908819, 0.86],
+            "gray.shadowColor": [0.95, 0.2, 0.25, 1],
+            "overshoot.backgroundColor": [0.080095, 0.251669, 0.949367, 1]
+          }
+        },
+        {
+          "frame": 17,
+          "values": {
+            "srgb.backgroundColor": [0.848, 0.76, 0.2275, 1],
+            "linear.backgroundColor": [0.91298, 0.7953, 0.412805, 1],
+            "lab.backgroundColor": [0.835651, 0.788124, 0.429898, 1],
+            "lch.backgroundColor": [0.901406, 0.85088, 0.04327, 1],
+            "longWay.borderColor": [1, 0.709817, 0.362812, 1],
+            "fade.backgroundColor": [0.172391, 0.274385, 0.920341, 0.895],
+            "gray.shadowColor": [0.95, 0.2, 0.25, 1],
+            "overshoot.backgroundColor": [0.018965, 0.255139, 0.947901, 1]
+          }
+        },
+        {
+          "frame": 18,
+          "values": {
+            "srgb.backgroundColor": [0.892, 0.79, 0.185, 1],
+            "linear.backgroundColor": [0.936027, 0.814071, 0.345838, 1],
+            "lab.backgroundColor": [0.883528, 0.809212, 0.361131, 1],
+            "lch.backgroundColor": [0.946548, 0.850391, 0.06969, 1],
+            "longWay.borderColor": [1, 0.753786, 0.324178, 1],
+            "fade.backgroundColor": [0.149218, 0.266233, 0.930982, 0.93],
+            "gray.shadowColor": [0.95, 0.2, 0.25, 1],
+            "overshoot.backgroundColor": [0.000739, 0.256006, 0.947504, 1]
+          }
+        },
+        {
+          "frame": 19,
+          "values": {
+            "srgb.backgroundColor": [0.936, 0.82, 0.1425, 1],
+            "linear.backgroundColor": [0.958348, 0.83229, 0.257721, 1],
+            "lab.backgroundColor": [0.931644, 0.829826, 0.2694, 1],
+            "lch.backgroundColor": [0.971925, 0.850094, 0.092181, 1],
+            "longWay.borderColor": [1, 0.798332, 0.224167, 1],
+            "fade.backgroundColor": [0.125381, 0.258104, 0.94084, 0.965],
+            "gray.shadowColor": [0.95, 0.2, 0.25, 1],
+            "overshoot.backgroundColor": [0.021989, 0.254996, 0.947966, 1]
+          }
+        },
+        {
+          "frame": 20,
+          "values": {
+            "srgb.backgroundColor": [0.98, 0.85, 0.1, 1],
+            "linear.backgroundColor": [0.98, 0.85, 0.1, 1],
+            "lab.backgroundColor": [0.98, 0.85, 0.1, 1],
+            "lch.backgroundColor": [0.98, 0.85, 0.1, 1],
+            "longWay.borderColor": [0.98, 0.85, 0.1, 1],
+            "fade.backgroundColor": [0.1, 0.25, 0.95, 1],
+            "gray.shadowColor": [1, 1, 1, 1],
+            "overshoot.backgroundColor": [0.1, 0.25, 0.95, 1]
+          }
+        },
+        {
+          "frame": 25,
+          "values": {
+            "srgb.backgroundColor": [0.98, 0.85, 0.1, 1],
+            "linear.backgroundColor": [0.98, 0.85, 0.1, 1],
+            "lab.backgroundColor": [0.98, 0.85, 0.1, 1],
+            "lch.backgroundColor": [0.98, 0.85, 0.1, 1],
+            "longWay.borderColor": [0.98, 0.85, 0.1, 1],
+            "fade.backgroundColor": [0.1, 0.25, 0.95, 1],
+            "gray.shadowColor": [1, 1, 1, 1],
+            "overshoot.backgroundColor": [0.1, 0.25, 0.95, 1]
+          }
+        }
+      ],
+      "cues": []
+    }
+  }
+}

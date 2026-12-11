@@ -182,7 +182,7 @@ class Component internal constructor(
                 "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity",
                 "strokeWidth", "shadowOpacity", "shadowRadius", "shadowOffsetX", "shadowOffsetY",
                 "anchorX", "anchorY", "extrude", "tiltX", "tiltY", "viewAngle", "perspective",
-                "trim", "trimStart", "width", "height", "minWidth", "minHeight", "maxWidth",
+                "trim", "trimStart", "trimEnd", "trimOffset", "blendRadius", "width", "height", "minWidth", "minHeight", "maxWidth",
                 "padding", "gap", "present", "cornerRadius", "outset", "maxLines", "minScale",
             )
             fun isIdentChar(ch: Char) = ch.isLetterOrDigit() || ch == '_'

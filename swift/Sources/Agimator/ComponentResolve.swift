@@ -35,7 +35,7 @@ extension BBAComponent {
     "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "strokeWidth",
     "shadowOpacity",
     "shadowRadius", "shadowOffsetX", "shadowOffsetY", "anchorX", "anchorY", "extrude", "tiltX",
-    "tiltY", "viewAngle", "perspective", "trim", "trimStart",
+    "tiltY", "viewAngle", "perspective", "trim", "trimStart", "trimEnd", "trimOffset", "blendRadius",
   ]).union(BBAWaveContour.animatableFields).union(BBAWaveContour.staticFields)
   static let colorFields: Set<String> = [
     "fill", "stroke", "shadowColor", "color", "extrudeFill", "backFill",
@@ -52,13 +52,16 @@ extension BBAComponent {
     "shadowRadius": .number(0), "shadowOffsetX": .number(0), "shadowOffsetY": .number(0),
     "extrude": .number(0), "extrudeFill": .vector([0, 0, 0, 0]), "extrudeRest": .number(0),
     "tiltX": .number(0), "tiltY": .number(0), "viewAngle": .number(Double.pi / 6),
-    "clip": .number(0), "trim": .number(1), "trimStart": .number(0), "gradient": .vector([]),
+    "clip": .number(0), "trim": .number(1), "trimStart": .number(0), "trimEnd": .number(1),
+    "trimOffset": .number(0), "gradient": .vector([]),
   ]
   static let pathDefaults: BBALook = [
     "fill": .vector([0, 0, 0, 0]), "d": .text(""), "viewBox": .vector([0, 0, 0, 0]),
     "stroke": .vector([0, 0, 0, 0]), "strokeWidth": .number(0), "trim": .number(1),
-    "trimStart": .number(0),
+    "trimStart": .number(0), "trimEnd": .number(1), "trimOffset": .number(0),
   ]
+  /// Containers that can merge their solid children into liquid goo (spec §3.10).
+  static let containerDefaults: BBALook = ["blendRadius": .number(0)]
   static let imageDefaults: BBALook = ["src": .text(""), "fit": .text("contain")]
 
   /// A path's `viewBox` as `[x, y, width, height]`; `[0, 0, 0, 0]` when missing.
@@ -278,6 +281,9 @@ extension BBAComponent {
         look.merge(Self.pathDefaults) { _, path in path }
       } else if part.kind == .image {
         look.merge(Self.imageDefaults) { _, image in image }
+      }
+      if part.kind == .group || part.kind == .rect {
+        look.merge(Self.containerDefaults) { _, container in container }
       }
       if let shadowRef = fields["shadow"]?.string, shadowRef.hasPrefix("token:") {
         let token = String(shadowRef.dropFirst("token:".count))

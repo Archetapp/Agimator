@@ -4,7 +4,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import 'component_goo.dart';
 import 'component_path.dart';
+import 'component_trim.dart';
 import 'easing.dart';
 import 'evaluator.dart';
 import 'expr.dart';
@@ -45,6 +47,20 @@ class AgimatorComponentWidget extends StatefulWidget {
   /// Optional override for Reduce Motion; defaults to [MediaQuery.disableAnimationsOf].
   final bool? reduceMotion;
 
+  /// Shows this state regardless of input, for previews, screenshots and tests
+  /// (web `showState`); null hands control back to the state machine.
+  final String? state;
+
+  /// Freezes this component timeline at [timelineFrame] on top of the state
+  /// (web `showTimelineFrame`), for previews, screenshots and tests.
+  final String? timeline;
+
+  /// The frame [timeline] is frozen at.
+  final double timelineFrame;
+
+  /// The params [timeline] is resolved with.
+  final Map<String, double> timelineParams;
+
   const AgimatorComponentWidget({
     super.key,
     required this.document,
@@ -56,6 +72,10 @@ class AgimatorComponentWidget extends StatefulWidget {
     this.width,
     this.height,
     this.reduceMotion,
+    this.state,
+    this.timeline,
+    this.timelineFrame = 0,
+    this.timelineParams = const {},
   });
 
   @override
@@ -557,7 +577,10 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
     final effectiveInputs = disabled
         ? const <String, bool>{'pressed': false, 'hovered': false, 'focused': false}
         : _inputs;
-    final nextState = _componentState(comp, resolvedProps, effectiveInputs);
+    final forced = widget.state;
+    final nextState = forced != null && comp.states.containsKey(forced)
+        ? forced
+        : _componentState(comp, resolvedProps, effectiveInputs);
     final targetLooks = _computeLooks(
       comp,
       resolvedProps,
@@ -639,7 +662,22 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
 
     _syncState(context, resolvedProps, colorResolver);
 
-    final basePose = _basePoseWithBlend(_currentLooks!);
+    var basePose = _basePoseWithBlend(_currentLooks!);
+    final frozen = widget.timeline;
+    if (frozen != null && comp.timelines.containsKey(frozen)) {
+      final prepared = _prepareComponentTimeline(
+        comp,
+        resolvedProps,
+        frozen,
+        widget.document.fps,
+        widget.timelineParams,
+        _laidOutSize,
+      );
+      basePose = _applyComponentTimeline(
+        basePose,
+        _sampleComponentTimeline(prepared, widget.timelineFrame),
+      );
+    }
     final Map<String, _PartLook> looks;
     if (comp.hasBindings) {
       final stepped = _stepComponentBindings(
@@ -1806,6 +1844,9 @@ const Set<String> _numberFields = {
   'perspective',
   'trim',
   'trimStart',
+  'trimEnd',
+  'trimOffset',
+  'blendRadius',
   'wave.lobes',
   'wave.baseRadius',
   'wave.amplitude',
@@ -2217,8 +2258,10 @@ Map<String, _PartLook> _computeLooks(
         'clip': 0.0,
         'trim': 1.0,
         'trimStart': 0.0,
+        'trimEnd': 1.0,
+        'trimOffset': 0.0,
         'gradient': <double>[],
-        'strokeAlign': 'center',
+        'strokeAlign': 'inside',
       });
     } else if (type == 'path') {
       look.addAll(<String, Object>{
@@ -2229,6 +2272,8 @@ Map<String, _PartLook> _computeLooks(
         'strokeWidth': 0.0,
         'trim': 1.0,
         'trimStart': 0.0,
+        'trimEnd': 1.0,
+        'trimOffset': 0.0,
         'gradient': <double>[],
       });
     } else if (type == 'text') {
@@ -2240,6 +2285,10 @@ Map<String, _PartLook> _computeLooks(
         'maxLines': 0.0,
         'minScale': 1.0,
       });
+    }
+    if (type == 'group' || type == 'rect') {
+      // Containers that merge their solid children into liquid goo (spec §3.10).
+      look['blendRadius'] = 0.0;
     }
 
     final shadowRaw = fields['shadow'];
@@ -3006,7 +3055,9 @@ class _AgimComponentPainter extends CustomPainter {
           canvas.clipRRect(_rrectFromLook(localRect, look));
         }
       }
+      final blended = _paintGoo(canvas, info, look);
       for (final childName in info.children) {
+        if (blended.contains(childName)) continue;
         final child = parts[childName];
         if (child != null) _paintPart(canvas, child);
       }
@@ -3016,6 +3067,110 @@ class _AgimComponentPainter extends CustomPainter {
     }
 
     canvas.restore();
+  }
+
+  /// Liquid goo (spec §3.10): a group or rect with `blendRadius` > 0 draws its childless rect and ellipse
+  /// children as one smooth-min merged silhouette, filled with the first one's fill, under its other
+  /// children. Returns the blended children, which are not drawn themselves while it does.
+  Set<String> _paintGoo(Canvas canvas, _PartInfo info, _PartLook look) {
+    if (info.type != 'group' && info.type != 'rect') return const {};
+    final radius = _lookDouble(look, 'blendRadius');
+    if (radius <= 0) return const {};
+    final blended = <String>{};
+    final shapes = <GooShape>[];
+    List<double>? fill;
+    for (final childName in info.children) {
+      final child = parts[childName];
+      if (child == null || !_isSolid(child.type) || child.children.isNotEmpty) continue;
+      blended.add(childName);
+      final childLook = looks[childName];
+      final frame = frames[childName];
+      if (childLook == null || frame == null || frame.width <= 0 || frame.height <= 0) continue;
+      if (_lookDouble(childLook, 'opacity', 1.0) <= 0) continue;
+      shapes.add(GooShape.fromLook(
+        child.type,
+        [frame.left, frame.top, frame.width, frame.height],
+        childLook,
+      ));
+      fill ??= _lookList(childLook, 'fill');
+    }
+    if (shapes.isEmpty || fill == null || fill.length < 4 || fill[3] <= 0) return blended;
+    final path = Path()..fillType = PathFillType.evenOdd;
+    for (final loop in ComponentGoo.contours(shapes, radius)) {
+      path.moveTo(loop[0], loop[1]);
+      for (var i = 2; i < loop.length; i += 2) {
+        path.lineTo(loop[i], loop[i + 1]);
+      }
+      path.close();
+    }
+    canvas.drawPath(path, Paint()..color = _rgbaToColor(fill));
+    return blended;
+  }
+
+  /// How far inside the edge a solid's stroke runs: half its width, none when centered, outside when `outside`.
+  double _strokeInset(_PartLook look, double width) {
+    final align = look['strokeAlign'] as String? ?? 'inside';
+    if (align == 'center') return 0.0;
+    if (align == 'outside') return -width / 2.0;
+    return width / 2.0;
+  }
+
+  /// The outline a solid's stroke follows (web `strokeOutline`): from 12 o'clock, clockwise.
+  Path _strokeOutline(Rect rect, _PartLook look, bool oval, double inset) {
+    final box = rect.deflate(inset);
+    final cx = box.center.dx;
+    final path = Path()..moveTo(cx, box.top);
+    if (oval) {
+      path.arcTo(box, -math.pi / 2, math.pi, false);
+      path.arcTo(box, math.pi / 2, math.pi, false);
+      return path;
+    }
+    final corners = _lookList(look, 'cornerRadius');
+    var largest = 0.0;
+    for (final c in corners) {
+      if (c > largest) largest = c;
+    }
+    final r = math.max(0.0, math.min(largest - inset, math.min(box.width / 2, box.height / 2)));
+    path.lineTo(box.right - r, box.top);
+    if (r > 0) path.arcTo(Rect.fromLTWH(box.right - 2 * r, box.top, 2 * r, 2 * r), -math.pi / 2, math.pi / 2, false);
+    path.lineTo(box.right, box.bottom - r);
+    if (r > 0) path.arcTo(Rect.fromLTWH(box.right - 2 * r, box.bottom - 2 * r, 2 * r, 2 * r), 0, math.pi / 2, false);
+    path.lineTo(box.left + r, box.bottom);
+    if (r > 0) path.arcTo(Rect.fromLTWH(box.left, box.bottom - 2 * r, 2 * r, 2 * r), math.pi / 2, math.pi / 2, false);
+    path.lineTo(box.left, box.top + r);
+    if (r > 0) path.arcTo(Rect.fromLTWH(box.left, box.top, 2 * r, 2 * r), math.pi, math.pi / 2, false);
+    path.lineTo(cx, box.top);
+    return path;
+  }
+
+  /// Draws a trimmed solid stroke (spec §3.1): from `trimStart + trimOffset` for its window's length,
+  /// clockwise from 12 o'clock, running on past it as one stroke, with round caps and joins.
+  void _paintTrimmedSolidStroke(Canvas canvas, Rect rect, _PartLook look, bool oval, Paint paint) {
+    final window = ComponentTrim.solidTrim(look);
+    if (window.length <= 0) return;
+    final width = paint.strokeWidth;
+    final outline = _strokeOutline(rect, look, oval, _strokeInset(look, width));
+    paint
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    if (window.length >= 1) {
+      canvas.drawPath(outline..close(), paint);
+      return;
+    }
+    final metrics = outline.computeMetrics().toList(growable: false);
+    if (metrics.isEmpty) return;
+    final metric = metrics.first;
+    final total = metric.length;
+    final a = window.start * total;
+    final b = (window.start + window.length) * total;
+    if (b <= total) {
+      canvas.drawPath(metric.extractPath(a, b), paint);
+      return;
+    }
+    // Runs on past 12 o'clock: one stroke, so no caps meet at the seam.
+    final joined = metric.extractPath(a, total)
+      ..extendWithPath(metric.extractPath(0, b - total), Offset.zero);
+    canvas.drawPath(joined, paint);
   }
 
   RRect _rrectFromLook(Rect rect, _PartLook look) {
@@ -3122,12 +3277,7 @@ class _AgimComponentPainter extends CustomPainter {
     final strokeWidth = _lookDouble(look, 'strokeWidth');
     final strokeRgba = _lookList(look, 'stroke');
     if (strokeWidth > 0.0 && strokeRgba.length >= 4 && strokeRgba[3] > 0.001) {
-      final align = look['strokeAlign'] as String? ?? 'center';
-      final inset = align == 'inside'
-          ? strokeWidth / 2.0
-          : align == 'outside'
-              ? -strokeWidth / 2.0
-              : 0.0;
+      final inset = _strokeInset(look, strokeWidth);
       final strokeRect = rect.deflate(inset);
       final cr = _lookList(look, 'cornerRadius');
       final tl = math.max(0.0, (cr.isNotEmpty ? cr[0] : 0.0) - inset);
@@ -3145,11 +3295,9 @@ class _AgimComponentPainter extends CustomPainter {
         ..color = _rgbaToColor(strokeRgba)
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth;
-      final trim = _lookDouble(look, 'trim', 1.0);
-      final trimStart = _lookDouble(look, 'trimStart', 0.0);
-      if (trim < 0.999 || trimStart > 0.001) {
-        final trimmed = _trimPath(Path()..addRRect(strokeRRect), trimStart, trim);
-        canvas.drawPath(trimmed, strokePaint);
+      final window = ComponentTrim.solidTrim(look);
+      if (window.length < 1 || window.start > 0) {
+        _paintTrimmedSolidStroke(canvas, rect, look, false, strokePaint);
       } else {
         canvas.drawRRect(strokeRRect, strokePaint);
       }
@@ -3193,24 +3341,14 @@ class _AgimComponentPainter extends CustomPainter {
     final strokeWidth = _lookDouble(look, 'strokeWidth');
     final strokeRgba = _lookList(look, 'stroke');
     if (strokeWidth > 0.0 && strokeRgba.length >= 4 && strokeRgba[3] > 0.001) {
-      final align = look['strokeAlign'] as String? ?? 'center';
-      final inset = align == 'inside'
-          ? strokeWidth / 2.0
-          : align == 'outside'
-              ? -strokeWidth / 2.0
-              : 0.0;
-      final strokeRect = rect.deflate(inset);
+      final strokeRect = rect.deflate(_strokeInset(look, strokeWidth));
       final strokePaint = Paint()
         ..color = _rgbaToColor(strokeRgba)
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth;
-      final trim = _lookDouble(look, 'trim', 1.0);
-      final trimStart = _lookDouble(look, 'trimStart', 0.0);
-      if (trim < 0.999 || trimStart > 0.001) {
-        canvas.drawPath(
-          _trimPath(Path()..addOval(strokeRect), trimStart, trim),
-          strokePaint,
-        );
+      final window = ComponentTrim.solidTrim(look);
+      if (window.length < 1 || window.start > 0) {
+        _paintTrimmedSolidStroke(canvas, rect, look, true, strokePaint);
       } else {
         canvas.drawOval(strokeRect, strokePaint);
       }
@@ -3224,10 +3362,16 @@ class _AgimComponentPainter extends CustomPainter {
     final vb = _lookList(look, 'viewBox');
 
     canvas.save();
+    // Fitted into its box and centered, like `xMidYMid meet` (spec §3.1).
+    var fit = 1.0;
     if (vb.length == 4 && vb[2] > 0.0 && vb[3] > 0.0) {
-      final sx = rect.width / vb[2];
-      final sy = rect.height / vb[3];
-      canvas.scale(sx, sy);
+      fit = math.min(rect.width / vb[2], rect.height / vb[3]);
+      if (fit <= 0.0 || !fit.isFinite) fit = 1.0;
+      canvas.translate(
+        rect.left + (rect.width - vb[2] * fit) / 2.0,
+        rect.top + (rect.height - vb[3] * fit) / 2.0,
+      );
+      canvas.scale(fit, fit);
       canvas.translate(-vb[0], -vb[1]);
     }
 
@@ -3246,18 +3390,21 @@ class _AgimComponentPainter extends CustomPainter {
     final strokeWidth = _lookDouble(look, 'strokeWidth');
     final strokeRgba = _lookList(look, 'stroke');
     if (strokeWidth > 0.0 && strokeRgba.length >= 4 && strokeRgba[3] > 0.001) {
+      // strokeWidth is points on screen, whatever the view box's fit.
       final strokePaint = Paint()
         ..color = _rgbaToColor(strokeRgba)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
+        ..strokeWidth = strokeWidth / fit
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round;
-      final trim = _lookDouble(look, 'trim', 1.0);
-      final trimStart = _lookDouble(look, 'trimStart', 0.0);
-      final drawPath = (trim < 0.999 || trimStart > 0.001)
-          ? _trimPath(rawPath, trimStart, trim)
-          : rawPath;
-      canvas.drawPath(drawPath, strokePaint);
+      final pieces = ComponentTrim.pathTrimSegments(look);
+      if (pieces.length == 1 && pieces.first.$1 <= 0.0 && pieces.first.$2 >= 1.0) {
+        canvas.drawPath(rawPath, strokePaint);
+      } else {
+        for (final (start, end) in pieces) {
+          canvas.drawPath(_trimPath(rawPath, start, end), strokePaint);
+        }
+      }
     }
     canvas.restore();
   }

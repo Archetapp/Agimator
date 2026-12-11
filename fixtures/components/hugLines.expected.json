@@ -37,7 +37,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuousPath"
         },
         "label": {
@@ -92,7 +95,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuous"
         },
         "label": {
@@ -147,7 +153,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuousPath"
         },
         "label": {
@@ -202,7 +211,10 @@
           "clip": 0,
           "trim": 1,
           "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
           "gradient": [],
+          "blendRadius": 0,
           "cornerStyle": "continuousPath"
         },
         "label": {

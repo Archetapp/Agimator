@@ -1,3 +1,4 @@
+import type { ColorSpaceName, HueMode } from "./color-space.js";
 import type { RawComponent } from "./component.js";
 import type { RawScene3D } from "./scene3d.js";
 import type { Theme } from "./theme.js";
@@ -13,6 +14,10 @@ export interface RawTrack {
   target: string;
   prop: string;
   keys: RawKey[];
+  /** How a color track mixes between keys (RFC-11); `srgb` when left out. */
+  colorSpace?: ColorSpaceName;
+  /** Which way an `oklch` color track turns its hue; `shorter` when left out. */
+  hueMode?: HueMode;
   doc?: string;
 }
 
@@ -164,6 +169,8 @@ export interface Track {
   prop: string;
   kind: ValueKind;
   keys: Key[];
+  colorSpace?: ColorSpaceName;
+  hueMode?: HueMode;
 }
 
 /** A cue ready to fire. */
