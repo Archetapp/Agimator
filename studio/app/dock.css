@@ -55,8 +55,11 @@
 }
 
 @media (min-width: 1581px) {
-  .body.docked:has(.dock-v2) {
+  .body.docked:not(.explore-mode):has(.dock-v2) {
     grid-template-columns: 76px 264px minmax(0, 1fr) 324px auto;
+  }
+  .body.explore-mode.docked:has(.dock-v2) {
+    grid-template-columns: 76px minmax(0, 1fr) auto;
   }
   .dock.dock-v2 {
     width: var(--dock-w, 416px);
@@ -368,12 +371,61 @@
   font-weight: 450;
   line-height: 1.5;
   white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .dock-assistant {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
   padding: 2px 2px;
+}
+
+.dock-msg-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dock-assistant:hover .dock-msg-actions,
+.dock-assistant:focus-within .dock-msg-actions,
+.dock-user:hover .dock-msg-actions,
+.dock-user:focus-within .dock-msg-actions,
+.dock-msg-actions:has(.copied) {
+  opacity: 1;
+}
+@media (hover: none) {
+  .dock-msg-actions {
+    opacity: 1;
+  }
+}
+.dock-msg-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--s-text-muted);
+  font: 600 10.5px/1.2 var(--s-sans);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.dock-msg-copy-btn:hover {
+  background: var(--s-bg-control);
+  border-color: var(--s-border);
+  color: var(--s-text);
+}
+.dock-msg-copy-btn.copied {
+  color: var(--s-green);
+  border-color: color-mix(in srgb, var(--s-green) 35%, transparent);
+  background: var(--s-green-soft);
 }
 
 .dock-rich {
@@ -386,6 +438,8 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
+  user-select: text;
+  -webkit-user-select: text;
 }
 .dock-spacer-line { height: 4px; }
 .dock-heading-line { font-weight: 650; font-size: 13px; margin-top: 4px; color: var(--s-text); }
@@ -456,14 +510,48 @@
   background: var(--s-bg-subtle);
   overflow: hidden;
 }
+.dock-md-codehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px 3px 9px;
+  border-bottom: 1px solid var(--s-border);
+  background: color-mix(in srgb, var(--s-bg-control) 55%, transparent);
+  user-select: none;
+  -webkit-user-select: none;
+}
 .dock-md-codelang {
-  padding: 3px 9px;
   font: 650 10px var(--s-mono);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--s-text-muted);
-  border-bottom: 1px solid var(--s-border);
-  background: color-mix(in srgb, var(--s-bg-control) 55%, transparent);
+  min-height: 14px;
+  display: inline-flex;
+  align-items: center;
+}
+.dock-md-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--s-text-muted);
+  font: 600 10.5px/1.2 var(--s-sans);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.dock-md-copy-btn:hover {
+  background: var(--s-bg-surface);
+  border-color: var(--s-border);
+  color: var(--s-text);
+}
+.dock-md-copy-btn.copied {
+  color: var(--s-green);
+  border-color: color-mix(in srgb, var(--s-green) 35%, transparent);
+  background: var(--s-green-soft);
 }
 .dock-md-codeblock pre {
   margin: 0;
@@ -471,6 +559,13 @@
   overflow-x: auto;
   font: 500 11px/1.48 var(--s-mono);
   color: var(--s-text);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.dock-md-codeblock.wrap pre {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  overflow-x: hidden;
 }
 .dock-md-quote {
   margin: 4px 0;

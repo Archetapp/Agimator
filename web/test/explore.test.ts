@@ -10,9 +10,11 @@ import {
 } from "../../api/_explore-store.js";
 import type { JsonObject } from "../../studio/core/index.js";
 import { BrowserSandbox } from "../../studio/app/browser-sandbox.js";
+import { getFeaturedExploreItems } from "../../studio/app/explore-client.js";
 import { handleStudioKeyDown } from "../../studio/app/keyboard.js";
 import { current, switchArea, update } from "../../studio/app/store.js";
 import { renderShareOgSvg } from "../../tools/bba/og-render.js";
+import { checkTheme } from "../src/index.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -145,4 +147,28 @@ test("Explore area navigation works via switchArea and keyboard shortcut 4", () 
 
   switchArea("components");
   assert.equal(current().area, "components");
+});
+
+test("Every featured Explore showcase resolves all referenced theme tokens cleanly", () => {
+  const items = getFeaturedExploreItems();
+  assert.ok(items.length >= 6);
+  for (const item of items) {
+    assert.ok(item.payload, `${item.id} must carry an inline payload`);
+    const tokens = [...new Set([...JSON.stringify(item.payload.doc.raw).matchAll(/token:([a-zA-Z0-9._-]+)/g)].map((m) => m[1]!))];
+    if (tokens.length === 0) continue;
+    assert.ok(item.payload.theme, `${item.id} references theme tokens (${tokens.join(", ")}) and must include a theme`);
+    const { theme, issues } = checkTheme(item.payload.theme);
+    assert.equal(issues.length, 0, `${item.id} theme issues: ${issues.map((i) => i.message).join("; ")}`);
+    assert.ok(theme);
+    for (const token of tokens) {
+      const exists =
+        token in theme.colors ||
+        token in theme.textStyles ||
+        Boolean(theme.radii && token in theme.radii) ||
+        Boolean(theme.spacing && token in theme.spacing) ||
+        Boolean(theme.shadows && token in theme.shadows) ||
+        Boolean(theme.motion && token in theme.motion);
+      assert.ok(exists, `${item.id} missing theme token "${token}"`);
+    }
+  }
 });

@@ -13,7 +13,7 @@ import {
 import { imageFilesFromClipboard, MAX_ATTACHMENTS, readImageFiles } from "./attachments.js";
 import { RightTabs } from "./Chrome.js";
 import { Icon } from "./icons.js";
-import { MarkdownView } from "./markdown.js";
+import { CopyTextButton, MarkdownView } from "./markdown.js";
 import { ProviderAuthPanel, ProviderQuickConnect, ProviderTrigger } from "./ProviderAuthPanel.js";
 import {
   apiUrl,
@@ -951,6 +951,11 @@ export function Dock(): ReactElement | null {
                       ) : null}
                       <span>{item.text}</span>
                     </div>
+                    {item.text.trim() ? (
+                      <div className="dock-msg-actions">
+                        <CopyTextButton text={item.text} className="dock-msg-copy-btn" title="Copy prompt" />
+                      </div>
+                    ) : null}
                   </div>
                 );
               }
@@ -958,6 +963,11 @@ export function Dock(): ReactElement | null {
                 return (
                   <div key={`a-${entry.index}`} className="dock-assistant">
                     <RichText text={item.text} docNames={docNames} />
+                    {item.text.trim() ? (
+                      <div className="dock-msg-actions">
+                        <CopyTextButton text={item.text} className="dock-msg-copy-btn" title="Copy message" />
+                      </div>
+                    ) : null}
                   </div>
                 );
               }

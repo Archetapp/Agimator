@@ -18,7 +18,9 @@ import {
   type ChatItem,
   type Status,
 } from "../../studio/app/store.js";
-import { parseMarkdownBlocks } from "../../studio/app/markdown.js";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { isProseCodeLang, MarkdownView, parseMarkdownBlocks } from "../../studio/app/markdown.js";
 import { agentBriefForDocument } from "../../tools/bba/agent-export.js";
 import { AgentChat, formatDesignSystemSnapshot, formatUserTurnPrompt, sanitizeAttachments } from "../../tools/bba/agent-chat.js";
 import { checkTheme } from "../src/index.js";
@@ -471,6 +473,36 @@ test("parseMarkdownBlocks parses GFM tables, fenced code, lists, task lists, blo
     assert.equal(blocks[6].lang, "json");
     assert.equal(blocks[6].code, '{"arch": 0.12}');
   }
+});
+
+test("MarkdownView renders Copy buttons on fenced code blocks and wraps prose text fences", () => {
+  assert.equal(isProseCodeLang("text"), true);
+  assert.equal(isProseCodeLang("TEXT"), true);
+  assert.equal(isProseCodeLang("markdown"), true);
+  assert.equal(isProseCodeLang("json"), false);
+  assert.equal(isProseCodeLang(""), false);
+
+  const md = [
+    "```text",
+    "Upgrade component `orbi` with viscous edges.",
+    "```",
+    "",
+    "```json",
+    '{"arch": 0.12}',
+    "```",
+    "",
+    "```",
+    "plain unlabeled block",
+    "```",
+  ].join("\n");
+
+  const html = renderToStaticMarkup(createElement(MarkdownView, { text: md, docNames: new Set<string>() }));
+  assert.equal((html.match(/dock-md-copy-btn/g) ?? []).length, 3);
+  assert.equal((html.match(/>Copy</g) ?? []).length, 3);
+  assert.match(html, /class="dock-md-codeblock wrap"/);
+  assert.match(html, /class="dock-md-codeblock"/);
+  assert.match(html, /<span class="dock-md-codelang">text<\/span>/);
+  assert.match(html, /<span class="dock-md-codelang">json<\/span>/);
 });
 
 test("validateWidget preserves explicit targetLabel on tweak controls", () => {

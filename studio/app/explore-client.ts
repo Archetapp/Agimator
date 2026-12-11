@@ -8,7 +8,7 @@ import {
   TACTILE_BUTTON_RAW,
 } from "../../site/demos.js";
 import { extractShareMetadata, renderShareOgSvg } from "../../tools/bba/og-render.js";
-import { AGIMATOR_LOGO_RAW } from "./agimator-logo-doc.js";
+import { AGIMATOR_LOGO_RAW, AGIMATOR_LOGO_THEME_RAW } from "./agimator-logo-doc.js";
 import { STUDIO_RAIL_TAB_RAW, STUDIO_RAIL_THEME_RAW } from "./studio-rail-tab-doc.js";
 import {
   buildShareUrl,
@@ -190,6 +190,7 @@ export function getFeaturedExploreItems(): ExploreFeedItem[] {
       kind: "component",
       name: "agimatorLogo",
       raw: JSON.parse(JSON.stringify(AGIMATOR_LOGO_RAW)) as JsonObject,
+      theme: JSON.parse(JSON.stringify(AGIMATOR_LOGO_THEME_RAW)) as JsonObject,
       appearance: "light",
       publishedAt: Date.UTC(2026, 11, 4),
     },
@@ -201,6 +202,7 @@ export function getFeaturedExploreItems(): ExploreFeedItem[] {
       kind: "animation",
       name: "releaseConfetti",
       raw: JSON.parse(JSON.stringify(CONFETTI_BURST_RAW)) as JsonObject,
+      theme: pruneThemeForDocument(CONFETTI_BURST_RAW as unknown as JsonObject, DEMO_THEME_RAW as unknown as JsonObject),
       appearance: "light",
       publishedAt: Date.UTC(2026, 11, 5),
     },

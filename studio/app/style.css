@@ -4238,14 +4238,25 @@ a.rail-btn:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: nowrap;
 }
 .share-explore-done-badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--s-green);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.share-explore-done-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--s-bg-surface);
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 /* ==========================================================================
@@ -4649,6 +4660,7 @@ a.rail-btn:hover {
   color: var(--s-text);
   font-size: 11px;
   font-weight: 650;
+  white-space: nowrap;
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 .explore-card-open-btn:hover:not(:disabled) {
@@ -4751,13 +4763,10 @@ a.rail-btn:hover {
   position: relative;
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  cursor: pointer;
 }
-.explore-live-anim-target {
-  width: 72px;
-  height: 72px;
+.explore-live-anim-scene .editor-targets {
+  bottom: 52px;
 }
 .explore-live-controls {
   position: absolute;
@@ -4808,6 +4817,54 @@ a.rail-btn:hover {
   background: var(--s-accent);
   border-color: var(--s-accent);
   color: #ffffff;
+}
+.explore-pill-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(15, 23, 42, 0.8);
+  color: #f8fafc;
+  border-radius: 999px;
+  padding: 3px 9px 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.explore-pill-select:hover {
+  background: rgba(15, 23, 42, 0.94);
+}
+.explore-pill-select:focus-within {
+  box-shadow: 0 0 0 2px var(--s-accent-ring);
+  border-color: var(--s-accent);
+}
+.explore-pill-select-label {
+  color: rgba(248, 250, 252, 0.65);
+  font-weight: 500;
+}
+.explore-pill-select select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 650;
+  padding: 0 2px 0 0;
+  cursor: pointer;
+}
+.explore-pill-select select option {
+  background: #14171e;
+  color: #f3f4f6;
+}
+.explore-pill-select svg {
+  opacity: 0.78;
+  pointer-events: none;
+  flex: none;
 }
 .explore-modal-foot {
   display: flex;

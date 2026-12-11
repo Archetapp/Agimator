@@ -1,4 +1,6 @@
-import type { ReactElement, ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Icon } from "./icons.js";
+import { copyTextToClipboard, toast } from "./store.js";
 
 export type TableAlign = "left" | "center" | "right" | null;
 
@@ -317,6 +319,79 @@ function renderMultilineInline(text: string, ctx: InlineContext, keyPrefix: stri
   return out;
 }
 
+const PROSE_CODE_LANGS = new Set(["text", "txt", "plain", "plaintext", "markdown", "md", "prompt"]);
+
+export function isProseCodeLang(lang: string): boolean {
+  const normalized = lang.trim().toLowerCase().split(/\s+/)[0] ?? "";
+  return PROSE_CODE_LANGS.has(normalized);
+}
+
+/** Compact copy-to-clipboard button with inline checkmark feedback. */
+export function CopyTextButton({
+  text,
+  className = "dock-md-copy-btn",
+  label = "Copy",
+  copiedLabel = "Copied",
+  title = "Copy to clipboard",
+  onCopy,
+}: {
+  text: string;
+  className?: string;
+  label?: string;
+  copiedLabel?: string;
+  title?: string;
+  onCopy?: (value: string) => Promise<boolean> | boolean;
+}): ReactElement {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const handleCopy = async () => {
+    const ok = onCopy ? await onCopy(text) : await copyTextToClipboard(text);
+    if (ok) {
+      setCopied(true);
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        setCopied(false);
+      }, 1800);
+    } else {
+      toast("Couldn't copy to clipboard", "error");
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className={`${className}${copied ? " copied" : ""}`}
+      title={copied ? copiedLabel : title}
+      aria-label={copied ? copiedLabel : title}
+      onClick={() => void handleCopy()}
+    >
+      <Icon name={copied ? "check" : "copy"} size={11} />
+      <span>{copied ? copiedLabel : label}</span>
+    </button>
+  );
+}
+
+function CodeBlock({ lang, code }: { lang: string; code: string }): ReactElement {
+  const wrap = isProseCodeLang(lang);
+  return (
+    <div className={`dock-md-codeblock${wrap ? " wrap" : ""}`}>
+      <div className="dock-md-codehead">
+        <span className="dock-md-codelang">{lang}</span>
+        <CopyTextButton text={code} className="dock-md-copy-btn" title="Copy code block" />
+      </div>
+      <pre><code>{code}</code></pre>
+    </div>
+  );
+}
+
 function renderBlocks(blocks: MarkdownBlock[], ctx: InlineContext, keyPrefix: string): ReactNode[] {
   return blocks.map((block, idx) => {
     const key = `${keyPrefix}-${idx}`;
@@ -330,12 +405,7 @@ function renderBlocks(blocks: MarkdownBlock[], ctx: InlineContext, keyPrefix: st
         );
       }
       case "code":
-        return (
-          <div key={key} className="dock-md-codeblock">
-            {block.lang ? <div className="dock-md-codelang">{block.lang}</div> : null}
-            <pre><code>{block.code}</code></pre>
-          </div>
-        );
+        return <CodeBlock key={key} lang={block.lang} code={block.code} />;
       case "hr":
         return <hr key={key} className="dock-md-hr" />;
       case "blockquote":

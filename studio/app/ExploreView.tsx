@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
   DomComponent,
-  WebAnimationsPlayer,
   WebScene3DController,
   checkDocument,
   checkTheme,
   themeColorResolver,
   type Appearance,
+  type ColorResolver,
   type PropValue,
   type Theme,
 } from "../../web/src/index.js";
-import { DEMO_THEME } from "../../site/demos.js";
+import { createBookTextures, DEMO_THEME } from "../../site/demos.js";
 import { isObject, type JsonObject } from "../core/index.js";
 import {
   fetchExploreFeed,
@@ -26,6 +26,7 @@ import {
 } from "./explore-client.js";
 import { Icon } from "./icons.js";
 import type { SharePayload } from "./share-link.js";
+import { EditorStage } from "./stage.js";
 import {
   copyTextToClipboard,
   createShareLink,
@@ -62,6 +63,12 @@ function resolvePayloadTheme(payload: SharePayload, fallbackTheme: Theme | null)
   return fallbackTheme ?? DEMO_THEME;
 }
 
+function makeFallbackColorResolver(primary: Theme, appearance: Appearance): ColorResolver {
+  const resolvePrimary = themeColorResolver(primary, appearance);
+  const resolveDemo = themeColorResolver(DEMO_THEME, appearance);
+  return (token: string) => resolvePrimary(token) ?? resolveDemo(token);
+}
+
 /** Real live interactive runtime stage for any Explore creation (Component, 3D Scene, or 2D Animation). */
 function ExploreLiveStage({
   payload,
@@ -85,7 +92,6 @@ function ExploreLiveStage({
   const canvas3dRef = useRef<HTMLCanvasElement>(null);
   const ctrl3dRef = useRef<WebScene3DController | null>(null);
   const animSceneRef = useRef<HTMLDivElement>(null);
-  const animTargetRef = useRef<HTMLDivElement>(null);
 
   const scene3dStates = useMemo(() => {
     if (!doc?.scene3d?.states) return [];
@@ -102,6 +108,12 @@ function ExploreLiveStage({
     return rawComp && isObject(rawComp.props) ? (rawComp.props as Record<string, JsonObject>) : {};
   }, [payload.doc.raw]);
 
+  const compTimelines = useMemo(() => {
+    const rawComp = isObject(payload.doc.raw.component) ? (payload.doc.raw.component as JsonObject) : null;
+    return rawComp && isObject(rawComp.timelines) ? Object.keys(rawComp.timelines) : [];
+  }, [payload.doc.raw]);
+  const [activeCompTimeline, setActiveCompTimeline] = useState<string>("");
+
   // Mount live DomComponent
   useEffect(() => {
     if (!doc?.component || !compHostRef.current) return;
@@ -110,10 +122,11 @@ function ExploreLiveStage({
     const comp = new DomComponent(doc, {
       props: propOverrides,
       theme: resolvedTheme,
-      resolveColor: themeColorResolver(resolvedTheme, appearance),
+      resolveColor: makeFallbackColorResolver(resolvedTheme, appearance),
     });
     comp.mount(host);
     compRef.current = comp;
+    setActiveCompTimeline("");
     return () => {
       comp.destroy();
       compRef.current = null;
@@ -125,7 +138,7 @@ function ExploreLiveStage({
   }, [propOverrides]);
 
   useEffect(() => {
-    compRef.current?.setColorResolver(themeColorResolver(resolvedTheme, appearance));
+    compRef.current?.setColorResolver(makeFallbackColorResolver(resolvedTheme, appearance));
   }, [resolvedTheme, appearance]);
 
   // Mount live WebScene3DController
@@ -140,10 +153,18 @@ function ExploreLiveStage({
     };
     resize();
 
+    const textures = doc.name === "agimatorFieldGuide" ? createBookTextures() : null;
     const controller = new WebScene3DController(doc, canvas, {
+      colorSlots: textures ? { clothColor: textures.clothColor } : undefined,
       interactive: true,
       onStateChange: (next) => setActiveState(next),
     });
+    if (textures) {
+      controller.setSlotTexture("frontCover", textures.frontCover);
+      controller.setSlotTexture("spine", textures.spine);
+      controller.setSlotTexture("leftPage", textures.leftPage);
+      controller.setSlotTexture("rightPage", textures.rightPage);
+    }
     const statesMap = doc.scene3d.states ?? {};
     if (payload.state && payload.state in statesMap) {
       controller.snap(payload.state);
@@ -166,12 +187,11 @@ function ExploreLiveStage({
     };
   }, [doc, payload.state]);
 
-  // Mount live 2D WebAnimationsPlayer
+  // Mount live 2D animation using Studio's EditorStage (handles centered origin, box/origin stages, particles & targets)
   useEffect(() => {
     if (!doc || doc.component || doc.scene3d) return;
     const scene = animSceneRef.current;
-    const target = animTargetRef.current;
-    if (!scene || !target) return;
+    if (!scene) return;
     const timelineNames = Object.keys(doc.timelines ?? {});
     const tlName =
       payload.timeline && timelineNames.includes(payload.timeline)
@@ -179,18 +199,34 @@ function ExploreLiveStage({
         : timelineNames[0];
     if (!tlName) return;
 
-    const targetsMap: Record<string, HTMLElement> = {};
-    for (const tName of Object.keys(doc.targets ?? {})) {
-      targetsMap[tName] = target;
+    const stage = new EditorStage(scene, () => {}, makeFallbackColorResolver(resolvedTheme, appearance));
+    const paramOverrides: Record<string, number> = {};
+    if ("burstSeed" in doc.params) {
+      paramOverrides.burstSeed = ((7 + replayCount * 11) % 97) + 1;
     }
 
-    const player = new WebAnimationsPlayer(doc, tlName, targetsMap, {
-      scene,
-      resolveColor: themeColorResolver(resolvedTheme, appearance),
-    });
-    player.play();
+    let cancelled = false;
+    let loopTimer = 0;
+
+    try {
+      stage.load(doc, tlName, 0, paramOverrides, false);
+      const runPlay = () => {
+        if (cancelled) return;
+        stage.play(0, () => {
+          if (cancelled) return;
+          loopTimer = window.setTimeout(() => runPlay(), 550);
+        });
+      };
+      runPlay();
+    } catch {
+      // Ignore malformed timeline previews
+    }
+
     return () => {
-      player.stop();
+      cancelled = true;
+      window.clearTimeout(loopTimer);
+      stage.pause();
+      scene.replaceChildren();
     };
   }, [doc, payload.timeline, resolvedTheme, appearance, replayCount]);
 
@@ -249,9 +285,32 @@ function ExploreLiveStage({
         </div>
         <div className="explore-live-controls">
           <span className="explore-live-hint">Interactive component — hover &amp; click directly</span>
-          {interactiveProps.length > 0 ? (
+          {interactiveProps.length > 0 || compTimelines.length > 0 ? (
             <div className="explore-live-pills">
-              {interactiveProps.slice(0, 4).map(([name, prop]) => {
+              {compTimelines.length > 0 ? (
+                <label className="explore-pill-select" title="Play a component timeline">
+                  <span className="explore-pill-select-label">animate</span>
+                  <select
+                    value={activeCompTimeline}
+                    aria-label="Play component timeline"
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setActiveCompTimeline(next);
+                      if (next) compRef.current?.play(next);
+                      else compRef.current?.stop();
+                    }}
+                  >
+                    <option value="">idle</option>
+                    {compTimelines.map((tl) => (
+                      <option key={tl} value={tl}>
+                        ▶ {tl}
+                      </option>
+                    ))}
+                  </select>
+                  <Icon name="chevronDown" size={11} />
+                </label>
+              ) : null}
+              {interactiveProps.map(([name, prop]) => {
                 if (prop.type === "bool") {
                   const val = Boolean(propOverrides[name] ?? prop.default ?? false);
                   return (
@@ -268,18 +327,21 @@ function ExploreLiveStage({
                 const values = Array.isArray(prop.values) ? (prop.values as string[]) : [];
                 const cur = String(propOverrides[name] ?? prop.default ?? values[0] ?? "");
                 return (
-                  <button
-                    key={name}
-                    type="button"
-                    className="explore-pill-btn"
-                    onClick={() => {
-                      if (values.length === 0) return;
-                      const next = values[(values.indexOf(cur) + 1) % values.length]!;
-                      setPropOverrides((prev) => ({ ...prev, [name]: next }));
-                    }}
-                  >
-                    {name}: {cur}
-                  </button>
+                  <label key={name} className="explore-pill-select" title={String(prop.doc ?? `Choose ${name}`)}>
+                    <span className="explore-pill-select-label">{name}</span>
+                    <select
+                      value={cur}
+                      aria-label={name}
+                      onChange={(e) => setPropOverrides((prev) => ({ ...prev, [name]: e.target.value }))}
+                    >
+                      {values.map((val) => (
+                        <option key={val} value={val}>
+                          {val}
+                        </option>
+                      ))}
+                    </select>
+                    <Icon name="chevronDown" size={11} />
+                  </label>
                 );
               })}
             </div>
@@ -290,16 +352,21 @@ function ExploreLiveStage({
   }
 
   return (
-    <div className={`explore-live-stage animation ${appearance}`}>
-      <div ref={animSceneRef} className="explore-live-anim-scene">
-        <div ref={animTargetRef} className="explore-live-anim-target" />
-      </div>
+    <div
+      className={`explore-live-stage animation ${appearance}`}
+      onClick={() => setReplayCount((n) => n + 1)}
+      title="Click anywhere to replay"
+    >
+      <div ref={animSceneRef} className="explore-live-anim-scene" />
       <div className="explore-live-controls">
-        <span className="explore-live-hint">Live 2D .agim timeline</span>
+        <span className="explore-live-hint">Live 2D .agim timeline · click to replay</span>
         <button
           type="button"
           className="explore-pill-btn"
-          onClick={() => setReplayCount((n) => n + 1)}
+          onClick={(e) => {
+            e.stopPropagation();
+            setReplayCount((n) => n + 1);
+          }}
         >
           <Icon name="refresh" size={12} /> Replay
         </button>

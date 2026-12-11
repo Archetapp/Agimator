@@ -518,7 +518,7 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
                 </span>
                 <button
                   type="button"
-                  className="bridge-mini"
+                  className="bridge-mini share-explore-done-btn"
                   onClick={() => {
                     setOpen(false);
                     switchArea("explore");
