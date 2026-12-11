@@ -26,6 +26,8 @@ import {
   STUDIO_ROADMAP_TAB_RAW,
   STUDIO_SUPPORT_TAB_DOC,
   STUDIO_SUPPORT_TAB_RAW,
+  STUDIO_DOCS_TAB_DOC,
+  STUDIO_DOCS_TAB_RAW,
 } from "../../studio/app/studio-utility-tabs-doc.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -170,7 +172,7 @@ test("components/studioRailTab.agim stays in sync, validates, and drives all 4 i
   }
 });
 
-test("bottom-rail utility components (studioKeysTab, studioRoadmapTab, studioSupportTab) stay in sync, validate, and animate cleanly", () => {
+test("bottom-rail utility components (studioDocsTab, studioKeysTab, studioRoadmapTab, studioSupportTab) stay in sync, validate, and animate cleanly", () => {
   const workspaceTheme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"))).theme!;
   const measure = () => [44, 11] as [number, number];
 
@@ -198,6 +200,14 @@ test("bottom-rail utility components (studioKeysTab, studioRoadmapTab, studioSup
       label: "Support",
       hoverTimeline: "float",
       tapTimeline: "rescueSpin",
+    },
+    {
+      file: "components/studioDocsTab.agim",
+      raw: STUDIO_DOCS_TAB_RAW,
+      doc: STUDIO_DOCS_TAB_DOC,
+      label: "Docs",
+      hoverTimeline: "reading",
+      tapTimeline: "pageTurn",
     },
   ] as const;
 

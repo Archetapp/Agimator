@@ -817,6 +817,277 @@ export const STUDIO_SUPPORT_TAB_RAW = {
   },
 } as const;
 
+const DOCS_LEFT_PAGE = "M12 6.2 C9.6 4.9 6.6 4.6 3.6 5.1 L3.6 18.6 C6.6 18.1 9.6 18.4 12 19.7 Z";
+const DOCS_RIGHT_PAGE = "M12 6.2 C14.4 4.9 17.4 4.6 20.4 5.1 L20.4 18.6 C17.4 18.1 14.4 18.4 12 19.7 Z";
+
+/**
+ * Canonical `.agim` component definition for Agimator Studio's bottom-rail `Docs` button, which opens
+ * agimator.com/docs (docs/CAPABILITIES.md). Mirrors `components/studioDocsTab.agim` 1:1.
+ *
+ * An open book whose lines of text write themselves on hover (path trim) and whose right page
+ * turns over the spine on tap.
+ */
+export const STUDIO_DOCS_TAB_RAW = {
+  $schema: "../spec/bba.schema.json",
+  bba: 0,
+  name: "studioDocsTab",
+  doc: "Dogfooded Agimator Studio bottom-rail Docs button with Light/Dark chrome tokens, an open book whose lines write themselves on hover, and a page turn on tap.",
+  fps: 60,
+  component: {
+    props: {
+      label: {
+        type: "text",
+        default: "Docs",
+        doc: "Compact label shown below the icon",
+      },
+      selected: {
+        type: "bool",
+        default: false,
+        doc: "Whether Docs is currently highlighted",
+      },
+    },
+    width: "hug",
+    height: "hug",
+    parts: {
+      surface: {
+        type: "rect",
+        width: 64,
+        height: "hug",
+        padding: [8, 1, 8, 1],
+        stack: "column",
+        gap: 4,
+        cornerRadius: 8,
+        cornerStyle: "continuous",
+        fill: "token:studio.rail.control alpha(0)",
+        doc: "Interactive 64pt pill matching Studio's left navigation rail",
+        children: {
+          iconBox: {
+            type: "group",
+            width: 18,
+            height: 18,
+            stack: "overlay",
+            doc: "18pt icon stage hosting the animated open book",
+            children: {
+              book: {
+                type: "group",
+                width: "fill",
+                height: "fill",
+                stack: "overlay",
+                doc: "Open book: two pages, their lines of text, and the page that turns on tap",
+                children: {
+                  leftPage: {
+                    type: "path",
+                    width: "fill",
+                    height: "fill",
+                    viewBox: [0, 0, 24, 24],
+                    d: DOCS_LEFT_PAGE,
+                    fill: "token:studio.rail.cardSurface",
+                    stroke: "token:studio.rail.muted",
+                    strokeWidth: 1.35,
+                  },
+                  rightPage: {
+                    type: "path",
+                    width: "fill",
+                    height: "fill",
+                    viewBox: [0, 0, 24, 24],
+                    d: DOCS_RIGHT_PAGE,
+                    fill: "token:studio.rail.cardSurface",
+                    stroke: "token:studio.rail.muted",
+                    strokeWidth: 1.35,
+                  },
+                  leftLines: {
+                    type: "path",
+                    width: "fill",
+                    height: "fill",
+                    viewBox: [0, 0, 24, 24],
+                    d: "M5.9 9 C7.3 8.8 8.6 9 9.8 9.6 M5.9 12 C7.3 11.8 8.6 12 9.8 12.6 M5.9 15 C7.3 14.8 8.6 15 9.8 15.6",
+                    stroke: "token:studio.rail.muted",
+                    strokeWidth: 1.1,
+                    opacity: 0.7,
+                    doc: "Lines of text on the left page; trimEnd writes them on hover",
+                  },
+                  rightLines: {
+                    type: "path",
+                    width: "fill",
+                    height: "fill",
+                    viewBox: [0, 0, 24, 24],
+                    d: "M14.2 9.6 C15.4 9 16.7 8.8 18.1 9 M14.2 12.6 C15.4 12 16.7 11.8 18.1 12 M14.2 15.6 C15.4 15 16.7 14.8 18.1 15",
+                    stroke: "token:studio.rail.muted",
+                    strokeWidth: 1.1,
+                    opacity: 0.7,
+                    doc: "Lines of text on the right page; trimEnd writes them on hover",
+                  },
+                  turningPage: {
+                    type: "path",
+                    width: "fill",
+                    height: "fill",
+                    viewBox: [0, 0, 24, 24],
+                    d: DOCS_RIGHT_PAGE,
+                    fill: "token:studio.rail.cardSurface",
+                    stroke: "token:studio.rail.muted",
+                    strokeWidth: 1.35,
+                    opacity: 0,
+                    doc: "A copy of the right page, hidden until a tap turns it over the spine (scaleX 1 to -1 about the box center, which is the spine)",
+                  },
+                },
+              },
+            },
+          },
+          title: {
+            type: "text",
+            width: "fill",
+            text: "=label",
+            style: "token:type.railLabel",
+            color: "token:studio.rail.muted",
+            textAlign: "center",
+            maxLines: 1,
+            minScale: 0.85,
+          },
+        },
+      },
+    },
+    states: {
+      idle: {},
+      hovered: {
+        timeline: "reading",
+        blendIn: 160,
+        blendOut: 240,
+        "surface.fill": "token:studio.rail.control",
+        "book.translateY": -0.4,
+        "book.scale": 1.05,
+        "leftPage.fill": "token:studio.rail.control",
+        "leftPage.stroke": "token:studio.rail.ink",
+        "rightPage.fill": "token:studio.rail.control",
+        "rightPage.stroke": "token:studio.rail.ink",
+        "leftLines.stroke": "token:studio.rail.ink",
+        "leftLines.opacity": 1,
+        "rightLines.stroke": "token:studio.rail.ink",
+        "rightLines.opacity": 1,
+        "turningPage.fill": "token:studio.rail.control",
+        "turningPage.stroke": "token:studio.rail.ink",
+        "title.color": "token:studio.rail.ink",
+      },
+      pressed: {
+        "surface.fill": "token:studio.rail.control",
+        "surface.scale": 0.955,
+        "book.translateY": 0.5,
+        "book.scale": 0.97,
+        "leftPage.fill": "token:studio.rail.control",
+        "leftPage.stroke": "token:studio.rail.ink",
+        "rightPage.fill": "token:studio.rail.control",
+        "rightPage.stroke": "token:studio.rail.ink",
+        "leftLines.stroke": "token:studio.rail.ink",
+        "leftLines.opacity": 1,
+        "rightLines.stroke": "token:studio.rail.ink",
+        "rightLines.opacity": 1,
+        "turningPage.fill": "token:studio.rail.control",
+        "turningPage.stroke": "token:studio.rail.ink",
+        "title.color": "token:studio.rail.ink",
+      },
+      selected: {
+        "surface.fill": "token:studio.rail.accentSoft",
+        "leftPage.fill": "token:studio.rail.cardActiveSurface",
+        "leftPage.stroke": "token:studio.rail.accent",
+        "rightPage.fill": "token:studio.rail.cardActiveSurface",
+        "rightPage.stroke": "token:studio.rail.accent",
+        "leftLines.stroke": "token:studio.rail.accent",
+        "leftLines.opacity": 1,
+        "rightLines.stroke": "token:studio.rail.accent",
+        "rightLines.opacity": 1,
+        "turningPage.fill": "token:studio.rail.cardActiveSurface",
+        "turningPage.stroke": "token:studio.rail.accent",
+        "title.color": "token:studio.rail.accent",
+      },
+      selectedHovered: {
+        timeline: "reading",
+        blendIn: 160,
+        blendOut: 240,
+        "surface.fill": "token:studio.rail.accentSoft",
+        "book.translateY": -0.4,
+        "book.scale": 1.05,
+        "leftPage.fill": "token:studio.rail.cardActiveSurface",
+        "leftPage.stroke": "token:studio.rail.accent",
+        "rightPage.fill": "token:studio.rail.cardActiveSurface",
+        "rightPage.stroke": "token:studio.rail.accent",
+        "leftLines.stroke": "token:studio.rail.accent",
+        "leftLines.opacity": 1,
+        "rightLines.stroke": "token:studio.rail.accent",
+        "rightLines.opacity": 1,
+        "turningPage.fill": "token:studio.rail.cardActiveSurface",
+        "turningPage.stroke": "token:studio.rail.accent",
+        "title.color": "token:studio.rail.accent",
+      },
+      selectedPressed: {
+        "surface.fill": "token:studio.rail.accentSoft",
+        "surface.scale": 0.955,
+        "book.translateY": 0.5,
+        "book.scale": 0.97,
+        "leftPage.fill": "token:studio.rail.cardActiveSurface",
+        "leftPage.stroke": "token:studio.rail.accent",
+        "rightPage.fill": "token:studio.rail.cardActiveSurface",
+        "rightPage.stroke": "token:studio.rail.accent",
+        "leftLines.stroke": "token:studio.rail.accent",
+        "leftLines.opacity": 1,
+        "rightLines.stroke": "token:studio.rail.accent",
+        "rightLines.opacity": 1,
+        "turningPage.fill": "token:studio.rail.cardActiveSurface",
+        "turningPage.stroke": "token:studio.rail.accent",
+        "title.color": "token:studio.rail.accent",
+      },
+    },
+    machine: [
+      { when: { selected: true, pressed: true }, state: "selectedPressed" },
+      { when: { selected: true, hovered: true }, state: "selectedHovered" },
+      { when: { selected: true }, state: "selected" },
+      { when: { pressed: true }, state: "pressed" },
+      { when: { hovered: true }, state: "hovered" },
+      { state: "idle" },
+    ],
+    transitions: [
+      { to: "pressed", duration: "0.1 * fps", easing: "cubic(0.2, 0, 0, 1)" },
+      { to: "selectedPressed", duration: "0.1 * fps", easing: "cubic(0.2, 0, 0, 1)" },
+      { from: "pressed", duration: "0.52 * fps", easing: "springResponse(0.28, 0.84)" },
+      { from: "selectedPressed", duration: "0.52 * fps", easing: "springResponse(0.28, 0.84)" },
+      { duration: "0.56 * fps", easing: "springResponse(0.32, 0.84)" },
+    ],
+    events: {
+      tap: {},
+    },
+    triggers: [
+      { on: "tap", play: "pageTurn", blendIn: 40, blendOut: 160 },
+    ],
+    accessibility: {
+      role: "button",
+      label: "=label",
+    },
+    timelines: {
+      reading: {
+        doc: "Lines of text write themselves onto the left page, then the right, then hold while hovered.",
+        duration: 132,
+        loop: true,
+        blendIn: 160,
+        blendOut: 240,
+        tracks: [
+          { part: "leftLines", field: "trimEnd", keys: [[0, 1, "easeIn"], [12, 0, "easeInOut"], [52, 1], [132, 1]] },
+          { part: "rightLines", field: "trimEnd", keys: [[0, 1, "easeIn"], [12, 0], [46, 0, "easeInOut"], [86, 1], [132, 1]] },
+        ],
+      },
+      pageTurn: {
+        doc: "The right page lifts and turns over the spine onto the left page when tapped.",
+        duration: 34,
+        blendIn: 40,
+        blendOut: 160,
+        tracks: [
+          { part: "turningPage", field: "opacity", keys: [[0, 0, "easeOut"], [3, 1], [28, 1, "easeIn"], [34, 0]] },
+          { part: "turningPage", field: "scaleX", keys: [[0, 1, "cubic(0.4, 0, 0.2, 1)"], [28, -1], [34, -1]] },
+          { part: "turningPage", field: "translateY", keys: [[0, 0, "easeOut"], [14, -1.2, "easeIn"], [28, 0], [34, 0]] },
+          { part: "rightLines", field: "opacity", keys: [[0, 1, "easeOut"], [6, 0.25], [26, 0.25, "easeOut"], [34, 1]] },
+        ],
+      },
+    },
+  },
+} as const;
+
 function compileUtilityDoc(raw: unknown, label: string): Document {
   const checked = checkDocument(raw);
   if (!checked.doc) {
@@ -828,10 +1099,12 @@ function compileUtilityDoc(raw: unknown, label: string): Document {
 export const STUDIO_KEYS_TAB_DOC: Document = compileUtilityDoc(STUDIO_KEYS_TAB_RAW, "keys tab");
 export const STUDIO_ROADMAP_TAB_DOC: Document = compileUtilityDoc(STUDIO_ROADMAP_TAB_RAW, "roadmap tab");
 export const STUDIO_SUPPORT_TAB_DOC: Document = compileUtilityDoc(STUDIO_SUPPORT_TAB_RAW, "support tab");
+export const STUDIO_DOCS_TAB_DOC: Document = compileUtilityDoc(STUDIO_DOCS_TAB_RAW, "docs tab");
 
-export type StudioUtilityKind = "keys" | "roadmap" | "support";
+export type StudioUtilityKind = "docs" | "keys" | "roadmap" | "support";
 
 export const STUDIO_UTILITY_TAB_DOCS: Record<StudioUtilityKind, Document> = {
+  docs: STUDIO_DOCS_TAB_DOC,
   keys: STUDIO_KEYS_TAB_DOC,
   roadmap: STUDIO_ROADMAP_TAB_DOC,
   support: STUDIO_SUPPORT_TAB_DOC,

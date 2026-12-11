@@ -14,9 +14,9 @@ export interface StudioUtilityTabProps {
 }
 
 /**
- * Dogfooded Studio bottom-rail utility button (`Keys`, `Roadmap`, `Support`).
+ * Dogfooded Studio bottom-rail utility button (`Docs`, `Keys`, `Roadmap`, `Support`).
  * Mounted directly through Agimator's own `DomComponent` runtime using its dedicated
- * `.agim` component (`studioKeysTab.agim`, `studioRoadmapTab.agim`, `studioSupportTab.agim`).
+ * `.agim` component (`studioDocsTab.agim`, `studioKeysTab.agim`, `studioRoadmapTab.agim`, `studioSupportTab.agim`).
  * All hover, press, selection transitions, looping hover timelines, and tap triggers are
  * driven declaratively by each component's `.agim` definition.
  */

@@ -70,6 +70,17 @@ export function NavRail(): ReactElement {
       <span className="grow" />
       <div className="rail-group">
         <StudioUtilityTab
+          kind="docs"
+          label="Docs"
+          selected={false}
+          appearance={appearance}
+          title="Docs: what Agimator supports on each platform, agent tools, and the roadmap"
+          ariaLabel="Docs — open agimator.com/docs"
+          onSelect={() => {
+            window.open("https://agimator.com/docs", "_blank", "noopener,noreferrer");
+          }}
+        />
+        <StudioUtilityTab
           kind="keys"
           label="Keys"
           selected={shortcutsOpen}
