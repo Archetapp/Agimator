@@ -13,6 +13,10 @@ import { PROMPTS, TOOLS } from "./mcp-tools.js";
  * column (consecutive code blocks become one tabbed group). Spec tables whose first column names fields become
  * field lists with permalinks. Every page is also written as Markdown (`<page>.md`) for agents, and `/llms.txt`
  * indexes them. `npm run site:build` writes the site; web/test/docs-site.test.ts checks every internal link.
+ *
+ * Like Stripe's API reference, the docs read as one continuous document: each page is complete HTML (one
+ * `<article class="doc-page">` plus a sidebar listing every page's sections), and site/docs/docs.js fetches the next
+ * or previous page's article as the reader scrolls toward it, then keeps the address bar and sidebar in step.
  */
 
 const GITHUB = "https://github.com/Archetapp/Agimator";
@@ -695,7 +699,9 @@ export function renderPage(page: DocsPage): { title: string; sections: Section[]
       if (joinPrevious && section.code.length) section.code[section.code.length - 1]!.push(block);
       else section.code.push([block]);
     });
-    if (chunk.level > 1 || section.html.length || section.code.length) sections.push(section);
+    // The intro section always stays, even when empty: it carries the page's h1, which also marks where one page
+    // ends and the next begins when docs.js joins them while scrolling.
+    sections.push(section);
   }
   return { title: page.title, sections, fields };
 }
@@ -705,7 +711,12 @@ export function renderPage(page: DocsPage): { title: string; sections: Section[]
 
 const plainTitle = (title: string) => title.replace(/`/g, "");
 
-function navHtml(pages: DocsPage[], current: DocsPage, sections: Section[]): string {
+/**
+ * The sidebar lists every page with all of its sections (CSS shows the current page's). docs.js loads neighboring
+ * pages as the reader scrolls, so the whole reference reads as one document; the sidebar must already know every
+ * page's sections to follow along. Links are full paths, so they work without JavaScript too.
+ */
+function navHtml(pages: DocsPage[], current: DocsPage, sectionsBySlug: Map<string, Section[]>): string {
   const groups = [...new Set(pages.map((p) => p.group))];
   return groups
     .map((group) => {
@@ -713,21 +724,20 @@ function navHtml(pages: DocsPage[], current: DocsPage, sections: Section[]): str
         .filter((p) => p.group === group)
         .map((p) => {
           const active = p === current;
-          let sub = "";
-          if (active) {
-            const h2s = sections.filter((s) => s.level === 2);
-            const tree = h2s.map((s) => {
+          const sections = sectionsBySlug.get(p.slug) ?? [];
+          const href = (id: string) => `${pageUrl(p.slug)}#${id}`;
+          const link = (s: Section) => `<a href="${href(s.id)}" data-page="${p.slug}" data-section="${s.id}">${inline(s.title, undefined)}</a>`;
+          const tree = sections
+            .filter((s) => s.level === 2)
+            .map((s) => {
               const start = sections.indexOf(s);
               const end = sections.findIndex((x, i) => i > start && x.level <= 2);
               const kids = sections.slice(start + 1, end === -1 ? undefined : end).filter((x) => x.level === 3);
-              const kidHtml = kids.length
-                ? `<ul class="nav-sub-sub">${kids.map((k) => `<li><a href="#${k.id}" data-section="${k.id}">${inline(k.title, undefined)}</a></li>`).join("")}</ul>`
-                : "";
-              return `<li data-group="${s.id}"><a href="#${s.id}" data-section="${s.id}">${inline(s.title, undefined)}</a>${kidHtml}</li>`;
+              const kidHtml = kids.length ? `<ul class="nav-sub-sub">${kids.map((k) => `<li>${link(k)}</li>`).join("")}</ul>` : "";
+              return `<li>${link(s)}${kidHtml}</li>`;
             });
-            sub = tree.length ? `<ul class="nav-sub">${tree.join("")}</ul>` : "";
-          }
-          return `<li class="${active ? "is-current" : ""}"><a class="nav-page" href="${pageUrl(p.slug)}"${active ? ' aria-current="page"' : ""}>${escapeHtml(p.title)}</a>${sub}</li>`;
+          const sub = tree.length ? `<ul class="nav-sub">${tree.join("")}</ul>` : "";
+          return `<li class="${active ? "is-current" : ""}"><a class="nav-page" href="${pageUrl(p.slug)}" data-page="${p.slug}"${active ? ' aria-current="page"' : ""}>${escapeHtml(p.title)}</a>${sub}</li>`;
         })
         .join("");
       return `<div class="nav-group"><div class="nav-group-title">${escapeHtml(group)}</div><ul>${items}</ul></div>`;
@@ -743,8 +753,8 @@ const PLATFORMS: Array<[string, string]> = [
   ["react-native", "React Native"],
 ];
 
-function pageHtml(pages: DocsPage[], page: DocsPage, version: string): string {
-  const { sections } = renderPage(page);
+function pageHtml(pages: DocsPage[], page: DocsPage, version: string, sectionsBySlug: Map<string, Section[]>): string {
+  const sections = sectionsBySlug.get(page.slug) ?? [];
   const index = pages.indexOf(page);
   const prev = pages[index - 1];
   const next = pages[index + 1];
@@ -793,13 +803,15 @@ function pageHtml(pages: DocsPage[], page: DocsPage, version: string): string {
   </div>
 </header>
 <div class="layout">
-  <nav class="sidebar" aria-label="Docs">${navHtml(pages, page, sections)}</nav>
+  <nav class="sidebar" aria-label="Docs">${navHtml(pages, page, sectionsBySlug)}</nav>
   <main class="content">
+  <article class="doc-page" data-slug="${page.slug}" data-url="${pageUrl(page.slug)}" data-title="${escapeHtml(page.title)} | Agimator Docs">
 ${body}
     <footer class="page-footer">
       <div class="page-links"><a href="${markdownUrl(page.slug)}">View as Markdown</a><a href="${editUrl}" target="_blank" rel="noreferrer">${page.source ? "Edit this page on GitHub" : "See how this page is generated"}</a></div>
       <div class="page-pager">${prev ? `<a class="pager prev" href="${pageUrl(prev.slug)}"><span>Previous</span>${escapeHtml(prev.title)}</a>` : "<span></span>"}${next ? `<a class="pager next" href="${pageUrl(next.slug)}"><span>Next</span>${escapeHtml(next.title)}</a>` : ""}</div>
     </footer>
+  </article>
   </main>
 </div>
 <div class="search" hidden>
@@ -849,8 +861,9 @@ export function buildDocsSite(root: string): Map<string, string> {
   const pages = docsPages(root);
   const version = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string }).version;
   const files = new Map<string, string>();
+  const sectionsBySlug = new Map(pages.map((page) => [page.slug, renderPage(page).sections]));
   for (const page of pages) {
-    files.set(page.slug ? `docs/${page.slug}.html` : "docs/index.html", pageHtml(pages, page, version));
+    files.set(page.slug ? `docs/${page.slug}.html` : "docs/index.html", pageHtml(pages, page, version, sectionsBySlug));
     files.set(page.slug ? `docs/${page.slug}.md` : "docs/index.md", page.markdown.endsWith("\n") ? page.markdown : `${page.markdown}\n`);
   }
   files.set("docs/search.json", JSON.stringify(searchIndex(pages)));

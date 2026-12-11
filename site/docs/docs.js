@@ -1,4 +1,5 @@
-// Agimator docs: code tabs, platform switcher, copy buttons, scrollspy, mobile nav and ⌘K search.
+// Agimator docs: code tabs, platform switcher, copy buttons, continuous scrolling across pages with a scrollspy,
+// mobile nav and ⌘K search.
 // The pages are static HTML built by tools/bba/docs-site.ts; this script only adds behavior.
 (() => {
   const root = document.documentElement;
@@ -85,30 +86,175 @@
     if (document.body.classList.contains("nav-open") && !event.target.closest(".sidebar, .menu-button")) setNav(false);
   });
 
-  // Scrollspy: highlight the section being read and open its group in the sidebar.
-  const links = new Map([...document.querySelectorAll(".sidebar a[data-section]")].map((a) => [a.dataset.section, a]));
-  const sections = [...document.querySelectorAll(".section[id]")].filter((s) => links.has(s.id));
-  let active = null;
+  // Continuous reading, like Stripe's API reference. Every page is real HTML, but as the reader nears the end (or the
+  // start) of what is loaded, the next (or previous) page is fetched and joined on, so the whole reference scrolls as
+  // one document. The address bar, the title and the sidebar follow the section being read, and links to anything
+  // already loaded scroll to it instead of reloading.
+  const content = document.querySelector(".content");
+  const sidebar = document.querySelector(".sidebar");
+  const order = [...sidebar.querySelectorAll(".nav-page")].map((a) => ({ slug: a.dataset.page, url: a.getAttribute("href") }));
+  const pageLinks = new Map([...sidebar.querySelectorAll(".nav-page")].map((a) => [a.dataset.page, a]));
+  const links = new Map([...sidebar.querySelectorAll("a[data-section]")].map((a) => [`${a.dataset.page}#${a.dataset.section}`, a]));
+  const articles = new Map([...content.querySelectorAll(".doc-page")].map((a) => [a.dataset.slug, a]));
+  const loading = new Set();
+  const failed = new Set();
+  let sections = [];
+  const collect = () => {
+    sections = [...content.querySelectorAll(".doc-page > .section")];
+  };
+  collect();
+  root.classList.add("is-continuous");
+
+  // The address bar only follows the reader once they scroll themselves, so a permalink they opened or clicked stays
+  // in the address bar until they move on.
+  let userScrolled = false;
+  const touched = (event) => {
+    if (event.type !== "keydown" || !/input|textarea|select/i.test(event.target.tagName)) userScrolled = true;
+  };
+  ["wheel", "touchmove", "keydown", "mousedown"].forEach((type) => window.addEventListener(type, touched, { passive: true }));
+
+  /** The docs page a path names ("" is the introduction), or null for anything else. */
+  const slugOf = (path) => {
+    const p = path.replace(/\/+$/, "");
+    if (p === "/docs") return "";
+    return p.startsWith("/docs/") && !/\.\w+$/.test(p) ? p.slice(6) : null;
+  };
+  const neighbor = (slug, delta) => order[order.findIndex((e) => e.slug === slug) + delta];
+
+  let activeKey = null;
+  let activeSlug = articles.keys().next().value;
+  let activeLink = null;
   const spy = () => {
+    if (!sections.length) return;
     const line = Math.min(window.innerHeight * 0.3, 260);
-    let current = null;
+    let current = sections[0];
     for (const s of sections) {
       if (s.getBoundingClientRect().top - line <= 0) current = s;
       else break;
     }
-    if (current === active) return;
-    active = current;
-    links.forEach((a) => a.classList.remove("is-active"));
-    document.querySelectorAll(".nav-sub > li.is-open").forEach((li) => li.classList.remove("is-open"));
-    if (!current) return;
-    const link = links.get(current.id);
-    link.classList.add("is-active");
-    link.closest(".nav-sub > li")?.classList.add("is-open");
-    const sidebar = document.querySelector(".sidebar");
-    const r = link.getBoundingClientRect();
-    const sr = sidebar.getBoundingClientRect();
-    if (r.top < sr.top + 40 || r.bottom > sr.bottom - 40) sidebar.scrollTop += r.top - sr.top - sr.height / 3;
+    const article = current.closest(".doc-page");
+    const slug = article.dataset.slug;
+    const key = `${slug}#${current.id}`;
+    if (key === activeKey) return;
+    activeKey = key;
+    if (slug !== activeSlug) {
+      activeSlug = slug;
+      pageLinks.forEach((a, s) => {
+        a.parentElement.classList.toggle("is-current", s === slug);
+        if (s === slug) a.setAttribute("aria-current", "page");
+        else a.removeAttribute("aria-current");
+      });
+      document.title = article.dataset.title;
+    }
+    activeLink?.classList.remove("is-active");
+    sidebar.querySelectorAll(".nav-sub > li.is-open").forEach((li) => li.classList.remove("is-open"));
+    activeLink = links.get(key) ?? null;
+    activeLink?.classList.add("is-active");
+    activeLink?.closest(".nav-sub > li")?.classList.add("is-open");
+    const shown = activeLink ?? pageLinks.get(slug);
+    if (shown) {
+      const r = shown.getBoundingClientRect();
+      const sr = sidebar.getBoundingClientRect();
+      if (r.top < sr.top + 40 || r.bottom > sr.bottom - 40) sidebar.scrollTop += r.top - sr.top - sr.height / 3;
+    }
+    if (userScrolled) {
+      const url = current.classList.contains("level-1") ? article.dataset.url : `${article.dataset.url}#${current.id}`;
+      if (url !== location.pathname + location.hash) history.replaceState(history.state, "", url);
+    }
   };
+
+  const fetchPage = async (entry) => {
+    loading.add(entry.slug);
+    try {
+      const response = await fetch(entry.url, { headers: { Accept: "text/html" } });
+      if (!response.ok) throw new Error(String(response.status));
+      const article = new DOMParser().parseFromString(await response.text(), "text/html").querySelector(".doc-page");
+      if (!article) throw new Error("no article");
+      return document.adoptNode(article);
+    } catch {
+      failed.add(entry.slug);
+      return null;
+    } finally {
+      loading.delete(entry.slug);
+    }
+  };
+  const canLoad = (entry) => entry && !articles.has(entry.slug) && !loading.has(entry.slug) && !failed.has(entry.slug);
+  const added = (article) => {
+    articles.set(article.dataset.slug, article);
+    applyPlatform(root.dataset.platform || "web");
+    collect();
+    requestAnimationFrame(extend);
+  };
+  async function extend() {
+    const all = content.querySelectorAll(".doc-page");
+    const below = document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
+    const next = neighbor(all[all.length - 1].dataset.slug, 1);
+    if (below < window.innerHeight * 1.5 && canLoad(next)) {
+      const article = await fetchPage(next);
+      if (article && !articles.has(next.slug)) {
+        [...content.querySelectorAll(".doc-page")].pop().after(article);
+        added(article);
+      }
+    }
+    const prev = neighbor(all[0].dataset.slug, -1);
+    if (userScrolled && window.scrollY < window.innerHeight && canLoad(prev)) {
+      const article = await fetchPage(prev);
+      if (article && !articles.has(prev.slug)) {
+        // Insert above without moving what the reader is looking at (html has overflow-anchor: none, so this is the
+        // only correction, on every browser).
+        const height = document.documentElement.scrollHeight;
+        content.querySelector(".doc-page").before(article);
+        window.scrollBy(0, document.documentElement.scrollHeight - height);
+        added(article);
+      }
+    }
+  }
+
+  /** Opens every collapsed field list around an element so it can be shown. */
+  const reveal = (el) => {
+    for (let d = el.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+  };
+  /** Shows a docs URL: scrolls to it if its page is loaded, otherwise loads it. Returns false for other URLs. */
+  const go = (href, push) => {
+    const url = new URL(href, location.href);
+    const slug = url.origin === location.origin ? slugOf(url.pathname) : null;
+    if (slug === null) return false;
+    const article = articles.get(slug);
+    if (!article) {
+      location.href = url.href;
+      return true;
+    }
+    const id = decodeURIComponent(url.hash.slice(1));
+    const target = (id && article.querySelector(`[id="${CSS.escape(id)}"]`)) || article;
+    reveal(target);
+    userScrolled = false;
+    target.scrollIntoView();
+    const clean = `${article.dataset.url}${target === article ? "" : url.hash}`;
+    if (push) history.pushState(null, "", clean);
+    else history.replaceState(null, "", clean);
+    spy();
+    return true;
+  };
+  document.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const a = event.target.closest("a[href]");
+    if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+    const raw = a.getAttribute("href");
+    // An in-page link (#id) belongs to the page its article came from, not to whatever the address bar shows.
+    const base = raw.startsWith("#") ? new URL(a.closest(".doc-page")?.dataset.url ?? location.pathname, location.href) : location.href;
+    if (go(new URL(raw, base).href, true)) event.preventDefault();
+  });
+  window.addEventListener("popstate", () => {
+    if (!go(location.href, false)) location.reload();
+  });
+  if (location.hash) {
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (target?.closest("details:not([open])")) {
+      reveal(target);
+      target.scrollIntoView();
+    }
+  }
+
   let pending = false;
   window.addEventListener(
     "scroll",
@@ -118,11 +264,13 @@
       requestAnimationFrame(() => {
         pending = false;
         spy();
+        extend();
       });
     },
     { passive: true },
   );
   spy();
+  extend();
 
   // Search
   const overlay = document.querySelector(".search");
@@ -202,7 +350,7 @@
       const link = list.querySelectorAll("li[role=option] a")[selected];
       if (link) {
         close();
-        location.href = link.href;
+        if (!go(link.href, true)) location.href = link.href;
       }
     } else return;
     event.preventDefault();

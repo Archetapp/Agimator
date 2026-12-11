@@ -24,6 +24,19 @@ test("docs site: no internal link points at a missing page or anchor", () => {
   assert.deepEqual(brokenLinks(files), []);
 });
 
+test("docs site: every page carries the whole sidebar and one article, so pages can be joined while scrolling", () => {
+  const html = [...files].filter(([p]) => p.endsWith(".html"));
+  const sidebarLinks = (page: string) => [...page.matchAll(/data-page="([^"]*)" data-section="([^"]+)"/g)].map((m) => `${m[1]}#${m[2]}`);
+  const expected = sidebarLinks(files.get("docs/index.html")!);
+  assert.ok(expected.some((k) => k.startsWith("commands#")) && expected.some((k) => k.startsWith("scene3d#")), "sidebar lists other pages' sections");
+  for (const [path, page] of html) {
+    assert.equal(page.match(/<article class="doc-page"/g)?.length, 1, `${path} has one article`);
+    assert.equal(page.match(/<h1>/g)?.length, 1, `${path} has its title`);
+    assert.match(page, /<article class="doc-page" data-slug="[^"]*" data-url="\/docs[^"]*" data-title="[^"]+">/);
+    assert.deepEqual(sidebarLinks(page), expected, `${path} has the same sidebar sections as the introduction`);
+  }
+});
+
 test("docs site: every MCP tool and editor command has its own section", () => {
   const mcp = files.get("docs/mcp.html")!;
   for (const tool of TOOLS) assert.ok(mcp.includes(`id="${slugify(tool.name)}"`), `MCP tools page is missing ${tool.name}`);

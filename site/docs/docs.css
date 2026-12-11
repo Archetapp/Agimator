@@ -63,6 +63,8 @@ html {
   background: var(--bg);
   color: var(--text);
   scroll-padding-top: calc(var(--topbar-h) + 16px);
+  /* docs.js keeps the reading position itself when it inserts a page above; the browser must not adjust it too. */
+  overflow-anchor: none;
 }
 
 body {
@@ -287,6 +289,9 @@ kbd {
   margin: 2px 0 6px 8px !important;
   padding-left: 8px !important;
   border-left: 1px solid var(--border);
+}
+.sidebar li:not(.is-current) > .nav-sub {
+  display: none;
 }
 .nav-sub a {
   font-size: 13.5px;
@@ -721,6 +726,18 @@ td code {
 .pager:hover {
   border-color: var(--accent);
   text-decoration: none;
+}
+
+/* Continuous reading: pages follow one another, so the pager is redundant and each page's footer marks the join. */
+.is-continuous .page-pager {
+  display: none;
+}
+.is-continuous .page-footer {
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--border);
+}
+.is-continuous .page-links {
+  margin-bottom: 0;
 }
 
 /* ---------------------------------------------------------------- Search */
