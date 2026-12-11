@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { createPortal } from "react-dom";
 import {
   DomComponent,
   WebScene3DController,
@@ -17,6 +18,7 @@ import {
   getFeaturedExploreItems,
   getSavedExploreAuthor,
   loadExploreItemPayload,
+  parseExploreAuthor,
   publishToExplore,
   renderStagePreviewDataUrl,
   resolveExploreShareUrl,
@@ -31,6 +33,7 @@ import {
   copyTextToClipboard,
   createShareLink,
   importExploreCreation,
+  switchArea,
   toast,
   useStudio,
 } from "./store.js";
@@ -505,7 +508,17 @@ function ExplorePreviewModal({
           <div className="explore-modal-meta">
             <p className="explore-modal-desc">{item.description}</p>
             <span className="explore-modal-byline">
-              Shared by <b>{item.author}</b>
+              Shared by{" "}
+              {(() => {
+                const author = parseExploreAuthor(item.author);
+                return author.href ? (
+                  <a href={author.href} target="_blank" rel="noreferrer noopener" className="explore-author-link">
+                    {author.label}
+                  </a>
+                ) : (
+                  <b>{author.label}</b>
+                );
+              })()}
               {!item.featured ? ` · ${relativeTime(item.publishedAt)}` : " · Featured Showcase"}
             </span>
           </div>
@@ -553,13 +566,17 @@ function ExplorePreviewModal({
   );
 }
 
-/** Modal for publishing any creation from the current workspace directly from the Explore page. */
-function ExplorePublishModal({
+/** Spacious popup modal for publishing any creation from the workspace to the Explore community gallery. */
+export function ExplorePublishModal({
+  initialDoc: initialDocProp,
+  initialIncludeTheme = true,
   onClose,
   onPublished,
 }: {
+  initialDoc?: string | null;
+  initialIncludeTheme?: boolean;
   onClose: () => void;
-  onPublished: () => void;
+  onPublished?: (entry: ExploreFeedItem) => void;
 }): ReactElement {
   const { documents, selection } = useStudio();
   const docList = useMemo(
@@ -567,9 +584,13 @@ function ExplorePublishModal({
     [documents],
   );
   const initialDoc =
-    (selection.doc && documents[selection.doc] ? selection.doc : docList[0]?.name) ?? "";
+    (initialDocProp && documents[initialDocProp]
+      ? initialDocProp
+      : selection.doc && documents[selection.doc]
+        ? selection.doc
+        : docList[0]?.name) ?? "";
   const [selectedDoc, setSelectedDoc] = useState(initialDoc);
-  const [includeTheme, setIncludeTheme] = useState(true);
+  const [includeTheme, setIncludeTheme] = useState(initialIncludeTheme);
   const [title, setTitle] = useState(initialDoc);
   const [description, setDescription] = useState(() => {
     const raw = initialDoc ? documents[initialDoc]?.raw.doc : "";
@@ -580,6 +601,8 @@ function ExplorePublishModal({
   const [payload, setPayload] = useState<SharePayload | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [publishedEntry, setPublishedEntry] = useState<ExploreFeedItem | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -641,12 +664,22 @@ function ExplorePublishModal({
       toast(outcome.error, "error");
       return;
     }
+    setPublishedEntry(outcome.entry);
     toast(`Shared "${outcome.entry.title}" to Explore!`);
-    onPublished();
-    onClose();
+    onPublished?.(outcome.entry);
   };
 
-  return (
+  const handleCopyPublishedUrl = async () => {
+    if (!publishedEntry?.url) return;
+    const ok = await copyTextToClipboard(publishedEntry.url);
+    if (ok) {
+      setCopiedUrl(true);
+      toast(`Copied link for "${publishedEntry.title}"`);
+      window.setTimeout(() => setCopiedUrl(false), 2000);
+    }
+  };
+
+  const modalContent = (
     <div
       className="explore-modal-scrim"
       role="dialog"
@@ -659,106 +692,175 @@ function ExplorePublishModal({
       <div className="explore-modal explore-publish-modal">
         <div className="explore-modal-head">
           <div className="explore-modal-title-row">
-            <Icon name="explore" size={16} />
-            <h2>Share to Explore</h2>
+            <span className="explore-publish-head-icon">
+              <Icon name="explore" size={16} />
+            </span>
+            <div>
+              <h2>Share to Explore</h2>
+              <p className="explore-publish-sub">
+                Publish to the community gallery so anyone can try it live and add it to their library.
+              </p>
+            </div>
           </div>
           <button type="button" className="icon-button" title="Close (Esc)" onClick={onClose}>
             <Icon name="close" size={14} />
           </button>
         </div>
 
-        <form className="explore-publish-body" onSubmit={(e) => void handleSubmit(e)}>
-          {docList.length === 0 ? (
-            <p className="note">Your workspace doesn&apos;t have any .agim documents yet. Create one first to share it!</p>
-          ) : (
-            <>
-              <label className="share-explore-field">
-                <span>Creation from workspace</span>
-                <select
-                  className="bridge-input"
-                  value={selectedDoc}
-                  onChange={(e) => handleSelectDoc(e.target.value)}
-                >
-                  {docList.map((d) => (
-                    <option key={d.name} value={d.name}>
-                      {d.name} ({d.kind === "component" ? "Component" : isObject(d.raw.scene3d) ? "3D Scene" : "Animation"})
-                    </option>
-                  ))}
-                </select>
-              </label>
+        {publishedEntry ? (
+          <div className="explore-publish-body">
+            {previewSrc ? (
+              <div className="explore-publish-preview">
+                <img src={previewSrc} alt={`Preview of ${publishedEntry.title}`} />
+              </div>
+            ) : null}
 
-              {previewSrc ? (
-                <div className="explore-publish-preview">
-                  <img src={previewSrc} alt={`Preview of ${selectedDoc}`} />
-                </div>
-              ) : null}
-
-              <label className="share-explore-field">
-                <span>Title</span>
+            <div className="explore-publish-success">
+              <div className="explore-publish-success-head">
+                <Icon name="check" size={15} />
+                <strong>{publishedEntry.title} is live on Explore!</strong>
+              </div>
+              <p>Anyone can now interact with it live, share its link, or import it into their Studio library.</p>
+              <div className="explore-publish-url-row">
                 <input
                   type="text"
-                  className="bridge-input"
-                  maxLength={64}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={selectedDoc}
+                  readOnly
+                  className="explore-field-input mono"
+                  value={publishedEntry.url}
+                  onFocus={(e) => e.currentTarget.select()}
+                  aria-label="Published share link"
                 />
-              </label>
-
-              <label className="share-explore-field">
-                <span>Description</span>
-                <textarea
-                  className="bridge-input share-explore-textarea"
-                  rows={2}
-                  maxLength={220}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Describe what makes this creation fun or useful…"
-                />
-              </label>
-
-              <label className="share-explore-field">
-                <span>Your name or @handle <span className="muted">(optional)</span></span>
-                <input
-                  type="text"
-                  className="bridge-input"
-                  maxLength={40}
-                  value={author}
-                  onChange={(e) => setAuthor(e.target.value)}
-                  placeholder="@you"
-                />
-              </label>
-
-              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={includeTheme}
-                  onChange={(e) => setIncludeTheme(e.target.checked)}
-                />
-                <span>Include active theme tokens</span>
-              </label>
-
-              {error ? <div className="bridge-error">{error}</div> : null}
-
-              <div className="explore-publish-foot">
-                <button type="button" className="bridge-mini" onClick={onClose}>
-                  Cancel
-                </button>
                 <button
-                  type="submit"
-                  className="bridge-btn primary"
-                  disabled={publishing || !selectedDoc}
+                  type="button"
+                  className="explore-modal-btn secondary"
+                  onClick={() => void handleCopyPublishedUrl()}
                 >
-                  <Icon name="explore" size={13} />
-                  <span>{publishing ? "Publishing…" : "Publish to Explore"}</span>
+                  <Icon name={copiedUrl ? "check" : "link"} size={13} />
+                  <span>{copiedUrl ? "Copied!" : "Copy Link"}</span>
                 </button>
               </div>
-            </>
-          )}
-        </form>
+            </div>
+
+            <div className="explore-publish-foot">
+              <button type="button" className="explore-modal-btn secondary" onClick={onClose}>
+                Done
+              </button>
+              <button
+                type="button"
+                className="explore-modal-btn primary"
+                onClick={() => {
+                  onClose();
+                  switchArea("explore");
+                }}
+              >
+                <Icon name="explore" size={14} />
+                <span>View in Explore →</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form className="explore-publish-body" onSubmit={(e) => void handleSubmit(e)}>
+            {docList.length === 0 ? (
+              <p className="note">Your workspace doesn&apos;t have any .agim documents yet. Create one first to share it!</p>
+            ) : (
+              <>
+                {previewSrc ? (
+                  <div className="explore-publish-preview">
+                    <img src={previewSrc} alt={`Preview of ${selectedDoc}`} />
+                  </div>
+                ) : null}
+
+                <label className="explore-field">
+                  <span className="explore-field-label">Creation from workspace</span>
+                  <select
+                    className="explore-field-input"
+                    value={selectedDoc}
+                    onChange={(e) => handleSelectDoc(e.target.value)}
+                  >
+                    {docList.map((d) => (
+                      <option key={d.name} value={d.name}>
+                        {d.name} ({d.kind === "component" ? "Component" : isObject(d.raw.scene3d) ? "3D Scene" : "Animation"})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="explore-field-row">
+                  <label className="explore-field">
+                    <span className="explore-field-label">Title</span>
+                    <input
+                      type="text"
+                      className="explore-field-input"
+                      maxLength={64}
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder={selectedDoc}
+                    />
+                  </label>
+
+                  <label className="explore-field">
+                    <span className="explore-field-label">
+                      Social handle or link <span className="muted">(optional)</span>
+                    </span>
+                    <input
+                      type="text"
+                      className="explore-field-input"
+                      maxLength={80}
+                      value={author}
+                      onChange={(e) => setAuthor(e.target.value)}
+                      placeholder="@handle, x.com/you, or github.com/you"
+                    />
+                  </label>
+                </div>
+
+                <label className="explore-field">
+                  <span className="explore-field-label-row">
+                    <span className="explore-field-label">Description</span>
+                    <span className="explore-field-count">{description.length}/220</span>
+                  </span>
+                  <textarea
+                    className="explore-field-input explore-field-textarea"
+                    rows={3}
+                    maxLength={220}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Describe what makes this creation fun or useful…"
+                  />
+                </label>
+
+                <label className="explore-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={includeTheme}
+                    onChange={(e) => setIncludeTheme(e.target.checked)}
+                  />
+                  <span>Include active theme tokens (keeps your exact colors &amp; typography)</span>
+                </label>
+
+                {error ? <div className="bridge-error">{error}</div> : null}
+
+                <div className="explore-publish-foot">
+                  <button type="button" className="explore-modal-btn secondary" onClick={onClose}>
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="explore-modal-btn primary"
+                    disabled={publishing || !selectedDoc}
+                  >
+                    <Icon name="explore" size={14} />
+                    <span>{publishing ? "Publishing to Explore…" : "Publish to Explore"}</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </form>
+        )}
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 }
 
 function ExploreCard({
@@ -820,7 +922,22 @@ function ExploreCard({
         <p className="explore-card-desc">{item.description}</p>
         <div className="explore-card-foot">
           <span className="explore-card-author" title={`Shared by ${item.author}`}>
-            {item.author}
+            {(() => {
+              const author = parseExploreAuthor(item.author);
+              return author.href ? (
+                <a
+                  href={author.href}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="explore-author-link"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {author.label}
+                </a>
+              ) : (
+                author.label
+              );
+            })()}
             {!item.featured ? <span className="explore-card-dot">· {relativeTime(item.publishedAt)}</span> : null}
           </span>
           <div className="explore-card-actions">

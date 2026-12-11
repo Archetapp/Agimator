@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { renderShareOgSvg } from "../../tools/bba/og-render.js";
 import { AgimatorLogo } from "./AgimatorLogo.js";
-import { getSavedExploreAuthor, publishToExplore, type ExploreFeedItem } from "./explore-client.js";
+import { ExplorePublishModal } from "./ExploreView.js";
 import { StudioRailTab } from "./StudioRailTab.js";
 import { Icon } from "./icons.js";
 import { STUDIO_SHORTCUT_GROUPS } from "./keyboard.js";
@@ -230,8 +230,6 @@ function BridgeMenu(): ReactElement | null {
 }
 
 function ShareMenu({ docName }: { docName: string | null }): ReactElement {
-  const { documents } = useStudio();
-  const activeDoc = docName ? documents[docName] : undefined;
   const [open, setOpen] = useState(false);
   const [includeTheme, setIncludeTheme] = useState(true);
   const [prepared, setPrepared] = useState<{
@@ -244,13 +242,7 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
   const [preparing, setPreparing] = useState(false);
   const [copiedTarget, setCopiedTarget] = useState<"hosted" | "local" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [exploreFormOpen, setExploreFormOpen] = useState(false);
-  const [exploreTitle, setExploreTitle] = useState("");
-  const [exploreDesc, setExploreDesc] = useState("");
-  const [exploreAuthor, setExploreAuthor] = useState(() => getSavedExploreAuthor());
-  const [publishing, setPublishing] = useState(false);
-  const [publishedEntry, setPublishedEntry] = useState<ExploreFeedItem | null>(null);
-  const [publishError, setPublishError] = useState<string | null>(null);
+  const [publishModalOpen, setPublishModalOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const copiedTimerRef = useRef<number>(0);
 
@@ -269,23 +261,6 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
       window.removeEventListener("keydown", onKey);
     };
   }, [open]);
-
-  // Reset Explore publish form defaults when opening or switching documents
-  useEffect(() => {
-    if (!open || !docName) {
-      setExploreFormOpen(false);
-      setPublishedEntry(null);
-      setPublishError(null);
-      setPublishing(false);
-      return;
-    }
-    setExploreTitle(docName);
-    const rawDocText = typeof activeDoc?.raw.doc === "string" ? activeDoc.raw.doc : "";
-    setExploreDesc(rawDocText);
-    setExploreAuthor(getSavedExploreAuthor());
-    setPublishedEntry(null);
-    setPublishError(null);
-  }, [open, docName]);
 
   // Pre-encode the share link when the popover opens or options change so clicking Copy runs
   // immediately within the user gesture (avoiding Safari/Chrome clipboard permission loss).
@@ -369,42 +344,6 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
       setError("Clipboard blocked by browser — select and copy the URL below.");
       toast("Clipboard blocked — copy the link from the box", "error");
     }
-  };
-
-  const handlePublishToExplore = async () => {
-    if (!docName || publishing) return;
-    setPublishing(true);
-    setPublishError(null);
-    let payload = prepared?.payload;
-    if (!payload) {
-      const built = await createShareLink({ doc: docName, includeTheme, hosted: false, copy: false });
-      if (!built) {
-        setPublishing(false);
-        setPublishError("Couldn't package this document for Explore.");
-        return;
-      }
-      payload = built.payload;
-    }
-    const outcome = await publishToExplore({
-      payload,
-      title: exploreTitle || docName,
-      description: exploreDesc,
-      author: exploreAuthor,
-    });
-    setPublishing(false);
-    if (!outcome.ok) {
-      setPublishError(outcome.error);
-      toast(outcome.error, "error");
-      return;
-    }
-    setPublishedEntry(outcome.entry);
-    setExploreFormOpen(false);
-    setPrepared((prev) =>
-      prev
-        ? { ...prev, hostedUrl: outcome.entry.url, hostedShort: true }
-        : { hostedUrl: outcome.entry.url, hostedShort: true, localUrl: outcome.entry.url, previewSrc: null, payload },
-    );
-    toast(`Shared "${outcome.entry.title}" to Explore!`);
   };
 
   const activeUrl = copiedTarget === "local" ? prepared?.localUrl : prepared?.hostedUrl;
@@ -509,109 +448,32 @@ function ShareMenu({ docName }: { docName: string | null }): ReactElement {
 
           <div className="share-explore-divider" />
 
-          {publishedEntry ? (
-            <div className="share-explore-done">
-              <div className="share-explore-done-row">
-                <span className="share-explore-done-badge">
-                  <Icon name="check" size={12} />
-                  Shared to Explore
-                </span>
-                <button
-                  type="button"
-                  className="bridge-mini share-explore-done-btn"
-                  onClick={() => {
-                    setOpen(false);
-                    switchArea("explore");
-                  }}
-                >
-                  View in Explore →
-                </button>
-              </div>
-              <span className="note" style={{ fontSize: 10.5 }}>
-                <b>{publishedEntry.title}</b> is now live in the community gallery.
-              </span>
-            </div>
-          ) : !exploreFormOpen ? (
-            <button
-              type="button"
-              className="share-explore-trigger"
-              onClick={() => {
-                setExploreFormOpen(true);
-                setPublishError(null);
-              }}
-            >
-              <span className="share-explore-trigger-icon">
-                <Icon name="explore" size={15} />
-              </span>
-              <span className="share-explore-trigger-copy">
-                <strong>Share to Explore</strong>
-                <span>Publish to the community gallery so anyone can try &amp; remix it</span>
-              </span>
-              <Icon name="chevronRight" size={13} />
-            </button>
-          ) : (
-            <form
-              className="share-explore-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handlePublishToExplore();
-              }}
-            >
-              <div className="share-explore-form-head">
-                <span className="export-section" style={{ padding: 0 }}>Share to Explore</span>
-                <button
-                  type="button"
-                  className="share-explore-cancel"
-                  onClick={() => setExploreFormOpen(false)}
-                >
-                  Cancel
-                </button>
-              </div>
-              <label className="share-explore-field">
-                <span>Title</span>
-                <input
-                  type="text"
-                  className="bridge-input"
-                  maxLength={64}
-                  value={exploreTitle}
-                  onChange={(e) => setExploreTitle(e.target.value)}
-                  placeholder={docName ?? "Creation title"}
-                />
-              </label>
-              <label className="share-explore-field">
-                <span>Description</span>
-                <textarea
-                  className="bridge-input share-explore-textarea"
-                  rows={2}
-                  maxLength={220}
-                  value={exploreDesc}
-                  onChange={(e) => setExploreDesc(e.target.value)}
-                  placeholder="What does this creation do?"
-                />
-              </label>
-              <label className="share-explore-field">
-                <span>Your name or @handle <span className="muted">(optional)</span></span>
-                <input
-                  type="text"
-                  className="bridge-input"
-                  maxLength={40}
-                  value={exploreAuthor}
-                  onChange={(e) => setExploreAuthor(e.target.value)}
-                  placeholder="@you"
-                />
-              </label>
-              {publishError ? <div className="bridge-error">{publishError}</div> : null}
-              <button
-                type="submit"
-                className="bridge-btn primary share-explore-submit"
-                disabled={publishing}
-              >
-                <Icon name="explore" size={13} />
-                <span>{publishing ? "Publishing to Explore…" : "Publish to Explore"}</span>
-              </button>
-            </form>
-          )}
+          <button
+            type="button"
+            className="share-explore-trigger"
+            onClick={() => {
+              setOpen(false);
+              setPublishModalOpen(true);
+            }}
+          >
+            <span className="share-explore-trigger-icon">
+              <Icon name="explore" size={15} />
+            </span>
+            <span className="share-explore-trigger-copy">
+              <strong>Share to Explore</strong>
+              <span>Publish to the community gallery so anyone can try &amp; remix it</span>
+            </span>
+            <Icon name="chevronRight" size={13} />
+          </button>
         </div>
+      ) : null}
+
+      {publishModalOpen ? (
+        <ExplorePublishModal
+          initialDoc={docName}
+          initialIncludeTheme={includeTheme}
+          onClose={() => setPublishModalOpen(false)}
+        />
       ) : null}
     </div>
   );

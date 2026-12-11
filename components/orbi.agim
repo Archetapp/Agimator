@@ -44,7 +44,7 @@
             "anchorY": 0.5,
             "height": 120,
             "stack": "overlay",
-            "width": 48,
+            "width": 120,
             "children": {
               "bodyShape": {
                 "type": "group",
@@ -67,14 +67,25 @@
                   },
                   "bodyBlob": {
                     "type": "path",
-                    "d": "M 55.86 7.72 C 62.37 7.68 69.6 9.3 75.44 12.06 C 81.29 14.82 86.22 19.7 90.92 24.29 C 95.61 28.87 99.88 33.71 103.63 39.56 C 107.38 45.4 112.51 52.37 113.42 59.35 C 114.34 66.32 113.06 75.75 109.14 81.42 C 105.21 87.08 96.16 90.78 89.87 93.36 C 83.58 95.94 77.07 94.86 71.41 96.89 C 65.74 98.92 62.1 102.97 55.86 105.54 C 49.61 108.1 40.96 112.94 33.93 112.28 C 26.89 111.62 18.2 106.98 13.64 101.56 C 9.08 96.14 7.66 86.79 6.58 79.76 C 5.49 72.72 6.52 65.89 7.15 59.35 C 7.78 52.8 8.19 46.45 10.35 40.5 C 12.51 34.54 15.79 28.32 20.13 23.62 C 24.47 18.92 30.42 14.97 36.37 12.32 C 42.33 9.67 49.34 7.76 55.86 7.72 Z",
                     "viewBox": [0, 0, 120, 120],
                     "fill": "token:shared.text.navy",
                     "alignX": "center",
                     "alignY": "center",
                     "height": 120,
                     "present": 0,
-                    "width": 120
+                    "width": 120,
+                    "wave": {
+                      "amplitude": 5.5,
+                      "baseRadius": 49.5,
+                      "centerX": 60,
+                      "centerY": 60,
+                      "lobes": 3,
+                      "phase": 0.4,
+                      "samples": 64,
+                      "secondaryAmplitude": 3.4,
+                      "secondaryLobes": 2,
+                      "secondaryPhase": -0.6
+                    }
                   },
                   "bodyStar": {
                     "type": "path",
@@ -100,14 +111,25 @@
                   },
                   "bodyCloud": {
                     "type": "path",
-                    "d": "M 60.00 3.22 C 64.25 3.15 68.63 4.39 71.77 8.43 C 74.91 12.47 76.31 18.48 79.27 19.98 C 82.24 21.47 87.74 18.90 92.77 18.90 C 97.80 18.91 101.41 21.60 103.92 24.98 C 106.42 28.35 107.98 32.60 106.61 37.56 C 105.23 42.51 101.25 47.29 101.84 50.45 C 102.44 53.61 107.85 56.18 111.02 60.00 C 114.20 63.82 114.45 68.21 113.52 72.22 C 112.60 76.22 110.46 80.07 105.93 82.12 C 101.40 84.17 95.40 84.13 93.49 86.71 C 91.58 89.28 93.09 95.31 92.19 100.36 C 91.28 105.42 88.04 108.57 84.33 110.52 C 80.61 112.47 76.20 113.34 71.68 111.17 C 67.16 108.99 63.32 104.31 60.00 104.38 C 56.68 104.45 52.81 109.28 48.23 111.57 C 43.65 113.86 39.15 113.09 35.35 111.19 C 31.54 109.30 28.21 106.17 27.23 101.10 C 26.25 96.02 27.71 89.94 25.78 87.29 C 23.85 84.64 17.87 84.59 13.39 82.44 C 8.92 80.30 6.87 76.37 6.07 72.31 C 5.27 68.25 5.66 63.82 8.98 60.00 C 12.30 56.18 17.85 53.64 18.56 50.54 C 19.28 47.44 15.39 42.75 14.07 37.88 C 12.75 33.01 14.33 28.86 16.81 25.56 C 19.30 22.26 22.86 19.62 27.81 19.64 C 32.76 19.65 38.17 22.20 41.05 20.65 C 43.93 19.10 45.24 12.99 48.32 8.83 C 51.40 4.68 55.75 3.29 60.00 3.22 Z",
                     "viewBox": [0, 0, 120, 120],
                     "fill": "token:shared.text.navy",
                     "alignX": "center",
                     "alignY": "center",
                     "height": 120,
                     "present": 0,
-                    "width": 120
+                    "width": 120,
+                    "wave": {
+                      "amplitude": 5.8,
+                      "baseRadius": 50,
+                      "centerX": 60,
+                      "centerY": 60,
+                      "lobes": 7,
+                      "phase": 0,
+                      "samples": 64,
+                      "secondaryAmplitude": 2.4,
+                      "secondaryLobes": 5,
+                      "secondaryPhase": 0
+                    }
                   },
                   "bodyFlower": {
                     "type": "path",
@@ -153,90 +175,52 @@
                         "width": 120,
                         "children": {
                           "leftEye": {
-                            "type": "rect",
                             "alignX": "center",
                             "alignY": "center",
                             "anchorX": 0.5,
                             "anchorY": 0.5,
-                            "clip": false,
-                            "cornerRadius": "token:radius.pill",
-                            "cornerStyle": "continuous",
                             "fill": "token:shared.surfaces.page",
-                            "height": 24,
-                            "stack": "overlay",
+                            "height": 32,
                             "translateX": -12,
-                            "width": 14,
-                            "children": {
-                              "leftUpperLid": {
-                                "type": "ellipse",
-                                "alignX": "center",
-                                "alignY": "center",
-                                "anchorX": 0.5,
-                                "anchorY": 0.5,
-                                "fill": "token:shared.text.navy",
-                                "height": 24,
-                                "translateY": -14,
-                                "width": 19,
-                                "scaleY": 0.2,
-                                "opacity": 0
-                              },
-                              "leftLowerLid": {
-                                "type": "ellipse",
-                                "alignX": "center",
-                                "alignY": "center",
-                                "anchorX": 0.5,
-                                "anchorY": 0.5,
-                                "fill": "token:shared.text.navy",
-                                "height": 24,
-                                "translateY": 14,
-                                "width": 19,
-                                "scaleY": 0.2,
-                                "opacity": 0
-                              }
-                            }
+                            "type": "path",
+                            "viewBox": [0, 0, 32, 32],
+                            "wave": {
+                              "amplitude": -2.5,
+                              "baseRadius": 9.5,
+                              "centerX": 16,
+                              "centerY": 16,
+                              "lobes": 2,
+                              "phase": 0,
+                              "samples": 48,
+                              "secondaryAmplitude": 0,
+                              "secondaryLobes": 1,
+                              "secondaryPhase": 1.5708
+                            },
+                            "width": 32
                           },
                           "rightEye": {
-                            "type": "rect",
                             "alignX": "center",
                             "alignY": "center",
                             "anchorX": 0.5,
                             "anchorY": 0.5,
-                            "clip": false,
-                            "cornerRadius": "token:radius.pill",
-                            "cornerStyle": "continuous",
                             "fill": "token:shared.surfaces.page",
-                            "height": 24,
-                            "stack": "overlay",
+                            "height": 32,
                             "translateX": 12,
-                            "width": 14,
-                            "children": {
-                              "rightUpperLid": {
-                                "type": "ellipse",
-                                "alignX": "center",
-                                "alignY": "center",
-                                "anchorX": 0.5,
-                                "anchorY": 0.5,
-                                "fill": "token:shared.text.navy",
-                                "height": 24,
-                                "translateY": -14,
-                                "width": 19,
-                                "scaleY": 0.2,
-                                "opacity": 0
-                              },
-                              "rightLowerLid": {
-                                "type": "ellipse",
-                                "alignX": "center",
-                                "alignY": "center",
-                                "anchorX": 0.5,
-                                "anchorY": 0.5,
-                                "fill": "token:shared.text.navy",
-                                "height": 24,
-                                "translateY": 14,
-                                "width": 19,
-                                "scaleY": 0.2,
-                                "opacity": 0
-                              }
-                            }
+                            "type": "path",
+                            "viewBox": [0, 0, 32, 32],
+                            "wave": {
+                              "amplitude": -2.5,
+                              "baseRadius": 9.5,
+                              "centerX": 16,
+                              "centerY": 16,
+                              "lobes": 2,
+                              "phase": 0,
+                              "samples": 48,
+                              "secondaryAmplitude": 0,
+                              "secondaryLobes": 1,
+                              "secondaryPhase": 1.5708
+                            },
+                            "width": 32
                           }
                         }
                       }
@@ -293,7 +277,10 @@
         "leftEye.translateX": -12,
         "rightEye.translateX": 11,
         "rightEye.scaleX": 0.78,
-        "rightEye.scaleY": 0.92
+        "rightEye.scaleY": 0.92,
+        "timeline": "breathe",
+        "blendIn": 240,
+        "blendOut": 200
       },
       "curious": {
         "bodyRig.rotate": 0.14,
@@ -309,8 +296,13 @@
         "leftEye.scaleY": 1.24,
         "rightEye.translateX": 12.5,
         "rightEye.translateY": 3,
-        "rightEye.scaleX": 0.78,
-        "rightEye.scaleY": 0.76
+        "rightEye.scaleX": 0.86,
+        "rightEye.scaleY": 0.7,
+        "timeline": "breathe",
+        "blendIn": 240,
+        "blendOut": 200,
+        "rightEye.rotate": -0.08,
+        "rightEye.wave.secondaryAmplitude": -1.4
       },
       "happy": {
         "bodyRig.scaleX": 1.06,
@@ -318,17 +310,26 @@
         "bodyRig.translateY": -3,
         "eyeGaze.translateY": -4,
         "leftEye.translateX": -16,
-        "leftEye.scaleX": 1.58,
-        "leftEye.scaleY": 0.92,
-        "leftLowerLid.translateY": 8.5,
         "rightEye.translateX": 16,
-        "rightEye.scaleX": 1.58,
+        "timeline": "breathe",
+        "blendIn": 240,
+        "blendOut": 200,
+        "leftEye.scaleX": 1.12,
+        "leftEye.scaleY": 0.92,
+        "leftEye.translateY": 3,
+        "leftEye.rotate": -0.05,
+        "leftEye.wave.baseRadius": 7.4,
+        "leftEye.wave.amplitude": 3.2,
+        "leftEye.wave.secondaryAmplitude": 4,
+        "rightEye.scaleX": 1.12,
         "rightEye.scaleY": 0.92,
-        "rightLowerLid.translateY": 8.5,
-        "leftLowerLid.scaleY": 1,
-        "leftLowerLid.opacity": 1,
-        "rightLowerLid.scaleY": 1,
-        "rightLowerLid.opacity": 1
+        "rightEye.translateY": 3,
+        "rightEye.rotate": 0.05,
+        "rightEye.wave.baseRadius": 7.4,
+        "rightEye.wave.amplitude": 3.2,
+        "rightEye.wave.secondaryAmplitude": 4,
+        "zoneLeft.translateX": -2,
+        "zoneLeft.translateY": -3
       },
       "thinking": {
         "bodyRig.rotate": -0.07,
@@ -337,11 +338,18 @@
         "eyeGaze.translateY": -16,
         "eyeFace.rotate": 0.24,
         "leftEye.translateX": -10.5,
-        "leftEye.scaleX": 0.78,
-        "leftEye.scaleY": 0.78,
+        "leftEye.scaleX": 0.82,
+        "leftEye.scaleY": 0.72,
         "rightEye.translateX": 11.5,
         "rightEye.scaleX": 0.96,
-        "rightEye.scaleY": 0.84
+        "rightEye.scaleY": 0.84,
+        "timeline": "thinking",
+        "blendIn": 260,
+        "blendOut": 220,
+        "leftEye.rotate": -0.05,
+        "rightEye.rotate": 0.04,
+        "leftEye.wave.secondaryAmplitude": -1.6,
+        "rightEye.wave.secondaryAmplitude": -1.2
       },
       "sleepy": {
         "bodyRig.translateY": 5,
@@ -349,17 +357,21 @@
         "bodyRig.scaleY": 0.92,
         "eyeGaze.translateY": 8,
         "leftEye.translateX": -15,
-        "leftEye.scaleX": 1.45,
-        "leftEye.scaleY": 0.82,
-        "leftUpperLid.translateY": -7.5,
         "rightEye.translateX": 15,
-        "rightEye.scaleX": 1.45,
-        "rightEye.scaleY": 0.82,
-        "rightUpperLid.translateY": -7.5,
-        "leftUpperLid.scaleY": 1,
-        "leftUpperLid.opacity": 1,
-        "rightUpperLid.scaleY": 1,
-        "rightUpperLid.opacity": 1
+        "leftEye.rotate": 0.07,
+        "rightEye.rotate": -0.07,
+        "leftEye.scaleX": 1.1,
+        "leftEye.scaleY": 0.9,
+        "leftEye.translateY": -2,
+        "leftEye.wave.baseRadius": 7.4,
+        "leftEye.wave.amplitude": 3.2,
+        "leftEye.wave.secondaryAmplitude": -4,
+        "rightEye.scaleX": 1.1,
+        "rightEye.scaleY": 0.9,
+        "rightEye.translateY": -2,
+        "rightEye.wave.baseRadius": 7.4,
+        "rightEye.wave.amplitude": 3.2,
+        "rightEye.wave.secondaryAmplitude": -4
       },
       "surprised": {
         "bodyRig.translateY": -4,
@@ -371,7 +383,10 @@
         "leftEye.scaleY": 1.38,
         "rightEye.translateX": 20.5,
         "rightEye.scaleX": 1.85,
-        "rightEye.scaleY": 1.38
+        "rightEye.scaleY": 1.38,
+        "timeline": "breathe",
+        "blendIn": 240,
+        "blendOut": 200
       },
       "wink": {
         "bodyRig.rotate": 0.08,
@@ -383,13 +398,16 @@
         "leftEye.scaleX": 1.15,
         "leftEye.scaleY": 1.14,
         "rightEye.translateX": 15.5,
-        "rightEye.translateY": 2,
-        "rightEye.scaleX": 1.54,
+        "rightEye.rotate": 0.09,
+        "timeline": "breathe",
+        "blendIn": 240,
+        "blendOut": 200,
+        "rightEye.scaleX": 1.12,
         "rightEye.scaleY": 0.86,
-        "rightEye.rotate": 0.06,
-        "rightLowerLid.translateY": 8,
-        "rightLowerLid.scaleY": 1,
-        "rightLowerLid.opacity": 1
+        "rightEye.translateY": 4,
+        "rightEye.wave.baseRadius": 7.2,
+        "rightEye.wave.amplitude": 3.2,
+        "rightEye.wave.secondaryAmplitude": 3.8
       },
       "dizzy": {
         "bodyRig.rotate": -0.14,
@@ -418,7 +436,14 @@
         "leftEye.scaleY": 0.72,
         "rightEye.translateX": 9.5,
         "rightEye.scaleX": 0.86,
-        "rightEye.scaleY": 0.74
+        "rightEye.scaleY": 0.74,
+        "timeline": "breathe",
+        "blendIn": 240,
+        "blendOut": 200,
+        "leftEye.rotate": -0.12,
+        "rightEye.rotate": 0.12,
+        "leftEye.wave.secondaryAmplitude": -1.2,
+        "rightEye.wave.secondaryAmplitude": -1.2
       },
       "pressed": {
         "bodyRig.translateY": 5,
@@ -426,31 +451,38 @@
         "bodyRig.scaleY": 0.87,
         "eyeGaze.translateY": 2,
         "leftEye.translateX": -15.5,
-        "leftEye.scaleX": 1.58,
-        "leftEye.scaleY": 0.78,
-        "leftLowerLid.translateY": 7.5,
         "rightEye.translateX": 15.5,
-        "rightEye.scaleX": 1.58,
+        "leftEye.rotate": -0.05,
+        "rightEye.rotate": 0.05,
+        "leftEye.scaleX": 1.15,
+        "leftEye.scaleY": 0.78,
+        "leftEye.translateY": 3,
+        "leftEye.wave.baseRadius": 7,
+        "leftEye.wave.amplitude": 3.2,
+        "leftEye.wave.secondaryAmplitude": 3.6,
+        "rightEye.scaleX": 1.15,
         "rightEye.scaleY": 0.78,
-        "rightLowerLid.translateY": 7.5,
-        "leftLowerLid.scaleY": 1,
-        "leftLowerLid.opacity": 1,
-        "rightLowerLid.scaleY": 1,
-        "rightLowerLid.opacity": 1
+        "rightEye.translateY": 3,
+        "rightEye.wave.baseRadius": 7,
+        "rightEye.wave.amplitude": 3.2,
+        "rightEye.wave.secondaryAmplitude": 3.6
       },
       "hovered": {
         "bodyRig.translateY": -3,
         "bodyRig.scaleX": 1.02,
         "bodyRig.scaleY": 1.03,
-        "eyeGaze.translateX": 8,
-        "eyeGaze.translateY": -10,
-        "eyeFace.rotate": -0.12,
+        "eyeGaze.translateX": 0,
+        "eyeGaze.translateY": 0,
+        "eyeFace.rotate": 0,
         "leftEye.translateX": -12.5,
         "leftEye.scaleX": 1.08,
         "leftEye.scaleY": 1.1,
         "rightEye.translateX": 12,
         "rightEye.scaleX": 1,
-        "rightEye.scaleY": 1.06
+        "rightEye.scaleY": 1.06,
+        "timeline": "breathe",
+        "blendIn": 240,
+        "blendOut": 200
       },
       "headPat": {
         "bodyRig.translateY": 6,
@@ -458,61 +490,79 @@
         "bodyRig.scaleY": 0.86,
         "eyeGaze.translateY": -6,
         "leftEye.translateX": -16,
-        "leftEye.scaleX": 1.6,
-        "leftEye.scaleY": 0.86,
-        "leftLowerLid.translateY": 7.8,
         "rightEye.translateX": 16,
-        "rightEye.scaleX": 1.6,
-        "rightEye.scaleY": 0.86,
-        "rightLowerLid.translateY": 7.8,
-        "leftLowerLid.scaleY": 1,
-        "leftLowerLid.opacity": 1,
-        "rightLowerLid.scaleY": 1,
-        "rightLowerLid.opacity": 1
+        "leftEye.rotate": -0.08,
+        "rightEye.rotate": 0.08,
+        "leftEye.scaleX": 1.15,
+        "leftEye.scaleY": 0.9,
+        "leftEye.translateY": 3,
+        "leftEye.wave.baseRadius": 7.4,
+        "leftEye.wave.amplitude": 3.2,
+        "leftEye.wave.secondaryAmplitude": 4,
+        "rightEye.scaleX": 1.15,
+        "rightEye.scaleY": 0.9,
+        "rightEye.translateY": 3,
+        "rightEye.wave.baseRadius": 7.4,
+        "rightEye.wave.amplitude": 3.2,
+        "rightEye.wave.secondaryAmplitude": 4
       },
       "pokedLeft": {
-        "bodyRig.translateX": 7,
-        "bodyRig.scaleX": 0.91,
-        "bodyRig.scaleY": 1.09,
-        "eyeGaze.translateX": 12,
-        "eyeGaze.translateY": -9,
-        "eyeFace.rotate": 2.05,
+        "bodyRig.translateX": 6,
+        "bodyRig.scaleX": 1.1,
+        "bodyRig.scaleY": 0.9,
+        "eyeGaze.translateX": 8,
+        "eyeGaze.translateY": -11,
+        "eyeFace.rotate": -0.62,
         "leftEye.translateX": -12,
-        "leftEye.scaleX": 1.38,
-        "leftEye.scaleY": 0.82,
-        "leftLowerLid.translateY": 8.2,
         "rightEye.translateX": 12.5,
         "rightEye.scaleX": 1.3,
         "rightEye.scaleY": 1.24,
-        "bodyShape.rotate": -1.15,
-        "eyeOrbit.rotate": -2.35,
-        "bodyRig.translateY": -4,
-        "bodyShape.scaleX": 1.07,
-        "bodyShape.scaleY": 0.94,
-        "leftLowerLid.scaleY": 1,
-        "leftLowerLid.opacity": 1
+        "bodyShape.rotate": 0.36,
+        "eyeOrbit.rotate": 0.42,
+        "bodyRig.translateY": 4,
+        "bodyShape.scaleX": 1.05,
+        "bodyShape.scaleY": 0.95,
+        "bodyCloud.wave.phase": -0.55,
+        "bodyCloud.wave.amplitude": 5,
+        "bodyBlob.wave.phase": -0.25,
+        "bodyBlob.wave.amplitude": 6.3,
+        "bodyBlob.wave.secondaryAmplitude": 4.2,
+        "leftEye.rotate": 0.12,
+        "leftEye.scaleX": 1.05,
+        "leftEye.scaleY": 0.82,
+        "leftEye.translateY": 3,
+        "leftEye.wave.baseRadius": 7.2,
+        "leftEye.wave.amplitude": 3.2,
+        "leftEye.wave.secondaryAmplitude": 3.8
       },
       "pokedRight": {
-        "bodyRig.translateX": -7,
-        "bodyRig.scaleX": 0.91,
-        "bodyRig.scaleY": 1.09,
-        "eyeGaze.translateX": 12,
-        "eyeGaze.translateY": -9,
-        "eyeFace.rotate": -2.65,
+        "bodyRig.translateX": -6,
+        "bodyRig.scaleX": 1.1,
+        "bodyRig.scaleY": 0.9,
+        "eyeGaze.translateX": 8,
+        "eyeGaze.translateY": -11,
+        "eyeFace.rotate": 0.02,
         "leftEye.translateX": -12.5,
         "leftEye.scaleX": 1.3,
         "leftEye.scaleY": 1.24,
         "rightEye.translateX": 12,
-        "rightEye.scaleX": 1.38,
+        "bodyShape.rotate": -0.36,
+        "eyeOrbit.rotate": -0.42,
+        "bodyRig.translateY": 4,
+        "bodyShape.scaleX": 1.05,
+        "bodyShape.scaleY": 0.95,
+        "bodyCloud.wave.phase": 0.55,
+        "bodyCloud.wave.amplitude": 5,
+        "bodyBlob.wave.phase": 1.05,
+        "bodyBlob.wave.amplitude": 6.3,
+        "bodyBlob.wave.secondaryAmplitude": 4.2,
+        "rightEye.rotate": -0.12,
+        "rightEye.scaleX": 1.05,
         "rightEye.scaleY": 0.82,
-        "rightLowerLid.translateY": 8.2,
-        "bodyShape.rotate": 1.15,
-        "eyeOrbit.rotate": 2.35,
-        "bodyRig.translateY": -4,
-        "bodyShape.scaleX": 1.07,
-        "bodyShape.scaleY": 0.94,
-        "rightLowerLid.scaleY": 1,
-        "rightLowerLid.opacity": 1
+        "rightEye.translateY": 3,
+        "rightEye.wave.baseRadius": 7.2,
+        "rightEye.wave.amplitude": 3.2,
+        "rightEye.wave.secondaryAmplitude": 3.8
       },
       "bellyTickle": {
         "bodyRig.translateY": -7,
@@ -521,17 +571,21 @@
         "bodyRig.scaleY": 1.11,
         "eyeGaze.translateY": -12,
         "leftEye.translateX": -15.5,
-        "leftEye.scaleX": 1.62,
-        "leftEye.scaleY": 0.8,
-        "leftLowerLid.translateY": 7.2,
         "rightEye.translateX": 15.5,
-        "rightEye.scaleX": 1.62,
-        "rightEye.scaleY": 0.8,
-        "rightLowerLid.translateY": 7.2,
-        "leftLowerLid.scaleY": 1,
-        "leftLowerLid.opacity": 1,
-        "rightLowerLid.scaleY": 1,
-        "rightLowerLid.opacity": 1
+        "leftEye.rotate": 0.1,
+        "rightEye.rotate": -0.1,
+        "leftEye.scaleX": 1.18,
+        "leftEye.scaleY": 0.78,
+        "leftEye.translateY": 3,
+        "leftEye.wave.baseRadius": 7,
+        "leftEye.wave.amplitude": 3.2,
+        "leftEye.wave.secondaryAmplitude": 3.6,
+        "rightEye.scaleX": 1.18,
+        "rightEye.scaleY": 0.78,
+        "rightEye.translateY": 3,
+        "rightEye.wave.baseRadius": 7,
+        "rightEye.wave.amplitude": 3.2,
+        "rightEye.wave.secondaryAmplitude": 3.6
       }
     },
     "machine": [
@@ -564,10 +618,6 @@
           "bodyDot.fill": "token:shared.accents.neutral.squid",
           "bodyBlob.fill": "token:shared.accents.neutral.squid",
           "bodyStar.fill": "token:shared.accents.neutral.squid",
-          "leftUpperLid.fill": "token:shared.accents.neutral.squid",
-          "leftLowerLid.fill": "token:shared.accents.neutral.squid",
-          "rightUpperLid.fill": "token:shared.accents.neutral.squid",
-          "rightLowerLid.fill": "token:shared.accents.neutral.squid",
           "leftEye.fill": "token:shared.accents.neutral.eel",
           "rightEye.fill": "token:shared.accents.neutral.eel",
           "bodySparkle.fill": "token:shared.accents.neutral.squid",
@@ -578,10 +628,6 @@
           "bodyDot.fill": "token:shared.accents.blue.light",
           "bodyBlob.fill": "token:shared.accents.blue.light",
           "bodyStar.fill": "token:shared.accents.blue.light",
-          "leftUpperLid.fill": "token:shared.accents.blue.light",
-          "leftLowerLid.fill": "token:shared.accents.blue.light",
-          "rightUpperLid.fill": "token:shared.accents.blue.light",
-          "rightLowerLid.fill": "token:shared.accents.blue.light",
           "leftEye.fill": "token:shared.accents.blue.deep",
           "rightEye.fill": "token:shared.accents.blue.deep",
           "bodySparkle.fill": "token:shared.accents.blue.light",
@@ -592,10 +638,6 @@
           "bodyDot.fill": "token:toast.chipSuccess",
           "bodyBlob.fill": "token:toast.chipSuccess",
           "bodyStar.fill": "token:toast.chipSuccess",
-          "leftUpperLid.fill": "token:toast.chipSuccess",
-          "leftLowerLid.fill": "token:toast.chipSuccess",
-          "rightUpperLid.fill": "token:toast.chipSuccess",
-          "rightLowerLid.fill": "token:toast.chipSuccess",
           "leftEye.fill": "token:toast.chipSuccessForeground",
           "rightEye.fill": "token:toast.chipSuccessForeground",
           "bodySparkle.fill": "token:toast.chipSuccess",
@@ -606,10 +648,6 @@
           "bodyDot.fill": "token:shared.accents.yellow.soft",
           "bodyBlob.fill": "token:shared.accents.yellow.soft",
           "bodyStar.fill": "token:shared.accents.yellow.soft",
-          "leftUpperLid.fill": "token:shared.accents.yellow.soft",
-          "leftLowerLid.fill": "token:shared.accents.yellow.soft",
-          "rightUpperLid.fill": "token:shared.accents.yellow.soft",
-          "rightLowerLid.fill": "token:shared.accents.yellow.soft",
           "leftEye.fill": "token:shared.accents.orange.deep",
           "rightEye.fill": "token:shared.accents.orange.deep",
           "bodySparkle.fill": "token:shared.accents.yellow.soft",
@@ -620,10 +658,6 @@
           "bodyDot.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
           "bodyBlob.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
           "bodyStar.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
-          "leftUpperLid.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
-          "leftLowerLid.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
-          "rightUpperLid.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
-          "rightLowerLid.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
           "leftEye.fill": "token:shared.accents.purple.deep",
           "rightEye.fill": "token:shared.accents.purple.deep",
           "bodySparkle.fill": "token:shared.accents.purple.soft saturation(-0.22) brightness(0.12)",
@@ -638,7 +672,11 @@
         "doc": "Soft living idle: gentle breathing, subtle eye drift, and a natural blink.",
         "duration": 180,
         "tracks": [
-          { "part": "bodyRig", "field": "scaleX", "keys": [[0, 1, "easeInOut"], [90, 1.045, "easeInOut"], [180, 1]] },
+          {
+            "part": "bodyRig",
+            "field": "scaleX",
+            "keys": [[0, 1, "easeInOut"], [87, 1.045, "springResponse(0.32, 0.72)"], [180, 1]]
+          },
           { "part": "bodyRig", "field": "scaleY", "keys": [[0, 1, "easeInOut"], [90, 0.96, "easeInOut"], [180, 1]] },
           { "part": "bodyRig", "field": "translateY", "keys": [[0, 0, "easeInOut"], [90, -2.5, "easeInOut"], [180, 0]] },
           {
@@ -659,7 +697,7 @@
           {
             "part": "bodyShape",
             "field": "rotate",
-            "keys": [[0, 0, "easeInOut"], [45, 0.085, "easeInOut"], [135, -0.085, "easeInOut"], [180, 0]]
+            "keys": [[0, 0, "easeInOut"], [45, 0.03, "easeInOut"], [135, -0.03, "easeInOut"], [180, 0]]
           },
           {
             "part": "bodyShape",
@@ -670,6 +708,60 @@
             "part": "bodyShape",
             "field": "scaleY",
             "keys": [[0, 1, "easeInOut"], [45, 0.97, "easeInOut"], [135, 1.035, "easeInOut"], [180, 1]]
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.phase",
+            "keys": [[0, 0, "linear"], [180, "-2 * pi"]],
+            "doc": "Clockwise primary liquid wave drift"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.secondaryPhase",
+            "keys": [[0, 0, "linear"], [180, "2 * pi"]],
+            "doc": "Counter-clockwise secondary wave interference"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.amplitude",
+            "keys": [[0, 5.8, "easeInOut"], [60, 6.5, "easeInOut"], [125, 5.3, "easeInOut"], [180, 5.8]],
+            "doc": "Subtle breathing amplitude swell"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.phase",
+            "keys": [[0, 0.4, "linear"], [180, "0.4 - 2 * pi"]],
+            "doc": "Slow syrupy clockwise amoeba flow during breathe"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.secondaryPhase",
+            "keys": [[0, -0.6, "linear"], [180, "-0.6 + 2 * pi"]],
+            "doc": "Counter-propagating 2-lobe squish for organic blob morphing"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.amplitude",
+            "keys": [[0, 5.5, "easeInOut"], [60, 6.4, "easeInOut"], [125, 4.4, "easeInOut"], [180, 5.5]],
+            "doc": "Soft breathing lobe swell on blob"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.secondaryAmplitude",
+            "keys": [[0, 3.4, "easeInOut"], [90, 4, "easeInOut"], [180, 3.4]],
+            "doc": "Gentle secondary oval squish pulse during breathe"
+          },
+          {
+            "part": "leftEye",
+            "field": "scaleX",
+            "keys": [[0, 1, "linear"], [108, 1, "easeIn"], [114, 1.16, "easeOut"], [122, 1, "linear"], [180, 1]],
+            "doc": "Elastic horizontal blink squash on left eye"
+          },
+          {
+            "part": "rightEye",
+            "field": "scaleX",
+            "keys": [[0, 1, "linear"], [108, 1, "easeIn"], [114, 1.16, "easeOut"], [122, 1, "linear"], [180, 1]],
+            "doc": "Elastic horizontal blink squash on right eye"
           }
         ],
         "cues": [],
@@ -751,6 +843,54 @@
             "part": "bodyShape",
             "field": "scaleY",
             "keys": [[0, 1, "easeInOut"], [38, 0.96, "easeInOut"], [112, 1.04, "easeInOut"], [150, 1]]
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.phase",
+            "keys": [[0, 0, "linear"], [150, "-2 * pi"]],
+            "doc": "Clockwise primary liquid wave flow during orbit"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.secondaryPhase",
+            "keys": [[0, 0, "linear"], [150, "2 * pi"]],
+            "doc": "Counter-clockwise secondary wave flow during orbit"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.amplitude",
+            "keys": [
+              [0, 5.8, "easeInOut"],
+              [38, 6.6, "easeInOut"],
+              [75, 5.3, "easeInOut"],
+              [112, 6.6, "easeInOut"],
+              [150, 5.8]
+            ],
+            "doc": "Gentle liquid amplitude pulse during orbit"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.phase",
+            "keys": [[0, 0.4, "linear"], [150, "0.4 - 2 * pi"]],
+            "doc": "Clockwise liquid blob drift during orbit"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.secondaryPhase",
+            "keys": [[0, -0.6, "linear"], [150, "-0.6 + 2 * pi"]],
+            "doc": "Counter-clockwise secondary squish during orbit"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.amplitude",
+            "keys": [
+              [0, 5.5, "easeInOut"],
+              [38, 6.5, "easeInOut"],
+              [75, 4.5, "easeInOut"],
+              [112, 6.5, "easeInOut"],
+              [150, 5.5]
+            ],
+            "doc": "Organic amplitude pulse during orbit"
           }
         ],
         "cues": [],
@@ -768,8 +908,9 @@
               [0, 0, "easeOut"],
               [12, "-0.5 * dir", "cubic(0.32, 0.04, 0.22, 1.04)"],
               [52, "6.58 * dir", "springResponse(0.42, 0.56)"],
-              [86, "6.2832 * dir", "linear"],
-              [96, "6.2832 * dir"]
+              [86, "2 * pi * dir", "linear"],
+              [86, 0, "linear"],
+              [96, 0]
             ]
           },
           {
@@ -779,8 +920,9 @@
               [0, -0.3, "easeOut"],
               [12, "-0.3 + 0.32 * dir", "cubic(0.32, 0.04, 0.22, 1.04)"],
               [52, "-0.3 - 6.85 * dir", "springResponse(0.42, 0.56)"],
-              [86, "-0.3 - 6.2832 * dir", "linear"],
-              [96, "-0.3 - 6.2832 * dir"]
+              [86, "-0.3 - 2 * pi * dir", "linear"],
+              [86, -0.3, "linear"],
+              [96, -0.3]
             ]
           },
           {
@@ -790,8 +932,9 @@
               [0, 0, "easeOut"],
               [14, "-0.42 * dir", "cubic(0.38, 0.02, 0.20, 1.05)"],
               [60, "6.56 * dir", "springResponse(0.44, 0.54)"],
-              [90, "6.2832 * dir", "linear"],
-              [96, "6.2832 * dir"]
+              [90, "2 * pi * dir", "linear"],
+              [90, 0, "linear"],
+              [96, 0]
             ]
           },
           {
@@ -885,6 +1028,78 @@
               [64, 0.95, "springResponse(0.38, 0.5)"],
               [94, 1]
             ]
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.phase",
+            "keys": [
+              [0, 0, "easeOut"],
+              [12, "0.65 * dir", "cubic(0.32, 0.04, 0.22, 1.04)"],
+              [58, "-6.8 * dir", "springResponse(0.42, 0.56)"],
+              [96, "-2 * pi * dir", "linear"],
+              [96, 0]
+            ],
+            "doc": "Directional liquid wave swirl through twist"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.secondaryPhase",
+            "keys": [
+              [0, 0, "easeOut"],
+              [12, "-0.5 * dir", "cubic(0.32, 0.04, 0.22, 1.04)"],
+              [58, "6.7 * dir", "springResponse(0.42, 0.56)"],
+              [96, "2 * pi * dir", "linear"],
+              [96, 0]
+            ],
+            "doc": "Counter-propagating ripple through twist"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.amplitude",
+            "keys": [
+              [0, 5.8, "easeOut"],
+              [12, 4.9, "cubic(0.25, 0.85, 0.35, 1)"],
+              [34, 7.4, "easeInOut"],
+              [58, 5.1, "springResponse(0.38, 0.52)"],
+              [96, 5.8]
+            ],
+            "doc": "Liquid crest swell and jelly recoil during twist"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.phase",
+            "keys": [
+              [0, 0.4, "easeOut"],
+              [12, "0.4 + 0.7 * dir", "cubic(0.32, 0.04, 0.22, 1.04)"],
+              [58, "0.4 - 6.9 * dir", "springResponse(0.42, 0.56)"],
+              [96, "0.4 - 2 * pi * dir", "linear"],
+              [96, 0.4]
+            ],
+            "doc": "Directional blob wave swirl through twist"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.secondaryPhase",
+            "keys": [
+              [0, -0.6, "easeOut"],
+              [12, "-0.6 - 0.55 * dir", "cubic(0.32, 0.04, 0.22, 1.04)"],
+              [58, "-0.6 + 6.8 * dir", "springResponse(0.42, 0.56)"],
+              [96, "-0.6 + 2 * pi * dir", "linear"],
+              [96, -0.6]
+            ],
+            "doc": "Counter-propagating blob squish through twist"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.amplitude",
+            "keys": [
+              [0, 5.5, "easeOut"],
+              [12, 4.2, "cubic(0.25, 0.85, 0.35, 1)"],
+              [34, 7.1, "easeInOut"],
+              [58, 4.4, "springResponse(0.38, 0.52)"],
+              [96, 5.5]
+            ],
+            "doc": "Squishy jelly lobe surge and recoil during twist"
           }
         ],
         "cues": [{ "at": 72, "emit": "settled" }],
@@ -894,7 +1109,9 @@
             "default": 1,
             "doc": "Twist direction: 1 for clockwise (right touch), -1 for counter-clockwise (left touch)"
           }
-        }
+        },
+        "blendIn": 110,
+        "blendOut": 260
       },
       "lookAround": {
         "doc": "Spherical scanning gaze: eyes glide along a constant radius around the body with natural foreshortening, tilts, and blinks.",
@@ -1044,7 +1261,43 @@
             "field": "rotate",
             "keys": [[0, 0, "easeInOut"], [30, 0.1, "easeInOut"], [90, -0.1, "easeInOut"], [120, 0]]
           },
-          { "part": "bodyRig", "field": "translateY", "keys": [[0, 0, "easeInOut"], [60, -3.5, "easeInOut"], [120, 0]] }
+          { "part": "bodyRig", "field": "translateY", "keys": [[0, 0, "easeInOut"], [60, -3.5, "easeInOut"], [120, 0]] },
+          {
+            "part": "bodyCloud",
+            "field": "wave.phase",
+            "keys": [[0, 0, "linear"], [120, "-2 * pi"]],
+            "doc": "Meditative clockwise liquid wave drift"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.secondaryPhase",
+            "keys": [[0, 0, "linear"], [120, "2 * pi"]],
+            "doc": "Counter-clockwise secondary wave ripple while thinking"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.amplitude",
+            "keys": [[0, 5.8, "easeInOut"], [60, 6.7, "easeInOut"], [120, 5.8]],
+            "doc": "Rhythmic liquid swell synced to thinking float"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.phase",
+            "keys": [[0, 0.4, "linear"], [120, "0.4 - 2 * pi"]],
+            "doc": "Meditative liquid blob flow while thinking"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.secondaryPhase",
+            "keys": [[0, -0.6, "linear"], [120, "-0.6 + 2 * pi"]],
+            "doc": "Counter-clockwise squish ripple while thinking"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.amplitude",
+            "keys": [[0, 5.5, "easeInOut"], [60, 6.6, "easeInOut"], [120, 5.5]],
+            "doc": "Soft pulsing lobe swell while thinking"
+          }
         ],
         "cues": [],
         "loop": true,
@@ -1092,7 +1345,13 @@
           {
             "part": "bodyRig",
             "field": "rotate",
-            "keys": [[0, 0, "easeOut"], [12, -0.14, "cubic(0.25, 0.8, 0.3, 1)"], [54, 6.2832, "linear"], [90, 6.2832]]
+            "keys": [
+              [0, 0, "easeOut"],
+              [12, "-0.14 * dir", "cubic(0.25, 0.8, 0.3, 1)"],
+              [54, "2 * pi * dir", "linear"],
+              [54, 0, "linear"],
+              [90, 0]
+            ]
           },
           {
             "part": "leftEye",
@@ -1137,9 +1396,101 @@
               [56, 0.34, "springResponse(0.34, 0.62)"],
               [90, 1]
             ]
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.phase",
+            "keys": [
+              [0, 0, "easeOut"],
+              [12, "0.45 * dir", "cubic(0.25, 0.8, 0.3, 1)"],
+              [56, "(-2 * pi - 0.35) * dir", "springResponse(0.34, 0.58)"],
+              [90, "-2 * pi * dir", "linear"],
+              [90, 0]
+            ],
+            "doc": "Clockwise wave surge through celebratory hop"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.secondaryPhase",
+            "keys": [
+              [0, 0, "easeOut"],
+              [12, "-0.35 * dir", "cubic(0.25, 0.8, 0.3, 1)"],
+              [56, "(2 * pi + 0.3) * dir", "springResponse(0.34, 0.58)"],
+              [90, "2 * pi * dir", "linear"],
+              [90, 0]
+            ],
+            "doc": "Counter-clockwise secondary wave surge during celebrate"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.amplitude",
+            "keys": [
+              [0, 5.8, "easeOut"],
+              [12, 4.8, "easeOut"],
+              [34, 7.4, "easeInOut"],
+              [56, 5, "springResponse(0.34, 0.58)"],
+              [90, 5.8]
+            ],
+            "doc": "Playful liquid amplitude puff at jump apex and landing wobble"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.phase",
+            "keys": [
+              [0, 0.4, "easeOut"],
+              [12, "0.4 + 0.5 * dir", "cubic(0.25, 0.8, 0.3, 1)"],
+              [56, "0.4 + (-2 * pi - 0.4) * dir", "springResponse(0.34, 0.58)"],
+              [90, "0.4 - 2 * pi * dir", "linear"],
+              [90, 0.4]
+            ],
+            "doc": "Directional blob swirl through celebratory hop-spin"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.secondaryPhase",
+            "keys": [
+              [0, -0.6, "easeOut"],
+              [12, "-0.6 - 0.4 * dir", "cubic(0.25, 0.8, 0.3, 1)"],
+              [56, "-0.6 + (2 * pi + 0.35) * dir", "springResponse(0.34, 0.58)"],
+              [90, "-0.6 + 2 * pi * dir", "linear"],
+              [90, -0.6]
+            ],
+            "doc": "Counter-propagating blob ripple through celebrate"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.amplitude",
+            "keys": [
+              [0, 5.5, "easeOut"],
+              [12, 4, "easeOut"],
+              [34, 7.1, "easeInOut"],
+              [56, 4.3, "springResponse(0.34, 0.58)"],
+              [90, 5.5]
+            ],
+            "doc": "Buoyant blob lobe puff at apex and jelly wobble on landing"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.secondaryAmplitude",
+            "keys": [
+              [0, 3.4, "easeOut"],
+              [12, 4.4, "easeOut"],
+              [34, 2.2, "easeInOut"],
+              [56, 4.5, "springResponse(0.34, 0.58)"],
+              [90, 3.4]
+            ],
+            "doc": "Squishy secondary pancake stretch on anticipation and landing"
           }
         ],
-        "cues": [{ "at": 56, "emit": "landed" }]
+        "cues": [{ "at": 56, "emit": "landed" }],
+        "blendIn": 100,
+        "blendOut": 240,
+        "params": {
+          "dir": {
+            "default": 1,
+            "doc": "Spin direction: 1 for clockwise (right tap), -1 for counter-clockwise (left tap)"
+          }
+        }
       }
     },
     "events": {
@@ -1153,17 +1504,105 @@
     "transitions": [
       { "duration": 9, "easing": "springResponse(0.18, 0.72)", "to": "pressed" },
       { "duration": 10, "easing": "springResponse(0.18, 0.64)", "to": "headPat" },
-      { "duration": 22, "easing": "springResponse(0.28, 0.44)", "to": "pokedLeft" },
-      { "duration": 22, "easing": "springResponse(0.28, 0.44)", "to": "pokedRight" },
+      { "duration": 10, "easing": "springResponse(0.18, 0.68)", "to": "pokedLeft" },
+      { "duration": 10, "easing": "springResponse(0.18, 0.68)", "to": "pokedRight" },
       { "duration": 10, "easing": "springResponse(0.18, 0.64)", "to": "bellyTickle" },
       { "duration": 24, "easing": "springResponse(0.32, 0.58)", "from": "pressed" },
       { "duration": 24, "easing": "springResponse(0.32, 0.56)", "from": "headPat" },
-      { "duration": 36, "easing": "springResponse(0.42, 0.4)", "from": "pokedLeft" },
-      { "duration": 36, "easing": "springResponse(0.42, 0.4)", "from": "pokedRight" },
+      { "duration": 20, "easing": "springResponse(0.28, 0.64)", "from": "pokedLeft" },
+      { "duration": 20, "easing": "springResponse(0.28, 0.64)", "from": "pokedRight" },
       { "duration": 24, "easing": "springResponse(0.32, 0.56)", "from": "bellyTickle" },
       { "duration": 16, "easing": "springResponse(0.24, 0.56)", "to": "surprised" },
       { "duration": 28, "easing": "easeInOut", "to": "sleepy" },
       { "duration": 24, "easing": "springResponse(0.36, 0.68)" }
+    ],
+    "bindings": [
+      {
+        "part": "eyeGaze",
+        "field": "translateX",
+        "expr": "(pointerX - 0.5) * 34",
+        "when": { "hovered": true },
+        "spring": "token:motion.fieldFocus",
+        "doc": "Horizontal cursor-following gaze on hover"
+      },
+      {
+        "part": "eyeGaze",
+        "field": "translateY",
+        "expr": "(pointerY - 0.5) * 28",
+        "when": { "hovered": true },
+        "spring": "token:motion.fieldFocus",
+        "doc": "Vertical cursor-following gaze on hover"
+      },
+      {
+        "part": "eyeFace",
+        "field": "rotate",
+        "expr": "(pointerX - 0.5) * 0.24",
+        "when": { "hovered": true },
+        "spring": "token:motion.fieldFocus",
+        "doc": "Subtle playful face tilt tracking cursor X"
+      },
+      {
+        "part": "bodyRig",
+        "field": "translateX",
+        "expr": "(pointerX - 0.5) * 9",
+        "when": { "hovered": true },
+        "spring": "token:motion.fieldFocus",
+        "doc": "Gentle horizontal magnetic body lean toward cursor"
+      },
+      {
+        "part": "bodyRig",
+        "field": "translateY",
+        "expr": "(pointerY - 0.5) * 7",
+        "when": { "hovered": true },
+        "spring": "token:motion.fieldFocus",
+        "doc": "Gentle vertical magnetic body lean toward cursor"
+      },
+      {
+        "part": "bodyBlob",
+        "field": "wave.phase",
+        "expr": "(pointerX - 0.5) * 0.9",
+        "when": { "hovered": true },
+        "spring": "token:motion.fieldFocus",
+        "additive": true,
+        "doc": "Softly tug blob contour phase horizontally toward cursor on hover"
+      },
+      {
+        "part": "bodyBlob",
+        "field": "wave.secondaryPhase",
+        "expr": "(pointerY - 0.5) * 0.8",
+        "when": { "hovered": true },
+        "spring": "token:motion.fieldFocus",
+        "additive": true,
+        "doc": "Softly tug blob secondary squish vertically toward cursor on hover"
+      }
+    ],
+    "triggers": [
+      {
+        "on": "pokeRight",
+        "play": "celebrate",
+        "params": { "dir": 1 },
+        "then": "resumeStateTimeline",
+        "doc": "Right-side poke triggers clockwise celebratory hop-spin and resumes state timeline"
+      },
+      {
+        "on": "pokeLeft",
+        "play": "celebrate",
+        "params": { "dir": -1 },
+        "then": "resumeStateTimeline",
+        "doc": "Left-side poke triggers counter-clockwise celebratory hop-spin and resumes state timeline"
+      },
+      {
+        "on": "patHead",
+        "play": "celebrate",
+        "then": "resumeStateTimeline",
+        "doc": "Head pat triggers celebratory hop-spin and resumes state timeline"
+      },
+      {
+        "on": "tickleBelly",
+        "play": "celebrate",
+        "then": "resumeStateTimeline",
+        "doc": "Belly tickle triggers celebratory hop-spin and resumes state timeline"
+      }
     ]
   }
 }

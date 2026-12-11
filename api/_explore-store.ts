@@ -60,7 +60,7 @@ export function sanitizeExploreMetadata(input: {
   return {
     title: cleanText(input.title, 64),
     description: cleanText(input.description, 220),
-    author: cleanText(input.author, 40),
+    author: cleanText(input.author, 80),
   };
 }
 

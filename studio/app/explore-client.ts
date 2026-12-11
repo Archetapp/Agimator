@@ -92,6 +92,50 @@ export function saveExploreAuthor(author: string): void {
   }
 }
 
+const KNOWN_SOCIAL_HOSTS = /^(x\.com|twitter\.com|github\.com|bsky\.app|instagram\.com|threads\.net|youtube\.com|linkedin\.com)\//i;
+
+/**
+ * Parses an optional creator social handle or profile URL into a clean display label
+ * and safe `https://` link (e.g. `@jared` -> X profile, `github.com/Archetapp` -> GitHub).
+ */
+export function parseExploreAuthor(raw: string): { label: string; href: string | null } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { label: "Community", href: null };
+
+  // Bare @handle (e.g. @archetapp) -> X profile link
+  const handleMatch = trimmed.match(/^@([a-zA-Z0-9_]{1,30})$/);
+  if (handleMatch?.[1]) {
+    return { label: `@${handleMatch[1]}`, href: `https://x.com/${handleMatch[1]}` };
+  }
+
+  // Explicit https:// URL or bare known social domain (x.com/foo, github.com/foo, etc.)
+  const candidateUrl = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : KNOWN_SOCIAL_HOSTS.test(trimmed)
+      ? `https://${trimmed}`
+      : null;
+
+  if (candidateUrl) {
+    try {
+      const parsed = new URL(candidateUrl);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        const safeHref = `https://${parsed.host}${parsed.pathname}${parsed.search}`.replace(/\/+$/, "");
+        const segments = parsed.pathname.split("/").filter(Boolean);
+        const host = parsed.hostname.replace(/^www\./i, "").toLowerCase();
+        if (segments.length === 1 && (host === "x.com" || host === "twitter.com" || host === "github.com" || host === "instagram.com" || host === "threads.net")) {
+          const handle = segments[0]!.replace(/^@/, "");
+          return { label: `@${handle}`, href: safeHref };
+        }
+        return { label: `${host}${segments.length > 0 ? `/${segments[0]}` : ""}`, href: safeHref };
+      }
+    } catch {
+      // Fall through to plain label
+    }
+  }
+
+  return { label: trimmed, href: null };
+}
+
 function readRecentPublished(): ExploreFeedItem[] {
   try {
     if (typeof localStorage === "undefined") return [];

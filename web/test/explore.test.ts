@@ -10,7 +10,7 @@ import {
 } from "../../api/_explore-store.js";
 import type { JsonObject } from "../../studio/core/index.js";
 import { BrowserSandbox } from "../../studio/app/browser-sandbox.js";
-import { getFeaturedExploreItems } from "../../studio/app/explore-client.js";
+import { getFeaturedExploreItems, parseExploreAuthor } from "../../studio/app/explore-client.js";
 import { handleStudioKeyDown } from "../../studio/app/keyboard.js";
 import { current, switchArea, update } from "../../studio/app/store.js";
 import { renderShareOgSvg } from "../../tools/bba/og-render.js";
@@ -171,4 +171,12 @@ test("Every featured Explore showcase resolves all referenced theme tokens clean
       assert.ok(exists, `${item.id} missing theme token "${token}"`);
     }
   }
+});
+
+test("parseExploreAuthor turns social handles & profile URLs into safe clickable links", () => {
+  assert.deepEqual(parseExploreAuthor("@archetapp"), { label: "@archetapp", href: "https://x.com/archetapp" });
+  assert.deepEqual(parseExploreAuthor("github.com/Archetapp"), { label: "@Archetapp", href: "https://github.com/Archetapp" });
+  assert.deepEqual(parseExploreAuthor("https://x.com/jared/"), { label: "@jared", href: "https://x.com/jared" });
+  assert.deepEqual(parseExploreAuthor("Agimator Team"), { label: "Agimator Team", href: null });
+  assert.deepEqual(parseExploreAuthor("javascript:alert(1)"), { label: "javascript:alert(1)", href: null });
 });
