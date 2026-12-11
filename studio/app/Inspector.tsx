@@ -1,7 +1,8 @@
-import { useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { isObject, type Json, type JsonObject, type WorkspaceDocument } from "../core/index.js";
 import { AnimationInspectorView } from "./AnimationNodeInspector.js";
 import { RightTabs } from "./Chrome.js";
+import { BindingsGroup, StateMachineGroup, TriggersGroup } from "./ComponentRulesEditors.js";
 import { ComponentTimelineInspector, componentTimelines } from "./ComponentTimeline.js";
 import { Group, ValueField } from "./fields.js";
 import { Icon } from "./icons.js";
@@ -143,32 +144,8 @@ function ComponentInspector({ document }: { document: WorkspaceDocument }): Reac
   const { componentBottomTab, selection, playing } = useStudio();
   const component = document.raw.component as JsonObject;
   const props = isObject(component.props) ? (component.props as Record<string, JsonObject>) : {};
-  const states = isObject(component.states) ? Object.keys(component.states) : [];
-  const rules = Array.isArray(component.machine) ? (component.machine as JsonObject[]) : [];
-  const triggers = Array.isArray(component.triggers) ? (component.triggers as JsonObject[]) : [];
-  const bindings = Array.isArray(component.bindings) ? (component.bindings as JsonObject[]) : [];
   const timelines = componentTimelines(document);
   const fps = Number(document.raw.fps ?? 60);
-  const [machineJson, setMachineJson] = useState<string | null>(null);
-  const [addingRule, setAddingRule] = useState(false);
-  const [newRuleWhen, setNewRuleWhen] = useState("pressed=true");
-  const [newRuleState, setNewRuleState] = useState(states[0] ?? "idle");
-
-  const addVisualRule = () => {
-    const cond: JsonObject = {};
-    for (const pair of newRuleWhen.split(",").map((s) => s.trim()).filter(Boolean)) {
-      const [k, rawV] = pair.split("=").map((s) => s.trim());
-      if (!k || rawV === undefined) continue;
-      cond[k] = rawV === "true" ? true : rawV === "false" ? false : /^-?\d+(\.\d+)?$/.test(rawV) ? Number(rawV) : rawV;
-    }
-    const nextRule: JsonObject = Object.keys(cond).length > 0 ? { when: cond, state: newRuleState } : { state: newRuleState };
-    // Insert before the final fallback rule (if any)
-    const next = [...rules];
-    const fallbackIdx = next.findIndex((r) => !r.when);
-    if (fallbackIdx >= 0 && Object.keys(cond).length > 0) next.splice(fallbackIdx, 0, nextRule);
-    else next.push(nextRule);
-    void run("component.setMachine", { doc: document.name, rules: next as unknown as Json }).then((ok) => ok && setAddingRule(false));
-  };
 
   return (
     <>
@@ -287,196 +264,11 @@ function ComponentInspector({ document }: { document: WorkspaceDocument }): Reac
         )}
       </Group>
 
-      {Object.keys(timelines).length > 0 || triggers.length > 0 ? (
-        <Group
-          title={`Triggers (${triggers.length})`}
-          action="+ Trigger"
-          onAction={() =>
-            openPalette("component.addTrigger", {
-              doc: document.name,
-              on: "tap",
-              play: Object.keys(timelines)[0] ?? "",
-            })
-          }
-          collapsible
-        >
-          {triggers.map((trigger, index) => {
-            const onName = String(trigger.on ?? "tap");
-            const playName = String(trigger.play ?? "");
-            const whenEntries = isObject(trigger.when) ? Object.entries(trigger.when as JsonObject) : [];
-            const paramEntries = isObject(trigger.params) ? Object.entries(trigger.params as JsonObject) : [];
-            const details = [
-              ...whenEntries.map(([k, v]) => `${k}=${String(v)}`),
-              ...(trigger.space === "part" ? ["part space"] : []),
-              ...paramEntries.map(([k, v]) => `${k}:${String(v)}`),
-              ...(trigger.blendIn !== undefined ? [`in:${String(trigger.blendIn)}`] : []),
-              ...(trigger.blendOut !== undefined ? [`out:${String(trigger.blendOut)}`] : []),
-              ...(trigger.then !== undefined ? [`then:${String(trigger.then)}`] : []),
-            ].join(" · ");
-            return (
-              <div
-                key={index}
-                className="machine-rule"
-                title={details ? `${onName} → ${playName} (${details})` : `Click to preview "${playName}"`}
-                style={{ cursor: playName in timelines ? "pointer" : undefined }}
-                onClick={() => {
-                  if (playName in timelines) previewComponentTimeline(document.name, playName, { targetKey: null });
-                }}
-              >
-                <span className="machine-cond">
-                  {onName}
-                  {details ? ` (${details})` : ""}
-                </span>
-                <span className="machine-arrow">→</span>
-                <span className="machine-state">{playName}</span>
-                <button
-                  className="clear"
-                  title="Remove trigger"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void run("component.removeTrigger", { doc: document.name, index });
-                  }}
-                >
-                  ×
-                </button>
-              </div>
-            );
-          })}
-          {triggers.length === 0 ? (
-            <div className="note">Bind tap or part tap events directly to timelines with optional static or tapX/tapY params.</div>
-          ) : null}
-        </Group>
-      ) : null}
+      <TriggersGroup document={document} />
 
-      <Group
-        title={`Reactive Bindings (${bindings.length})`}
-        action="+ Binding"
-        onAction={() =>
-          openPalette("component.addBinding", {
-            doc: document.name,
-            part: isObject(component.parts) ? (Object.keys(component.parts)[0] ?? "") : "",
-            field: "translateX",
-            expr: "(pointerX - 0.5) * 24",
-            when: { hovered: true },
-          })
-        }
-        collapsible
-        defaultOpen={bindings.length > 0}
-      >
-        {bindings.map((binding, index) => {
-          const target = `${String(binding.part ?? "")}.${String(binding.field ?? "")}`;
-          const exprText = String(binding.expr ?? "");
-          const whenEntries = isObject(binding.when) ? Object.entries(binding.when as JsonObject) : [];
-          const meta = [
-            ...whenEntries.map(([k, v]) => `${k}=${String(v)}`),
-            ...(binding.spring !== undefined ? [`spring:${typeof binding.spring === "string" ? binding.spring : JSON.stringify(binding.spring)}`] : []),
-          ].join(" · ");
-          return (
-            <div key={index} className="machine-rule" title={`${target} = ${exprText}${meta ? ` (${meta})` : ""}`}>
-              <span className="machine-cond">{target}</span>
-              <span className="machine-arrow">=</span>
-              <span className="machine-state">
-                {exprText}
-                {meta ? ` · ${meta}` : ""}
-              </span>
-              <button
-                className="clear"
-                title="Remove binding"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void run("component.removeBinding", { doc: document.name, index });
-                }}
-              >
-                ×
-              </button>
-            </div>
-          );
-        })}
-        {bindings.length === 0 ? (
-          <div className="note">Bind part fields to pointerX/pointerY, inputs, or props with optional spring smoothing.</div>
-        ) : null}
-      </Group>
+      <BindingsGroup document={document} />
 
-      <Group
-        title={`State Machine (${rules.length})`}
-        action={machineJson === null ? "JSON" : "Apply"}
-        onAction={() => {
-          if (machineJson === null) return setMachineJson(JSON.stringify(component.machine, null, 2));
-          try {
-            void run("component.setMachine", { doc: document.name, rules: JSON.parse(machineJson) as Json }).then((ok) => ok && setMachineJson(null));
-          } catch {
-            setMachineJson(machineJson);
-          }
-        }}
-        collapsible
-      >
-        {machineJson === null ? (
-          <>
-            {rules.map((rule, index) => (
-              <div key={index} className="machine-rule">
-                <span className="machine-cond">
-                  {rule.when
-                    ? Object.entries(rule.when as JsonObject)
-                        .map(([key, value]) => `${key}=${String(value)}`)
-                        .join(" · ")
-                    : "otherwise"}
-                </span>
-                <span className="machine-arrow">→</span>
-                <span className="machine-state">{String(rule.state)}</span>
-                {rules.length > 1 ? (
-                  <button
-                    className="clear"
-                    title="Remove rule"
-                    onClick={() => {
-                      const next = rules.filter((_, i) => i !== index);
-                      void run("component.setMachine", { doc: document.name, rules: next as unknown as Json });
-                    }}
-                  >
-                    ×
-                  </button>
-                ) : null}
-              </div>
-            ))}
-            {addingRule ? (
-              <div className="inspector-card" style={{ gap: 6 }}>
-                <input
-                  value={newRuleWhen}
-                  placeholder="e.g. pressed=true, enabled=true"
-                  style={{ width: "100%", padding: "4px 7px", borderRadius: 5, border: "1px solid var(--s-border)", background: "var(--s-bg-surface)", fontSize: 11 }}
-                  onChange={(e) => setNewRuleWhen(e.target.value)}
-                  onKeyDown={(e) => e.stopPropagation()}
-                />
-                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                  <select
-                    value={newRuleState}
-                    className="prop-select"
-                    style={{ flex: 1 }}
-                    onChange={(e) => setNewRuleState(e.target.value)}
-                  >
-                    {states.map((st) => (
-                      <option key={st} value={st}>
-                        → {st}
-                      </option>
-                    ))}
-                  </select>
-                  <button className="button sm" onClick={addVisualRule}>
-                    Add
-                  </button>
-                  <button className="button quiet sm" onClick={() => setAddingRule(false)}>
-                    ×
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button className="chip" style={{ alignSelf: "flex-start" }} onClick={() => setAddingRule(true)}>
-                + Rule
-              </button>
-            )}
-          </>
-        ) : (
-          <textarea className="code" value={machineJson} onChange={(event) => setMachineJson(event.target.value)} onKeyDown={(e) => e.stopPropagation()} />
-        )}
-      </Group>
+      <StateMachineGroup document={document} />
 
       <Group title={`Props Schema (${Object.keys(props).length})`} action="+ Prop" onAction={() => openPalette("component.addProp", { doc: document.name })} collapsible defaultOpen={false}>
         {Object.entries(props).map(([name, prop]) => (

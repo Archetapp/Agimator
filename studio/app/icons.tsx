@@ -157,7 +157,9 @@ const PATHS: Record<string, ReactElement> = {
   moon: <path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z" />,
   chevronLeft: <path d="M15 6l-6 6 6 6" />,
   chevronRight: <path d="M9 6l6 6-6 6" />,
+  chevronUp: <path d="M6 15l6-6 6 6" />,
   chevronDown: <path d="M6 9l6 6 6-6" />,
+  edit: <path d="M15.5 4.5l4 4L8 20H4v-4L15.5 4.5z" />,
   sliders: (
     <>
       <path d="M4 7h16M4 12h16M4 17h16" />

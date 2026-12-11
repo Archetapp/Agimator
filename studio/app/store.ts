@@ -202,6 +202,17 @@ export interface ComponentTimelinePreview {
   targetKey: string | null;
 }
 
+/** One-shot live trigger test fired from the Inspector Triggers editor onto mounted DomComponent instances. */
+export interface ComponentTriggerRun {
+  doc: string;
+  timeline: string;
+  params: Record<string, number>;
+  blendIn?: number | string;
+  blendOut?: number | string;
+  then?: "resumeStateTimeline" | "stop";
+  runId: number;
+}
+
 export interface StudioState {
   loaded: boolean;
   connection: BridgeConnection;
@@ -263,6 +274,8 @@ export interface StudioState {
   componentBottomTab: "states" | "timeline";
   /** Active in-place timeline preview on the Components canvas (without leaving Components). */
   componentPreview: ComponentTimelinePreview | null;
+  /** Most recent one-shot trigger test fired from the Triggers inspector. */
+  componentTriggerRun: ComponentTriggerRun | null;
   /** Active library sidebar search query (shared with keyboard navigation). */
   sidebarQuery: string;
   /** Active filter pill in the Animations library sidebar. */
@@ -543,6 +556,7 @@ let state: StudioState = {
   componentZoom: initialView.componentZoom ?? null,
   componentBottomTab: "states",
   componentPreview: null,
+  componentTriggerRun: null,
   sidebarQuery: "",
   animFilter: "all",
   themeQuery: "",
@@ -739,6 +753,23 @@ export function finishComponentTimelinePreview(runId: number): void {
     if (!previous.componentPreview || previous.componentPreview.runId !== runId || !previous.componentPreview.playing) return {};
     return { componentPreview: { ...previous.componentPreview, playing: false } };
   });
+}
+
+/** Fires a trigger live on mounted DomComponent instances on the canvas with its resolved params & blend options. */
+export function triggerComponentTest(
+  doc: string,
+  payload: Omit<ComponentTriggerRun, "doc" | "runId">,
+): void {
+  update((previous) => ({
+    componentPreview: null,
+    playing: false,
+    selection: previous.selection.doc === doc ? { ...previous.selection, state: null } : previous.selection,
+    componentTriggerRun: {
+      doc,
+      ...payload,
+      runId: ++previewRunSeq,
+    },
+  }));
 }
 
 /** Opens a component's timeline in the inline Bottom Timeline tab right inside Components. */

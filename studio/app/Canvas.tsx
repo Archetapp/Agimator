@@ -617,6 +617,7 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
     componentZoom,
     componentBottomTab,
     componentPreview,
+    componentTriggerRun,
     frame,
     playing,
     loop,
@@ -629,6 +630,7 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
   const targetKeyRef = useRef<string | null>(null);
   const wasEngagedRef = useRef<boolean>(false);
   const lastRunIdRef = useRef<number>(0);
+  const lastTriggerRunIdRef = useRef<number>(0);
   const prevDocNameRef = useRef<string | null>(null);
   const prevTimelineNameRef = useRef<string | null>(null);
   const [showAllBoolProps, setShowAllBoolProps] = useState(false);
@@ -770,6 +772,25 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
       if (current().playing) togglePlay();
     }
   }, [isPreviewForDoc, componentPreview?.runId, componentPreview?.playing, activeTimelineName]);
+
+  // Fire one-shot live trigger tests from the Triggers inspector directly onto mounted DomComponent instances.
+  useEffect(() => {
+    if (!componentTriggerRun || componentTriggerRun.doc !== document.name) return;
+    if (componentTriggerRun.runId === lastTriggerRunIdRef.current) return;
+    lastTriggerRunIdRef.current = componentTriggerRun.runId;
+    for (const inst of mountedRef.current.keys()) {
+      try {
+        inst.releaseTimelineFrame();
+        inst.play(componentTriggerRun.timeline, componentTriggerRun.params, undefined, {
+          ...(componentTriggerRun.blendIn !== undefined ? { blendIn: componentTriggerRun.blendIn } : {}),
+          ...(componentTriggerRun.blendOut !== undefined ? { blendOut: componentTriggerRun.blendOut } : {}),
+          ...(componentTriggerRun.then !== undefined ? { then: componentTriggerRun.then } : {}),
+        });
+      } catch {
+        // Ignore transient invalid timeline/param state
+      }
+    }
+  }, [componentTriggerRun?.runId, document.name]);
 
   if (!theme) return <div className="note" style={{ padding: 24 }}>No theme loaded.</div>;
 

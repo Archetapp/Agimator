@@ -7,8 +7,8 @@ import { Icon } from "./icons.js";
 import { commitEdits, showPreview } from "./CanvasHandles.js";
 import { askAgent, run, select, update, useStudio } from "./store.js";
 
-/** Fields that are the same in every state (layout, anchors, text, viewBox); spec/components.md §3.1. */
-const STATIC = new Set(["width", "height", "minWidth", "minHeight", "alignX", "alignY", "padding", "stack", "gap", "anchorX", "anchorY", "text", "style", "viewBox"]);
+/** Fields that are the same in every state (layout, anchors, text, viewBox, tap); spec/components.md §3.1. */
+const STATIC = new Set(["width", "height", "minWidth", "minHeight", "alignX", "alignY", "padding", "stack", "gap", "anchorX", "anchorY", "text", "style", "viewBox", "tap"]);
 const ALIGN: Array<[string, string]> = [["start", "Start"], ["center", "Center"], ["end", "End"]];
 
 interface Access {
@@ -455,6 +455,55 @@ export function PartInspector({ document, part }: { document: WorkspaceDocument;
       {info.type === "text" ? <TextGroup document={document} a={a} /> : null}
       <Transform a={a} solid={info.type === "rect"} />
       <Layout a={a} type={info.type} state={state} />
+      <PartInteractionGroup document={document} part={part} a={a} />
     </>
+  );
+}
+
+function PartInteractionGroup({ document, part, a }: { document: WorkspaceDocument; part: string; a: Access }): ReactElement | null {
+  const component = document.raw.component as JsonObject;
+  const declaredEvents = isObject(component.events) ? Object.keys(component.events) : [];
+  const currentTap = typeof a.value("tap") === "string" ? String(a.value("tap")) : "";
+  const bindings = Array.isArray(component.bindings)
+    ? (component.bindings as JsonObject[]).filter((b) => isObject(b) && b.part === part)
+    : [];
+
+  if (declaredEvents.length === 0 && !currentTap && bindings.length === 0) return null;
+
+  return (
+    <Group title="Interaction & Bindings" collapsible defaultOpen={Boolean(currentTap) || bindings.length > 0}>
+      {declaredEvents.length > 0 || currentTap ? (
+        <Row label="Tap event" onClear={currentTap ? () => a.commit("tap", null) : undefined} hint="Emits this component event when this part is tapped">
+          <select
+            className="prop-select"
+            value={currentTap}
+            onChange={(event) => a.commit("tap", event.target.value || null)}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <option value="">None</option>
+            {currentTap && !declaredEvents.includes(currentTap) ? <option value={currentTap}>{currentTap}</option> : null}
+            {declaredEvents.map((ev) => (
+              <option key={ev} value={ev}>
+                {ev}
+              </option>
+            ))}
+          </select>
+        </Row>
+      ) : null}
+      {bindings.length > 0 ? (
+        <div className="part-binding-summary">
+          {bindings.map((b, idx) => (
+            <div key={idx} className="part-binding-row" onClick={() => select({ part: null })} title="Click to edit reactive bindings on component">
+              <span className="binding-field">{String(b.field ?? "")}</span>
+              <span className="binding-eq">=</span>
+              <code className="binding-expr">{String(b.expr ?? "")}</code>
+            </div>
+          ))}
+          <button type="button" className="link-btn" style={{ alignSelf: "flex-start" }} onClick={() => select({ part: null })}>
+            Edit reactive bindings →
+          </button>
+        </div>
+      ) : null}
+    </Group>
   );
 }

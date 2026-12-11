@@ -211,6 +211,7 @@ export function Group({
   title,
   action,
   onAction,
+  headerActions,
   collapsible = false,
   defaultOpen = true,
   children,
@@ -218,6 +219,7 @@ export function Group({
   title: string;
   action?: string;
   onAction?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  headerActions?: ReactNode;
   collapsible?: boolean;
   defaultOpen?: boolean;
   children: ReactNode;
@@ -234,11 +236,14 @@ export function Group({
         ) : (
           <span>{title}</span>
         )}
-        {action ? (
+        {headerActions || action ? (
           <span className="head-actions">
-            <button onClick={(event) => onAction?.(event)} title={action}>
-              {action}
-            </button>
+            {headerActions}
+            {action ? (
+              <button onClick={(event) => onAction?.(event)} title={action}>
+                {action}
+              </button>
+            ) : null}
           </span>
         ) : null}
       </div>
