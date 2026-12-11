@@ -1,6 +1,6 @@
 // Theme ▸ Materials: a gallery of theme material tokens rendered on a sample shape, and an inspector that edits a
 // token's fields, showing values it inherits through `use`. See spec/bundle.md §1.1.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   checkDocument,
   MATERIAL_FIELDS,
@@ -29,7 +29,7 @@ import {
   renderMaterialPreview,
   type MaterialPreviewShape,
 } from "./material-preview.js";
-import { select, toast, update, updateTheme, useStudio } from "./store.js";
+import { current, run, select, toast, update, updateTheme, useStudio } from "./store.js";
 
 const GROUP_LABELS: Record<MaterialFieldGroup, string> = {
   base: "Base",
@@ -380,37 +380,71 @@ interface PendingEdits {
 /** How long a slider (by keyboard), number or color input rests before its edit reaches the theme. */
 const SETTLE_MS = 350;
 
-export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; token: string; usedBy: Array<{ name: string; kind: string }> }): ReactElement {
+/**
+ * The field editor both material inspectors share: a live preview, the `use` base, and every material field grouped
+ * by layer, showing inherited values dimmed. Edits show here at once and reach `commit` (one change, one undo step)
+ * when a drag ends or an input rests.
+ */
+function MaterialEditor({
+  theme,
+  editKey,
+  label,
+  entry,
+  baseChoices,
+  previewOf,
+  commit,
+  header,
+  snippet,
+  children,
+}: {
+  theme: Theme;
+  /** Which material is being edited; pending edits belong to it and are committed when it changes. */
+  editKey: string;
+  /** The material's name in undo labels. */
+  label: string;
+  /** The material's own fields, as stored. */
+  entry: Record<string, unknown>;
+  /** Theme materials this one may start from. */
+  baseChoices: string[];
+  /** The theme and token the preview draws, given the material's own fields with pending edits applied. */
+  previewOf: (own: Record<string, unknown>) => { theme: Theme; token: string };
+  /** Saves `fields` as one change; `undefined` removes a field. */
+  commit: (fields: Record<string, unknown>, label: string) => Promise<unknown>;
+  header: ReactElement;
+  snippet: string;
+  children?: ReactNode;
+}): ReactElement {
   const { appearance } = useStudio();
   const [shape, setShape] = useState<MaterialPreviewShape>("sphere");
 
-  // Edits show in this inspector and its preview at once, and reach the theme (one request, one undo step) when a
-  // drag ends or an input rests. Committing every slider tick sent the whole theme to the server, added an undo
+  // Edits show in this inspector and its preview at once, and reach the document (one request, one undo step) when
+  // a drag ends or an input rests. Committing every slider tick sent the whole theme to the server, added an undo
   // step per tick, and the late echoes of earlier ticks pulled the slider and preview back to older values.
-  const [pending, setPending] = useState<PendingEdits>({ token, fields: {} });
+  const [pending, setPending] = useState<PendingEdits>({ token: editKey, fields: {} });
   const pendingRef = useRef(pending);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dragging = useRef(false);
-  const live = pending.token === token ? pending.fields : {};
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+  const labelRef = useRef(label);
+  labelRef.current = label;
+  const live = pending.token === editKey ? pending.fields : {};
 
-  const entry = theme.materials![token]!;
-  const own: Record<string, unknown> = { ...(entry as Record<string, unknown>) };
+  const own: Record<string, unknown> = { ...entry };
   for (const [field, value] of Object.entries(live)) {
     if (value === undefined) delete own[field];
     else own[field] = value;
   }
   const baseToken = materialUseToken(own.use as string | undefined);
   const inherited = (baseToken ? themeMaterial(theme, baseToken) : undefined) as Record<string, unknown> | undefined;
-  const dependents = useMemo(() => dependentsOf(theme, token), [theme, token]);
-  const baseChoices = Object.keys(theme.materials ?? {}).filter((name) => name !== token && !dependents.includes(name));
-  const previewTheme = useMemo<Theme>(
-    () => (Object.keys(live).length === 0 ? theme : { ...theme, materials: { ...theme.materials, [token]: own as NonNullable<Theme["materials"]>[string] } }),
+  const preview = useMemo(
+    () => previewOf(own),
     // `own` is derived from exactly these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [theme, token, live],
+    [theme, editKey, JSON.stringify(entry), live],
   );
 
-  /** Sends the pending edits to the theme as one change. Reads only refs, so any render's copy will do. */
+  /** Sends the pending edits as one change. Reads only refs, so any render's copy will do. */
   const flush = (): void => {
     clearTimeout(settleTimer.current);
     settleTimer.current = undefined;
@@ -419,20 +453,14 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
     if (names.length === 0) return;
     const batch = { ...fields };
     const only = names.length === 1 ? names[0]! : null;
-    const label = only ? `${batch[only] === undefined ? "Reset" : "Set"} ${target}.${only}` : `Edit ${target}`;
-    void updateTheme((draft) => {
-      const obj = (draft.materials as JsonObject | undefined)?.[target];
-      if (!isObject(obj)) return;
-      for (const name of names) {
-        if (batch[name] === undefined) delete obj[name];
-        else obj[name] = batch[name] as JsonObject[string];
-      }
-    }, label).finally(() => {
-      // The theme has these values now (or refused them); keep only edits made since.
+    const name = labelRef.current;
+    const undoLabel = only ? `${batch[only] === undefined ? "Reset" : "Set"} ${name}.${only}` : `Edit ${name}`;
+    void commitRef.current(batch, undoLabel).finally(() => {
+      // The document has these values now (or refused them); keep only edits made since.
       const current = pendingRef.current;
       if (current.token !== target) return;
       const rest = { ...current.fields };
-      for (const name of names) if (name in rest && Object.is(rest[name], batch[name])) delete rest[name];
+      for (const field of names) if (field in rest && Object.is(rest[field], batch[field])) delete rest[field];
       pendingRef.current = { token: target, fields: rest };
       setPending(pendingRef.current);
     });
@@ -440,18 +468,18 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
 
   // Commit what is pending when the selection moves to another material or the inspector closes.
   useEffect(() => {
-    pendingRef.current = { token, fields: {} };
+    pendingRef.current = { token: editKey, fields: {} };
     setPending(pendingRef.current);
     return () => {
       dragging.current = false;
       flush();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [editKey]);
 
   /** Edits `field`: "now" commits at once, "settle" once the input rests (or, mid-drag, when the drag ends). */
   const setField = (field: string, value: unknown, when: "now" | "settle" = "now"): void => {
-    pendingRef.current = { token, fields: { ...(pendingRef.current.token === token ? pendingRef.current.fields : {}), [field]: value } };
+    pendingRef.current = { token: editKey, fields: { ...(pendingRef.current.token === editKey ? pendingRef.current.fields : {}), [field]: value } };
     setPending(pendingRef.current);
     clearTimeout(settleTimer.current);
     if (when === "now") flush();
@@ -522,7 +550,7 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
         <span className="field-input-wrap" style={{ gap: 6, opacity: isOwn ? 1 : 0.6 }}>
           <input type="color" value={hexOf(text, theme, appearance)} onChange={(e) => setField(field.name, e.target.value.toUpperCase(), "settle")} onBlur={flush} />
           <input
-            key={`${token}.${field.name}.${text}`}
+            key={`${editKey}.${field.name}.${text}`}
             defaultValue={text}
             style={{ flex: 1, fontFamily: "var(--s-mono)", fontSize: 11 }}
             title="#rrggbb, #rrggbbaa, token:<color> or slot:<name>"
@@ -585,16 +613,10 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
 
   return (
     <>
-      <div className="title-row">
-        <span className="title-icon">
-          <Icon name="cube" size={14} />
-        </span>
-        <b style={{ wordBreak: "break-all" }}>{token}</b>
-        <span className="title-badge">material</span>
-      </div>
+      {header}
 
       <div className="inspector-card" style={{ alignItems: "stretch", padding: 10, gap: 8 }}>
-        <MaterialLivePreview theme={previewTheme} token={token} shape={shape} appearance={appearance} className="large" />
+        <MaterialLivePreview theme={preview.theme} token={preview.token} shape={shape} appearance={appearance} className="large" />
         <div className="chips" style={{ justifyContent: "center" }}>
           {MATERIAL_PREVIEW_SHAPES.map((s) => (
             <button key={s.id} className={`chip${shape === s.id ? " on" : ""}`} onClick={() => setShape(s.id)}>
@@ -603,9 +625,7 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
           ))}
         </div>
         <div className="note" style={{ fontFamily: "var(--s-mono)", fontSize: 10.5 }}>
-          {'"materials": { "body": { "use": "token:'}
-          {token}
-          {'" } }'}
+          {snippet}
         </div>
       </div>
 
@@ -615,6 +635,7 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
           <span className="field-input-wrap">
             <select value={baseToken ?? ""} onChange={(e) => setField("use", e.target.value ? `token:${e.target.value}` : undefined)}>
               <option value="">None (standalone)</option>
+              {baseToken && !baseChoices.includes(baseToken) ? <option value={baseToken}>{baseToken} (missing)</option> : null}
               {baseChoices.map((name) => (
                 <option key={name} value={name}>
                   {name}
@@ -636,6 +657,46 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
         );
       })}
 
+      {children}
+    </>
+  );
+}
+
+/** Theme ▸ Materials inspector: edits one theme material token. */
+export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; token: string; usedBy: Array<{ name: string; kind: string }> }): ReactElement {
+  const entry = theme.materials![token]!;
+  const dependents = useMemo(() => dependentsOf(theme, token), [theme, token]);
+  const baseChoices = Object.keys(theme.materials ?? {}).filter((name) => name !== token && !dependents.includes(name));
+
+  return (
+    <MaterialEditor
+      theme={theme}
+      editKey={token}
+      label={token}
+      entry={entry as Record<string, unknown>}
+      baseChoices={baseChoices}
+      previewOf={(own) => ({ theme: { ...theme, materials: { ...theme.materials, [token]: own as NonNullable<Theme["materials"]>[string] } }, token })}
+      commit={(fields, label) =>
+        updateTheme((draft) => {
+          const obj = (draft.materials as JsonObject | undefined)?.[token];
+          if (!isObject(obj)) return;
+          for (const [name, value] of Object.entries(fields)) {
+            if (value === undefined) delete obj[name];
+            else obj[name] = value as JsonObject[string];
+          }
+        }, label)
+      }
+      header={
+        <div className="title-row">
+          <span className="title-icon">
+            <Icon name="cube" size={14} />
+          </span>
+          <b style={{ wordBreak: "break-all" }}>{token}</b>
+          <span className="title-badge">material</span>
+        </div>
+      }
+      snippet={`"materials": { "body": { "use": "token:${token}" } }`}
+    >
       <Group title="Description">
         <textarea
           className="code"
@@ -645,7 +706,13 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
           placeholder="What this surface is for…"
           onBlur={(e) => {
             const v = e.target.value.trim();
-            if (v !== (entry.doc ?? "")) setField("doc", v || undefined);
+            if (v === (entry.doc ?? "")) return;
+            void updateTheme((draft) => {
+              const obj = (draft.materials as JsonObject | undefined)?.[token];
+              if (!isObject(obj)) return;
+              if (v) obj.doc = v;
+              else delete obj.doc;
+            }, `Set ${token}.doc`);
           }}
           onKeyDown={(e) => e.stopPropagation()}
         />
@@ -707,6 +774,116 @@ export function MaterialInspector({ theme, token, usedBy }: { theme: Theme; toke
           Delete Material
         </button>
       </div>
-    </>
+    </MaterialEditor>
+  );
+}
+
+/** The theme token a scene material's preview is drawn under (a scene material is not a theme token itself). */
+const SCENE_PREVIEW_TOKEN = "material.studio.scenePreview";
+
+/** A JSON Pointer path segment (RFC 6901). */
+const pointer = (segment: string): string => segment.replace(/~/g, "~0").replace(/\//g, "~1");
+
+/**
+ * Scene ▸ Materials inspector: edits one material in a `scene3d` document's `materials`, with the same controls as
+ * a theme material. Its base (`use`) is a theme material token.
+ */
+export function SceneMaterialInspector({
+  theme,
+  docName,
+  name,
+  entry,
+  usedBy,
+  onBack,
+  onSelectNode,
+}: {
+  theme: Theme;
+  docName: string;
+  name: string;
+  entry: JsonObject;
+  /** Nodes that draw with this material. */
+  usedBy: string[];
+  onBack: () => void;
+  onSelectNode: (node: string) => void;
+}): ReactElement {
+  const baseChoices = Object.keys(theme.materials ?? {});
+  return (
+    <MaterialEditor
+      theme={theme}
+      editKey={`${docName}/${name}`}
+      label={name}
+      entry={entry as Record<string, unknown>}
+      baseChoices={baseChoices}
+      previewOf={(own) => {
+        // Only material fields reach the preview: scene-only keys (componentSync) mean nothing on a theme token.
+        const probe: Record<string, unknown> = {};
+        if (own.use !== undefined) probe.use = own.use;
+        for (const field of MATERIAL_FIELDS) if (own[field.name] !== undefined) probe[field.name] = own[field.name];
+        return {
+          theme: { ...theme, materials: { ...theme.materials, [SCENE_PREVIEW_TOKEN]: probe as NonNullable<Theme["materials"]>[string] } },
+          token: SCENE_PREVIEW_TOKEN,
+        };
+      }}
+      commit={async (fields, label) => {
+        // Merge into the material as the workspace holds it now, so edits that landed meanwhile are kept.
+        const doc = current().documents[docName];
+        const scene = doc && isObject(doc.raw.scene3d) ? doc.raw.scene3d : null;
+        const mats = scene && isObject(scene.materials) ? scene.materials : null;
+        const mat = mats && isObject(mats[name]) ? (mats[name] as JsonObject) : null;
+        if (!mat) return;
+        const next: JsonObject = { ...mat };
+        for (const [field, value] of Object.entries(fields)) {
+          if (value === undefined) delete next[field];
+          else next[field] = value as JsonObject[string];
+        }
+        await run("patch.apply", {
+          doc: docName,
+          label,
+          patch: [{ op: "replace", path: `/scene3d/materials/${pointer(name)}`, value: next }],
+        });
+      }}
+      header={
+        <div className="title-row">
+          <button className="icon-button" style={{ width: 22, height: 22 }} title={`Back to ${docName}`} onClick={onBack}>
+            <Icon name="chevronLeft" size={13} />
+          </button>
+          <span className="title-icon">
+            <Icon name="cube" size={14} />
+          </span>
+          <b style={{ wordBreak: "break-all" }}>{name}</b>
+          <span className="title-badge">material</span>
+        </div>
+      }
+      snippet={`${docName} ▸ scene3d.materials.${name}`}
+    >
+      <Group title={`Used By (${usedBy.length})`} collapsible>
+        {usedBy.length === 0 ? (
+          <div className="note">No node in this scene uses this material yet.</div>
+        ) : (
+          <div className="chips">
+            {usedBy.map((node) => (
+              <button key={node} className="chip" title={`Select ${node}`} onClick={() => onSelectNode(node)}>
+                {node}
+              </button>
+            ))}
+          </div>
+        )}
+      </Group>
+
+      <div style={{ display: "flex", gap: 8 }}>
+        <button
+          className="chip danger"
+          onClick={() => {
+            if (usedBy.length > 0) {
+              toast(`${usedBy.join(", ")} ${usedBy.length === 1 ? "uses" : "use"} this material; change their materials first`, "error");
+              return;
+            }
+            void run("scene3d.removeMaterial", { doc: docName, name }).then((ok) => ok && onBack());
+          }}
+        >
+          Delete Material
+        </button>
+      </div>
+    </MaterialEditor>
   );
 }

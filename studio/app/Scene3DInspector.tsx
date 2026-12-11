@@ -1,7 +1,8 @@
-import type { ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { isObject, type Json, type JsonObject, type WorkspaceDocument } from "../core/index.js";
 import { Group, ValueField, tokenSwatch } from "./fields.js";
 import { Icon } from "./icons.js";
+import { SceneMaterialInspector } from "./MaterialsStudio.js";
 import { askAgent, openMenu, openPalette, run, select, update, useStudio } from "./store.js";
 
 const RAD_TO_DEG = 180 / Math.PI;
@@ -75,7 +76,10 @@ function PoseSliderRow({
 
 /** Right-panel inspector for declarative `scene3d` documents, with live per-state pose sliders, materials, camera & shadow controls. */
 export function Scene3DInspector({ document }: { document: WorkspaceDocument }): ReactElement {
-  const { selection, draft, scene3dStage } = useStudio();
+  const { selection, draft, scene3dStage, theme } = useStudio();
+  // The scene material open in the material editor, which takes over this panel until Back.
+  const [editingMaterial, setEditingMaterial] = useState<string | null>(null);
+  useEffect(() => setEditingMaterial(null), [document.name, selection.part]);
   const raw = draft?.doc === document.name ? draft.raw : document.raw;
   const scene = raw.scene3d as JsonObject;
   const nodes = Array.isArray(scene.nodes) ? scene.nodes : [];
@@ -91,6 +95,28 @@ export function Scene3DInspector({ document }: { document: WorkspaceDocument }):
   const shadow = isObject(scene.shadow) ? scene.shadow : null;
   const constraints = Array.isArray(scene.constraints) ? (scene.constraints as JsonObject[]) : [];
   const actions = isObject(scene.actions) ? (scene.actions as Record<string, JsonObject>) : {};
+
+  if (editingMaterial && theme && isObject(materials[editingMaterial])) {
+    const usedBy = flatNodes
+      .filter(({ node }) => Array.isArray(node.materials) && node.materials.includes(editingMaterial))
+      .map(({ node }) => String(node.name));
+    return (
+      <SceneMaterialInspector
+        theme={theme}
+        docName={document.name}
+        name={editingMaterial}
+        entry={materials[editingMaterial]!}
+        usedBy={usedBy}
+        onBack={() => setEditingMaterial(null)}
+        onSelectNode={(node) => select({ part: node })}
+      />
+    );
+  }
+  /** Opens the material editor, or the command form when there is no theme to preview with. */
+  const editMaterial = (name: string, mat: JsonObject) => {
+    if (theme) setEditingMaterial(name);
+    else openPalette("scene3d.setMaterial", { doc: document.name, name, color: mat.color ?? "#ffffff", roughness: mat.roughness ?? 0.5 });
+  };
 
   const getStateChannel = (nodeName: string, channel: string, fallback = 0): number => {
     const st = states[activeState];
@@ -407,10 +433,10 @@ export function Scene3DInspector({ document }: { document: WorkspaceDocument }):
             <div
               key={name}
               className="row"
-              onClick={() => openPalette("scene3d.setMaterial", { doc: document.name, name, color: mat.color ?? "#ffffff", roughness: mat.roughness ?? 0.5 })}
+              onClick={() => editMaterial(name, mat)}
               onContextMenu={(event) =>
                 openMenu(event, [
-                  { label: "Edit material…", run: () => openPalette("scene3d.setMaterial", { doc: document.name, name, color: mat.color ?? "#ffffff", roughness: mat.roughness ?? 0.5 }) },
+                  { label: "Edit material…", run: () => editMaterial(name, mat) },
                   { label: "Remove material", danger: true, run: () => void run("scene3d.removeMaterial", { doc: document.name, name }) },
                 ])
               }
