@@ -113,6 +113,8 @@ Frames may be fractional; a player samples at whatever time the display clock gi
 | `cubic(x1,y1,x2,y2)` | Cubic Bézier through (0,0), (x1,y1), (x2,y2), (1,1). Find `t` with `x(t) = p` (Newton-Raphson, falling back to bisection, to 1e-7), and return `y(t)`. `x1` and `x2` must be in 0–1 |
 | `spring(damping)` / `spring(damping, velocity)` | UIKit style, stretched to the segment (below) |
 | `springResponse(response, dampingFraction)` | SwiftUI style, in real time (below) |
+| `springBounce(duration, bounce)` / `springBounce(duration, bounce, velocity)` | SwiftUI perceptual duration & bounce (`duration > 0`, `bounce` in `[-1, 1)`), in real time (below) |
+| `steps(count)` / `steps(count, position)` | Discrete stepped cadence (`count >= 1` integer; `position` is `end` [default] or `start`) |
 
 **`spring(d, v)`**, which matches the web's existing `springEasing`: `ζ = clamp(d, 0.001, 0.999)`, `ω = 4.6 / (ζ · seconds)`, `ωd = ω·√(1−ζ²)`, `t = p · seconds`:
 
@@ -129,6 +131,18 @@ The envelope reaches e^−4.6 ≈ 1% at the segment's end. `v` is initial veloci
 - ζ > 1: `e = 1 − e^(−ζωt) · (cosh(ωd·t) + (ζω/ωd) · sinh(ωd·t))`, with `ωd = ω·√(ζ²−1)`
 
 This spring runs in real time and snaps to 1 at the segment's end, so make the segment at least as long as the spring takes to settle. To port SwiftUI `.spring(response: r, dampingFraction: ζ)`, use `springResponse(r, ζ)`.
+
+**`springBounce(duration, bounce, velocity)`**: SwiftUI iOS 17+ perceptual spring (`duration > 0`, `-1 ≤ bounce < 1`, optional `velocity` in segment lengths per second defaulting to `0`). Converts directly to `ω = 2π / duration` and `ζ = 1 − bounce` (`bounce = 0` is critically damped, `bounce > 0` underdamped/bouncy, `bounce < 0` overdamped/heavy), evaluated in real time `t = p · seconds`:
+
+- ζ < 1: `e = 1 − e^(−ζωt) · (cos(ωd·t) + ((ζω − v)/ωd) · sin(ωd·t))`, with `ωd = ω·√(1−ζ²)`
+- ζ = 1: `e = 1 − e^(−ωt) · (1 + (ω − v)·t)`
+- ζ > 1: `e = 1 − (c₁·e^(r₁·t) + c₂·e^(r₂·t))`, with `ωd = ω·√(ζ²−1)`, `r₁ = −ζω + ωd`, `r₂ = −ζω − ωd`, `c₁ = (r₂ + v)/(r₂ − r₁)`, `c₂ = 1 − c₁`
+
+**`steps(count, position)`**: Discrete stepped interpolation for stylized animation ("on twos/fours"), where `count` is a positive integer and `position` defaults to `end`:
+
+- `p ≤ 0` → `0`; `p ≥ 1` → `1`
+- `end`: `floor(p · count) / count`
+- `start`: `min(1, (floor(p · count) + 1) / count)`
 
 ## 7. Motion properties
 

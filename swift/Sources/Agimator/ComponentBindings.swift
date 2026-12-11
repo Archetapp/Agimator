@@ -146,6 +146,11 @@ extension BBAComponent {
     guard let spec else { return nil }
     let fallback = BBASpringParams(omega: (2.0 * Double.pi) / 0.28, zeta: 0.85)
     if let obj = spec.object {
+      if obj["duration"] != nil || obj["bounce"] != nil {
+        let duration = max(0.02, obj["duration"]?.number ?? 0.28)
+        let bounce = min(max(obj["bounce"]?.number ?? 0.0, -1.0), 0.95)
+        return BBASpringParams(omega: (2.0 * Double.pi) / duration, zeta: max(0.05, 1.0 - bounce))
+      }
       let response = max(0.02, obj["response"]?.number ?? 0.28)
       let zeta = max(0.05, obj["damping"]?.number ?? 0.85)
       return BBASpringParams(omega: (2.0 * Double.pi) / response, zeta: zeta)
@@ -159,6 +164,13 @@ extension BBAComponent {
           let parts = inner.split(separator: ",").compactMap { Double($0) }
           if parts.count == 2 && parts[0] > 0 && parts[1] > 0 {
             return BBASpringParams(omega: (2.0 * Double.pi) / max(0.02, parts[0]), zeta: max(0.05, parts[1]))
+          }
+        }
+        if compact.hasPrefix("springBounce(") && compact.hasSuffix(")") {
+          let inner = compact.dropFirst("springBounce(".count).dropLast()
+          let parts = inner.split(separator: ",").compactMap { Double($0) }
+          if parts.count >= 2 && parts[0] > 0 && parts[1] >= -1 && parts[1] < 1 {
+            return BBASpringParams(omega: (2.0 * Double.pi) / max(0.02, parts[0]), zeta: max(0.05, 1.0 - parts[1]))
           }
         }
         if compact.hasPrefix("spring(") && compact.hasSuffix(")") {
@@ -183,6 +195,26 @@ extension BBAComponent {
     default:
       return nil
     }
+  }
+
+  /// Exact closed-form critically-damped O(1) inertial offset decay (RFC-01).
+  public static func inertialDecay(
+    x0: Double, v0: Double, t: Double, durationSec: Double
+  ) -> (offset: Double, velocity: Double, settled: Bool) {
+    if durationSec <= 0 || t >= durationSec { return (0, 0, true) }
+    if t <= 0 {
+      let settled = abs(x0) < 1e-4 && abs(v0) < 1e-3
+      return settled ? (0, 0, true) : (x0, v0, false)
+    }
+    let omega = 5.0 / durationSec
+    let e = exp(-omega * t)
+    let k = v0 + omega * x0
+    let offset = e * (x0 + k * t)
+    let velocity = e * (v0 - omega * k * t)
+    if abs(offset) < 1e-4 && abs(velocity) < 1e-3 {
+      return (0, 0, true)
+    }
+    return (offset, velocity, false)
   }
 
   /// Exact closed-form damped harmonic oscillator step over `dt` seconds.

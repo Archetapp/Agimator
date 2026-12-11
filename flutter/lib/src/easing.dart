@@ -129,10 +129,12 @@ AgimEasing springEasing(double damping, [double velocity = 0.0]) {
   );
 }
 
-/// SwiftUI-style real-time spring with natural period [response] (seconds) and
-/// damping ratio [dampingFraction]. Supports underdamped, critically damped,
-/// and overdamped regimes. Lands on exactly `1` at `p >= 1`.
-AgimEasing springResponseEasing(double response, double dampingFraction) {
+AgimEasing _springWithVelocity(
+  double response,
+  double dampingFraction,
+  double velocity,
+  String name,
+) {
   final omega = (2.0 * math.pi) / response;
   final zeta = dampingFraction;
 
@@ -143,28 +145,66 @@ AgimEasing springResponseEasing(double response, double dampingFraction) {
       return 1.0 -
           envelope *
               (math.cos(omegaD * t) +
-                  ((zeta * omega) / omegaD) * math.sin(omegaD * t));
+                  ((zeta * omega - velocity) / omegaD) * math.sin(omegaD * t));
     }
     if (zeta == 1.0) {
-      return 1.0 - math.exp(-omega * t) * (1.0 + omega * t);
+      return 1.0 - math.exp(-omega * t) * (1.0 + (omega - velocity) * t);
     }
-    // Overdamped (zeta > 1): factored decaying exponentials match
-    // 1 - exp(-zeta*omega*t) * (cosh(omegaD*t) + (zeta*omega/omegaD)*sinh(omegaD*t))
-    // identically while preventing floating-point overflow for large t.
     final omegaD = omega * math.sqrt(zeta * zeta - 1.0);
-    final e1 = math.exp((-zeta * omega + omegaD) * t);
-    final e2 = math.exp((-zeta * omega - omegaD) * t);
-    final ratio = (zeta * omega) / omegaD;
-    return 1.0 - 0.5 * ((e1 + e2) + ratio * (e1 - e2));
+    final r1 = -zeta * omega + omegaD;
+    final r2 = -zeta * omega - omegaD;
+    final c1 = (r2 + velocity) / (r2 - r1);
+    final c2 = 1.0 - c1;
+    return 1.0 - (c1 * math.exp(r1 * t) + c2 * math.exp(r2 * t));
   }
 
   return AgimEasing(
-    name: 'springResponse($response,$dampingFraction)',
+    name: name,
     isHold: false,
     progress: (p, segmentSeconds) {
       if (p <= 0.0) return 0.0;
       if (p >= 1.0) return 1.0;
       return solve(p * segmentSeconds);
+    },
+  );
+}
+
+/// SwiftUI-style real-time spring with natural period [response] (seconds) and
+/// damping ratio [dampingFraction]. Supports underdamped, critically damped,
+/// and overdamped regimes. Lands on exactly `1` at `p >= 1`.
+AgimEasing springResponseEasing(double response, double dampingFraction) {
+  return _springWithVelocity(
+    response,
+    dampingFraction,
+    0.0,
+    'springResponse($response,$dampingFraction)',
+  );
+}
+
+/// SwiftUI iOS 17+ perceptual spring with [duration] (seconds > 0), [bounce]
+/// in `[-1, 1)`, and optional initial [velocity] in segment lengths/sec.
+AgimEasing springBounceEasing(
+  double duration,
+  double bounce, [
+  double velocity = 0.0,
+]) {
+  final label = velocity == 0.0
+      ? 'springBounce($duration,$bounce)'
+      : 'springBounce($duration,$bounce,$velocity)';
+  return _springWithVelocity(duration, 1.0 - bounce, velocity, label);
+}
+
+/// Discrete stepped easing ("on twos/fours" cadence): quantizes progress into
+/// [count] uniform steps. [jumpStart] false matches CSS `steps(count, end)`.
+AgimEasing stepsEasing(int count, [bool jumpStart = false]) {
+  return AgimEasing(
+    name: jumpStart ? 'steps($count,start)' : 'steps($count)',
+    isHold: false,
+    progress: (p, _) {
+      if (p <= 0.0) return 0.0;
+      if (p >= 1.0) return 1.0;
+      final bucket = (p * count).floorToDouble();
+      return jumpStart ? math.min(1.0, (bucket + 1.0) / count) : bucket / count;
     },
   );
 }
@@ -207,6 +247,35 @@ AgimEasing parseEasing(String? source) {
   }
   final fn = match.group(1)!;
   final body = match.group(2)!;
+  if (fn == 'steps') {
+    final rawParts = body.trim().isEmpty
+        ? const <String>[]
+        : body.split(',').map((part) => part.trim()).toList(growable: false);
+    if (rawParts.length < 1 || rawParts.length > 2) {
+      throw AgimEasingError(
+        '"$source" needs 1 or 2 argument(s), got ${rawParts.length}',
+      );
+    }
+    final countDouble = double.tryParse(rawParts[0]);
+    if (countDouble == null ||
+        !countDouble.isFinite ||
+        countDouble < 1.0 ||
+        countDouble.floorToDouble() != countDouble) {
+      throw AgimEasingError('"$source": step count must be a positive integer');
+    }
+    var jumpStart = false;
+    if (rawParts.length == 2) {
+      final pos = rawParts[1].replaceAll(RegExp('^["\']|["\']\$'), '');
+      if (pos == 'start') {
+        jumpStart = true;
+      } else if (pos != 'end') {
+        throw AgimEasingError(
+          '"$source": step position must be "start" or "end"',
+        );
+      }
+    }
+    return stepsEasing(countDouble.toInt(), jumpStart);
+  }
   final args = _parseArguments(body, source);
   switch (fn) {
     case 'cubic':
@@ -233,6 +302,19 @@ AgimEasing parseEasing(String? source) {
         );
       }
       return springResponseEasing(args[0], args[1]);
+    case 'springBounce':
+      _requireCount(args, const [2, 3], source);
+      if (args[0] <= 0.0) {
+        throw AgimEasingError('"$source": duration must be above 0');
+      }
+      if (args[1] < -1.0 || args[1] >= 1.0) {
+        throw AgimEasingError('"$source": bounce must be in [-1, 1)');
+      }
+      return springBounceEasing(
+        args[0],
+        args[1],
+        args.length > 2 ? args[2] : 0.0,
+      );
     default:
       throw AgimEasingError('Unknown easing "$fn"');
   }

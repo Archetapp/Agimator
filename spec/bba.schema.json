@@ -292,7 +292,8 @@
             "type": "object",
             "anyOf": [
               { "required": ["duration"] },
-              { "required": ["motion"] }
+              { "required": ["motion"] },
+              { "required": ["blendMode"] }
             ],
             "properties": {
               "from": {
@@ -313,6 +314,14 @@
               "motion": {
                 "type": "string",
                 "pattern": "^token:[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*)+$"
+              },
+              "blendMode": {
+                "type": "string",
+                "enum": ["standard", "inertial"]
+              },
+              "inertialDuration": {
+                "type": "number",
+                "exclusiveMinimum": 0
               }
             },
             "additionalProperties": false
@@ -647,7 +656,7 @@
       ]
     },
     "easing": {
-      "description": "linear, hold, ease, easeIn, easeOut, easeInOut, quadIn, quadOut, cubic(x1,y1,x2,y2), spring(damping[,velocity]) or springResponse(response,dampingFraction).",
+      "description": "linear, hold, ease, easeIn, easeOut, easeInOut, quadIn, quadOut, cubic(x1,y1,x2,y2), spring(damping[,velocity]), springResponse(response,dampingFraction), springBounce(duration,bounce[,velocity]) or steps(count[,start|end]).",
       "type": "string",
       "anyOf": [
         {
@@ -663,7 +672,7 @@
           ]
         },
         {
-          "pattern": "^\\s*(cubic|spring|springResponse)\\s*\\(.*\\)\\s*$"
+          "pattern": "^\\s*(cubic|spring|springResponse|springBounce|steps)\\s*\\(.*\\)\\s*$"
         }
       ]
     },

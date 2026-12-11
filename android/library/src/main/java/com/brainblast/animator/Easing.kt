@@ -23,6 +23,8 @@ sealed class Easing {
     data class Cubic(val x1: Double, val y1: Double, val x2: Double, val y2: Double) : Easing()
     data class Spring(val damping: Double, val velocity: Double) : Easing()
     data class SpringResponse(val response: Double, val dampingFraction: Double) : Easing()
+    data class SpringBounce(val duration: Double, val bounce: Double, val velocity: Double = 0.0) : Easing()
+    data class Steps(val count: Int, val jumpStart: Boolean = false) : Easing()
 
     val isHold: Boolean get() = this == Hold
 
@@ -42,7 +44,16 @@ sealed class Easing {
                 1 - exp(-zeta * omega * t) * (cos(omegaD * t) + ((zeta * omega - velocity) / omegaD) * sin(omegaD * t))
             }
         }
-        is SpringResponse -> if (p <= 0) 0.0 else if (p >= 1) 1.0 else solveSpring(response, dampingFraction, p * segmentSeconds)
+        is SpringResponse -> if (p <= 0) 0.0 else if (p >= 1) 1.0 else solveSpring(response, dampingFraction, 0.0, p * segmentSeconds)
+        is SpringBounce -> if (p <= 0) 0.0 else if (p >= 1) 1.0 else solveSpring(duration, 1.0 - bounce, velocity, p * segmentSeconds)
+        is Steps -> {
+            if (p <= 0) 0.0
+            else if (p >= 1) 1.0
+            else {
+                val bucket = floor(p * count)
+                if (jumpStart) min(1.0, (bucket + 1.0) / count) else bucket / count
+            }
+        }
     }
 
     companion object {
@@ -65,6 +76,24 @@ sealed class Easing {
             if (open < 0 || !compact.endsWith(")")) throw EasingException("Unknown easing \"$source\"")
             val name = compact.substring(0, open)
             val body = compact.substring(open + 1, compact.length - 1)
+            if (name == "steps") {
+                val rawParts = if (body.isEmpty()) emptyList() else body.split(",")
+                if (rawParts.size !in 1..2) throw EasingException("\"$source\" needs 1 or 2 argument(s), got ${rawParts.size}")
+                val countDouble = rawParts[0].toDoubleOrNull()
+                if (countDouble == null || !countDouble.isFinite() || countDouble < 1.0 || floor(countDouble) != countDouble) {
+                    throw EasingException("\"$source\": step count must be a positive integer")
+                }
+                var jumpStart = false
+                if (rawParts.size == 2) {
+                    val pos = rawParts[1].trim('"', '\'')
+                    jumpStart = when (pos) {
+                        "start" -> true
+                        "end" -> false
+                        else -> throw EasingException("\"$source\": step position must be \"start\" or \"end\"")
+                    }
+                }
+                return Steps(countDouble.toInt(), jumpStart)
+            }
             val args = if (body.isEmpty()) emptyList() else body.split(",").map { part ->
                 part.toDoubleOrNull()?.takeIf { it.isFinite() } ?: throw EasingException("\"$source\" has a bad argument \"$part\"")
             }
@@ -84,19 +113,29 @@ sealed class Easing {
                     if (args[0] <= 0 || args[1] <= 0) throw EasingException("\"$source\": response and dampingFraction must be above 0")
                     SpringResponse(args[0], args[1])
                 }
+                "springBounce" -> {
+                    if (args.size !in 2..3) throw EasingException("\"$source\" needs 2 or 3 argument(s), got ${args.size}")
+                    if (args[0] <= 0) throw EasingException("\"$source\": duration must be above 0")
+                    if (args[1] < -1.0 || args[1] >= 1.0) throw EasingException("\"$source\": bounce must be in [-1, 1)")
+                    SpringBounce(args[0], args[1], args.getOrElse(2) { 0.0 })
+                }
                 else -> throw EasingException("Unknown easing \"$name\"")
             }
         }
 
-        private fun solveSpring(response: Double, zeta: Double, t: Double): Double {
+        private fun solveSpring(response: Double, zeta: Double, velocity: Double, t: Double): Double {
             val omega = 2 * PI / response
             if (zeta < 1) {
                 val omegaD = omega * sqrt(1 - zeta * zeta)
-                return 1 - exp(-zeta * omega * t) * (cos(omegaD * t) + (zeta * omega / omegaD) * sin(omegaD * t))
+                return 1 - exp(-zeta * omega * t) * (cos(omegaD * t) + ((zeta * omega - velocity) / omegaD) * sin(omegaD * t))
             }
-            if (zeta == 1.0) return 1 - exp(-omega * t) * (1 + omega * t)
+            if (zeta == 1.0) return 1 - exp(-omega * t) * (1 + (omega - velocity) * t)
             val omegaD = omega * sqrt(zeta * zeta - 1)
-            return 1 - exp(-zeta * omega * t) * (cosh(omegaD * t) + (zeta * omega / omegaD) * sinh(omegaD * t))
+            val r1 = -zeta * omega + omegaD
+            val r2 = -zeta * omega - omegaD
+            val c1 = (r2 + velocity) / (r2 - r1)
+            val c2 = 1.0 - c1
+            return 1.0 - (c1 * exp(r1 * t) + c2 * exp(r2 * t))
         }
 
         private fun solveCubic(x: Double, x1: Double, y1: Double, x2: Double, y2: Double): Double {

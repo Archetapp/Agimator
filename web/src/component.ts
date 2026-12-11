@@ -40,6 +40,9 @@ export interface MachineEntry {
   state: string;
 }
 
+/** Transition blend mode: standard curve interpolation or O(1) critically-damped inertial offset decay (RFC-01). */
+export type TransitionBlendMode = "standard" | "inertial";
+
 /** A transition between states. Duration is in frames at the file's fps, or resolved from a theme `motion` token. */
 export interface RawTransition {
   from?: string;
@@ -47,6 +50,17 @@ export interface RawTransition {
   duration?: number | string;
   easing?: string;
   motion?: string;
+  blendMode?: TransitionBlendMode;
+  /** Optional O(1) inertial decay duration in milliseconds (defaults to `duration` / `motion` or 180 ms). */
+  inertialDuration?: number;
+}
+
+/** Resolved state transition returned by `componentTransition`. */
+export interface ResolvedComponentTransition {
+  frames: number;
+  easing: Easing;
+  blendMode?: TransitionBlendMode;
+  inertialDurationSec?: number;
 }
 
 /** A key on a component timeline track: `[frame, value, easing?]`; frames and values may be expressions. */
@@ -825,7 +839,7 @@ export function layoutComponent(
 }
 
 /** The transition for a state change, or null when the change is instant. */
-export function componentTransition(component: RawComponent, from: string, to: string, fps: number, theme?: Theme): { frames: number; easing: Easing } | null {
+export function componentTransition(component: RawComponent, from: string, to: string, fps: number, theme?: Theme): ResolvedComponentTransition | null {
   if (from === to) return null;
   const entry = (component.transitions ?? []).find(
     (candidate) => [from, "*"].includes(candidate.from ?? "*") && [to, "*"].includes(candidate.to ?? "*"),
@@ -834,12 +848,26 @@ export function componentTransition(component: RawComponent, from: string, to: s
   const preset = typeof entry.motion === "string" && entry.motion.startsWith("token:")
     ? themeMotion(theme, entry.motion.slice("token:".length))
     : undefined;
-  const frames = entry.duration !== undefined
+  const rawFrames = entry.duration !== undefined
     ? number(entry.duration, { unit: 1, fps }, "transition duration", theme)
     : preset
       ? preset.duration * fps
       : 0;
-  return frames > 0 ? { frames, easing: parseEasing(entry.easing ?? preset?.easing) } : null;
+  if (entry.blendMode === "inertial") {
+    const durationSec = entry.inertialDuration !== undefined && entry.inertialDuration > 0
+      ? entry.inertialDuration / 1000
+      : rawFrames > 0
+        ? rawFrames / fps
+        : 0.18;
+    const frames = rawFrames > 0 ? rawFrames : durationSec * fps;
+    return {
+      frames,
+      easing: parseEasing(entry.easing ?? preset?.easing),
+      blendMode: "inertial",
+      inertialDurationSec: durationSec,
+    };
+  }
+  return rawFrames > 0 ? { frames: rawFrames, easing: parseEasing(entry.easing ?? preset?.easing) } : null;
 }
 
 /** Looks part way through a transition: numbers, colors, and SVG paths (`d`) eased from `from` to `to`; everything else takes `to`. */

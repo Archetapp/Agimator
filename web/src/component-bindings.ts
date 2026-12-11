@@ -6,7 +6,7 @@ import { themeMotion, type Theme } from "./theme.js";
 import type { Easing } from "./types.js";
 
 /** Spring configuration for reactive bindings (spec §7.3). */
-export type BindingSpringSpec = string | { response?: number; damping?: number };
+export type BindingSpringSpec = string | { response?: number; damping?: number; duration?: number; bounce?: number };
 
 /** A continuous reactive field binding on a component part (spec §7.3). */
 export interface RawComponentBinding {
@@ -125,6 +125,11 @@ export function resolveBindingSpring(spec: BindingSpringSpec | undefined, theme?
   if (spec === undefined) return null;
   const fallback: SpringParams = { omega: (2 * Math.PI) / 0.28, zeta: 0.85 };
   if (typeof spec === "object" && spec !== null) {
+    if (spec.duration !== undefined || spec.bounce !== undefined) {
+      const duration = Math.max(0.02, typeof spec.duration === "number" && Number.isFinite(spec.duration) ? spec.duration : 0.28);
+      const bounce = typeof spec.bounce === "number" && Number.isFinite(spec.bounce) ? Math.min(Math.max(spec.bounce, -1), 0.95) : 0;
+      return { omega: (2 * Math.PI) / duration, zeta: Math.max(0.05, 1 - bounce) };
+    }
     const response = Math.max(0.02, typeof spec.response === "number" && Number.isFinite(spec.response) ? spec.response : 0.28);
     const zeta = Math.max(0.05, typeof spec.damping === "number" && Number.isFinite(spec.damping) ? spec.damping : 0.85);
     return { omega: (2 * Math.PI) / response, zeta };
@@ -139,6 +144,14 @@ export function resolveBindingSpring(spec: BindingSpringSpec | undefined, theme?
       const damping = Number(sr[2]);
       if (Number.isFinite(response) && response > 0 && Number.isFinite(damping) && damping > 0) {
         return { omega: (2 * Math.PI) / Math.max(0.02, response), zeta: Math.max(0.05, damping) };
+      }
+    }
+    const sb = /^springBounce\(([^,]+),([^,)]+)(?:,([^)]+))?\)$/.exec(trimmed);
+    if (sb) {
+      const duration = Number(sb[1]);
+      const bounce = Number(sb[2]);
+      if (Number.isFinite(duration) && duration > 0 && Number.isFinite(bounce) && bounce >= -1 && bounce < 1) {
+        return { omega: (2 * Math.PI) / Math.max(0.02, duration), zeta: Math.max(0.05, 1 - bounce) };
       }
     }
     const sp = /^spring\(([^,)]+)(?:,([^)]+))?\)$/.exec(trimmed);
@@ -374,4 +387,154 @@ export function stepComponentBindings(
   }
 
   return { looks: result ?? looks, active: anyActive };
+}
+
+/** O(1) inertialization offset & velocity state for one scalar or vector channel. */
+export interface InertialChannelState {
+  x0: number;
+  v0: number;
+}
+
+/** Captured O(1) inertial state transition across all component parts & fields (RFC-01). */
+export interface InertialTransitionState {
+  durationSec: number;
+  scalars: Record<string, Record<string, InertialChannelState>>;
+  arrays: Record<string, Record<string, InertialChannelState[]>>;
+  fromLooks: Record<string, Look>;
+}
+
+/** Per-part, per-field live velocities (units/sec) sampled on the previous frame. */
+export interface LookVelocities {
+  scalars: Record<string, Record<string, number>>;
+  arrays: Record<string, Record<string, number[]>>;
+}
+
+/**
+ * Exact closed-form critically-damped O(1) inertial offset decay (RFC-01):
+ * `Δx(t) = e^(-ωt) * (x0 + (v0 + ω * x0) * t)` with `ω = 5 / durationSec`.
+ * Preserves exact `(x0, v0)` at `t = 0` and snaps cleanly to `0` at `t >= durationSec`.
+ */
+export function inertialDecay(
+  x0: number,
+  v0: number,
+  t: number,
+  durationSec: number,
+): { offset: number; velocity: number; settled: boolean } {
+  if (durationSec <= 0 || t >= durationSec) {
+    return { offset: 0, velocity: 0, settled: true };
+  }
+  if (t <= 0) {
+    const settled = Math.abs(x0) < 1e-4 && Math.abs(v0) < 1e-3;
+    return settled ? { offset: 0, velocity: 0, settled: true } : { offset: x0, velocity: v0, settled: false };
+  }
+  const omega = 5 / durationSec;
+  const e = Math.exp(-omega * t);
+  const k = v0 + omega * x0;
+  const offset = e * (x0 + k * t);
+  const velocity = e * (v0 - omega * k * t);
+  if (Math.abs(offset) < 1e-4 && Math.abs(velocity) < 1e-3) {
+    return { offset: 0, velocity: 0, settled: true };
+  }
+  return { offset, velocity, settled: false };
+}
+
+/**
+ * Captures the instantaneous offset `(current - target)` and live velocity for
+ * every animated channel so an interrupted state switch decays in O(1) with C¹ continuity.
+ */
+export function captureInertialTransition(
+  currentLooks: Record<string, Look>,
+  targetLooks: Record<string, Look>,
+  currentVelocities: LookVelocities | null,
+  durationSec: number,
+): InertialTransitionState {
+  const scalars: Record<string, Record<string, InertialChannelState>> = {};
+  const arrays: Record<string, Record<string, InertialChannelState[]>> = {};
+
+  for (const [partName, target] of Object.entries(targetLooks)) {
+    const cur = currentLooks[partName] ?? target;
+    const partScalarVel = currentVelocities?.scalars[partName];
+    const partArrayVel = currentVelocities?.arrays[partName];
+    for (const [field, targetVal] of Object.entries(target)) {
+      const curVal = cur[field];
+      if (typeof targetVal === "number" && typeof curVal === "number") {
+        const x0 = curVal - targetVal;
+        const v0 = partScalarVel?.[field] ?? 0;
+        if (Math.abs(x0) > 1e-5 || Math.abs(v0) > 1e-4) {
+          (scalars[partName] ??= {})[field] = { x0, v0 };
+        }
+      } else if (Array.isArray(targetVal) && Array.isArray(curVal) && targetVal.length === curVal.length) {
+        const vArr = partArrayVel?.[field];
+        const channels: InertialChannelState[] = targetVal.map((tv, i) => ({
+          x0: (curVal[i] as number) - (tv as number),
+          v0: vArr?.[i] ?? 0,
+        }));
+        if (channels.some((c) => Math.abs(c.x0) > 1e-5 || Math.abs(c.v0) > 1e-4)) {
+          (arrays[partName] ??= {})[field] = channels;
+        }
+      }
+    }
+  }
+
+  return { durationSec: Math.max(0.001, durationSec), scalars, arrays, fromLooks: currentLooks };
+}
+
+/**
+ * Evaluates an O(1) inertial transition at `elapsedSec`, returning the combined
+ * `target + offset` looks, updated live per-channel velocities, and whether every channel settled.
+ */
+export function sampleInertialTransition(
+  state: InertialTransitionState,
+  targetLooks: Record<string, Look>,
+  elapsedSec: number,
+): { looks: Record<string, Look>; velocities: LookVelocities; settled: boolean } {
+  const outLooks: Record<string, Look> = {};
+  const outVel: LookVelocities = { scalars: {}, arrays: {} };
+  let allSettled = true;
+
+  for (const [partName, target] of Object.entries(targetLooks)) {
+    const partScalars = state.scalars[partName];
+    const partArrays = state.arrays[partName];
+    if (!partScalars && !partArrays) {
+      outLooks[partName] = target;
+      continue;
+    }
+    const look: Look = { ...target };
+    if (partScalars) {
+      for (const [field, ch] of Object.entries(partScalars)) {
+        const targetVal = target[field];
+        if (typeof targetVal !== "number") continue;
+        const d = inertialDecay(ch.x0, ch.v0, elapsedSec, state.durationSec);
+        look[field] = targetVal + d.offset;
+        if (!d.settled) {
+          allSettled = false;
+          (outVel.scalars[partName] ??= {})[field] = d.velocity;
+        }
+      }
+    }
+    if (partArrays) {
+      for (const [field, channels] of Object.entries(partArrays)) {
+        const targetVal = target[field];
+        if (!Array.isArray(targetVal) || targetVal.length !== channels.length) continue;
+        const nextArr: number[] = [];
+        const nextVel: number[] = [];
+        let arrActive = false;
+        for (let i = 0; i < channels.length; i += 1) {
+          const ch = channels[i]!;
+          const d = inertialDecay(ch.x0, ch.v0, elapsedSec, state.durationSec);
+          nextArr.push((targetVal[i] as number) + d.offset);
+          nextVel.push(d.velocity);
+          if (!d.settled) arrActive = true;
+        }
+        look[field] = nextArr;
+        if (arrActive) {
+          allSettled = false;
+          (outVel.arrays[partName] ??= {})[field] = nextVel;
+        }
+      }
+    }
+    outLooks[partName] = look;
+  }
+
+  return { looks: outLooks, velocities: outVel, settled: allSettled };
 }

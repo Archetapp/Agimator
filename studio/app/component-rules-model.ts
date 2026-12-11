@@ -527,6 +527,12 @@ export function parseSpringDraft(spring: Json | undefined, motionTokens: string[
     if (sr) {
       return { mode: "spring", token: defaultToken, response: sr[1]!.trim(), damping: sr[2]!.trim(), custom: spring };
     }
+    const sb = /^springBounce\(\s*([^,]+)\s*,\s*([^,)]+)(?:\s*,\s*([^)]+))?\s*\)$/.exec(spring.trim());
+    if (sb) {
+      const bounce = Number(sb[2]);
+      const damping = Number.isFinite(bounce) ? String(Math.round((1 - bounce) * 1000) / 1000) : "0.85";
+      return { mode: "custom", token: defaultToken, response: sb[1]!.trim(), damping, custom: spring };
+    }
     return { mode: "custom", token: defaultToken, response: "0.25", damping: "0.85", custom: spring };
   }
   if (isObject(spring)) {

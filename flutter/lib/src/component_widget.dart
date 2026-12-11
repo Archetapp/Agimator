@@ -1296,6 +1296,13 @@ _SpringParams? _resolveBindingSpring(Object? spec, AgimTheme? theme) {
   if (spec == null) return null;
   const fallback = _SpringParams((2.0 * math.pi) / 0.28, 0.85);
   if (spec is Map) {
+    if (spec.containsKey('duration') || spec.containsKey('bounce')) {
+      final durRaw = spec['duration'];
+      final bounceRaw = spec['bounce'];
+      final duration = math.max(0.02, durRaw is num ? durRaw.toDouble() : 0.28);
+      final bounce = (bounceRaw is num ? bounceRaw.toDouble() : 0.0).clamp(-1.0, 0.95);
+      return _SpringParams((2.0 * math.pi) / duration, math.max(0.05, 1.0 - bounce));
+    }
     final respRaw = spec['response'];
     final dampRaw = spec['damping'];
     final response = math.max(0.02, respRaw is num ? respRaw.toDouble() : 0.28);
@@ -1312,6 +1319,14 @@ _SpringParams? _resolveBindingSpring(Object? spec, AgimTheme? theme) {
       final damping = double.tryParse(sr.group(2)!);
       if (response != null && response > 0 && damping != null && damping > 0) {
         return _SpringParams((2.0 * math.pi) / math.max(0.02, response), math.max(0.05, damping));
+      }
+    }
+    final sb = RegExp(r'^springBounce\(([^,]+),([^,)]+)(?:,([^)]+))?\)$').firstMatch(compact);
+    if (sb != null) {
+      final duration = double.tryParse(sb.group(1)!);
+      final bounce = double.tryParse(sb.group(2)!);
+      if (duration != null && duration > 0 && bounce != null && bounce >= -1.0 && bounce < 1.0) {
+        return _SpringParams((2.0 * math.pi) / math.max(0.02, duration), math.max(0.05, 1.0 - bounce));
       }
     }
     final sp = RegExp(r'^spring\(([^,)]+)(?:,([^)]+))?\)$').firstMatch(compact);
@@ -1335,6 +1350,33 @@ _SpringParams? _resolveBindingSpring(Object? spec, AgimTheme? theme) {
     return _SpringParams((2.0 * math.pi) / response, 1.0);
   }
   return parseEasingSpring(spec, null) ?? fallback;
+}
+
+/// Exact closed-form critically-damped O(1) inertial offset decay (RFC-01).
+({double offset, double velocity, bool settled}) inertialDecay(
+  double x0,
+  double v0,
+  double t,
+  double durationSec,
+) {
+  if (durationSec <= 0.0 || t >= durationSec) {
+    return (offset: 0.0, velocity: 0.0, settled: true);
+  }
+  if (t <= 0.0) {
+    final settled = x0.abs() < 1e-4 && v0.abs() < 1e-3;
+    return settled
+        ? (offset: 0.0, velocity: 0.0, settled: true)
+        : (offset: x0, velocity: v0, settled: false);
+  }
+  final omega = 5.0 / durationSec;
+  final e = math.exp(-omega * t);
+  final k = v0 + omega * x0;
+  final offset = e * (x0 + k * t);
+  final velocity = e * (v0 - omega * k * t);
+  if (offset.abs() < 1e-4 && velocity.abs() < 1e-3) {
+    return (offset: 0.0, velocity: 0.0, settled: true);
+  }
+  return (offset: offset, velocity: velocity, settled: false);
 }
 
 ({double value, double velocity, bool settled}) _stepSpring(

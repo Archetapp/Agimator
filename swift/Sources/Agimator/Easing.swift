@@ -12,6 +12,8 @@ public enum BBAEasing: Sendable, Equatable {
   case cubic(Double, Double, Double, Double)
   case spring(damping: Double, velocity: Double)
   case springResponse(response: Double, dampingFraction: Double)
+  case springBounce(duration: Double, bounce: Double, velocity: Double)
+  case steps(count: Int, jumpStart: Bool)
 
   static let named: [String: BBAEasing] = [
     "ease": .cubic(0.25, 0.1, 0.25, 1),
@@ -42,6 +44,26 @@ public enum BBAEasing: Sendable, Equatable {
     }
     let name = String(compact[..<open])
     let body = compact[compact.index(after: open)..<compact.index(before: compact.endIndex)]
+    if name == "steps" {
+      let rawParts = body.isEmpty ? [] : body.split(separator: ",", omittingEmptySubsequences: false).map { String($0) }
+      guard rawParts.count == 1 || rawParts.count == 2 else {
+        throw Self.countError(source, "1 or 2", rawParts.count)
+      }
+      guard let countDouble = Double(rawParts[0]), countDouble.isFinite, countDouble >= 1, floor(countDouble) == countDouble else {
+        throw BBAEasingError(message: "\"\(source)\": step count must be a positive integer")
+      }
+      var jumpStart = false
+      if rawParts.count == 2 {
+        let pos = rawParts[1].trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+        if pos == "start" {
+          jumpStart = true
+        } else if pos != "end" {
+          throw BBAEasingError(message: "\"\(source)\": step position must be \"start\" or \"end\"")
+        }
+      }
+      self = .steps(count: Int(countDouble), jumpStart: jumpStart)
+      return
+    }
     let args: [Double] =
       try body.isEmpty
       ? []
@@ -76,6 +98,17 @@ public enum BBAEasing: Sendable, Equatable {
         throw BBAEasingError(message: "\"\(source)\": response and dampingFraction must be above 0")
       }
       self = .springResponse(response: args[0], dampingFraction: args[1])
+    case "springBounce":
+      guard args.count == 2 || args.count == 3 else {
+        throw Self.countError(source, "2 or 3", args.count)
+      }
+      guard args[0] > 0 else {
+        throw BBAEasingError(message: "\"\(source)\": duration must be above 0")
+      }
+      guard args[1] >= -1, args[1] < 1 else {
+        throw BBAEasingError(message: "\"\(source)\": bounce must be in [-1, 1)")
+      }
+      self = .springBounce(duration: args[0], bounce: args[1], velocity: args.count > 2 ? args[2] : 0)
     default:
       throw BBAEasingError(message: "Unknown easing \"\(name)\"")
     }
@@ -112,21 +145,33 @@ public enum BBAEasing: Sendable, Equatable {
     case .springResponse(let response, let zeta):
       if p <= 0 { return 0 }
       if p >= 1 { return 1 }
-      return Self.solveSpring(response: response, zeta: zeta, t: p * segmentSeconds)
+      return Self.solveSpring(response: response, zeta: zeta, velocity: 0, t: p * segmentSeconds)
+    case .springBounce(let duration, let bounce, let velocity):
+      if p <= 0 { return 0 }
+      if p >= 1 { return 1 }
+      return Self.solveSpring(response: duration, zeta: 1 - bounce, velocity: velocity, t: p * segmentSeconds)
+    case .steps(let count, let jumpStart):
+      if p <= 0 { return 0 }
+      if p >= 1 { return 1 }
+      let bucket = floor(p * Double(count))
+      return jumpStart ? Swift.min(1, (bucket + 1) / Double(count)) : bucket / Double(count)
     }
   }
 
-  private static func solveSpring(response: Double, zeta: Double, t: Double) -> Double {
+  private static func solveSpring(response: Double, zeta: Double, velocity: Double, t: Double) -> Double {
     let omega = 2 * Double.pi / response
     if zeta < 1 {
       let omegaD = omega * (1 - zeta * zeta).squareRoot()
       let envelope = exp(-zeta * omega * t)
-      return 1 - envelope * (cos(omegaD * t) + (zeta * omega / omegaD) * sin(omegaD * t))
+      return 1 - envelope * (cos(omegaD * t) + ((zeta * omega - velocity) / omegaD) * sin(omegaD * t))
     }
-    if zeta == 1 { return 1 - exp(-omega * t) * (1 + omega * t) }
+    if zeta == 1 { return 1 - exp(-omega * t) * (1 + (omega - velocity) * t) }
     let omegaD = omega * (zeta * zeta - 1).squareRoot()
-    let envelope = exp(-zeta * omega * t)
-    return 1 - envelope * (cosh(omegaD * t) + (zeta * omega / omegaD) * sinh(omegaD * t))
+    let r1 = -zeta * omega + omegaD
+    let r2 = -zeta * omega - omegaD
+    let c1 = (r2 + velocity) / (r2 - r1)
+    let c2 = 1 - c1
+    return 1 - (c1 * exp(r1 * t) + c2 * exp(r2 * t))
   }
 
   private static func solveCubic(

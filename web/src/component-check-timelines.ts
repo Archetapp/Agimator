@@ -319,7 +319,7 @@ export function checkComponentBindings(
         }
       } else if (isObject(entry.spring)) {
         for (const key of Object.keys(entry.spring)) {
-          if (key !== "response" && key !== "damping") fail(`${path}.spring.${key}`, `Unknown field "${key}"`);
+          if (key !== "response" && key !== "damping" && key !== "duration" && key !== "bounce") fail(`${path}.spring.${key}`, `Unknown field "${key}"`);
         }
         if (entry.spring.response !== undefined && (typeof entry.spring.response !== "number" || !Number.isFinite(entry.spring.response) || entry.spring.response <= 0)) {
           fail(`${path}.spring.response`, "Must be a positive number in seconds");
@@ -327,8 +327,14 @@ export function checkComponentBindings(
         if (entry.spring.damping !== undefined && (typeof entry.spring.damping !== "number" || !Number.isFinite(entry.spring.damping) || entry.spring.damping <= 0)) {
           fail(`${path}.spring.damping`, "Must be a positive damping ratio");
         }
+        if (entry.spring.duration !== undefined && (typeof entry.spring.duration !== "number" || !Number.isFinite(entry.spring.duration) || entry.spring.duration <= 0)) {
+          fail(`${path}.spring.duration`, "Must be a positive perceptual duration in seconds");
+        }
+        if (entry.spring.bounce !== undefined && (typeof entry.spring.bounce !== "number" || !Number.isFinite(entry.spring.bounce) || entry.spring.bounce < -1 || entry.spring.bounce >= 1)) {
+          fail(`${path}.spring.bounce`, "Must be a number in [-1, 1)");
+        }
       } else {
-        fail(`${path}.spring`, 'Must be a motion token, spring easing, or { "response"?, "damping"? }');
+        fail(`${path}.spring`, 'Must be a motion token, spring easing, or { "response"?, "damping"?, "duration"?, "bounce"? }');
       }
     }
     if (entry.additive !== undefined && typeof entry.additive !== "boolean") {

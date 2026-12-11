@@ -291,14 +291,25 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
       raw.transitions.forEach((entry: unknown, index: number) => {
         const path = `component.transitions[${index}]`;
         if (!isObject(entry)) return fail(path, "Must be an object");
+        for (const key of Object.keys(entry)) {
+          if (!["from", "to", "duration", "easing", "motion", "blendMode", "inertialDuration"].includes(key)) {
+            fail(`${path}.${key}`, `Unknown field "${key}"`);
+          }
+        }
         for (const end of ["from", "to"]) {
           const value = entry[end];
           if (value !== undefined && value !== "*" && !(typeof value === "string" && value in states)) fail(`${path}.${end}`, `No state named ${JSON.stringify(value)}`);
         }
+        if (entry.blendMode !== undefined && entry.blendMode !== "standard" && entry.blendMode !== "inertial") {
+          fail(`${path}.blendMode`, 'Must be "standard" or "inertial"');
+        }
+        if (entry.inertialDuration !== undefined && (typeof entry.inertialDuration !== "number" || !Number.isFinite(entry.inertialDuration) || entry.inertialDuration <= 0)) {
+          fail(`${path}.inertialDuration`, "Must be a positive number in milliseconds");
+        }
         if (entry.motion !== undefined && (typeof entry.motion !== "string" || !TOKEN.test(entry.motion))) {
           fail(`${path}.motion`, 'Needs a motion token, like "token:motion.press"');
         }
-        if (entry.motion === undefined && typeof entry.duration !== "number" && typeof entry.duration !== "string") {
+        if (entry.motion === undefined && entry.blendMode !== "inertial" && typeof entry.duration !== "number" && typeof entry.duration !== "string") {
           fail(`${path}.duration`, "Needs a duration in frames or a motion token");
         }
         if (entry.easing !== undefined) {

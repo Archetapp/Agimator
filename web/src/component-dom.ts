@@ -17,14 +17,18 @@ import {
   type PartInfo,
   type PropValue,
   type RawComponent,
+  type ResolvedComponentTransition,
   type TextMeasurer,
 } from "./component.js";
 import { currentAppearance, onAppearanceChange } from "./appearance.js";
 import {
+  captureInertialTransition,
   resolveBlendConfig,
+  sampleInertialTransition,
   stepComponentBindings,
   type BindingSpringState,
   type ComponentPointer,
+  type LookVelocities,
 } from "./component-bindings.js";
 import { createShapeStroke, createPathDrawing, createSolid, css, drawPath, drawSolid, type Solid } from "./component-dom-draw.js";
 import {
@@ -195,7 +199,8 @@ export class DomComponent {
   private readonly resizeObserver: ResizeObserver;
   private props: Record<string, PropValue>;
   private inputs: Record<string, boolean> = { pressed: false, hovered: false, focused: false };
-  private running: { transition: { frames: number; easing: Easing }; start: number } | null = null;
+  private running: { transition: ResolvedComponentTransition; start: number } | null = null;
+  private lookVelocities: LookVelocities | null = null;
   private forced: string | null = null;
   private current: string;
   private shown: Record<string, Look>;
@@ -459,6 +464,7 @@ export class DomComponent {
     cancelAnimationFrame(this.animation);
     if (!transition) {
       this.running = null;
+      this.lookVelocities = null;
       this.shown = target;
       this.applyLooks(target);
     } else {
@@ -468,20 +474,47 @@ export class DomComponent {
   }
 
   /** The rest of a state transition still easing when the looks change within the same state: it eases on from the look on screen over the time it had left, rather than snapping. */
-  private continuingTransition(): { frames: number; easing: Easing } | null {
+  private continuingTransition(): ResolvedComponentTransition | null {
     if (this.reduceMotion || !this.running) return null;
     const left = this.running.transition.frames - ((performance.now() - this.running.start) / 1000) * this.doc.fps;
-    return left > 1 ? { frames: left, easing: this.running.transition.easing } : null;
+    if (left <= 1) return null;
+    return {
+      frames: left,
+      easing: this.running.transition.easing,
+      ...(this.running.transition.blendMode ? { blendMode: this.running.transition.blendMode } : {}),
+      ...(this.running.transition.inertialDurationSec !== undefined ? { inertialDurationSec: left / this.doc.fps } : {}),
+    };
   }
 
-  private animate(transition: { frames: number; easing: Easing }, from: Record<string, Look>, to: Record<string, Look>): void {
+  private animate(transition: ResolvedComponentTransition, from: Record<string, Look>, to: Record<string, Look>): void {
     const start = performance.now();
     this.running = { transition, start };
+    if (transition.blendMode === "inertial") {
+      const durationSec = transition.inertialDurationSec ?? Math.max(0.001, transition.frames / this.doc.fps);
+      const inertial = captureInertialTransition(from, to, this.lookVelocities, durationSec);
+      const step = () => {
+        const elapsedSec = Math.max(0, (performance.now() - start) / 1000);
+        const sampled = sampleInertialTransition(inertial, to, elapsedSec);
+        this.shown = sampled.looks;
+        this.lookVelocities = sampled.settled ? null : sampled.velocities;
+        this.applyLooks(this.shown);
+        if (!sampled.settled && elapsedSec < durationSec) {
+          this.animation = requestAnimationFrame(step);
+        } else {
+          this.running = null;
+          this.lookVelocities = null;
+        }
+      };
+      step();
+      return;
+    }
+    this.lookVelocities = null;
     const step = () => {
       const frame = ((performance.now() - start) / 1000) * this.doc.fps;
       this.shown = sampleComponentTransition(transition, from, to, frame, this.doc.fps);
       this.applyLooks(this.shown);
       if (frame < transition.frames) this.animation = requestAnimationFrame(step);
+      else this.running = null;
     };
     step();
   }

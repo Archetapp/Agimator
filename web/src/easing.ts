@@ -93,26 +93,64 @@ export function spring(damping: number, velocity = 0): Easing {
  * as long as the spring takes to settle.
  */
 export function springResponse(response: number, dampingFraction: number): Easing {
+  return springWithVelocity(response, dampingFraction, 0, `springResponse(${response},${dampingFraction})`);
+}
+
+function springWithVelocity(response: number, dampingFraction: number, velocity: number, name: string): Easing {
   const omega = (2 * Math.PI) / response;
   const zeta = dampingFraction;
   const solve = (t: number): number => {
     if (zeta < 1) {
       const omegaD = omega * Math.sqrt(1 - zeta * zeta);
       const envelope = Math.exp(-zeta * omega * t);
-      return 1 - envelope * (Math.cos(omegaD * t) + ((zeta * omega) / omegaD) * Math.sin(omegaD * t));
+      return 1 - envelope * (Math.cos(omegaD * t) + ((zeta * omega - velocity) / omegaD) * Math.sin(omegaD * t));
     }
-    if (zeta === 1) return 1 - Math.exp(-omega * t) * (1 + omega * t);
+    if (zeta === 1) return 1 - Math.exp(-omega * t) * (1 + (omega - velocity) * t);
+    // Overdamped (zeta > 1): factored decaying exponentials prevent cosh/sinh overflow for large t.
     const omegaD = omega * Math.sqrt(zeta * zeta - 1);
-    const envelope = Math.exp(-zeta * omega * t);
-    return 1 - envelope * (Math.cosh(omegaD * t) + ((zeta * omega) / omegaD) * Math.sinh(omegaD * t));
+    const r1 = -zeta * omega + omegaD;
+    const r2 = -zeta * omega - omegaD;
+    const c1 = (r2 + velocity) / (r2 - r1);
+    const c2 = 1 - c1;
+    return 1 - (c1 * Math.exp(r1 * t) + c2 * Math.exp(r2 * t));
   };
   return {
-    name: `springResponse(${response},${dampingFraction})`,
+    name,
     isHold: false,
     progress: (p, segmentSeconds) => {
       if (p <= 0) return 0;
       if (p >= 1) return 1;
       return solve(p * segmentSeconds);
+    },
+  };
+}
+
+/**
+ * SwiftUI iOS 17+ perceptual spring: `duration` in seconds (`> 0`), `bounce`
+ * in `[-1, 1)` (`0` = critically damped, `> 0` = bouncy, `< 0` = overdamped),
+ * and optional initial `velocity` in segment lengths per second.
+ */
+export function springBounce(duration: number, bounce: number, velocity = 0): Easing {
+  const zeta = 1 - bounce;
+  return springWithVelocity(duration, zeta, velocity, velocity === 0 ? `springBounce(${duration},${bounce})` : `springBounce(${duration},${bounce},${velocity})`);
+}
+
+export type StepPosition = "end" | "start";
+
+/**
+ * Discrete stepped easing ("on twos/fours" cadence): quantizes progress into
+ * `count` uniform steps. `position = "end"` (default) holds each step until
+ * the boundary; `position = "start"` jumps at the start of each step.
+ */
+export function steps(count: number, position: StepPosition = "end"): Easing {
+  return {
+    name: position === "end" ? `steps(${count})` : `steps(${count},${position})`,
+    isHold: false,
+    progress: (p) => {
+      if (p <= 0) return 0;
+      if (p >= 1) return 1;
+      const bucket = Math.floor(p * count);
+      return position === "start" ? Math.min(1, (bucket + 1) / count) : bucket / count;
     },
   };
 }
@@ -141,6 +179,25 @@ export function parseEasing(source: string | undefined): Easing {
   const call = /^([A-Za-z]+)\((.*)\)$/.exec(source.replace(/\s+/g, ""));
   if (!call) throw new EasingError(`Unknown easing "${source}"`);
   const [, fn, body] = call;
+  if (fn === "steps") {
+    const rawParts = body!.trim() === "" ? [] : body!.split(",").map((part) => part.trim());
+    if (rawParts.length < 1 || rawParts.length > 2) {
+      throw new EasingError(`"${source}" needs 1 or 2 argument(s), got ${rawParts.length}`);
+    }
+    const count = Number(rawParts[0]);
+    if (!Number.isFinite(count) || count < 1 || Math.floor(count) !== count) {
+      throw new EasingError(`"${source}": step count must be a positive integer`);
+    }
+    let position: StepPosition = "end";
+    if (rawParts.length === 2) {
+      const pos = rawParts[1]!.replace(/^["']|["']$/g, "");
+      if (pos !== "end" && pos !== "start") {
+        throw new EasingError(`"${source}": step position must be "start" or "end"`);
+      }
+      position = pos;
+    }
+    return steps(count, position);
+  }
   const args = parseArguments(body!, source);
   switch (fn) {
     case "cubic": {
@@ -158,6 +215,12 @@ export function parseEasing(source: string | undefined): Easing {
       requireCount(args, [2], source);
       if (args[0]! <= 0 || args[1]! <= 0) throw new EasingError(`"${source}": response and dampingFraction must be above 0`);
       return springResponse(args[0]!, args[1]!);
+    }
+    case "springBounce": {
+      requireCount(args, [2, 3], source);
+      if (args[0]! <= 0) throw new EasingError(`"${source}": duration must be above 0`);
+      if (args[1]! < -1 || args[1]! >= 1) throw new EasingError(`"${source}": bounce must be in [-1, 1)`);
+      return springBounce(args[0]!, args[1]!, args[2] ?? 0);
     }
     default:
       throw new EasingError(`Unknown easing "${fn}"`);

@@ -1,5 +1,5 @@
 export * from "./types.js";
-export { cubic, hold, linear, parseEasing, spring, springResponse, EasingError } from "./easing.js";
+export { cubic, hold, linear, parseEasing, spring, springBounce, springResponse, steps, EasingError, type StepPosition } from "./easing.js";
 export { evaluateExpression, ExpressionError, RESERVED_NAMES } from "./expr.js";
 export { SplitMix64, randomAt } from "./random.js";
 export { PROPERTIES, isCustomProperty, type Composition, type PropertySpec } from "./props.js";
@@ -44,6 +44,8 @@ export {
   type RawPart,
   type RawProp,
   type RawTransition,
+  type ResolvedComponentTransition,
+  type TransitionBlendMode,
   type StateTimelineBinding,
   type TextMeasurer,
   type TrackRepeat,
@@ -71,14 +73,20 @@ export {
 export {
   bindingMatchesWhen,
   bindingScope,
+  captureInertialTransition,
   evaluateComponentBindings,
+  inertialDecay,
   resolveBindingSpring,
   resolveBlendConfig,
+  sampleInertialTransition,
   stepComponentBindings,
   stepSpring,
   type BindingSpringSpec,
   type BindingSpringState,
   type ComponentPointer,
+  type InertialChannelState,
+  type InertialTransitionState,
+  type LookVelocities,
   type RawComponentBinding,
   type ResolvedBlend,
   type SpringParams,

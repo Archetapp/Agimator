@@ -108,6 +108,11 @@ object ComponentBindings {
         if (spec == null) return null
         val fallback = SpringParams((2.0 * PI) / 0.28, 0.85)
         spec.obj?.let { obj ->
+            if (obj["duration"] != null || obj["bounce"] != null) {
+                val duration = max(0.02, obj["duration"]?.num ?: 0.28)
+                val bounce = (obj["bounce"]?.num ?: 0.0).coerceIn(-1.0, 0.95)
+                return SpringParams((2.0 * PI) / duration, max(0.05, 1.0 - bounce))
+            }
             val response = max(0.02, obj["response"]?.num ?: 0.28)
             val zeta = max(0.05, obj["damping"]?.num ?: 0.85)
             return SpringParams((2.0 * PI) / response, zeta)
@@ -121,6 +126,13 @@ object ComponentBindings {
                 val parts = inner.split(",").mapNotNull { it.toDoubleOrNull() }
                 if (parts.size == 2 && parts[0] > 0.0 && parts[1] > 0.0) {
                     return SpringParams((2.0 * PI) / max(0.02, parts[0]), max(0.05, parts[1]))
+                }
+            }
+            if (compact.startsWith("springBounce(") && compact.endsWith(")")) {
+                val inner = compact.removePrefix("springBounce(").removeSuffix(")")
+                val parts = inner.split(",").mapNotNull { it.toDoubleOrNull() }
+                if (parts.size >= 2 && parts[0] > 0.0 && parts[1] >= -1.0 && parts[1] < 1.0) {
+                    return SpringParams((2.0 * PI) / max(0.02, parts[0]), max(0.05, 1.0 - parts[1]))
                 }
             }
             if (compact.startsWith("spring(") && compact.endsWith(")")) {
@@ -143,6 +155,27 @@ object ComponentBindings {
             return SpringParams((2.0 * PI) / response, 1.0)
         }
         return parseEasingSpring(str, null) ?: fallback
+    }
+
+    /** Exact closed-form critically-damped O(1) inertial offset decay (RFC-01). */
+    fun inertialDecay(
+        x0: Double,
+        v0: Double,
+        t: Double,
+        durationSec: Double,
+    ): Triple<Double, Double, Boolean> {
+        if (durationSec <= 0.0 || t >= durationSec) return Triple(0.0, 0.0, true)
+        if (t <= 0.0) {
+            val settled = abs(x0) < 1e-4 && abs(v0) < 1e-3
+            return if (settled) Triple(0.0, 0.0, true) else Triple(x0, v0, false)
+        }
+        val omega = 5.0 / durationSec
+        val e = exp(-omega * t)
+        val k = v0 + omega * x0
+        val offset = e * (x0 + k * t)
+        val velocity = e * (v0 - omega * k * t)
+        if (abs(offset) < 1e-4 && abs(velocity) < 1e-3) return Triple(0.0, 0.0, true)
+        return Triple(offset, velocity, false)
     }
 
     /** Exact closed-form damped harmonic oscillator step over [dt] seconds. */
