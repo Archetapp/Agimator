@@ -20,8 +20,23 @@ uniform vec4 uWave0;
 uniform vec4 uWave1;
 uniform vec4 uConform;
 uniform vec4 uConform2;
-// Fur shells: (t, pile length, density, 0). A shell pushes the surface out along its normal by t × length.
+// Fur: (shell t, pile length, density, outline strand pass 1 / else 0). A shell lifts the surface t × length along
+// its bent strands; the strand pass draws outline strands (§4.1, Fur strands), whose vertices carry their own height
+// in aStrand.y.
 uniform vec4 uFur;
+// Fur motion (scene3d-fur.glsl BbaFurMotion), local space: (bend, flowRotation), (swirl, flow), (gust, phase).
+uniform vec4 uFurBend;
+uniform vec4 uFurSwirl;
+uniform vec4 uFurWind;
+// Fur look, shared with the fragment stage: (clump, 1 / shell count, curl, comb).
+uniform vec4 uFurLook;
+// Outline strands: (amount, the screen's height in radians per pixel, the node's world scale, 0).
+uniform vec4 uFurStrand;
+uniform vec3 uCamPos;
+// Outline strand vertices only: (side −1 or 1, height along the strand 0..1, seed, length scale).
+in vec4 aStrand;
+// Fur groom (§4.1, Fur groom), on fur passes: (local comb direction, length scale); (0, 0, 0, 1) elsewhere.
+in vec4 aGroom;
 out vec3 vNorm;
 out vec3 vWorld;
 out vec2 vUv;
@@ -29,6 +44,12 @@ out vec3 vTangent;
 // The unextruded local position: fur strands are columns, so every shell looks up the strand at the base point.
 out vec3 vFurPos;
 out vec3 vFurNormal;
+// Height within the pile (0 = the skin; per vertex on outline strands), the strand's world direction there, and the
+// fur's opacity from the groom's length (and, on outline strands, their width and taper).
+out float vFurT;
+out vec3 vFurDir;
+out float vFurFade;
+//@include scene3d-fur.glsl
 void main() {
   vec3 lp = aPos;
   vec3 ln = aNorm;
@@ -90,10 +111,44 @@ void main() {
   }
   vFurPos = lp;
   vFurNormal = normalize(ln);
-  if (uFur.x > 0.0) {
-    lp += vFurNormal * (uFur.x * uFur.y);
+  bool strand = uFur.w > 0.5;
+  float furT = strand ? aStrand.y : uFur.x;
+  float groomLength = clamp(aGroom.w, 0.0, 1.0);
+  vFurT = furT;
+  vFurDir = vec3(0.0);
+  vFurFade = smoothstep(0.0, 0.25, groomLength);
+  if (uFur.y > 0.0 && (furT > 0.0 || strand)) {
+    BbaFurMotion motion;
+    motion.bend = uFurBend.xyz;
+    motion.swirl = uFurSwirl.xyz;
+    motion.gust = uFurWind.xyz;
+    motion.phase = uFurWind.w;
+    motion.flow = uFurSwirl.w;
+    motion.flowRotation = uFurBend.w;
+    motion.comb = uFurLook.w;
+    vec3 bend = bbaFurBendAt(motion, lp, vFurNormal, lt, aGroom.xyz);
+    float len = uFur.y * groomLength * (strand ? aStrand.w : 1.0);
+    vFurDir = mat3(uModel) * bbaFurStrandDirection(vFurNormal, bend, furT);
+    lp = bbaFurStrandPoint(lp, vFurNormal, bend, furT, len);
+    if (strand) {
+      lp += bbaFurCurl(vFurNormal, lt, aStrand.z, furT, uFurLook.z) * len;
+    }
   }
   vec4 world = uModel * vec4(lp, 1.0);
+  if (strand && uFur.y > 0.0) {
+    // A ribbon turned to face the camera, as wide as a fine strand (0.12 of a strand cube, tapering toward the tip)
+    // but never under a pixel: a strand thinner than that fades out instead of breaking up.
+    vec3 toCam = uCamPos - world.xyz;
+    float dist = max(length(toCam), 1.0e-6);
+    vec3 side = cross(vFurDir, toCam / dist);
+    float sideLen = length(side);
+    side = sideLen > 1.0e-6 ? side / sideLen : vec3(0.0);
+    float width = 0.12 * (1.0 - 0.7 * furT) * uFurStrand.z / max(uFur.z, 1.0);
+    float halfPixel = 0.5 * dist * uFurStrand.y;
+    float halfWidth = max(width, halfPixel);
+    world.xyz += side * (aStrand.x * halfWidth);
+    vFurFade *= uFurStrand.x * (width / halfWidth) * (1.0 - furT * furT);
+  }
   vWorld = world.xyz;
   vNorm = normalize(uNormalMat * ln);
   vUv = aUv;

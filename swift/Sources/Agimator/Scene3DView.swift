@@ -97,6 +97,9 @@ public enum BBAScene3DShapeFactory {
     anisotropyRotation: CGFloat = 0.0,
     fur: CGFloat = 0.0,
     furDensity: CGFloat = 160,
+    furClump: CGFloat = 0.4,
+    furCurl: CGFloat = 0.25,
+    furComb: CGFloat = 0,
     transmission: CGFloat = 0.0,
     ior: CGFloat = 1.5,
     thickness: CGFloat = 0.5,
@@ -144,6 +147,9 @@ public enum BBAScene3DShapeFactory {
           l.fur = Double(fur)
         }
         l.furDensity = Double(furDensity)
+        l.furClump = Double(furClump)
+        l.furCurl = Double(furCurl)
+        l.furComb = Double(furComb)
         return l
       }(),
       glass: BBAScene3DShading.Glass(
@@ -720,6 +726,8 @@ public enum BBAComponentTextureRenderer {
 @MainActor
 final class BBAScene3DGraph {
   private static let transmissiveCategoryMask: Int = 1 << 1
+  /// Fur shells and outline strands: drawn only by the fur technique's display-space pass (`furTechnique`).
+  static let furCategoryMask: Int = 1 << 2
   let scnScene = SCNScene()
   let cameraNode = SCNNode()
   private let transmissionCameraNode = SCNNode()
@@ -757,13 +765,13 @@ final class BBAScene3DGraph {
   private var tintedMaterialNames: Set<String> = []
   /// Signature of the `pose.materials` overrides applied last frame, so unchanged frames cost nothing.
   private var appliedPoseMaterialKeys: [String: String] = [:]
-  /// Each furry material's shell materials, innermost first (spec/scene3d.md §4.1, Fur), by material name: for
-  /// each shell its .multiply pass, then its .add pass.
+  /// Each furry material's fur pass materials (spec/scene3d.md §4.1, Fur), by material name: the shells', then the
+  /// outline strands' (`furPasses`).
   private var furShellMaterials: [String: [SCNMaterial]] = [:]
-  /// The same shells keyed by the base material, to dress any geometry that uses it.
+  /// The same passes keyed by the base material, to dress any geometry that uses it.
   private var furShellsByBase: [ObjectIdentifier: [SCNMaterial]] = [:]
-  /// Shell nodes added under a furry node, with the geometry they were built from.
-  private var furShellNodes: [ObjectIdentifier: (geometry: ObjectIdentifier, length: Double, shells: [SCNNode])] = [:]
+  /// The fur dressing of each furry node: its shell and outline strand nodes and their motion.
+  private var furShellNodes: [ObjectIdentifier: FurDressing] = [:]
   /// Current pile length of each furry base material (animated by `pose.materials`), which sets its shells' lift.
   private var furLengthsByBase: [ObjectIdentifier: Double] = [:]
   /// Skinned nodes (spec/scene3d.md §5.5): deformed on the CPU from the shared evaluators whenever their joints move,
@@ -791,6 +799,22 @@ final class BBAScene3DGraph {
     return BBAScene3DRig.solve(model, pose: pose, state: rig, dt: rig.advance(now))
   }
 
+  /// Current motion fields (stiffness, damping, flow) of each furry base material.
+  private var furMotionByBase: [ObjectIdentifier: BBAScene3DFurMotionMaterial] = [:]
+  /// Current values (animated by `pose.materials`) of each furry base material, for its groom and outline strands.
+  private var furSpecByBase: [ObjectIdentifier: BBAScene3DMaterial] = [:]
+  /// Node world matrices and fur colliders in the scene's starting pose, for baking fur grooms (§4.1, Fur groom).
+  private var furRest: (worlds: [String: [Double]], colliders: [BBAScene3DFur.Collider])?
+  /// Per-node fur springs (spec/scene3d.md §4.1, Fur motion), stepped by `stepFur`.
+  private let furDynamics = BBAScene3DFurDynamics()
+  /// Height in pixels of the viewport the scene is drawn into, which sets how many fur shells a pile needs
+  /// (`BBAScene3DFur.shellCount`; 0 draws the minimum). Hosts set it from their drawable size.
+  var furViewportHeight: Double = 0
+  /// Fur only hangs under gravity: no wind and no swing from motion.
+  var furReduceMotion = false
+  /// Whether fur is still moving (a swing settling or a wind blowing): hosts keep stepping frames while true.
+  var furAnimating: Bool { !furShellNodes.isEmpty && furDynamics.active }
+
   init() {
     scnScene.background.contents = BBAPlatformColor.clear
   }
@@ -814,6 +838,10 @@ final class BBAScene3DGraph {
     furShellsByBase.removeAll()
     furShellNodes.removeAll()
     furLengthsByBase.removeAll()
+    furMotionByBase.removeAll()
+    furSpecByBase.removeAll()
+    furRest = nil
+    furDynamics.reset()
     conformLocalBounds.removeAll()
     lastDeformBounds.removeAll()
     skinnedNodes.removeAll()
@@ -834,7 +862,8 @@ final class BBAScene3DGraph {
     transCamera.fieldOfView = CGFloat(scene3d.camera.fov)
     transCamera.zNear = scene3d.camera.near
     transCamera.zFar = scene3d.camera.far
-    transCamera.categoryBitMask = ~Self.transmissiveCategoryMask
+    // The backdrop holds the opaque and translucent draws, not the fur (as on the web).
+    transCamera.categoryBitMask = ~(Self.transmissiveCategoryMask | Self.furCategoryMask)
     transmissionCameraNode.camera = transCamera
     transmissionCameraNode.position = SCNVector3Zero
     transmissionCameraNode.eulerAngles = SCNVector3Zero
@@ -878,6 +907,9 @@ final class BBAScene3DGraph {
         anisotropyRotation: CGFloat(matSpec.anisotropyRotation),
         fur: CGFloat(matSpec.fur),
         furDensity: CGFloat(matSpec.furDensity),
+        furClump: CGFloat(matSpec.furClump),
+        furCurl: CGFloat(matSpec.furCurl),
+        furComb: CGFloat(matSpec.furComb),
         transmission: CGFloat(matSpec.transmission),
         ior: CGFloat(matSpec.ior),
         thickness: CGFloat(matSpec.thickness),
@@ -892,16 +924,17 @@ final class BBAScene3DGraph {
       var variants = [mat]
       let lobes = BBAScene3DShading.Lobes(matSpec)
       if lobes.fur > 0 {
-        let shells = (0..<(2 * BBAScene3DShading.furShells)).map { k -> SCNMaterial in
-          let shell = makeMaterial()
-          let t = Double(k / 2 + 1) / Double(BBAScene3DShading.furShells)
-          BBAScene3DShading.makeFurShell(shell, t: t, multiply: k % 2 == 0, lobes: lobes)
-          return shell
+        let passes = Self.furPasses.map { pass -> SCNMaterial in
+          let m = makeMaterial()
+          BBAScene3DShading.makeFurPass(m, pass: pass, lobes: lobes)
+          return m
         }
-        furShellMaterials[name] = shells
-        furShellsByBase[ObjectIdentifier(mat)] = shells
+        furShellMaterials[name] = passes
+        furShellsByBase[ObjectIdentifier(mat)] = passes
         furLengthsByBase[ObjectIdentifier(mat)] = lobes.fur
-        variants += shells
+        furMotionByBase[ObjectIdentifier(mat)] = BBAScene3DFurMotionMaterial(matSpec)
+        furSpecByBase[ObjectIdentifier(mat)] = matSpec
+        variants += passes
       }
       scnMaterials[name] = mat
       if matSpec.transmission > 0.001 {
@@ -1130,6 +1163,8 @@ final class BBAScene3DGraph {
     syncFurShells(pose: pose)
 
     SCNTransaction.commit()
+    // The pose is a frame: the fur steps to it (web steps in every render).
+    stepFur(timeSec: CACurrentMediaTime())
   }
 
   func resetPeelCache() {
@@ -1164,14 +1199,17 @@ final class BBAScene3DGraph {
         iridescence: spec.iridescence,
         lobes: BBAScene3DShading.Lobes(spec)
       )
-      if furShellMaterials[name] != nil { furLengthsByBase[ObjectIdentifier(mat)] = BBAScene3DShading.Lobes(spec).fur }
+      if furShellMaterials[name] != nil {
+        furLengthsByBase[ObjectIdentifier(mat)] = BBAScene3DShading.Lobes(spec).fur
+        furMotionByBase[ObjectIdentifier(mat)] = BBAScene3DFurMotionMaterial(spec)
+        furSpecByBase[ObjectIdentifier(mat)] = spec
+      }
       for (i, shell) in (furShellMaterials[name] ?? []).enumerated() {
         if !(shell.diffuse.contents is BBAPlatformImage) && (spec.colorSlot == nil || overrides[name] != nil) {
           shell.diffuse.contents = BBAScene3DShapeFactory.platformColor(spec.color)
         }
         var lobes = BBAScene3DShading.Lobes(spec)
-        lobes.furShell = Double(i / 2 + 1) / Double(BBAScene3DShading.furShells)
-        lobes.furMultiply = i % 2 == 0
+        lobes.furPass = Self.furPasses[i]
         BBAScene3DShading.setMaterialUniforms(
           shell,
           tint: tintedMaterialNames.contains(name) ? spec.color : nil,
@@ -1188,18 +1226,70 @@ final class BBAScene3DGraph {
     }
   }
 
-  /// Keeps every furry node dressed in fur shells (spec/scene3d.md §4.1, Fur): child nodes whose geometry is the
-  /// node's surface lifted along its normals (sharing its normals, UVs and indices), each drawing one shell material
-  /// per furry slot and nothing for the others, innermost first after the opaque pass. The lift is baked into each
-  /// shell's positions: SceneKit binds geometry-stage shader arguments per shader, not per object, so a lift uniform
-  /// can't differ between furry objects. Rebuilt when the node's geometry or pile length changes. GPU-deformed
-  /// geometry (whose positions are lattice coordinates) gets no shells. Hit testing never sees them.
+  /// The fur pass materials of a furry material, in `furShellMaterials` order: the shells', then the outline strands'
+  /// (BBAScene3DShading.makeFurPass).
+  private static let furPasses: [BBAScene3DShading.FurPass] = [.shell, .strand]
+  private static let furShellPassIndex = 0
+  private static let furStrandPassIndex = 1
+
+  /// One furry node's fur (spec/scene3d.md §4.1, Fur): `BBAScene3DFur.maxShells` shell nodes and the outline strands'
+  /// node; `stepFur` shows as many shells as the pile needs, hands them all the node's motion, and orders the furry
+  /// nodes back to front.
+  private final class FurDressing {
+    weak var node: SCNNode?
+    let geometry: ObjectIdentifier
+    let length: Double
+    /// What the groom and strands were built for (seam width, comb, and each furry slot's density and strands).
+    let lookKey: String
+    /// The base material whose stiffness, damping, flow, comb and curl move the node's coat (its first furry slot's).
+    let motionBase: ObjectIdentifier
+    let key: String
+    let shells: [SCNNode]
+    let strands: [SCNNode]
+    var shellCount = 0
+    /// The node's place in the back-to-front fur draw order (`stepFur`), -1 before the first frame.
+    var rank = -1
+    var uniforms: BBAScene3DFurMotionUniforms?
+    /// The last `bbaFurStyle` and strand `bbaFurStrand` arguments handed over.
+    var style: SCNVector4?
+    var strandArgs: SCNVector4?
+
+    init(
+      node: SCNNode, geometry: ObjectIdentifier, length: Double, lookKey: String, motionBase: ObjectIdentifier,
+      shells: [SCNNode], strands: [SCNNode]
+    ) {
+      self.node = node
+      self.geometry = geometry
+      self.length = length
+      self.lookKey = lookKey
+      self.motionBase = motionBase
+      self.key = node.name.map { "\($0)#\(ObjectIdentifier(node).hashValue)" } ?? "\(ObjectIdentifier(node).hashValue)"
+      self.shells = shells
+      self.strands = strands
+    }
+  }
+
+  /// Keeps every furry node dressed in fur (spec/scene3d.md §4.1, Fur): child nodes drawing the node's surface again
+  /// as shells, innermost first after the opaque pass, each with one fur pass material per furry slot (shells draw
+  /// nothing for the others), then outline strands (`BBAScene3DFur.buildStrands`) for every slot whose `furStrands`
+  /// is above zero. The fur geometry modifier (BBAScene3DShaderSource.furShellGeometryModifier and
+  /// furStrandGeometryModifier) lifts and bends them on the GPU, from arguments set on each shell's and strand
+  /// geometry's own SCNGeometry (`stepFur`), so every furry node moves on its own, and from the groom
+  /// (`BBAScene3DFur.buildGroom`) baked into their vertices from the scene's starting pose. Rebuilt when the node's
+  /// geometry, pile length, seam width, comb or strand density changes. GPU-deformed geometry (wave spheres and meshes
+  /// conformed onto them, whose positions are lattice coordinates) gets neither shells nor strands. Hit testing
+  /// never sees them.
   ///
   /// SceneKit's primitives (SCNSphere, SCNBox, SCNTorus…) keep a unit template in their sources and shape it from
-  /// their parameters at draw time, so for them the shells start from the evaluator's mesh of the node instead,
-  /// which needs a pose: `configure` passes none and the first `applyPose` builds them.
+  /// their parameters at draw time, so for them the fur starts from the evaluator's mesh of the node instead,
+  /// which needs a pose: `configure` passes none and the first `applyPose` builds it.
   private func syncFurShells(pose: BBAScene3DEvaluatedPose?) {
     guard !furShellsByBase.isEmpty || !furShellNodes.isEmpty else { return }
+    if furRest == nil, let model = sceneModel {
+      let rest = BBAScene3DEvaluator.evaluateState(model, state: model.initialState)
+      let worlds = BBAScene3DEvaluator.nodeWorldMatrices(model, pose: rest)
+      furRest = (worlds, BBAScene3DFur.colliders(nodes: model.nodes, worlds: worlds))
+    }
     var seen = Set<ObjectIdentifier>()
     scnScene.rootNode.enumerateHierarchy { node, _ in
       guard node.name != Self.furShellNodeName, let geometry = node.geometry, geometry.shaderModifiers == nil else { return }
@@ -1208,8 +1298,22 @@ final class BBAScene3DGraph {
       let length = geometry.materials.compactMap { furLengthsByBase[ObjectIdentifier($0)] }.max() ?? 0
       let key = ObjectIdentifier(node)
       seen.insert(key)
-      if let existing = furShellNodes[key], existing.geometry == ObjectIdentifier(geometry), existing.length == length { return }
-      furShellNodes[key]?.shells.forEach { $0.removeFromParentNode() }
+      // The groom's seam width (web furGroomFor: the material's furSeam × fur × the node's mean world scale in the
+      // starting pose) and comb, and each furry slot's strand density, which the dressing is built for.
+      let restWorld = node.name.flatMap { furRest?.worlds[$0] }
+      let motionSpec = geometry.materials.lazy.compactMap { self.furSpecByBase[ObjectIdentifier($0)] }.first
+      var seam = 0.0
+      if let w = restWorld, let m = motionSpec {
+        let restScale = (BBAScene3DFur.hypot3(w[0], w[1], w[2]) + BBAScene3DFur.hypot3(w[4], w[5], w[6]) + BBAScene3DFur.hypot3(w[8], w[9], w[10])) / 3
+        seam = m.furSeam * m.fur * restScale
+      }
+      let lookKey = ([seam, motionSpec?.furComb ?? 0] + geometry.materials.flatMap { mat -> [Double] in
+        guard let m = self.furSpecByBase[ObjectIdentifier(mat)] else { return [] }
+        return [m.furDensity, m.furStrands > 0 ? 1 : 0]
+      }).map { String($0) }.joined(separator: "|")
+      if let existing = furShellNodes[key], existing.geometry == ObjectIdentifier(geometry), existing.length == length,
+         existing.lookKey == lookKey { return }
+      furShellNodes[key].map { ($0.shells + $0.strands).forEach { $0.removeFromParentNode() } }
       furShellNodes[key] = nil
       guard length > 0 else { return }
       var base = geometry
@@ -1218,7 +1322,7 @@ final class BBAScene3DGraph {
           seen.remove(key)
           return
         }
-        // The evaluator's sphere and torus are hit-testing stand-ins, so shells take the web's tessellation of them
+        // The evaluator's sphere and torus are hit-testing stand-ins, so the fur takes the web's tessellation of them
         // (strands are looked up from the interpolated surface point, so the facets must match web and Android).
         let meshes: [BBAScene3DEvaluator.IndexedMesh]
         switch spec.type {
@@ -1233,33 +1337,314 @@ final class BBAScene3DGraph {
         guard !meshes.isEmpty else { return }
         base = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: meshes, materials: geometry.materials)
       }
-      guard let positions = Self.vectors(base.sources(for: .vertex).first),
-            let normals = Self.vectors(base.sources(for: .normal).first),
-            positions.count == normals.count else { return }
-      let others = base.sources.filter { $0.semantic != .vertex }
+      guard let mesh = Self.furMesh(base) else { return }
+      guard let motionBase = base.materials.first(where: { furShellsByBase[ObjectIdentifier($0)] != nil }) else { return }
+      // The skin's tangents (web computeVertexTangents), so shells and strands comb (furFlow) the way web does.
+      let tangents = BBAScene3DFur.vertexTangents(
+        positions: mesh.positions, normals: mesh.normals, uvs: mesh.uvs, indices: mesh.elements.flatMap { $0 })
+      // The groom (§4.1, Fur groom), baked once from the starting pose; none (no comb, full length, no strands) for a
+      // node the starting pose doesn't place.
+      let groom = restWorld.map { w in
+        BBAScene3DFur.buildGroom(
+          positions: mesh.positions, normals: mesh.normals, world: w, colliders: furRest?.colliders ?? [],
+          node: node.name ?? "", seam: seam, comb: motionSpec?.furComb ?? 0)
+      }
+      let vertexCount = mesh.positions.count / 3
+      let groomData = groom ?? (0..<vertexCount).flatMap { _ in [Float(0), 0, 0, 1] }
+      // Shells read the groom from texture coordinate channels 1 and 2 (scene3d.scn-geometry.metal), so their sources
+      // are the skin's position, normal, first UV channel and tangent, then the groom.
+      var shellSources = base.sources(for: .vertex) + base.sources(for: .normal)
+      shellSources.append(base.sources(for: .texcoord).first ?? Self.floatSource(mesh.uvs.map(Float.init), semantic: .texcoord, components: 2))
+      shellSources += Self.groomSources(groomData)
+      shellSources.append(base.sources(for: .tangent).first ?? Self.floatSource(tangents.map(Float.init), semantic: .tangent, components: 3))
+      let (lo, hi) = base.boundingBox
+      let pad = Float(length)
+      let bounds = (SCNVector3(Float(lo.x) - pad, Float(lo.y) - pad, Float(lo.z) - pad), SCNVector3(Float(hi.x) + pad, Float(hi.y) + pad, Float(hi.z) + pad))
       var shells: [SCNNode] = []
-      for k in 0..<(2 * BBAScene3DShading.furShells) {
-        let i = k / 2
-        let lift = Float(length * Double(i + 1) / Double(BBAScene3DShading.furShells))
-        let lifted = zip(positions, normals).map { p, n -> SCNVector3 in
-          let len = max(simd_length(n), 1e-6)
-          let q = p + n * (lift / len)
-          return SCNVector3(q.x, q.y, q.z)
+      for k in 0..<BBAScene3DFur.maxShells {
+        let shellGeometry = SCNGeometry(sources: shellSources, elements: base.elements)
+        shellGeometry.materials = base.materials.map {
+          furShellsByBase[ObjectIdentifier($0)]?[Self.furShellPassIndex] ?? Self.furHiddenMaterial
         }
-        let shellGeometry = SCNGeometry(sources: [SCNGeometrySource(vertices: lifted)] + others, elements: base.elements)
-        shellGeometry.materials = base.materials.map { furShellsByBase[ObjectIdentifier($0)]?[k] ?? Self.furHiddenMaterial }
+        shellGeometry.shaderModifiers = [.geometry: BBAScene3DShaderSource.furShellGeometryModifier]
+        shellGeometry.boundingBox = bounds
         let shell = SCNNode(geometry: shellGeometry)
         shell.name = Self.furShellNodeName
-        shell.renderingOrder = 1 + k
-        shell.categoryBitMask = node.categoryBitMask
+        shell.renderingOrder = Self.furRenderingOrder(rank: 0, part: k)
+        shell.categoryBitMask = Self.furCategoryMask
         node.addChildNode(shell)
         shells.append(shell)
       }
-      furShellNodes[key] = (ObjectIdentifier(geometry), length, shells)
+      let strandParts = groom.flatMap { g in
+        Self.furStrands(
+          mesh: mesh, tangents: tangents, groom: g,
+          slots: base.materials.map { mat in
+            self.furShellsByBase[ObjectIdentifier(mat)].flatMap { passes in
+              self.furSpecByBase[ObjectIdentifier(mat)].map { (passes: passes, spec: $0) }
+            }
+          })
+      }
+      let strands = strandParts.map { parts -> [SCNNode] in
+        let g = SCNGeometry(sources: parts.sources, elements: parts.elements)
+        g.materials = parts.passes.map { $0[Self.furStrandPassIndex] }
+        g.shaderModifiers = [.geometry: BBAScene3DShaderSource.furStrandGeometryModifier]
+        g.boundingBox = bounds
+        let strand = SCNNode(geometry: g)
+        strand.name = Self.furShellNodeName
+        strand.renderingOrder = Self.furRenderingOrder(rank: 0, part: BBAScene3DFur.maxShells)
+        strand.categoryBitMask = Self.furCategoryMask
+        node.addChildNode(strand)
+        return [strand]
+      } ?? []
+      let dressing = FurDressing(
+        node: node, geometry: ObjectIdentifier(geometry), length: length, lookKey: lookKey,
+        motionBase: ObjectIdentifier(motionBase), shells: shells, strands: strands)
+      for part in shells + strands { Self.setFurMotion(part.geometry, .zero) }
+      Self.setFurShell(dressing, count: BBAScene3DFur.minShells, density: motionSpec?.furDensity ?? 160)
+      furShellNodes[key] = dressing
     }
     for (key, entry) in furShellNodes where !seen.contains(key) {
-      entry.shells.forEach { $0.removeFromParentNode() }
+      (entry.shells + entry.strands).forEach { $0.removeFromParentNode() }
       furShellNodes[key] = nil
+    }
+  }
+
+  /// Steps every furry node's fur motion to `timeSec` (a monotonic clock, seconds) from its presentation world
+  /// transform, and hands each shell and strand geometry the node's motion: once per rendered frame, as web does in
+  /// each render. Also shows as many shells as each pile needs at its distance (`BBAScene3DFur.shellCount`), and hands
+  /// over the comb and curl (`bbaFurStyle`) and the outline strands' amount, pixel size and world scale
+  /// (`bbaFurStrand`).
+  func stepFur(timeSec: Double) {
+    guard !furShellNodes.isEmpty else {
+      furDynamics.endFrame(seen: [])
+      return
+    }
+    let cam = cameraNode.presentation.simdWorldPosition
+    let fov = Double(cameraNode.camera?.fieldOfView ?? 30)
+    let radiansPerPixel = (2 * tan((fov * Double.pi) / 360)) / max(1, furViewportHeight)
+    var seen = Set<String>()
+    SCNTransaction.begin()
+    SCNTransaction.disableActions = true
+    // Furry nodes draw back to front (web sorts its fur queue by distance), each node's shells then its strands.
+    let ranked = furShellNodes.values.compactMap { entry -> (entry: FurDressing, distance: Float)? in
+      guard let node = entry.node else { return nil }
+      return (entry, simd_length(simd_make_float3(node.presentation.simdWorldTransform.columns.3) - cam))
+    }.sorted { $0.distance != $1.distance ? $0.distance > $1.distance : $0.entry.key < $1.entry.key }
+    for (rank, item) in ranked.enumerated() where item.entry.rank != rank {
+      item.entry.rank = rank
+      for (k, shell) in item.entry.shells.enumerated() { shell.renderingOrder = Self.furRenderingOrder(rank: rank, part: k) }
+      for strand in item.entry.strands {
+        strand.renderingOrder = Self.furRenderingOrder(rank: rank, part: BBAScene3DFur.maxShells)
+      }
+    }
+    for entry in furShellNodes.values {
+      guard let node = entry.node, !Self.isHiddenInScene(node) else { continue }
+      seen.insert(entry.key)
+      let w = node.presentation.simdWorldTransform
+      let world = [w.columns.0, w.columns.1, w.columns.2, w.columns.3].flatMap { [Double($0.x), Double($0.y), Double($0.z), Double($0.w)] }
+      let u = furDynamics.motion(
+        key: entry.key, world: world, material: furMotionByBase[entry.motionBase] ?? BBAScene3DFurMotionMaterial(),
+        wind: sceneModel?.wind, timeSec: timeSec, reduceMotion: furReduceMotion)
+      let scale = (simd_length(simd_make_float3(w.columns.0)) + simd_length(simd_make_float3(w.columns.1)) + simd_length(simd_make_float3(w.columns.2))) / 3
+      let distance = Double(simd_length(simd_make_float3(w.columns.3) - cam))
+      let spec = furSpecByBase[entry.motionBase]
+      let count = BBAScene3DFur.shellCount(
+        pileLength: entry.length * Double(scale), distance: distance, fovDeg: fov, viewportHeight: furViewportHeight)
+      if count != entry.shellCount { Self.setFurShell(entry, count: count, density: spec?.furDensity ?? 160) }
+      if entry.uniforms != u {
+        entry.uniforms = u
+        for part in entry.shells.prefix(count) + entry.strands { Self.setFurMotion(part.geometry, u) }
+      }
+      let style = SCNVector4(0, 0, Float(spec?.furCurl ?? 0.25), Float(spec?.furComb ?? 0))
+      if entry.style.map({ !SCNVector4EqualToVector4($0, style) }) ?? true {
+        entry.style = style
+        for part in entry.shells + entry.strands { part.geometry?.setValue(NSValue(scnVector4: style), forKey: "bbaFurStyle") }
+      }
+      let strandArgs = SCNVector4(Float(spec?.furStrands ?? 0.5), Float(radiansPerPixel), scale, 0)
+      if !entry.strands.isEmpty, entry.strandArgs.map({ !SCNVector4EqualToVector4($0, strandArgs) }) ?? true {
+        entry.strandArgs = strandArgs
+        for part in entry.strands { part.geometry?.setValue(NSValue(scnVector4: strandArgs), forKey: "bbaFurStrand") }
+      }
+    }
+    SCNTransaction.commit()
+    furDynamics.endFrame(seen: seen)
+  }
+
+  /// Forgets the fur's motion, so the next frame starts it at rest.
+  func resetFurMotion() {
+    furDynamics.reset()
+    for entry in furShellNodes.values { entry.uniforms = nil }
+  }
+
+  /// Shows the first `count` shells of a dressing at heights 1/count … 1 and hides the rest, each told the shell step
+  /// 1/count (`bbaFurStrand.w`, the GL uFurLook.y). Shells shown again pick up the current motion, which hidden
+  /// shells don't track. Outline strands get their pass flag and strand density (`bbaFurShell`).
+  private static func setFurShell(_ entry: FurDressing, count: Int, density: Double) {
+    let previous = entry.shellCount
+    entry.shellCount = count
+    for (i, shell) in entry.shells.enumerated() {
+      shell.isHidden = i >= count
+      guard i < count else { continue }
+      shell.geometry?.setValue(
+        NSValue(scnVector4: SCNVector4(Float(i + 1) / Float(count), Float(entry.length), 0, Float(density))), forKey: "bbaFurShell")
+      shell.geometry?.setValue(NSValue(scnVector4: SCNVector4(0, 0, 1, 1 / Float(count))), forKey: "bbaFurStrand")
+      if i >= previous, let u = entry.uniforms { setFurMotion(shell.geometry, u) }
+      if i >= previous, let style = entry.style { shell.geometry?.setValue(NSValue(scnVector4: style), forKey: "bbaFurStyle") }
+    }
+    for strand in entry.strands {
+      strand.geometry?.setValue(NSValue(scnVector4: SCNVector4(0, Float(entry.length), 1, Float(density))), forKey: "bbaFurShell")
+    }
+  }
+
+  /// The fur draw order of part `part` (shell index, or `BBAScene3DFur.maxShells` for the outline strands) of the
+  /// furry node `rank`-th from the back: every node's shells from the skin out, then its strands, a node at a time.
+  private static func furRenderingOrder(rank: Int, part: Int) -> Int {
+    1 + rank * (BBAScene3DFur.maxShells + 1) + part
+  }
+
+  /// The geometry modifier's motion arguments (scene3d.scn-geometry.metal), packed four to an argument.
+  private static func setFurMotion(_ geometry: SCNGeometry?, _ u: BBAScene3DFurMotionUniforms) {
+    func v(_ x: SIMD4<Double>) -> NSValue { NSValue(scnVector4: SCNVector4(Float(x.x), Float(x.y), Float(x.z), Float(x.w))) }
+    geometry?.setValue(v(u.bend), forKey: "bbaFurBend")
+    geometry?.setValue(v(u.swirl), forKey: "bbaFurSwirl")
+    geometry?.setValue(v(u.wind), forKey: "bbaFurWind")
+  }
+
+  private static func isHiddenInScene(_ node: SCNNode) -> Bool {
+    var n: SCNNode? = node
+    while let current = n {
+      if current.isHidden { return true }
+      n = current.parent
+    }
+    return false
+  }
+
+  /// A geometry's vertex data and triangle lists, as the fur builders read them.
+  private struct FurMesh {
+    var positions: [Double]
+    var normals: [Double]
+    var uvs: [Double]
+    /// Triangle vertex indices of each geometry element (empty for non-triangle elements).
+    var elements: [[Int]]
+  }
+
+  private static func furMesh(_ g: SCNGeometry) -> FurMesh? {
+    guard let positions = floats(g.sources(for: .vertex).first, components: 3),
+          let normals = floats(g.sources(for: .normal).first, components: 3),
+          positions.count == normals.count else { return nil }
+    let count = positions.count / 3
+    let uvs = floats(g.sources(for: .texcoord).first, components: 2).flatMap { $0.count == count * 2 ? $0 : nil }
+      ?? [Double](repeating: 0, count: count * 2)
+    let elements = g.elements.map { e -> [Int] in
+      guard e.primitiveType == .triangles else { return [] }
+      let n = e.primitiveCount * 3
+      return e.data.withUnsafeBytes { raw -> [Int] in
+        (0..<n).compactMap { i -> Int? in
+          let offset = i * e.bytesPerIndex
+          guard offset + e.bytesPerIndex <= raw.count else { return nil }
+          switch e.bytesPerIndex {
+          case 1: return Int(raw.load(fromByteOffset: offset, as: UInt8.self))
+          case 2: return Int(raw.loadUnaligned(fromByteOffset: offset, as: UInt16.self))
+          case 4: return Int(raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self))
+          default: return Int(raw.loadUnaligned(fromByteOffset: offset, as: UInt64.self))
+          }
+        }
+        .filter { $0 < count }
+      }
+    }
+    return FurMesh(positions: positions, normals: normals, uvs: uvs, elements: elements)
+  }
+
+  /// The groom (4 floats per vertex: local comb direction, length scale) as texture coordinate channels 1 (comb x,
+  /// y) and 2 (comb z, length), which the fur geometry modifier reads as the GL aGroom: SceneKit has no free-form vertex
+  /// attributes for shader modifiers, a color source would tint the diffuse color, and the tangent channel carries the
+  /// skin's tangent for combing.
+  private static func groomSources(_ groom: [Float]) -> [SCNGeometrySource] {
+    var ch1: [Float] = [], ch2: [Float] = []
+    ch1.reserveCapacity(groom.count / 2)
+    ch2.reserveCapacity(groom.count / 2)
+    for v in 0..<(groom.count / 4) {
+      ch1 += [groom[v * 4], groom[v * 4 + 1]]
+      ch2 += [groom[v * 4 + 2], groom[v * 4 + 3]]
+    }
+    return [floatSource(ch1, semantic: .texcoord, components: 2), floatSource(ch2, semantic: .texcoord, components: 2)]
+  }
+
+  /// The outline strands of a furry mesh (spec/scene3d.md §4.1, Fur strands; `BBAScene3DFur.buildStrands` over each
+  /// furry slot whose `furStrands` is above zero, at that slot's density, with the mesh's groom): their sources, one
+  /// element per such slot, and that slot's fur pass materials (nil: no slot grows strands).
+  ///
+  /// Each strand vertex's groom travels in texture coordinate channels 1 and 2 as the shells' does, and its (side,
+  /// height along the strand) and (seed, length scale), the GL aStrand, in channels 3 and 4, which
+  /// furStrandGeometryModifier reads.
+  private static func furStrands(
+    mesh: FurMesh, tangents: [Double], groom: [Float], slots: [(passes: [SCNMaterial], spec: BBAScene3DMaterial)?]
+  ) -> (sources: [SCNGeometrySource], elements: [SCNGeometryElement], passes: [[SCNMaterial]])? {
+    var positions: [Float] = [], normals: [Float] = [], uvs: [Float] = [], tans: [Float] = []
+    var grooms: [Float] = [], ch3: [Float] = [], ch4: [Float] = []
+    var elements: [SCNGeometryElement] = []
+    var passesBySlot: [[SCNMaterial]] = []
+    guard !slots.isEmpty else { return nil }
+    for (slot, indices) in mesh.elements.enumerated() {
+      guard let entry = slots[min(slot, slots.count - 1)], entry.spec.furStrands > 0, !indices.isEmpty else { continue }
+      let f = BBAScene3DFur.buildStrands(
+        positions: mesh.positions, normals: mesh.normals, uvs: mesh.uvs, tangents: tangents, indices: indices,
+        density: entry.spec.furDensity, groom: groom)
+      guard f.count > 0 else { continue }
+      let offset = UInt32(positions.count / 3)
+      positions += f.positions
+      normals += f.normals
+      uvs += f.uvs
+      tans += f.tangents
+      grooms += f.groom
+      for v in 0..<(f.strand.count / 4) {
+        ch3 += [f.strand[v * 4], f.strand[v * 4 + 1]]
+        ch4 += [f.strand[v * 4 + 2], f.strand[v * 4 + 3]]
+      }
+      elements.append(SCNGeometryElement(indices: f.indices.map { $0 + offset }, primitiveType: .triangles))
+      passesBySlot.append(entry.passes)
+    }
+    guard !elements.isEmpty else { return nil }
+    return (
+      [
+        floatSource(positions, semantic: .vertex, components: 3),
+        floatSource(normals, semantic: .normal, components: 3),
+        floatSource(uvs, semantic: .texcoord, components: 2),
+      ] + groomSources(grooms) + [
+        floatSource(ch3, semantic: .texcoord, components: 2),
+        floatSource(ch4, semantic: .texcoord, components: 2),
+        floatSource(tans, semantic: .tangent, components: 3),
+      ],
+      elements,
+      passesBySlot
+    )
+  }
+
+  private static func floatSource(_ values: [Float], semantic: SCNGeometrySource.Semantic, components: Int) -> SCNGeometrySource {
+    SCNGeometrySource(
+      data: values.withUnsafeBufferPointer { Data(buffer: $0) }, semantic: semantic, vectorCount: values.count / components,
+      usesFloatComponents: true, componentsPerVector: components, bytesPerComponent: 4, dataOffset: 0,
+      dataStride: 4 * components)
+  }
+
+  /// A float vector source's first `components` components per vertex, flattened, or nil for any other layout.
+  private static func floats(_ source: SCNGeometrySource?, components: Int) -> [Double]? {
+    guard let source, source.usesFloatComponents, source.componentsPerVector >= components,
+          source.bytesPerComponent == 4 || source.bytesPerComponent == 8 else { return nil }
+    let size = source.bytesPerComponent
+    return source.data.withUnsafeBytes { raw -> [Double]? in
+      guard source.vectorCount == 0 || source.dataOffset + (source.vectorCount - 1) * source.dataStride + components * size <= raw.count else { return nil }
+      var out = [Double]()
+      out.reserveCapacity(source.vectorCount * components)
+      for v in 0..<source.vectorCount {
+        let base = source.dataOffset + v * source.dataStride
+        for c in 0..<components {
+          out.append(size == 4
+            ? Double(raw.loadUnaligned(fromByteOffset: base + c * 4, as: Float.self))
+            : raw.loadUnaligned(fromByteOffset: base + c * 8, as: Double.self))
+        }
+      }
+      return out
     }
   }
 
@@ -1317,21 +1702,6 @@ final class BBAScene3DGraph {
       || g is SCNCapsule || g is SCNTube || g is SCNPyramid || g is SCNShape || g is SCNText || g is SCNFloor
   }
 
-  /// A float vector source's first three components per vertex, or nil for any other layout.
-  private static func vectors(_ source: SCNGeometrySource?) -> [SIMD3<Float>]? {
-    guard let source, source.usesFloatComponents, source.bytesPerComponent == 4, source.componentsPerVector >= 3 else { return nil }
-    return source.data.withUnsafeBytes { raw -> [SIMD3<Float>] in
-      (0..<source.vectorCount).map { v in
-        let base = source.dataOffset + v * source.dataStride
-        return SIMD3<Float>(
-          raw.loadUnaligned(fromByteOffset: base, as: Float.self),
-          raw.loadUnaligned(fromByteOffset: base + 4, as: Float.self),
-          raw.loadUnaligned(fromByteOffset: base + 8, as: Float.self)
-        )
-      }
-    }
-  }
-
   private static let furShellNodeName = "bbaFurShell"
 
   /// Draws nothing: the non-furry slots of a fur shell.
@@ -1346,7 +1716,8 @@ final class BBAScene3DGraph {
     let e = m.emissive
     return [m.color.red, m.color.green, m.color.blue, m.color.alpha, m.roughness, m.metalness, m.opacity, m.clearcoat,
             m.iridescence, m.emissiveIntensity, e.red, e.green, e.blue, m.sheen, m.sheenColor.red, m.sheenColor.green,
-            m.sheenColor.blue, m.sheenRoughness, m.anisotropy, m.anisotropyRotation, m.fur, m.furDensity]
+            m.sheenColor.blue, m.sheenRoughness, m.anisotropy, m.anisotropyRotation, m.fur, m.furDensity, m.furClump,
+            m.furStiffness, m.furDamping, m.furFlow, m.furFlowRotation, m.furComb, m.furSeam, m.furCurl, m.furStrands]
       .map { String(Int(($0 * 10000).rounded())) }.joined(separator: ",")
   }
 
@@ -1554,6 +1925,65 @@ final class BBAScene3DGraph {
     return node
   }
 
+  /// The technique a furry scene draws through (spec/scene3d.md §4.1, Fur), or nil for a scene without fur, which
+  /// draws exactly as before. Hosts set it as their view's or renderer's `technique` after `configure`.
+  ///
+  /// The web blends fur shells and outline strands (ONE, ONE_MINUS_SRC_ALPHA) as premultiplied display values into
+  /// its non-sRGB canvas; SceneKit's drawable is sRGB, so its blending happens in linear light, where a thin coat over
+  /// a dark background comes out too bright. The technique draws every node but the fur into a half-float target with
+  /// its depth, then only the fur (`furCategoryMask`) into a second half-float target that SceneKit doesn't encode,
+  /// cleared to 0 and tested against that depth without writing it, where the fur passes accumulate exactly what the
+  /// web's fur pass adds to its canvas. A full-screen pass then lays that fur over the scene in display space, into
+  /// the drawable (spec/shaders/scene3d.scn-fur-composite.metal).
+  func furTechnique(device: MTLDevice?) -> SCNTechnique? {
+    guard !furShellsByBase.isEmpty, let device, let library = Self.furCompositeLibrary(device: device) else { return nil }
+    let technique = SCNTechnique(dictionary: [
+      "passes": [
+        "bbaScene": [
+          "draw": "DRAW_SCENE",
+          "excludeCategoryMask": Self.furCategoryMask,
+          "outputs": ["color": "bbaSceneColor", "depth": "bbaSceneDepth"],
+          "colorStates": ["clear": true, "clearColor": "0 0 0 0"],
+          "depthStates": ["clear": true, "enableWrite": true],
+        ],
+        "bbaFur": [
+          "draw": "DRAW_SCENE",
+          "includeCategoryMask": Self.furCategoryMask,
+          "outputs": ["color": "bbaFurColor", "depth": "bbaSceneDepth"],
+          "colorStates": ["clear": true, "clearColor": "0 0 0 0"],
+          "depthStates": ["clear": false, "enableWrite": false],
+        ],
+        "bbaFurComposite": [
+          "draw": "DRAW_QUAD",
+          "metalVertexShader": "bbaFurCompositeVertex",
+          "metalFragmentShader": "bbaFurCompositeFragment",
+          "inputs": ["bbaSceneColor": "bbaSceneColor", "bbaFurColor": "bbaFurColor"],
+          "outputs": ["color": "COLOR"],
+        ],
+      ],
+      "sequence": ["bbaScene", "bbaFur", "bbaFurComposite"],
+      "targets": [
+        "bbaSceneColor": ["type": "color", "format": "rgba16f"],
+        "bbaFurColor": ["type": "color", "format": "rgba16f"],
+        "bbaSceneDepth": ["type": "depth"],
+      ],
+    ])
+    technique?.library = library
+    return technique
+  }
+
+  /// The fur technique's Metal library, compiled once per device from BBAScene3DShaderSource.furCompositeLibrary.
+  private static var furCompositeLibraries: [UInt64: MTLLibrary] = [:]
+
+  private static func furCompositeLibrary(device: MTLDevice) -> MTLLibrary? {
+    if let library = furCompositeLibraries[device.registryID] { return library }
+    guard let library = try? device.makeLibrary(source: BBAScene3DShaderSource.furCompositeLibrary, options: nil) else {
+      return nil
+    }
+    furCompositeLibraries[device.registryID] = library
+    return library
+  }
+
   /// Renders all non-transmissive geometry into an offscreen Metal texture and binds it to transmissive glass materials.
   func captureTransmissionTexture(
     device: MTLDevice?, commandQueue: MTLCommandQueue?, pixelSize: CGSize, waitUntilCompleted: Bool = false
@@ -1669,6 +2099,29 @@ final class BBAScene3DGraph {
 public final class BBAScene3DView: SCNView {
   private let graph = BBAScene3DGraph()
   weak var debugController: BBAScene3DController?
+  /// Steps fur motion each display frame while the coat still moves after the pose that moved it stops, or a wind
+  /// blows (spec/scene3d.md §4.1, Fur motion); nil while the fur rests.
+  private var furClock: BBADisplayLinkClock?
+
+  /// Fur only hangs under gravity, without wind or swing (spec/scene3d.md §4.1, Fur motion). Defaults to the
+  /// system's Reduce Motion setting.
+  public var reduceMotion: Bool = BBAScene3DView.systemReduceMotion {
+    didSet {
+      guard reduceMotion != oldValue else { return }
+      graph.furReduceMotion = reduceMotion
+      stepFur()
+    }
+  }
+
+  static var systemReduceMotion: Bool {
+    #if canImport(UIKit)
+    return UIAccessibility.isReduceMotionEnabled
+    #elseif canImport(AppKit)
+    return NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    #else
+    return false
+    #endif
+  }
 
   #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   public override init(frame frameRect: NSRect, options: [String: Any]? = nil) {
@@ -1698,6 +2151,7 @@ public final class BBAScene3DView: SCNView {
     autoenablesDefaultLighting = false
     rendersContinuously = false
     isPlaying = false
+    graph.furReduceMotion = reduceMotion
     #if canImport(UIKit)
     // Match the 120 Hz pose clock on ProMotion displays; SceneKit clamps to what the screen supports.
     preferredFramesPerSecond = 120
@@ -1707,7 +2161,9 @@ public final class BBAScene3DView: SCNView {
   public func configure(scene3d: BBAScene3D) {
     graph.configure(scene3d: scene3d)
     pointOfView = graph.cameraNode
+    technique = graph.furTechnique(device: device)
     captureTransmissionIfNeeded()
+    stepFur()
   }
 
   public func updateParams(scene3d: BBAScene3D) {
@@ -1720,8 +2176,10 @@ public final class BBAScene3DView: SCNView {
   public func setComponentTexture(_ spec: BBAComponentTexture, for name: String) { graph.setComponentTexture(spec, for: name) }
   public func applyPose(_ pose: BBAScene3DEvaluatedPose) {
     graph.setSpringsEnabled(springsEnabled ?? !BBAPlayer.systemReduceMotion)
+    updateFurViewport()
     graph.applyPose(pose)
     captureTransmissionIfNeeded()
+    keepFurMoving()
   }
   public func resetPeelCache() { graph.resetPeelCache() }
 
@@ -1732,25 +2190,76 @@ public final class BBAScene3DView: SCNView {
   /// True while a `springFollow` is still moving toward rest: the host should keep drawing frames.
   public var rigUnsettled: Bool { graph.rigUnsettled }
 
+  /// Forgets the fur's motion, so the next frame starts it at rest.
+  public func resetFurMotion() {
+    graph.resetFurMotion()
+    stepFur()
+  }
+
+  /// Steps the fur to now (the graph also steps in every `applyPose`), then keeps frames coming while it moves.
+  private func stepFur() {
+    updateFurViewport()
+    graph.stepFur(timeSec: CACurrentMediaTime())
+    keepFurMoving()
+  }
+
+  private func updateFurViewport() {
+    graph.furViewportHeight = Double(bounds.height * backingScale)
+  }
+
+  private var backingScale: CGFloat {
+    #if canImport(UIKit)
+    return max(window?.screen.scale ?? contentScaleFactor, 1)
+    #elseif canImport(AppKit)
+    return max(window?.backingScaleFactor ?? 2.0, 1)
+    #else
+    return 2.0
+    #endif
+  }
+
+  /// Fur swings on after the pose that moved it stops, and wind never stops: while it moves, a display-linked clock
+  /// steps it every frame (and SceneKit renders continuously, since shader arguments alone don't schedule a frame).
+  private func keepFurMoving() {
+    guard furClock == nil, !reduceMotion, window != nil, graph.furAnimating else { return }
+    let clock = BBADisplayLinkClock()
+    furClock = clock
+    rendersContinuously = true
+    clock.start { [weak self] in
+      guard let self else { return }
+      self.graph.stepFur(timeSec: CACurrentMediaTime())
+      if !self.graph.furAnimating || self.reduceMotion || self.window == nil { self.stopFurClock() }
+    }
+  }
+
+  private func stopFurClock() {
+    furClock?.stop()
+    furClock = nil
+    rendersContinuously = false
+  }
+
   #if canImport(UIKit)
   public override func layoutSubviews() {
     super.layoutSubviews()
     captureTransmissionIfNeeded()
+    stepFur()
   }
 
   public override func didMoveToWindow() {
     super.didMoveToWindow()
     debugController?.setPaused(window == nil)
+    if window == nil { stopFurClock() } else { stepFur() }
   }
   #elseif canImport(AppKit)
   public override func layout() {
     super.layout()
     captureTransmissionIfNeeded()
+    stepFur()
   }
 
   public override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     debugController?.setPaused(window == nil)
+    if window == nil { stopFurClock() } else { stepFur() }
   }
   #endif
 
@@ -2517,7 +3026,11 @@ public final class BBAScene3DSnapshotRenderer {
       configuredDocName = document.name
       graph.configure(scene3d: scene3d)
       renderer.pointOfView = graph.cameraNode
+      renderer.technique = graph.furTechnique(device: renderer.device)
     }
+    // A still frame: the fur rests at its pose (gravity and the mean wind), with shells for this size.
+    graph.furViewportHeight = Double(pixelSize.height)
+    graph.resetFurMotion()
 
     for (slot, rgba) in colorSlots { graph.setSlotColor(rgba, for: slot, force: true) }
     for (slot, img) in imageSlots { graph.setSlotImage(img, for: slot) }

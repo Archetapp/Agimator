@@ -1585,9 +1585,14 @@
       "sheen": 0.9,
       "sheenColor": "#FFF4E6",
       "sheenRoughness": 0.85,
-      "fur": 0.06,
-      "furDensity": 60,
-      "doc": "Plush toy fabric: a soft pile of strands with a fuzzy silhouette"
+      "fur": 0.045,
+      "furDensity": 70,
+      "furSeam": 0.3,
+      "furClump": 0.45,
+      "furStiffness": 0.4,
+      "furComb": 0.45,
+      "furCurl": 0.3,
+      "doc": "Plush toy fabric: a short, dense, soft pile combed down, with a fuzzy silhouette"
     },
     "material.toy.teddy": {
       "color": "#8A5A34",
@@ -1596,9 +1601,14 @@
       "sheen": 0.6,
       "sheenColor": "#E9C9A4",
       "sheenRoughness": 0.7,
-      "fur": 0.1,
-      "furDensity": 45,
-      "doc": "Teddy-bear fur: long, deep pile with dark roots and light tips"
+      "fur": 0.075,
+      "furDensity": 50,
+      "furSeam": 0.3,
+      "furClump": 0.55,
+      "furStiffness": 0.35,
+      "furComb": 0.6,
+      "furCurl": 0.4,
+      "doc": "Teddy-bear fur: a deep, slightly curly pile that lies down, with dark roots and light tips"
     },
     "material.fruit.peach": {
       "color": "#F6A77B",
