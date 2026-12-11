@@ -96,3 +96,51 @@ test("CLI `agimator codegen-file` emits typed React Native (.tsx) and Flutter (.
   assert.match(execFileSync(process.execPath, [cli, "codegen-file", buttonPath, "--lang", "react-native"], { encoding: "utf8" }), /export function DepthButton/);
   assert.match(execFileSync(process.execPath, [cli, "codegen-file", buttonPath, "--lang", "flutter"], { encoding: "utf8" }), /class DepthButtonWidget/);
 });
+
+test("React Native runtime evaluates wave contours (#13), hover pointer bindings (#14), and state-bound timelines (#15)", () => {
+  const orbiDoc = loadDocument(JSON.stringify({
+    bba: 0,
+    name: "orbiRn",
+    fps: 60,
+    component: {
+      width: 160,
+      height: 160,
+      parts: {
+        bodyCloud: {
+          type: "path",
+          wave: { lobes: 7, baseRadius: 50, amplitude: 6, phase: 0 },
+          fill: "token:shared.button.primaryBackground",
+        },
+        eyeGaze: {
+          type: "ellipse",
+          width: 24,
+          height: 24,
+          fill: "token:shared.text.primary",
+        },
+      },
+      states: { idle: { timeline: "breathe", blendIn: 120 } },
+      machine: [{ state: "idle" }],
+      timelines: {
+        breathe: {
+          duration: 60,
+          loop: true,
+          tracks: [{ part: "bodyCloud", field: "wave.phase", keys: [[0, 0], [60, 6.2832]] }],
+        },
+      },
+      bindings: [
+        { part: "eyeGaze", field: "translateX", expr: "(pointerX - 0.5) * 30", when: { hovered: true } },
+      ],
+    },
+  }));
+
+  const evalRes = evaluateRnComponent(orbiDoc, {
+    input: { hovered: true },
+    pointer: { x: 1, y: 0.5 },
+  });
+  assert.deepEqual(evalRes.stateTimeline, { timeline: "breathe", blendIn: 120 });
+  const cloud = evalRes.nodes.find((n) => n.name === "bodyCloud")!;
+  assert.ok(cloud.pathD?.startsWith("M") && cloud.pathD.includes(" C") && cloud.pathD.endsWith(" Z"));
+  assert.deepEqual(cloud.pathViewBox, [0, 0, 112, 112]);
+  const eye = evalRes.nodes.find((n) => n.name === "eyeGaze")!;
+  assert.deepEqual(eye.style.transform, [{ translateX: 15 }]);
+});

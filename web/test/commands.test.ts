@@ -211,3 +211,36 @@ test("trigger commands add, edit, rename with timelines/states, describe, and re
   registry.run(env.workspace, env.history, "component.removeTrigger", { doc: "depthButton", index: 0 });
   assert.equal(component(env, "depthButton").triggers, undefined);
 });
+
+test("state-timeline, blend, and binding commands update references across renames and describe cleanly", () => {
+  const env = setup();
+  registry.run(env.workspace, env.history, "component.addTimeline", { doc: "depthButton", timeline: "breathe", duration: 60 });
+  registry.run(env.workspace, env.history, "component.setTimeline", { doc: "depthButton", timeline: "breathe", blendIn: 120, blendOut: 200 });
+  registry.run(env.workspace, env.history, "component.setStateTimeline", { doc: "depthButton", state: "idle", timeline: "breathe", blendIn: "token:motion.release" });
+  assert.equal(((component(env, "depthButton").states as JsonObject).idle as JsonObject).timeline, "breathe");
+
+  registry.run(env.workspace, env.history, "component.renameTimeline", { doc: "depthButton", timeline: "breathe", to: "floatIdle" });
+  assert.equal(((component(env, "depthButton").states as JsonObject).idle as JsonObject).timeline, "floatIdle");
+
+  const idx = registry.run(env.workspace, env.history, "component.addBinding", {
+    doc: "depthButton",
+    part: "face",
+    field: "translateX",
+    expr: "(pointerX - 0.5) * 20",
+    when: { hovered: true },
+    spring: "token:motion.fieldFocus",
+  });
+  assert.equal(idx.result, 0);
+  const summary = describeDocument(env.workspace.get("depthButton")!);
+  assert.ok(summary.includes("Bindings"), "describe includes Bindings section");
+  assert.ok(summary.includes("face.translateX = (pointerX - 0.5) * 20"), `describe includes binding:\n${summary}`);
+
+  registry.run(env.workspace, env.history, "component.renamePart", { doc: "depthButton", part: "face", to: "shell" });
+  assert.equal(((component(env, "depthButton").bindings as JsonObject[])[0] as JsonObject).part, "shell");
+
+  registry.run(env.workspace, env.history, "component.removeBinding", { doc: "depthButton", index: 0 });
+  assert.equal(component(env, "depthButton").bindings, undefined);
+
+  registry.run(env.workspace, env.history, "component.removeTimeline", { doc: "depthButton", timeline: "floatIdle" });
+  assert.equal(((component(env, "depthButton").states as JsonObject).idle as JsonObject).timeline, undefined);
+});

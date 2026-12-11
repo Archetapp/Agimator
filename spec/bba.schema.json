@@ -351,6 +351,12 @@
               "hold": {
                 "type": "boolean"
               },
+              "blendIn": {
+                "$ref": "#/$defs/blendDuration"
+              },
+              "blendOut": {
+                "$ref": "#/$defs/blendDuration"
+              },
               "state": {
                 "type": "string"
               },
@@ -484,6 +490,72 @@
                 "additionalProperties": {
                   "$ref": "#/$defs/scalar"
                 }
+              },
+              "blendIn": {
+                "$ref": "#/$defs/blendDuration"
+              },
+              "blendOut": {
+                "$ref": "#/$defs/blendDuration"
+              },
+              "then": {
+                "enum": [
+                  "resumeStateTimeline",
+                  "stop"
+                ]
+              },
+              "doc": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "description": "Continuous reactive field bindings driven by pointerX/pointerY, inputs, and props with optional spring smoothing (spec/components.md §7.3).",
+          "items": {
+            "type": "object",
+            "required": [
+              "part",
+              "field",
+              "expr"
+            ],
+            "properties": {
+              "part": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "expr": {
+                "$ref": "#/$defs/scalar"
+              },
+              "when": {
+                "type": "object"
+              },
+              "spring": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "response": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "damping": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "additive": {
+                "type": "boolean"
               },
               "doc": {
                 "type": "string"
@@ -899,6 +971,60 @@
         }
       }
     },
+    "blendDuration": {
+      "description": "Crossfade duration in milliseconds (>= 0) or a theme motion token (token:motion.<name>).",
+      "oneOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "$ref": "#/$defs/token"
+        }
+      ]
+    },
+    "componentWave": {
+      "type": "object",
+      "description": "Procedural harmonic radial wave contour on a path part (spec/components.md §3.8).",
+      "required": [
+        "baseRadius"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "lobes": {
+          "$ref": "#/$defs/scalar"
+        },
+        "baseRadius": {
+          "$ref": "#/$defs/scalar"
+        },
+        "amplitude": {
+          "$ref": "#/$defs/scalar"
+        },
+        "phase": {
+          "$ref": "#/$defs/scalar"
+        },
+        "secondaryLobes": {
+          "$ref": "#/$defs/scalar"
+        },
+        "secondaryAmplitude": {
+          "$ref": "#/$defs/scalar"
+        },
+        "secondaryPhase": {
+          "$ref": "#/$defs/scalar"
+        },
+        "centerX": {
+          "$ref": "#/$defs/scalar"
+        },
+        "centerY": {
+          "$ref": "#/$defs/scalar"
+        },
+        "samples": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 256
+        }
+      }
+    },
     "componentSizing": {
       "anyOf": [
         {
@@ -935,6 +1061,9 @@
           },
           "present": {
             "$ref": "#/$defs/scalar"
+          },
+          "wave": {
+            "$ref": "#/$defs/componentWave"
           },
           "repeat": {
             "type": "object",

@@ -31,12 +31,12 @@ public struct BBAComponentError: Error, Sendable, CustomStringConvertible {
 }
 
 extension BBAComponent {
-  static let numberFields: Set<String> = [
+  static let numberFields: Set<String> = Set([
     "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "strokeWidth",
     "shadowOpacity",
     "shadowRadius", "shadowOffsetX", "shadowOffsetY", "anchorX", "anchorY", "extrude", "tiltX",
     "tiltY", "viewAngle", "perspective", "trim", "trimStart",
-  ]
+  ]).union(BBAWaveContour.animatableFields).union(BBAWaveContour.staticFields)
   static let colorFields: Set<String> = [
     "fill", "stroke", "shadowColor", "color", "extrudeFill", "backFill",
   ]
@@ -65,6 +65,25 @@ extension BBAComponent {
   static func viewBox(_ raw: JSONValue?) -> [Double] {
     let values = raw?.array?.compactMap(\.number) ?? []
     return values.count == 4 && raw?.array?.count == 4 ? values : [0, 0, 0, 0]
+  }
+
+  /// Resolves a path's resting `viewBox`, deriving one from `wave` when `viewBox` is omitted (spec §3.8).
+  static func resolvePathViewBox(
+    _ fields: [String: JSONValue]?, _ scope: [String: Double], _ name: String,
+    theme: BBATheme? = nil
+  ) throws -> [Double] {
+    if let raw = fields?["viewBox"] { return viewBox(raw) }
+    if let w = fields?["wave"]?.object {
+      let baseRadius = try w["baseRadius"].map { try number($0, scope, "\(name).wave.baseRadius", theme: theme) } ?? 0
+      let amplitude = try w["amplitude"].map { try number($0, scope, "\(name).wave.amplitude", theme: theme) } ?? 0
+      let secondaryAmplitude = try w["secondaryAmplitude"].map { try number($0, scope, "\(name).wave.secondaryAmplitude", theme: theme) } ?? 0
+      let centerX = try w["centerX"].map { try number($0, scope, "\(name).wave.centerX", theme: theme) }
+      let centerY = try w["centerY"].map { try number($0, scope, "\(name).wave.centerY", theme: theme) }
+      return BBAWaveContour.defaultViewBox(
+        baseRadius: baseRadius, amplitude: amplitude, secondaryAmplitude: secondaryAmplitude,
+        centerX: centerX, centerY: centerY)
+    }
+    return [0, 0, 0, 0]
   }
 
   /// A rect's resting depth (spec §3.3): its `extrude` with variants but no state.
@@ -275,8 +294,27 @@ extension BBAComponent {
           look["shadowOffsetY"] = .number(preset.offsetY)
         }
       }
+      if part.kind == .path, let w = fields["wave"]?.object {
+        let lobes = try w["lobes"].map { try Self.number($0, scope, "\(name).wave.lobes", theme: theme) } ?? 6
+        let secondaryLobes = try w["secondaryLobes"].map { try Self.number($0, scope, "\(name).wave.secondaryLobes", theme: theme) } ?? 0
+        look["wave.lobes"] = .number(lobes)
+        look["wave.baseRadius"] = .number(try w["baseRadius"].map { try Self.number($0, scope, "\(name).wave.baseRadius", theme: theme) } ?? 0)
+        look["wave.amplitude"] = .number(try w["amplitude"].map { try Self.number($0, scope, "\(name).wave.amplitude", theme: theme) } ?? 0)
+        look["wave.phase"] = .number(try w["phase"].map { try Self.number($0, scope, "\(name).wave.phase", theme: theme) } ?? 0)
+        look["wave.secondaryLobes"] = .number(secondaryLobes)
+        look["wave.secondaryAmplitude"] = .number(try w["secondaryAmplitude"].map { try Self.number($0, scope, "\(name).wave.secondaryAmplitude", theme: theme) } ?? 0)
+        look["wave.secondaryPhase"] = .number(try w["secondaryPhase"].map { try Self.number($0, scope, "\(name).wave.secondaryPhase", theme: theme) } ?? 0)
+        if let cx = w["centerX"] { look["wave.centerX"] = .number(try Self.number(cx, scope, "\(name).wave.centerX", theme: theme)) }
+        if let cy = w["centerY"] { look["wave.centerY"] = .number(try Self.number(cy, scope, "\(name).wave.centerY", theme: theme)) }
+        let samples = try w["samples"].map { try Self.number($0, scope, "\(name).wave.samples", theme: theme) }
+          ?? Double(BBAWaveContour.defaultSamples(lobes: lobes, secondaryLobes: secondaryLobes))
+        look["wave.samples"] = .number(samples)
+        if fields["viewBox"] == nil {
+          look["viewBox"] = .vector(try Self.resolvePathViewBox(resting[name], scope, name, theme: theme))
+        }
+      }
       for (field, raw) in fields {
-        if field == "shadow" { continue }
+        if field == "shadow" || field == "wave" { continue }
         let path = "\(name).\(field)"
         if Self.numberFields.contains(field) {
           look[field] = .number(try Self.number(raw, scope, path, theme: theme))

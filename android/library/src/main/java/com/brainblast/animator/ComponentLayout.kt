@@ -93,7 +93,7 @@ object ComponentLayoutEngine {
             val part = component.part(name)!!
             val own = fields[name] ?: emptyMap()
             val fallback = if (part.kind == Component.Part.Kind.Text || part.kind == Component.Part.Kind.Path) Sizing.Hug else Sizing.Fill
-            val viewBox = ComponentResolver.viewBox(own["viewBox"])
+            val viewBox = if (part.kind == Component.Part.Kind.Path) ComponentResolver.resolvePathViewBox(own, scope, name, theme) else listOf(0.0, 0.0, 0.0, 0.0)
             val padding = own["padding"]?.let { raw ->
                 raw.arr?.mapIndexed { index, side -> ComponentResolver.number(side, scope, "$name.padding[$index]", theme) }
                     ?: List(4) { ComponentResolver.number(raw, scope, "$name.padding", theme) }

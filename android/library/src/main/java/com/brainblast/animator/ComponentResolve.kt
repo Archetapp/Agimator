@@ -24,7 +24,7 @@ object ComponentResolver {
     private val numberFields = setOf(
         "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "strokeWidth", "shadowOpacity",
         "shadowRadius", "shadowOffsetX", "shadowOffsetY", "anchorX", "anchorY", "extrude", "tiltX", "tiltY", "viewAngle", "perspective", "trim", "trimStart",
-    )
+    ) + ComponentWave.animatableFields + ComponentWave.staticFields
     private val colorFields = setOf("fill", "stroke", "shadowColor", "color", "extrudeFill", "backFill")
     private val baseDefaults: Look = mapOf(
         "translateX" to LookValue.Num(0.0), "translateY" to LookValue.Num(0.0), "scale" to LookValue.Num(1.0),
@@ -52,6 +52,18 @@ object ComponentResolver {
         val items = raw?.arr ?: return listOf(0.0, 0.0, 0.0, 0.0)
         val values = items.mapNotNull { it.num }
         return if (items.size == 4 && values.size == 4) values else listOf(0.0, 0.0, 0.0, 0.0)
+    }
+
+    /** Resolves a path's resting `viewBox`, deriving one from `wave` when `viewBox` is omitted (spec §3.8). */
+    internal fun resolvePathViewBox(fields: Map<String, Json>?, scope: Map<String, Double>, name: String, theme: AnimatorTheme? = null): List<Double> {
+        fields?.get("viewBox")?.let { return viewBox(it) }
+        val w = fields?.get("wave")?.obj ?: return listOf(0.0, 0.0, 0.0, 0.0)
+        val baseRadius = w["baseRadius"]?.let { number(it, scope, "$name.wave.baseRadius", theme) } ?: 0.0
+        val amplitude = w["amplitude"]?.let { number(it, scope, "$name.wave.amplitude", theme) } ?: 0.0
+        val secondaryAmplitude = w["secondaryAmplitude"]?.let { number(it, scope, "$name.wave.secondaryAmplitude", theme) } ?: 0.0
+        val centerX = w["centerX"]?.let { number(it, scope, "$name.wave.centerX", theme) }
+        val centerY = w["centerY"]?.let { number(it, scope, "$name.wave.centerY", theme) }
+        return ComponentWave.defaultViewBox(baseRadius, amplitude, secondaryAmplitude, centerX, centerY)
     }
 
     /** A rect's resting depth (spec §3.3): its `extrude` with variants but no state. */
@@ -217,8 +229,30 @@ object ComponentResolver {
                     look["shadowOffsetY"] = LookValue.Num(preset.offsetY)
                 }
             }
+            if (part.kind == Component.Part.Kind.Path) {
+                val w = fields["wave"]?.obj
+                if (w != null) {
+                    val lobes = w["lobes"]?.let { number(it, scope, "$name.wave.lobes", theme) } ?: 6.0
+                    val secondaryLobes = w["secondaryLobes"]?.let { number(it, scope, "$name.wave.secondaryLobes", theme) } ?: 0.0
+                    look["wave.lobes"] = LookValue.Num(lobes)
+                    look["wave.baseRadius"] = LookValue.Num(w["baseRadius"]?.let { number(it, scope, "$name.wave.baseRadius", theme) } ?: 0.0)
+                    look["wave.amplitude"] = LookValue.Num(w["amplitude"]?.let { number(it, scope, "$name.wave.amplitude", theme) } ?: 0.0)
+                    look["wave.phase"] = LookValue.Num(w["phase"]?.let { number(it, scope, "$name.wave.phase", theme) } ?: 0.0)
+                    look["wave.secondaryLobes"] = LookValue.Num(secondaryLobes)
+                    look["wave.secondaryAmplitude"] = LookValue.Num(w["secondaryAmplitude"]?.let { number(it, scope, "$name.wave.secondaryAmplitude", theme) } ?: 0.0)
+                    look["wave.secondaryPhase"] = LookValue.Num(w["secondaryPhase"]?.let { number(it, scope, "$name.wave.secondaryPhase", theme) } ?: 0.0)
+                    w["centerX"]?.let { look["wave.centerX"] = LookValue.Num(number(it, scope, "$name.wave.centerX", theme)) }
+                    w["centerY"]?.let { look["wave.centerY"] = LookValue.Num(number(it, scope, "$name.wave.centerY", theme)) }
+                    val samples = w["samples"]?.let { number(it, scope, "$name.wave.samples", theme) }
+                        ?: ComponentWave.defaultSamples(lobes, secondaryLobes).toDouble()
+                    look["wave.samples"] = LookValue.Num(samples)
+                    if ("viewBox" !in fields) {
+                        look["viewBox"] = LookValue.Vec(resolvePathViewBox(resting[name], scope, name, theme))
+                    }
+                }
+            }
             for ((field, raw) in fields) {
-                if (field == "shadow") continue
+                if (field == "shadow" || field == "wave") continue
                 val path = "$name.$field"
                 when {
                     field in numberFields -> look[field] = LookValue.Num(number(raw, scope, path, theme))

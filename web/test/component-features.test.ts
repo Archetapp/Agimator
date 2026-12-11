@@ -8,17 +8,23 @@ import {
   checkDocument,
   componentLooks,
   componentParts,
+  componentStateTimeline,
   componentTimelineCues,
+  evaluateComponentBindings,
   hasRootTapTrigger,
   layoutComponent,
   loadDocument,
   prepareScene,
   prepareComponentTimeline,
+  resolveBlendConfig,
   resolveColorRef,
   resolveComponentTrigger,
+  resolvedPathData,
   resolveProps,
   sampleComponentTimeline,
   solidGeometry,
+  stepComponentBindings,
+  type BindingSpringState,
   type Issue,
   type RGBA,
 } from "../src/index.js";
@@ -483,5 +489,249 @@ test("declarative tap-to-timeline triggers validate and resolve static, conditio
     "component.triggers[1].params.unknownParam",
     "component.triggers[1].when.missingProp",
     "component.triggers[1].when.state",
+  ]);
+});
+
+test("procedural wave contours (#13) validate, lay out with default viewBox, and animate wave.phase/secondaryPhase smoothly", () => {
+  const orbi = {
+    bba: 0,
+    name: "orbiWave",
+    fps: 60,
+    component: {
+      width: "hug",
+      height: "hug",
+      parts: {
+        bodyCloud: {
+          type: "path",
+          wave: {
+            lobes: 7,
+            baseRadius: 50.8,
+            amplitude: 6.4,
+            phase: 0,
+            secondaryLobes: 5,
+            secondaryAmplitude: 2.4,
+            secondaryPhase: 0,
+          },
+          fill: "token:shared.text.navy",
+        },
+      },
+      states: {
+        idle: {},
+        excited: { "bodyCloud.wave.amplitude": 9.2 },
+      },
+      machine: [{ state: "idle" }],
+      timelines: {
+        viscousIdle: {
+          duration: 180,
+          loop: true,
+          tracks: [
+            { part: "bodyCloud", field: "wave.phase", keys: [[0, 0, "linear"], [180, 6.2832]] },
+            { part: "bodyCloud", field: "wave.secondaryPhase", keys: [[0, 0, "linear"], [180, -6.2832]] },
+          ],
+        },
+      },
+    },
+  };
+
+  assert.deepEqual(checkDocument(orbi).issues, []);
+  const doc = loadDocument(JSON.stringify(orbi));
+  const comp = doc.component!;
+  const props = resolveProps(comp);
+  const grey = () => [0.5, 0.5, 0.5, 1] as RGBA;
+  const stubMeasure = () => [0, 0] as [number, number];
+
+  // Default viewBox hugs to 2 * (50.8 + 6.4 + 2.4) = 119.2
+  const laid = layoutComponent(comp, props, [300, 300], stubMeasure);
+  assert.ok(Math.abs(laid.size[0] - 119.2) < 1e-6);
+  assert.ok(Math.abs(laid.size[1] - 119.2) < 1e-6);
+
+  const idleLooks = componentLooks(comp, props, "idle", grey);
+  const d0 = resolvedPathData(idleLooks.bodyCloud!);
+  assert.ok(d0.startsWith("M") && d0.includes(" C") && d0.endsWith(" Z"));
+
+  const tl = prepareComponentTimeline(comp, props, "viscousIdle", 60, {}, laid.size);
+  const midLooks = applyComponentTimeline(idleLooks, sampleComponentTimeline(tl, 45));
+  assert.ok(Math.abs((midLooks.bodyCloud!["wave.phase"] as number) - 1.5708) < 1e-3);
+  assert.ok(Math.abs((midLooks.bodyCloud!["wave.secondaryPhase"] as number) - -1.5708) < 1e-3);
+  const d45 = resolvedPathData(midLooks.bodyCloud!);
+  assert.notEqual(d0, d45, "animated wave phase must produce a distinct flowing contour");
+
+  const excitedLooks = componentLooks(comp, props, "excited", grey);
+  assert.equal(excitedLooks.bodyCloud!["wave.amplitude"], 9.2);
+  assert.notEqual(resolvedPathData(excitedLooks.bodyCloud!), d0);
+
+  // Malformed wave reports precise issues
+  const broken = structuredClone(orbi) as Record<string, any>;
+  broken.component.parts.bodyCloud.wave = { lobes: 7, samples: 3, unknownKey: 1 };
+  const badPaths = checkDocument(broken).issues.map((i) => i.path).sort();
+  assert.deepEqual(badPaths, [
+    "component.parts.bodyCloud.wave.baseRadius",
+    "component.parts.bodyCloud.wave.samples",
+    "component.parts.bodyCloud.wave.unknownKey",
+  ]);
+});
+
+test("continuous hover pointer bindings (#14) validate, evaluate pointerX/pointerY, and spring back to rest", () => {
+  const orbi = {
+    bba: 0,
+    name: "orbiGaze",
+    fps: 60,
+    component: {
+      width: 200,
+      height: 200,
+      parts: {
+        eyeGaze: { type: "ellipse", width: 40, height: 40, fill: "token:shared.text.navy" },
+      },
+      states: { idle: {} },
+      machine: [{ state: "idle" }],
+      bindings: [
+        { part: "eyeGaze", field: "translateX", expr: "(pointerX - 0.5) * 32", when: { hovered: true }, spring: "token:motion.fieldFocus" },
+        { part: "eyeGaze", field: "translateY", expr: "(pointerY - 0.5) * 26", when: { hovered: true }, spring: { response: 0.2, damping: 0.85 } },
+      ],
+    },
+  };
+
+  assert.deepEqual(checkDocument(orbi).issues, []);
+  const doc = loadDocument(JSON.stringify(orbi));
+  const comp = doc.component!;
+  const props = resolveProps(comp);
+  const grey = () => [0.5, 0.5, 0.5, 1] as RGBA;
+  const baseLooks = componentLooks(comp, props, "idle", grey);
+
+  // Sync evaluation while hovered at top-right corner (1, 0)
+  const hoveredLooks = evaluateComponentBindings(comp, baseLooks, props, { hovered: true }, "idle", 60, [200, 200], { x: 1, y: 0 });
+  assert.ok(Math.abs((hoveredLooks.eyeGaze!.translateX as number) - 16) < 1e-6);
+  assert.ok(Math.abs((hoveredLooks.eyeGaze!.translateY as number) - -13) < 1e-6);
+
+  // Not hovered -> returns base look unchanged
+  const restLooks = evaluateComponentBindings(comp, baseLooks, props, { hovered: false }, "idle", 60, [200, 200], { x: 1, y: 0 });
+  assert.equal(restLooks.eyeGaze!.translateX, 0);
+  assert.equal(restLooks.eyeGaze!.translateY, 0);
+
+  // Stateful spring smoothing moves smoothly toward target and returns smoothly on hover leave
+  const states: BindingSpringState[] = [];
+  const step1 = stepComponentBindings(comp, baseLooks, states, props, { hovered: true }, "idle", 60, [200, 200], { x: 1, y: 0 }, 0.016, false);
+  assert.equal(step1.active, true);
+  assert.ok((step1.looks.eyeGaze!.translateX as number) > 0 && (step1.looks.eyeGaze!.translateX as number) < 16);
+
+  // After ~1s of steps, spring settles at target
+  let cur = step1;
+  for (let i = 0; i < 80; i++) {
+    cur = stepComponentBindings(comp, baseLooks, states, props, { hovered: true }, "idle", 60, [200, 200], { x: 1, y: 0 }, 0.016, false);
+  }
+  assert.equal(cur.active, false);
+  assert.ok(Math.abs((cur.looks.eyeGaze!.translateX as number) - 16) < 1e-2);
+
+  // Leaving hover springs back toward 0
+  const leave1 = stepComponentBindings(comp, baseLooks, states, props, { hovered: false }, "idle", 60, [200, 200], { x: 1, y: 0 }, 0.016, false);
+  assert.equal(leave1.active, true);
+  assert.ok((leave1.looks.eyeGaze!.translateX as number) < 16 && (leave1.looks.eyeGaze!.translateX as number) > 0);
+  for (let i = 0; i < 80; i++) {
+    cur = stepComponentBindings(comp, baseLooks, states, props, { hovered: false }, "idle", 60, [200, 200], { x: 1, y: 0 }, 0.016, false);
+  }
+  assert.equal(cur.active, false);
+  assert.ok(Math.abs(cur.looks.eyeGaze!.translateX as number) < 1e-2);
+
+  // Validation catches bad binding fields
+  const broken = structuredClone(orbi) as Record<string, any>;
+  broken.component.bindings = [
+    { part: "ghost", field: "translateX", expr: "badVar", when: { missingInput: true, state: "nope" }, spring: "notAnEasing", extra: 1 },
+  ];
+  const paths = checkDocument(broken).issues.map((i) => i.path).sort();
+  assert.deepEqual(paths, [
+    "component.bindings[0].expr",
+    "component.bindings[0].extra",
+    "component.bindings[0].part",
+    "component.bindings[0].spring",
+    "component.bindings[0].when.missingInput",
+    "component.bindings[0].when.state",
+  ]);
+});
+
+test("state-bound looping timelines and trigger/timeline blendIn/blendOut (#15) validate and resolve", () => {
+  const orbi = {
+    bba: 0,
+    name: "orbiStates",
+    fps: 60,
+    component: {
+      width: 200,
+      height: 200,
+      props: { thinking: { type: "bool", default: false } },
+      events: { pokeRight: {}, pokeLeft: {} },
+      parts: {
+        body: { type: "ellipse", width: 120, height: 120, fill: "token:shared.text.navy" },
+        zoneRight: { type: "rect", width: 100, height: 200, alignX: "end", tap: "pokeRight" },
+        zoneLeft: { type: "rect", width: 100, height: 200, alignX: "start", tap: "pokeLeft" },
+      },
+      states: {
+        idle: { timeline: "breathe", blendIn: "token:motion.release" },
+        thinking: { timeline: "thinkLoop", blendIn: 180, blendOut: 150 },
+      },
+      machine: [
+        { when: { thinking: true }, state: "thinking" },
+        { state: "idle" },
+      ],
+      timelines: {
+        breathe: {
+          duration: 60,
+          loop: true,
+          tracks: [{ part: "body", field: "scale", keys: [[0, 1], [30, 1.06], [60, 1]] }],
+        },
+        thinkLoop: {
+          duration: 40,
+          loop: true,
+          tracks: [{ part: "body", field: "rotate", keys: [[0, -0.1], [20, 0.1], [40, -0.1]] }],
+        },
+        twist: {
+          duration: 24,
+          blendIn: 100,
+          blendOut: 200,
+          params: { dir: { default: 1 } },
+          tracks: [{ part: "body", field: "rotate", keys: [[0, 0], [12, "0.4 * dir"], [24, 0]] }],
+        },
+      },
+      triggers: [
+        { on: "pokeRight", play: "twist", params: { dir: 1 }, blendIn: 120, blendOut: 220, then: "resumeStateTimeline" },
+        { on: "pokeLeft", play: "twist", params: { dir: -1 }, blendIn: 120, blendOut: 220, then: "stop" },
+      ],
+    },
+  };
+
+  assert.deepEqual(checkDocument(orbi).issues, []);
+  const doc = loadDocument(JSON.stringify(orbi));
+  const comp = doc.component!;
+  const props = resolveProps(comp);
+
+  assert.deepEqual(componentStateTimeline(comp, props, "idle"), {
+    timeline: "breathe",
+    blendIn: "token:motion.release",
+  });
+  assert.deepEqual(componentStateTimeline(comp, props, "thinking"), {
+    timeline: "thinkLoop",
+    blendIn: 180,
+    blendOut: 150,
+  });
+
+  const right = resolveComponentTrigger(comp, "pokeRight", props, "idle", 60, [200, 200]);
+  assert.deepEqual(right, {
+    timeline: "twist",
+    params: { dir: 1 },
+    blendIn: 120,
+    blendOut: 220,
+    then: "resumeStateTimeline",
+  });
+  assert.equal(resolveBlendConfig(120)?.durationMs, 120);
+  assert.equal(resolveBlendConfig(0), null);
+
+  // Validation rejects unknown state timeline & bad blendIn/then
+  const broken = structuredClone(orbi) as Record<string, any>;
+  broken.component.states.idle.timeline = "missingLoop";
+  broken.component.states.idle.blendIn = -5;
+  broken.component.triggers[0].then = "invalidAction";
+  const bad = checkDocument(broken).issues.map((i) => i.path).sort();
+  assert.deepEqual(bad, [
+    "component.states.idle.blendIn",
+    "component.states.idle.timeline",
+    "component.triggers[0].then",
   ]);
 });

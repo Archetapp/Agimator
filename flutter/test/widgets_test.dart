@@ -160,4 +160,116 @@ void main() {
 
     expect(events, equals(['patHead', 'celebrated', 'pokeLeft', 'twisted', 'tap', 'poked']));
   });
+
+  testWidgets('Wave contours (#13), hover pointer bindings (#14), and state-bound timelines/blends (#15) work in Flutter', (tester) async {
+    final doc = loadAgimDocument('''
+    {
+      "bba": 0,
+      "name": "orbiFlutter",
+      "fps": 60,
+      "component": {
+        "width": 160,
+        "height": 160,
+        "events": { "pokeRight": {} },
+        "parts": {
+          "bodyCloud": {
+            "type": "path",
+            "wave": {
+              "lobes": 7,
+              "baseRadius": 50.8,
+              "amplitude": 6.4,
+              "phase": 0,
+              "secondaryLobes": 5,
+              "secondaryAmplitude": 2.4,
+              "secondaryPhase": 0
+            },
+            "fill": "token:shared.button.primaryBackground"
+          },
+          "eyeGaze": {
+            "type": "ellipse",
+            "width": 30,
+            "height": 30,
+            "fill": "token:shared.text.primary"
+          }
+        },
+        "states": {
+          "idle": { "timeline": "breathe", "blendIn": "token:motion.release" }
+        },
+        "machine": [{ "state": "idle" }],
+        "timelines": {
+          "breathe": {
+            "duration": 180,
+            "loop": true,
+            "tracks": [
+              { "part": "bodyCloud", "field": "wave.phase", "keys": [[0, 0, "linear"], [180, 6.2832]] }
+            ]
+          },
+          "twist": {
+            "duration": 24,
+            "blendIn": 100,
+            "blendOut": 200,
+            "params": { "dir": { "default": 1 } },
+            "tracks": [{ "part": "bodyCloud", "field": "rotate", "keys": [[0, 0], [12, "0.5 * dir"], [24, 0]] }]
+          }
+        },
+        "triggers": [
+          { "on": "pokeRight", "play": "twist", "params": { "dir": 1 }, "blendIn": 120, "blendOut": 220, "then": "resumeStateTimeline" }
+        ],
+        "bindings": [
+          { "part": "eyeGaze", "field": "translateX", "expr": "(pointerX - 0.5) * 32", "when": { "hovered": true }, "spring": "token:motion.fieldFocus" },
+          { "part": "eyeGaze", "field": "translateY", "expr": "(pointerY - 0.5) * 26", "when": { "hovered": true }, "spring": "token:motion.fieldFocus" }
+        ]
+      }
+    }
+    ''');
+    final comp = doc.component!;
+
+    // #13 Wave contour path synthesis
+    final d0 = agimWavePathData(
+      lobes: 7, baseRadius: 50.8, amplitude: 6.4, phase: 0,
+      secondaryLobes: 5, secondaryAmplitude: 2.4, secondaryPhase: 0,
+      centerX: 59.6, centerY: 59.6,
+    );
+    final d1 = agimWavePathData(
+      lobes: 7, baseRadius: 50.8, amplitude: 6.4, phase: 1.57,
+      secondaryLobes: 5, secondaryAmplitude: 2.4, secondaryPhase: -1.57,
+      centerX: 59.6, centerY: 59.6,
+    );
+    expect(d0.startsWith('M') && d0.contains(' C') && d0.endsWith(' Z'), isTrue);
+    expect(d0, isNot(equals(d1)));
+
+    // #14 Reactive pointer bindings evaluation
+    final baseLooks = <String, Map<String, Object>>{
+      'eyeGaze': {'translateX': 0.0, 'translateY': 0.0},
+    };
+    final hoveredLooks = evaluateAgimComponentBindings(
+      comp, baseLooks, const {}, const {'hovered': true}, 'idle', 60,
+      size: const Size(160, 160),
+      pointer: const AgimPointerLocation(x: 1.0, y: 0.0),
+    );
+    expect(hoveredLooks['eyeGaze']!['translateX'], closeTo(16.0, 1e-6));
+    expect(hoveredLooks['eyeGaze']!['translateY'], closeTo(-13.0, 1e-6));
+
+    // #15 State timeline & trigger blendIn/blendOut/then
+    final st = resolveAgimStateTimeline(comp, const {}, 'idle');
+    expect(st?.timeline, equals('breathe'));
+    expect(st?.blendIn, equals('token:motion.release'));
+    final trig = resolveAgimComponentTrigger(comp, 'pokeRight', const {}, 'idle', 60, width: 160, height: 160);
+    expect(trig?.timeline, equals('twist'));
+    expect(trig?.blendIn, equals(120));
+    expect(trig?.blendOut, equals(220));
+    expect(trig?.then, equals('resumeStateTimeline'));
+
+    // Widget renders wave contour & bindings cleanly
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: AgimatorComponentWidget(document: doc, reduceMotion: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AgimatorComponentWidget), findsOneWidget);
+  });
 }

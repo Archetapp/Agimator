@@ -13,16 +13,40 @@ import androidx.compose.runtime.setValue
  */
 class ComponentTimelineController {
     /** What the component shows: a timeline playing from its start, or one frozen at a frame. */
-    internal data class Request(val name: String, val params: Map<String, Double>, val frozenAt: Double?, val serial: Int)
+    internal data class Request(
+        val name: String,
+        val params: Map<String, Double>,
+        val frozenAt: Double?,
+        val serial: Int,
+        val blendIn: BlendSpec? = null,
+        val blendOut: BlendSpec? = null,
+        val then: String = "resumeStateTimeline",
+        val isStateTimeline: Boolean = false,
+    )
 
     internal var request by mutableStateOf<Request?>(null)
         private set
     private var serial = 0
 
     /** Plays the timeline [name] on top of the component's state; playing again restarts. At the end the state's look is back, or the last frame stays when the timeline holds. */
-    fun play(name: String, params: Map<String, Double> = emptyMap()) {
+    fun play(
+        name: String,
+        params: Map<String, Double> = emptyMap(),
+        blendIn: BlendSpec? = null,
+        blendOut: BlendSpec? = null,
+        then: String = "resumeStateTimeline",
+    ) {
         serial += 1
-        request = Request(name, params, null, serial)
+        request = Request(name, params, null, serial, blendIn, blendOut, then, false)
+    }
+
+    internal fun playStateTimeline(
+        name: String,
+        blendIn: BlendSpec? = null,
+        blendOut: BlendSpec? = null,
+    ) {
+        serial += 1
+        request = Request(name, emptyMap(), null, serial, blendIn, blendOut, "resumeStateTimeline", true)
     }
 
     /** Shows the timeline [name] frozen at [frame], for previews and screenshots; null goes back to the state. */

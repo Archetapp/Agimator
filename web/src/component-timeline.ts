@@ -13,6 +13,10 @@ export interface ComponentTimeline {
   loop: boolean;
   /** Keeps its last frame on screen when it ends, until the host plays again or stops it (spec §7.1). */
   hold: boolean;
+  /** Optional crossfade duration in ms or `"token:motion.*"` when entering this timeline. */
+  blendIn?: number | string;
+  /** Optional crossfade duration in ms or `"token:motion.*"` when leaving this timeline. */
+  blendOut?: number | string;
   tracks: Track[];
   cues: Cue[];
 }
@@ -98,7 +102,17 @@ export function prepareComponentTimeline(
     order,
   }));
   cues.sort((a, b) => a.frame - b.frame || a.order - b.order);
-  return { name, fps, duration: value(raw.duration, scope, `${where}.duration`), loop: raw.loop === true, hold: raw.hold === true, tracks, cues };
+  return {
+    name,
+    fps,
+    duration: value(raw.duration, scope, `${where}.duration`),
+    loop: raw.loop === true,
+    hold: raw.hold === true,
+    ...(raw.blendIn !== undefined ? { blendIn: raw.blendIn } : {}),
+    ...(raw.blendOut !== undefined ? { blendOut: raw.blendOut } : {}),
+    tracks,
+    cues,
+  };
 }
 
 /** Every track's value at `frame`. Tracks on one field stack: translations add, scales multiply, others take the later track. */
@@ -158,6 +172,9 @@ export interface ComponentTapLocation {
 export interface ResolvedComponentTrigger {
   timeline: string;
   params: Record<string, number>;
+  blendIn?: number | string;
+  blendOut?: number | string;
+  then?: "resumeStateTimeline" | "stop";
 }
 
 const AUTO_TAP_PARAMS = ["tapX", "tapY", "partTapX", "partTapY"] as const;
@@ -234,7 +251,13 @@ export function resolveComponentTrigger(
     for (const [paramName, rawVal] of Object.entries(trigger.params ?? {})) {
       resolvedParams[paramName] = value(rawVal, scope, `component.triggers[${index}].params.${paramName}`);
     }
-    return { timeline: trigger.play, params: resolvedParams };
+    return {
+      timeline: trigger.play,
+      params: resolvedParams,
+      ...(trigger.blendIn !== undefined ? { blendIn: trigger.blendIn } : {}),
+      ...(trigger.blendOut !== undefined ? { blendOut: trigger.blendOut } : {}),
+      ...(trigger.then !== undefined ? { then: trigger.then } : {}),
+    };
   }
   return null;
 }

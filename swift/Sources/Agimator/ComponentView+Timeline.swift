@@ -16,15 +16,24 @@
     var lastFrame = -1.0
     let clock = BBADisplayLinkClock()
     let completion: (() -> Void)?
+    let isStateTimeline: Bool
+    let blendOut: BBABlendSpec?
+    let then: String
 
     init(
       _ timeline: BBAComponentTimeline, params: [String: Double], start: CFTimeInterval,
-      completion: (() -> Void)?
+      completion: (() -> Void)?,
+      isStateTimeline: Bool = false,
+      blendOut: BBABlendSpec? = nil,
+      then: String = "resumeStateTimeline"
     ) {
       self.timeline = timeline
       self.params = params
       self.start = start
       self.completion = completion
+      self.isStateTimeline = isStateTimeline
+      self.blendOut = blendOut
+      self.then = then
     }
 
     /// Frames since the start, across loops.
@@ -59,9 +68,43 @@
     public func play(
       _ name: String, params: [String: Double] = [:], completion: (() -> Void)? = nil
     ) throws {
+      try play(name, params: params, blendIn: nil, blendOut: nil, then: nil, isStateTimeline: false, completion: completion)
+    }
+
+    public func play(
+      _ name: String,
+      params: [String: Double] = [:],
+      blendIn: BBABlendSpec? = nil,
+      blendOut: BBABlendSpec? = nil,
+      then: String? = nil,
+      isStateTimeline: Bool = false,
+      completion: (() -> Void)? = nil
+    ) throws {
       let timeline = try component.prepareTimeline(
         name, props: props, fps: document.fps, params: params, size: laidOutSize)
-      stopTimeline()
+      let blendInSpec = blendIn ?? timeline.blendIn
+      let blendOutSpec = blendOut ?? timeline.blendOut
+      let thenMode = then ?? "resumeStateTimeline"
+      let capturedFrom = basePoseWithBlend(shown)
+      let stagedBlend = timelineBlend
+
+      playing?.clock.stop()
+      playing = nil
+      frozen = nil
+      removeAnimations(prefix: Self.timelineKeyPrefix)
+
+      if !reduceMotion, let spec = blendInSpec {
+        if let resolved = BBAComponent.resolveBlendConfig(spec, theme: document.theme) {
+          timelineBlend = (capturedFrom, CACurrentMediaTime(), resolved.durationMs, resolved.easing)
+        } else {
+          timelineBlend = nil
+        }
+      } else if !reduceMotion, let stagedBlend {
+        timelineBlend = stagedBlend
+      } else {
+        timelineBlend = nil
+      }
+
       if reduceMotion {
         for cue in timeline.cues(after: -1, through: timeline.duration) {
           emit(cue.emit, value: cue.value)
@@ -74,11 +117,43 @@
         return
       }
       let run = PlayingTimeline(
-        timeline, params: params, start: CACurrentMediaTime(), completion: completion)
+        timeline, params: params, start: CACurrentMediaTime(), completion: completion,
+        isStateTimeline: isStateTimeline, blendOut: blendOutSpec, then: thenMode)
       playing = run
-      refresh()
+      if timelineBlend != nil || component.hasBindings {
+        apply(currentRenderedLooks(shown))
+      } else {
+        refresh()
+      }
       run.clock.start { [weak self] in self?.timelineTick() }
       timelineTick()
+    }
+
+    /// Synchronizes any state-bound looping timeline (`states.<name>.timeline`) on mount or state change (spec §5).
+    func syncStateTimeline(initial: Bool, previousState: String? = nil) {
+      if let run = playing, !run.isStateTimeline { return }
+      let nextBind = component.stateTimeline(props: props, state: current)
+      let prevBind = previousState.flatMap { component.stateTimeline(props: props, state: $0) }
+      if let nextBind {
+        if let run = playing, run.isStateTimeline, run.timeline.name == nextBind.timeline { return }
+        if reduceMotion { return }
+        let blendIn: BBABlendSpec? = initial ? .milliseconds(0) : (nextBind.blendIn ?? prevBind?.blendOut)
+        try? play(
+          nextBind.timeline, params: [:], blendIn: blendIn, blendOut: nextBind.blendOut,
+          then: "resumeStateTimeline", isStateTimeline: true)
+      } else if let run = playing, run.isStateTimeline {
+        let endPose = basePoseWithBlend(shown)
+        let outSpec = prevBind?.blendOut ?? run.blendOut ?? run.timeline.blendOut
+        run.clock.stop()
+        playing = nil
+        removeAnimations(prefix: Self.timelineKeyPrefix)
+        if !reduceMotion, let outBlend = BBAComponent.resolveBlendConfig(outSpec, theme: document.theme) {
+          timelineBlend = (endPose, CACurrentMediaTime(), outBlend.durationMs, outBlend.easing)
+        } else {
+          timelineBlend = nil
+        }
+        apply(currentRenderedLooks(shown))
+      }
     }
 
     /// Shows a timeline frozen at `frame`, for previews and screenshots; nil goes back to the state.
@@ -96,10 +171,11 @@
 
     /// Stops a playing timeline where it is and shows the state's look; its completion doesn't run.
     public func stopTimeline() {
-      let wasShowing = playing != nil || frozen != nil
+      let wasShowing = playing != nil || frozen != nil || timelineBlend != nil
       playing?.clock.stop()
       playing = nil
       frozen = nil
+      timelineBlend = nil
       removeAnimations(prefix: Self.timelineKeyPrefix)
       if wasShowing { refresh() }
     }
@@ -185,7 +261,13 @@
     /// Fires the cues due since the last tick and finishes the timeline at its end.
     func timelineTick() {
       guard let run = playing else { return }
-      if run.lastFrame >= 0 { startPending(run) }
+      if timelineBlend != nil || component.hasBindings {
+        removeAnimations(prefix: Self.timelineKeyPrefix)
+        run.pending = nil
+        apply(currentRenderedLooks(shown))
+      } else if run.lastFrame >= 0 {
+        startPending(run)
+      }
       let frame = run.frame
       var cues = run.timeline.cues(after: run.lastFrame, through: frame)
       if run.timeline.loop && frame < run.lastFrame {
@@ -195,14 +277,40 @@
       }
       run.lastFrame = frame
       if !run.timeline.loop && frame >= run.timeline.duration {
+        let endPose = basePoseWithBlend(shown)
         run.clock.stop()
         playing = nil
         removeAnimations(prefix: Self.timelineKeyPrefix)
         if run.timeline.hold { frozen = (run.timeline, run.timeline.duration, run.params) }
-        apply(settled)
+        let resumeBind = !run.timeline.hold && run.then != "stop"
+          ? component.stateTimeline(props: props, state: current)
+          : nil
+        let outSpec = !run.timeline.hold ? (run.blendOut ?? resumeBind?.blendIn) : nil
+        let willSmoothExit = !run.timeline.hold && (resumeBind != nil || BBAComponent.resolveBlendConfig(outSpec, theme: document.theme) != nil)
+        if !willSmoothExit {
+          apply(currentRenderedLooks(settled))
+        }
+        for cue in cues { emit(cue.emit, value: cue.value) }
+        run.completion?()
+        if playing == nil && willSmoothExit {
+          if let resumeBind {
+            let blendCfg = BBAComponent.resolveBlendConfig(run.blendOut ?? resumeBind.blendIn, theme: document.theme)
+            if let blendCfg, !reduceMotion {
+              timelineBlend = (endPose, CACurrentMediaTime(), blendCfg.durationMs, blendCfg.easing)
+            }
+            try? play(
+              resumeBind.timeline, params: [:], blendIn: blendCfg != nil ? nil : .milliseconds(0),
+              blendOut: resumeBind.blendOut, then: "resumeStateTimeline", isStateTimeline: true)
+          } else if let outCfg = BBAComponent.resolveBlendConfig(outSpec, theme: document.theme), !reduceMotion {
+            timelineBlend = (endPose, CACurrentMediaTime(), outCfg.durationMs, outCfg.easing)
+            apply(currentRenderedLooks(shown))
+          } else {
+            apply(currentRenderedLooks(shown))
+          }
+        }
+        return
       }
       for cue in cues { emit(cue.emit, value: cue.value) }
-      if playing == nil { run.completion?() }
     }
   }
 #endif

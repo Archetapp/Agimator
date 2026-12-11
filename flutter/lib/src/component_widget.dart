@@ -72,6 +72,7 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
 
   Ticker? _ticker;
   Ticker? _timelineTicker;
+  Ticker? _overlayTicker;
   String? _currentState;
   Map<String, _PartLook>? _currentLooks;
   Map<String, _PartLook>? _fromLooks;
@@ -79,9 +80,20 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
   _ActiveTransition? _transition;
 
   _PreparedComponentTimeline? _activeTimeline;
+  bool _activeIsStateTimeline = false;
+  Object? _activeBlendOut;
+  String _activeThen = 'resumeStateTimeline';
   double _timelineFrame = -1.0;
   bool _timelineHeld = false;
   Map<String, Map<String, double>>? _timelineOverlay;
+  Map<String, _PartLook>? _blendFromLooks;
+  double _blendDurationMs = 0.0;
+  AgimEasing? _blendEasing;
+  DateTime? _blendStart;
+  AgimPointerLocation _pointer = const AgimPointerLocation();
+  final List<_BindingSpringState> _bindingStates = [];
+  Duration? _lastOverlayElapsed;
+  bool _stateTimelineSynced = false;
   Size _laidOutSize = Size.zero;
   Map<String, _PartInfo> _expandedParts = const {};
   Map<String, Rect> _laidOutFrames = const {};
@@ -139,13 +151,109 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
     super.initState();
     _ticker = createTicker(_onTick);
     _timelineTicker = createTicker(_onTimelineTick);
+    _overlayTicker = createTicker(_onOverlayTick);
   }
 
   @override
   void dispose() {
     _ticker?.dispose();
     _timelineTicker?.dispose();
+    _overlayTicker?.dispose();
     super.dispose();
+  }
+
+  void _onOverlayTick(Duration elapsed) {
+    final dt = _lastOverlayElapsed == null
+        ? 0.0
+        : (elapsed - _lastOverlayElapsed!).inMicroseconds / 1000000.0;
+    _lastOverlayElapsed = elapsed;
+    var keepRunning = false;
+    if (_blendFromLooks != null && _blendStart != null && _blendDurationMs > 0) {
+      final elapsedMs =
+          DateTime.now().difference(_blendStart!).inMicroseconds / 1000.0;
+      if (elapsedMs >= _blendDurationMs) {
+        _blendFromLooks = null;
+        _blendStart = null;
+        _blendDurationMs = 0.0;
+        _blendEasing = null;
+      } else {
+        keepRunning = true;
+      }
+    }
+    if (_component.hasBindings && _currentLooks != null) {
+      final stepped = _stepComponentBindings(
+        _component,
+        _basePoseWithBlend(_currentLooks!),
+        _bindingStates,
+        _resolvedProps,
+        _inputs,
+        _currentState ?? _component.states.keys.first,
+        widget.document.fps,
+        _laidOutSize,
+        _pointer,
+        dt,
+        widget.reduceMotion ?? false,
+        _effectiveTheme,
+      );
+      if (stepped.active) keepRunning = true;
+    }
+    if (!keepRunning) {
+      _overlayTicker?.stop();
+      _lastOverlayElapsed = null;
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _ensureOverlayTicker() {
+    if (_overlayTicker != null && !_overlayTicker!.isActive) {
+      _lastOverlayElapsed = null;
+      _overlayTicker!.start();
+    }
+  }
+
+  Map<String, _PartLook> _basePoseWithBlend(Map<String, _PartLook> baseLooks) {
+    final overlay = _timelineOverlay;
+    final target = overlay != null
+        ? _applyComponentTimeline(baseLooks, overlay)
+        : baseLooks;
+    final from = _blendFromLooks;
+    final start = _blendStart;
+    if (from == null || start == null || _blendDurationMs <= 0.0) return target;
+    final elapsedMs = DateTime.now().difference(start).inMicroseconds / 1000.0;
+    final rawT = (elapsedMs / _blendDurationMs).clamp(0.0, 1.0);
+    if (rawT >= 1.0) {
+      _blendFromLooks = null;
+      _blendStart = null;
+      _blendDurationMs = 0.0;
+      _blendEasing = null;
+      return target;
+    }
+    final easing = _blendEasing ?? parseEasing('easeOut');
+    final eased = easing.progress(rawT, _blendDurationMs / 1000.0);
+    return _blendLooks(from, target, eased);
+  }
+
+  void _stagePoseBlend(Object? spec, bool reduceMotion) {
+    if (reduceMotion) {
+      _blendFromLooks = null;
+      _blendStart = null;
+      _blendDurationMs = 0.0;
+      _blendEasing = null;
+      return;
+    }
+    final cfg = _resolveBlendConfig(spec, _effectiveTheme);
+    if (cfg != null && _currentLooks != null) {
+      _blendFromLooks = _basePoseWithBlend(_currentLooks!);
+      _blendStart = DateTime.now();
+      _blendDurationMs = cfg.durationMs;
+      _blendEasing = cfg.easing;
+      _ensureOverlayTicker();
+    } else {
+      _blendFromLooks = null;
+      _blendStart = null;
+      _blendDurationMs = 0.0;
+      _blendEasing = null;
+    }
   }
 
   void _onTimelineTick(Duration elapsed) {
@@ -169,17 +277,63 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
     }
     _timelineFrame = frame;
     final finished = !timeline.loop && frame >= timeline.duration;
-    setState(() {
-      if (finished && !timeline.hold) {
-        _activeTimeline = null;
-        _timelineOverlay = null;
-        _timelineTicker?.stop();
-      } else {
-        _timelineOverlay = _sampleComponentTimeline(timeline, frame);
-        if (finished && timeline.hold) {
-          _timelineHeld = true;
-          _timelineTicker?.stop();
+    if (finished && !timeline.hold) {
+      _timelineOverlay = _sampleComponentTimeline(timeline, timeline.duration);
+      final endPose = _currentLooks != null ? _basePoseWithBlend(_currentLooks!) : null;
+      final outSpec = _activeBlendOut ?? timeline.blendOut;
+      final thenMode = _activeThen;
+      _timelineTicker?.stop();
+      _activeTimeline = null;
+      _activeIsStateTimeline = false;
+      for (final cue in cues) {
+        widget.onEvent?.call(cue.emit);
+      }
+      final resumeBind = thenMode != 'stop'
+          ? resolveAgimStateTimeline(
+              _component,
+              _resolvedProps,
+              _currentState ?? _component.states.keys.first,
+            )
+          : null;
+      if (resumeBind != null) {
+        final cfg = _resolveBlendConfig(
+          outSpec ?? resumeBind.blendIn,
+          _effectiveTheme,
+        );
+        if (cfg != null && endPose != null && !(widget.reduceMotion ?? false)) {
+          _blendFromLooks = endPose;
+          _blendStart = DateTime.now();
+          _blendDurationMs = cfg.durationMs;
+          _blendEasing = cfg.easing;
         }
+        _playComponentTimeline(
+          resumeBind.timeline,
+          const {},
+          widget.reduceMotion ?? false,
+          isStateTimeline: true,
+          blendOut: resumeBind.blendOut,
+          keepStagedBlend: true,
+        );
+      } else {
+        final cfg = _resolveBlendConfig(outSpec, _effectiveTheme);
+        setState(() {
+          _timelineOverlay = null;
+          if (cfg != null && endPose != null && !(widget.reduceMotion ?? false)) {
+            _blendFromLooks = endPose;
+            _blendStart = DateTime.now();
+            _blendDurationMs = cfg.durationMs;
+            _blendEasing = cfg.easing;
+            _ensureOverlayTicker();
+          }
+        });
+      }
+      return;
+    }
+    setState(() {
+      _timelineOverlay = _sampleComponentTimeline(timeline, frame);
+      if (finished && timeline.hold) {
+        _timelineHeld = true;
+        _timelineTicker?.stop();
       }
     });
     for (final cue in cues) {
@@ -190,8 +344,13 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
   void _playComponentTimeline(
     String name,
     Map<String, double> params,
-    bool reduceMotion,
-  ) {
+    bool reduceMotion, {
+    Object? blendIn,
+    Object? blendOut,
+    String? then,
+    bool isStateTimeline = false,
+    bool keepStagedBlend = false,
+  }) {
     final timeline = _prepareComponentTimeline(
       _component,
       _resolvedProps,
@@ -200,8 +359,22 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
       params,
       _laidOutSize,
     );
+    if (!keepStagedBlend) {
+      final effectiveBlendIn = blendIn ?? timeline.blendIn;
+      if (effectiveBlendIn != null) {
+        _stagePoseBlend(effectiveBlendIn, reduceMotion);
+      } else {
+        _blendFromLooks = null;
+        _blendStart = null;
+        _blendDurationMs = 0.0;
+        _blendEasing = null;
+      }
+    }
     _timelineTicker?.stop();
     _timelineHeld = false;
+    _activeIsStateTimeline = isStateTimeline;
+    _activeBlendOut = blendOut ?? timeline.blendOut;
+    _activeThen = then ?? 'resumeStateTimeline';
     if (reduceMotion) {
       if (timeline.hold) {
         setState(() {
@@ -245,6 +418,40 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
     }
   }
 
+  void _syncStateTimeline(bool initial, bool reduceMotion, [String? previousState]) {
+    if (_activeTimeline != null && !_activeIsStateTimeline) return;
+    final state = _currentState;
+    if (state == null) return;
+    final nextBind = resolveAgimStateTimeline(_component, _resolvedProps, state);
+    final prevBind = previousState != null
+        ? resolveAgimStateTimeline(_component, _resolvedProps, previousState)
+        : null;
+    if (nextBind != null) {
+      if (_activeIsStateTimeline && _activeTimeline?.name == nextBind.timeline) return;
+      if (reduceMotion) return;
+      final blendIn = initial ? 0 : (nextBind.blendIn ?? prevBind?.blendOut);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_activeTimeline != null && !_activeIsStateTimeline) return;
+        _playComponentTimeline(
+          nextBind.timeline,
+          const {},
+          reduceMotion,
+          blendIn: blendIn,
+          blendOut: nextBind.blendOut,
+          isStateTimeline: true,
+        );
+      });
+    } else if (_activeIsStateTimeline) {
+      final outSpec = prevBind?.blendOut ?? _activeBlendOut;
+      _stagePoseBlend(outSpec, reduceMotion);
+      _timelineTicker?.stop();
+      _activeTimeline = null;
+      _activeIsStateTimeline = false;
+      _timelineOverlay = null;
+    }
+  }
+
   void _fireInteractionEvent(
     String event,
     bool reduceMotion, [
@@ -262,7 +469,14 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
       tap: tap,
     );
     if (resolved != null) {
-      _playComponentTimeline(resolved.timeline, resolved.params, reduceMotion);
+      _playComponentTimeline(
+        resolved.timeline,
+        resolved.params,
+        reduceMotion,
+        blendIn: resolved.blendIn,
+        blendOut: resolved.blendOut,
+        then: resolved.then,
+      );
     }
   }
 
@@ -354,6 +568,10 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
     if (_currentState == null || _currentLooks == null) {
       _currentState = nextState;
       _currentLooks = targetLooks;
+      if (!_stateTimelineSynced) {
+        _stateTimelineSynced = true;
+        _syncStateTimeline(true, _isReduceMotion(context));
+      }
       return;
     }
 
@@ -382,6 +600,7 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
         _ticker?.stop();
         _ticker?.start();
       }
+      _syncStateTimeline(false, _isReduceMotion(context), prevState);
     } else if (_transition == null) {
       // Props or theme may have updated while staying in the same state.
       _currentLooks = targetLooks;
@@ -419,11 +638,32 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
 
     _syncState(context, resolvedProps, colorResolver);
 
-    final baseLooks = _currentLooks!;
-    final overlay = _timelineOverlay;
-    final looks = overlay != null
-        ? _applyComponentTimeline(baseLooks, overlay)
-        : baseLooks;
+    final basePose = _basePoseWithBlend(_currentLooks!);
+    final Map<String, _PartLook> looks;
+    if (comp.hasBindings) {
+      final stepped = _stepComponentBindings(
+        comp,
+        basePose,
+        _bindingStates,
+        resolvedProps,
+        _inputs,
+        _currentState ?? comp.states.keys.first,
+        widget.document.fps,
+        _laidOutSize,
+        _pointer,
+        0.0,
+        reduceMotion,
+        theme,
+      );
+      looks = stepped.looks;
+      if (stepped.active) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _ensureOverlayTicker();
+        });
+      }
+    } else {
+      looks = basePose;
+    }
     final hasPartTaps = expandedParts.values.any((p) => p.fields['tap'] is String);
     final readsPressed = comp.machine.any((m) => m.when?.containsKey('pressed') == true);
     final handlesRootTap = !disabled &&
@@ -472,14 +712,30 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
       },
     );
 
-    if (interactive || comp.events.isNotEmpty || comp.triggers.isNotEmpty) {
+    if (interactive || comp.events.isNotEmpty || comp.triggers.isNotEmpty || comp.hasBindings) {
       content = Focus(
         onFocusChange: _setFocused,
         child: MouseRegion(
           cursor: interactive
               ? SystemMouseCursors.click
               : SystemMouseCursors.basic,
-          onEnter: (_) => _setHovered(true),
+          onEnter: (event) {
+            final loc = _tapLocation(event.localPosition);
+            setState(() {
+              _hovered = true;
+              _pointer = AgimPointerLocation(x: loc.x, y: loc.y);
+            });
+            if (comp.hasBindings) _ensureOverlayTicker();
+          },
+          onHover: (event) {
+            if (!comp.hasBindings && !_hovered) return;
+            final loc = _tapLocation(event.localPosition);
+            setState(() {
+              _hovered = true;
+              _pointer = AgimPointerLocation(x: loc.x, y: loc.y);
+            });
+            if (comp.hasBindings) _ensureOverlayTicker();
+          },
           onExit: (_) {
             _setHovered(false);
             if (_pressed) _setPressed(false);
@@ -489,6 +745,7 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
                 _heldPart = null;
               });
             }
+            if (comp.hasBindings) _ensureOverlayTicker();
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -600,6 +857,8 @@ class _PreparedComponentTimeline {
   final double duration;
   final bool loop;
   final bool hold;
+  final Object? blendIn;
+  final Object? blendOut;
   final List<_PreparedComponentTrack> tracks;
   final List<_PreparedComponentCue> cues;
 
@@ -609,6 +868,8 @@ class _PreparedComponentTimeline {
     required this.duration,
     required this.loop,
     required this.hold,
+    this.blendIn,
+    this.blendOut,
     required this.tracks,
     required this.cues,
   });
@@ -715,6 +976,8 @@ _PreparedComponentTimeline _prepareComponentTimeline(
     duration: _evalTimelineNumber(raw.duration, scope),
     loop: raw.loop,
     hold: raw.hold,
+    blendIn: raw.blendIn,
+    blendOut: raw.blendOut,
     tracks: tracks,
     cues: cues,
   );
@@ -861,9 +1124,530 @@ AgimResolvedTrigger? resolveAgimComponentTrigger(
     for (final entry in trigger.params.entries) {
       resolvedParams[entry.key] = _evalTimelineNumber(entry.value, scope);
     }
-    return AgimResolvedTrigger(timeline: trigger.play, params: resolvedParams);
+    return AgimResolvedTrigger(
+      timeline: trigger.play,
+      params: resolvedParams,
+      blendIn: trigger.blendIn,
+      blendOut: trigger.blendOut,
+      then: trigger.then,
+    );
   }
   return null;
+}
+
+/// Resolves any state-bound timeline metadata (`timeline`, `blendIn`, `blendOut`) from `states[state]` and variants (spec §5).
+AgimStateTimelineBinding? resolveAgimStateTimeline(
+  AgimComponent component,
+  Map<String, Object?> props,
+  String state,
+) {
+  String? timelineName;
+  Object? blendIn;
+  Object? blendOut;
+
+  void apply(Map<String, Object?>? entry) {
+    if (entry == null) return;
+    if (entry.containsKey('timeline')) {
+      final v = entry['timeline'];
+      timelineName = v is String ? v : null;
+    }
+    if (entry.containsKey('blendIn') && entry['blendIn'] != null) {
+      blendIn = entry['blendIn'];
+    }
+    if (entry.containsKey('blendOut') && entry['blendOut'] != null) {
+      blendOut = entry['blendOut'];
+    }
+  }
+
+  apply(component.states[state]);
+  for (final v in _variantEntries(component, props)) {
+    final statesRaw = v.entry['states'];
+    if (statesRaw is Map) {
+      final st = statesRaw[state];
+      if (st is Map) apply(Map<String, Object?>.from(st));
+    }
+  }
+  if (timelineName == null || !component.timelines.containsKey(timelineName)) {
+    return null;
+  }
+  return AgimStateTimelineBinding(
+    timeline: timelineName!,
+    blendIn: blendIn,
+    blendOut: blendOut,
+  );
+}
+
+class _ResolvedBlend {
+  final double durationMs;
+  final AgimEasing easing;
+  const _ResolvedBlend(this.durationMs, this.easing);
+}
+
+_ResolvedBlend? _resolveBlendConfig(Object? spec, AgimTheme? theme) {
+  if (spec == null) return null;
+  final defaultEasing = parseEasing('easeOut');
+  if (spec is num) {
+    final ms = spec.toDouble();
+    return ms.isFinite && ms > 0 ? _ResolvedBlend(ms, defaultEasing) : null;
+  }
+  if (spec is String && spec.startsWith('token:')) {
+    final token = spec.substring('token:'.length);
+    final preset = theme?.motion[token];
+    if (preset != null && preset.duration > 0) {
+      var easing = defaultEasing;
+      try {
+        easing = parseEasing(preset.easing);
+      } catch (_) {}
+      return _ResolvedBlend(preset.duration * 1000.0, easing);
+    }
+    return _ResolvedBlend(180.0, defaultEasing);
+  }
+  return null;
+}
+
+class _SpringParams {
+  final double omega;
+  final double zeta;
+  const _SpringParams(this.omega, this.zeta);
+}
+
+class _BindingSpringState {
+  double value;
+  double velocity;
+  bool engaging;
+  _BindingSpringState({this.value = 0.0, this.velocity = 0.0, this.engaging = false});
+}
+
+_SpringParams? _resolveBindingSpring(Object? spec, AgimTheme? theme) {
+  if (spec == null) return null;
+  const fallback = _SpringParams((2.0 * math.pi) / 0.28, 0.85);
+  if (spec is Map) {
+    final respRaw = spec['response'];
+    final dampRaw = spec['damping'];
+    final response = math.max(0.02, respRaw is num ? respRaw.toDouble() : 0.28);
+    final zeta = math.max(0.05, dampRaw is num ? dampRaw.toDouble() : 0.85);
+    return _SpringParams((2.0 * math.pi) / response, zeta);
+  }
+  if (spec is! String) return null;
+
+  _SpringParams? parseEasingSpring(String raw, double? durationSec) {
+    final compact = raw.replaceAll(RegExp(r'\s+'), '');
+    final sr = RegExp(r'^springResponse\(([^,]+),([^)]+)\)$').firstMatch(compact);
+    if (sr != null) {
+      final response = double.tryParse(sr.group(1)!);
+      final damping = double.tryParse(sr.group(2)!);
+      if (response != null && response > 0 && damping != null && damping > 0) {
+        return _SpringParams((2.0 * math.pi) / math.max(0.02, response), math.max(0.05, damping));
+      }
+    }
+    final sp = RegExp(r'^spring\(([^,)]+)(?:,([^)]+))?\)$').firstMatch(compact);
+    if (sp != null) {
+      final damping = double.tryParse(sp.group(1)!);
+      if (damping != null && damping > 0) {
+        final zeta = damping.clamp(0.05, 1.5);
+        final dur = math.max(0.05, (durationSec ?? 0.0) > 0 ? durationSec! : 0.35);
+        return _SpringParams(4.6 / (math.min(zeta, 0.999) * dur), zeta);
+      }
+    }
+    return null;
+  }
+
+  if (spec.startsWith('token:')) {
+    final preset = theme?.motion[spec.substring('token:'.length)];
+    if (preset == null) return fallback;
+    final parsed = parseEasingSpring(preset.easing, preset.duration);
+    if (parsed != null) return parsed;
+    final response = math.max(0.05, preset.duration > 0 ? preset.duration : 0.28);
+    return _SpringParams((2.0 * math.pi) / response, 1.0);
+  }
+  return parseEasingSpring(spec, null) ?? fallback;
+}
+
+({double value, double velocity, bool settled}) _stepSpring(
+  double value,
+  double velocity,
+  double target,
+  _SpringParams spring,
+  double dt,
+) {
+  final step = dt.clamp(0.0, 0.05);
+  final x0 = value - target;
+  final v0 = velocity;
+  if (x0.abs() < 1e-4 && v0.abs() < 1e-3) {
+    return (value: target, velocity: 0.0, settled: true);
+  }
+  if (step <= 0.0) {
+    return (value: value, velocity: velocity, settled: false);
+  }
+  final omega = spring.omega;
+  final zeta = spring.zeta;
+  double x;
+  double v;
+  if (zeta < 1.0 - 1e-4) {
+    final wd = omega * math.sqrt(1.0 - zeta * zeta);
+    final e = math.exp(-zeta * omega * step);
+    final c = math.cos(wd * step);
+    final s = math.sin(wd * step);
+    final c1 = x0;
+    final c2 = (v0 + zeta * omega * x0) / wd;
+    x = e * (c1 * c + c2 * s);
+    v = e * ((-zeta * omega * c1 + wd * c2) * c + (-zeta * omega * c2 - wd * c1) * s);
+  } else if ((zeta - 1.0).abs() <= 1e-4) {
+    final e = math.exp(-omega * step);
+    final k = v0 + omega * x0;
+    x = e * (x0 + k * step);
+    v = e * (v0 - k * omega * step);
+  } else {
+    final wd = omega * math.sqrt(zeta * zeta - 1.0);
+    final r1 = -omega * zeta + wd;
+    final r2 = -omega * zeta - wd;
+    final c1 = (v0 - r2 * x0) / (r1 - r2);
+    final c2 = x0 - c1;
+    final e1 = math.exp(r1 * step);
+    final e2 = math.exp(r2 * step);
+    x = c1 * e1 + c2 * e2;
+    v = c1 * r1 * e1 + c2 * r2 * e2;
+  }
+  if (x.abs() < 1e-3 && v.abs() < 1e-2) {
+    return (value: target, velocity: 0.0, settled: true);
+  }
+  return (value: target + x, velocity: v, settled: false);
+}
+
+const Set<String> _bindingDefaultAdd = {'translateX', 'translateY', 'rotate', 'tiltX', 'tiltY'};
+const Set<String> _bindingDefaultMul = {'scale', 'scaleX', 'scaleY'};
+
+String _bindingMode(AgimComponentBinding binding) {
+  if (binding.additive == true) return 'add';
+  if (binding.additive == false) return 'replace';
+  if (_bindingDefaultAdd.contains(binding.field)) return 'add';
+  if (_bindingDefaultMul.contains(binding.field)) return 'multiply';
+  return 'replace';
+}
+
+bool _bindingMatchesWhen(
+  Map<String, Object?>? when,
+  Map<String, Object?> props,
+  Map<String, bool> inputs,
+  String state,
+) {
+  if (when == null) return true;
+  for (final entry in when.entries) {
+    if (entry.key == 'state') {
+      if (state != entry.value) return false;
+      continue;
+    }
+    final actual = props.containsKey(entry.key) ? props[entry.key] : (inputs[entry.key] ?? false);
+    if (!_propValuesEqual(actual, entry.value)) return false;
+  }
+  return true;
+}
+
+Map<String, double> _bindingScope(
+  Map<String, Object?> props,
+  Map<String, bool> inputs,
+  double fps,
+  Size size,
+  AgimPointerLocation pointer,
+) {
+  double clampUnit(double v) => v.isFinite ? v.clamp(0.0, 1.0) : 0.5;
+  final scope = <String, double>{
+    ..._propScope(props),
+    'fps': fps,
+    'width': size.width,
+    'height': size.height,
+    'pointerX': clampUnit(pointer.x),
+    'pointerY': clampUnit(pointer.y),
+    'hovered': inputs['hovered'] == true ? 1.0 : 0.0,
+    'pressed': inputs['pressed'] == true ? 1.0 : 0.0,
+    'focused': inputs['focused'] == true ? 1.0 : 0.0,
+  };
+  for (final entry in inputs.entries) {
+    scope.putIfAbsent(entry.key, () => entry.value ? 1.0 : 0.0);
+  }
+  return scope;
+}
+
+/// Evaluates `component.bindings` synchronously (settled / Reduce Motion) on top of [looks] (spec §7.3).
+Map<String, Map<String, Object>> evaluateAgimComponentBindings(
+  AgimComponent component,
+  Map<String, Map<String, Object>> looks,
+  Map<String, Object?> props,
+  Map<String, bool> inputs,
+  String state,
+  double fps, {
+  Size size = Size.zero,
+  AgimPointerLocation pointer = const AgimPointerLocation(),
+}) {
+  if (component.bindings.isEmpty) return looks;
+  final scope = _bindingScope(props, inputs, fps, size, pointer);
+  final result = Map<String, Map<String, Object>>.from(looks);
+  for (final binding in component.bindings) {
+    final baseLook = result[binding.part];
+    if (baseLook == null) continue;
+    if (!_bindingMatchesWhen(binding.when, props, inputs, state)) continue;
+    final val = _evalTimelineNumber(binding.expr, scope);
+    if (!val.isFinite) continue;
+    final next = Map<String, Object>.from(baseLook);
+    final cur = baseLook[binding.field];
+    final curNum = cur is num ? cur.toDouble() : null;
+    final mode = _bindingMode(binding);
+    if (mode == 'add') {
+      next[binding.field] = (curNum ?? 0.0) + val;
+    } else if (mode == 'multiply') {
+      next[binding.field] = (curNum ?? 1.0) * val;
+    } else {
+      next[binding.field] = val;
+    }
+    result[binding.part] = next;
+  }
+  return result;
+}
+
+({Map<String, _PartLook> looks, bool active}) _stepComponentBindings(
+  AgimComponent component,
+  Map<String, _PartLook> looks,
+  List<_BindingSpringState> states,
+  Map<String, Object?> props,
+  Map<String, bool> inputs,
+  String state,
+  double fps,
+  Size size,
+  AgimPointerLocation pointer,
+  double dt,
+  bool reduceMotion,
+  AgimTheme? theme,
+) {
+  if (component.bindings.isEmpty) return (looks: looks, active: false);
+  final scope = _bindingScope(props, inputs, fps, size, pointer);
+  final result = Map<String, _PartLook>.from(looks);
+  var anyActive = false;
+
+  for (var i = 0; i < component.bindings.length; i += 1) {
+    final binding = component.bindings[i];
+    final baseLook = result[binding.part];
+    if (baseLook == null) continue;
+    final mode = _bindingMode(binding);
+    final baseVal = baseLook[binding.field];
+    final restVal = mode == 'add'
+        ? 0.0
+        : mode == 'multiply'
+            ? 1.0
+            : (baseVal is num ? baseVal.toDouble() : 0.0);
+    while (states.length <= i) {
+      states.add(_BindingSpringState(value: restVal));
+    }
+    final st = states[i];
+    final matched = _bindingMatchesWhen(binding.when, props, inputs, state);
+    var target = restVal;
+    if (matched) {
+      final evaluated = _evalTimelineNumber(binding.expr, scope);
+      if (evaluated.isFinite) target = evaluated;
+      st.engaging = true;
+    }
+    final spring = reduceMotion ? null : _resolveBindingSpring(binding.spring, theme);
+    if (spring != null) {
+      if (mode == 'replace' && !matched && !st.engaging) {
+        st.value = restVal;
+        st.velocity = 0.0;
+      } else {
+        final stepped = _stepSpring(st.value, st.velocity, target, spring, dt);
+        st.value = stepped.value;
+        st.velocity = stepped.velocity;
+        if (!stepped.settled) {
+          anyActive = true;
+        } else if (!matched && mode == 'replace') {
+          st.engaging = false;
+        }
+      }
+    } else {
+      st.value = target;
+      st.velocity = 0.0;
+      if (!matched) st.engaging = false;
+    }
+
+    if (mode == 'add') {
+      if (st.value.abs() > 1e-6) {
+        final next = _PartLook.from(baseLook);
+        final cur = baseLook[binding.field];
+        next[binding.field] = (cur is num ? cur.toDouble() : 0.0) + st.value;
+        result[binding.part] = next;
+      }
+    } else if (mode == 'multiply') {
+      if ((st.value - 1.0).abs() > 1e-6) {
+        final next = _PartLook.from(baseLook);
+        final cur = baseLook[binding.field];
+        next[binding.field] = (cur is num ? cur.toDouble() : 1.0) * st.value;
+        result[binding.part] = next;
+      }
+    } else if (st.engaging) {
+      final next = _PartLook.from(baseLook);
+      next[binding.field] = st.value;
+      result[binding.part] = next;
+    }
+  }
+  return (looks: result, active: anyActive);
+}
+
+/// Synthesizes a smooth closed C1-continuous Hermite cubic Bézier SVG path for a procedural wave contour (spec §3.8).
+String agimWavePathData({
+  required double lobes,
+  required double baseRadius,
+  required double amplitude,
+  required double phase,
+  double secondaryLobes = 0.0,
+  double secondaryAmplitude = 0.0,
+  double secondaryPhase = 0.0,
+  required double centerX,
+  required double centerY,
+  int samples = 0,
+}) {
+  final defaultN = (math.max(lobes.abs(), math.max(secondaryLobes.abs(), 3.0)) * 8.0)
+      .round()
+      .clamp(24, 128);
+  final n = (samples > 0 ? samples : defaultN).clamp(8, 256);
+  final dt = (2.0 * math.pi) / n;
+  final scale = dt / 3.0;
+
+  String fmt(double value) {
+    final rounded = (value * 1000.0).round() / 1000.0;
+    final clean = rounded == 0.0 ? 0.0 : rounded;
+    if (clean == clean.roundToDouble() && clean.abs() < 1e12) {
+      return clean.round().toString();
+    }
+    var s = clean.toStringAsFixed(3);
+    while (s.contains('.') && (s.endsWith('0') || s.endsWith('.'))) {
+      s = s.substring(0, s.length - 1);
+    }
+    return s;
+  }
+
+  final px = List<double>.filled(n, 0.0);
+  final py = List<double>.filled(n, 0.0);
+  final dx = List<double>.filled(n, 0.0);
+  final dy = List<double>.filled(n, 0.0);
+
+  for (var i = 0; i < n; i += 1) {
+    final theta = i * dt;
+    final rawR = baseRadius +
+        amplitude * math.cos(lobes * theta + phase) +
+        secondaryAmplitude * math.cos(secondaryLobes * theta + secondaryPhase);
+    final r = math.max(0.001, rawR);
+    final dr = rawR > 0.001
+        ? -amplitude * lobes * math.sin(lobes * theta + phase) -
+            secondaryAmplitude *
+                secondaryLobes *
+                math.sin(secondaryLobes * theta + secondaryPhase)
+        : 0.0;
+    final c = math.cos(theta);
+    final s = math.sin(theta);
+    px[i] = centerX + r * c;
+    py[i] = centerY + r * s;
+    dx[i] = dr * c - r * s;
+    dy[i] = dr * s + r * c;
+  }
+
+  final sb = StringBuffer('M${fmt(px[0])} ${fmt(py[0])}');
+  for (var i = 0; i < n; i += 1) {
+    final j = (i + 1) % n;
+    final c1x = px[i] + dx[i] * scale;
+    final c1y = py[i] + dy[i] * scale;
+    final c2x = px[j] - dx[j] * scale;
+    final c2y = py[j] - dy[j] * scale;
+    sb.write(
+      ' C${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(px[j])} ${fmt(py[j])}',
+    );
+  }
+  sb.write(' Z');
+  return sb.toString();
+}
+
+List<double> _waveDefaultViewBox(
+  double baseRadius,
+  double amplitude,
+  double secondaryAmplitude, [
+  double? centerX,
+  double? centerY,
+]) {
+  final extent = math.max(
+    0.001,
+    baseRadius.abs() + amplitude.abs() + secondaryAmplitude.abs(),
+  );
+  final cx = centerX ?? extent;
+  final cy = centerY ?? extent;
+  return <double>[cx - extent, cy - extent, extent * 2.0, extent * 2.0];
+}
+
+List<double> _resolvePathViewBox(
+  Map<String, Object?>? fields,
+  Map<String, double> scope,
+  AgimTheme? theme,
+) {
+  final vb = fields?['viewBox'];
+  if (vb is List && vb.length == 4) {
+    return vb.map((v) => (v as num).toDouble()).toList(growable: false);
+  }
+  final wave = fields?['wave'];
+  if (wave is Map) {
+    final baseRadius = wave['baseRadius'] != null
+        ? _evalCompNumber(wave['baseRadius'], scope, theme)
+        : 0.0;
+    final amplitude = wave['amplitude'] != null
+        ? _evalCompNumber(wave['amplitude'], scope, theme)
+        : 0.0;
+    final secondaryAmplitude = wave['secondaryAmplitude'] != null
+        ? _evalCompNumber(wave['secondaryAmplitude'], scope, theme)
+        : 0.0;
+    final centerX = wave['centerX'] != null
+        ? _evalCompNumber(wave['centerX'], scope, theme)
+        : null;
+    final centerY = wave['centerY'] != null
+        ? _evalCompNumber(wave['centerY'], scope, theme)
+        : null;
+    return _waveDefaultViewBox(
+      baseRadius,
+      amplitude,
+      secondaryAmplitude,
+      centerX,
+      centerY,
+    );
+  }
+  return const <double>[0.0, 0.0, 0.0, 0.0];
+}
+
+String _resolvedPathData(_PartLook look) {
+  final baseRadius = _lookDouble(look, 'wave.baseRadius');
+  if (baseRadius <= 0.0) return look['d'] as String? ?? '';
+  final vb = _lookList(look, 'viewBox');
+  final vx = vb.isNotEmpty ? vb[0] : 0.0;
+  final vy = vb.length > 1 ? vb[1] : 0.0;
+  final vw = vb.length > 2 ? vb[2] : 0.0;
+  final vh = vb.length > 3 ? vb[3] : 0.0;
+  final lobes = _lookDouble(look, 'wave.lobes', 6.0);
+  final amplitude = _lookDouble(look, 'wave.amplitude');
+  final phase = _lookDouble(look, 'wave.phase');
+  final secondaryLobes = _lookDouble(look, 'wave.secondaryLobes');
+  final secondaryAmplitude = _lookDouble(look, 'wave.secondaryAmplitude');
+  final secondaryPhase = _lookDouble(look, 'wave.secondaryPhase');
+  final cx = look.containsKey('wave.centerX')
+      ? _lookDouble(look, 'wave.centerX')
+      : vx + vw / 2.0;
+  final cy = look.containsKey('wave.centerY')
+      ? _lookDouble(look, 'wave.centerY')
+      : vy + vh / 2.0;
+  final samples = _lookDouble(look, 'wave.samples').round();
+  return agimWavePathData(
+    lobes: lobes,
+    baseRadius: baseRadius,
+    amplitude: amplitude,
+    phase: phase,
+    secondaryLobes: secondaryLobes,
+    secondaryAmplitude: secondaryAmplitude,
+    secondaryPhase: secondaryPhase,
+    centerX: cx,
+    centerY: cy,
+    samples: samples,
+  );
 }
 
 class _PartInfo {
@@ -906,6 +1690,16 @@ const Set<String> _numberFields = {
   'perspective',
   'trim',
   'trimStart',
+  'wave.lobes',
+  'wave.baseRadius',
+  'wave.amplitude',
+  'wave.phase',
+  'wave.secondaryLobes',
+  'wave.secondaryAmplitude',
+  'wave.secondaryPhase',
+  'wave.centerX',
+  'wave.centerY',
+  'wave.samples',
 };
 
 const Set<String> _colorFields = {
@@ -1346,10 +2140,31 @@ Map<String, _PartLook> _computeLooks(
       }
     }
 
+    if (type == 'path' && fields['wave'] is Map) {
+      final w = fields['wave'] as Map;
+      final lobes = w['lobes'] != null ? _evalCompNumber(w['lobes'], scope, theme, 6.0) : 6.0;
+      final secondaryLobes = w['secondaryLobes'] != null ? _evalCompNumber(w['secondaryLobes'], scope, theme) : 0.0;
+      look['wave.lobes'] = lobes;
+      look['wave.baseRadius'] = w['baseRadius'] != null ? _evalCompNumber(w['baseRadius'], scope, theme) : 0.0;
+      look['wave.amplitude'] = w['amplitude'] != null ? _evalCompNumber(w['amplitude'], scope, theme) : 0.0;
+      look['wave.phase'] = w['phase'] != null ? _evalCompNumber(w['phase'], scope, theme) : 0.0;
+      look['wave.secondaryLobes'] = secondaryLobes;
+      look['wave.secondaryAmplitude'] = w['secondaryAmplitude'] != null ? _evalCompNumber(w['secondaryAmplitude'], scope, theme) : 0.0;
+      look['wave.secondaryPhase'] = w['secondaryPhase'] != null ? _evalCompNumber(w['secondaryPhase'], scope, theme) : 0.0;
+      if (w['centerX'] != null) look['wave.centerX'] = _evalCompNumber(w['centerX'], scope, theme);
+      if (w['centerY'] != null) look['wave.centerY'] = _evalCompNumber(w['centerY'], scope, theme);
+      look['wave.samples'] = w['samples'] != null
+          ? _evalCompNumber(w['samples'], scope, theme)
+          : (math.max(lobes.abs(), math.max(secondaryLobes.abs(), 3.0)) * 8.0).round().clamp(24, 128).toDouble();
+      if (!fields.containsKey('viewBox')) {
+        look['viewBox'] = _resolvePathViewBox(resting[name], scope, theme);
+      }
+    }
+
     for (final fieldEntry in fields.entries) {
       final field = fieldEntry.key;
       final raw = fieldEntry.value;
-      if (field == 'shadow' || raw == null) continue;
+      if (field == 'shadow' || field == 'wave' || raw == null) continue;
       if (_numberFields.contains(field)) {
         look[field] = _evalCompNumber(raw, scope, theme);
       } else if (_colorFields.contains(field)) {
@@ -1652,9 +2467,11 @@ _LayoutResult _layoutComponent(
     final own = fields[name]!;
     final fallback =
         (info.type == 'text' || info.type == 'path') ? 'hug' : 'fill';
-    final vb = own['viewBox'];
-    final pathBox = (info.type == 'path' && vb is List && vb.length == 4)
-        ? Size((vb[2] as num).toDouble(), (vb[3] as num).toDouble())
+    final vb = info.type == 'path'
+        ? _resolvePathViewBox(own, scope, theme)
+        : const <double>[0.0, 0.0, 0.0, 0.0];
+    final pathBox = (info.type == 'path' && vb.length == 4)
+        ? Size(vb[2], vb[3])
         : Size.zero;
 
     return _LayoutNode(
@@ -2283,7 +3100,7 @@ class _AgimComponentPainter extends CustomPainter {
   }
 
   void _paintPath(Canvas canvas, Rect rect, _PartLook look) {
-    final d = look['d'] as String? ?? '';
+    final d = _resolvedPathData(look);
     if (d.isEmpty) return;
     final rawPath = _parseSvgPath(d);
     final vb = _lookList(look, 'viewBox');

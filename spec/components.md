@@ -84,8 +84,9 @@ Rects and ellipses are **solids**: they take fills, strokes, shadows, extrusion 
 | `perspective` | rect, ellipse without `extrude` or a shadow | number, points from the eye to the anchor; 0 is no perspective (§3.4) | no | 0 |
 | `clip` | rect, ellipse | `true` clips children to the part's outline | no | `false` |
 | `outset` | rect, ellipse without children | number, points the part draws past its laid-out frame on every side (§4) | no | 0 |
-| `d` | path | SVG path data starting with `M` | no | required |
-| `viewBox` | path | `[x, y, width, height]` of the path's coordinates | no | required |
+| `d` | path | SVG path data starting with `M` (optional when `wave` is set) | no | required unless `wave` is set |
+| `viewBox` | path | `[x, y, width, height]` of the path's coordinates (optional when `wave` is set; defaults to `[0, 0, 2R, 2R]` where `R = baseRadius + \|amplitude\| + \|secondaryAmplitude\|`) | no | required unless `wave` is set |
+| `wave` | path | procedural harmonic radial contour `{ lobes?, baseRadius, amplitude?, phase?, secondaryLobes?, secondaryAmplitude?, secondaryPhase?, centerX?, centerY?, samples? }` (§3.8); sub-fields `wave.phase`, `wave.amplitude`, `wave.secondaryPhase`, `wave.secondaryAmplitude`, `wave.baseRadius`, `wave.lobes`, `wave.secondaryLobes` are animatable | sub-fields: yes | none |
 | `text` | text | string; `"=name"` reads a text prop | no | `""` |
 | `textAlign` | text | `start`, `center` or `end`: how wrapped lines line up inside the text's box | no | `start` |
 | `maxLines` | text | The most lines the text wraps to; past them its last line ends in an ellipsis and its height stops at that many lines. 0 for no limit | no | 0 |
@@ -161,6 +162,31 @@ The two continuous styles are the same while every half side is at least `1.5286
 
 **Measured against iOS.** `continuousPath` is UIKit's own curve: `tools/generators/corners/bake.sh` writes `fixtures/corners/uikit-reference.json` from `UIBezierPath` (Mac Catalyst), and the tests match every curved segment within 1e-5 pt. `continuous` was measured against Core Animation's renderer (`CARenderer` on Metal, the render server's engine) at 16× by the farthest distance between the two outlines: within 0.005 radii where the sides are roomy (the GPU's own tessellation: 0.05 pt at radius 10, 0.09 pt at 18), and at most 0.012 radii on a short side (0.17 pt on a 36 pt chip of radius 14, 0.10 pt on a 20 pt pill of radius 8, 0.09 pt on a 14 pt bar of radius 7). Core Animation keeps growing a corner whose radius is past half the short side; the format clamps it, so such a radius is not drawn as iOS draws it.
 
+### 3.8 Procedural wave contours
+
+A `path` part with a `wave` object generates a smooth, closed C1-continuous cubic Bézier polar contour for viscous liquid blobs, flowing organic silhouettes, and harmonic waves:
+
+```json
+"bodyCloud": {
+  "type": "path",
+  "wave": {
+    "lobes": 7,
+    "baseRadius": 50.8,
+    "amplitude": 6.4,
+    "phase": 0,
+    "secondaryLobes": 5,
+    "secondaryAmplitude": 2.4,
+    "secondaryPhase": 0
+  },
+  "fill": "token:shared.text.navy"
+}
+```
+
+- At angle $\theta \in [0, 2\pi)$, the contour radius is $r(\theta) = \max(0.001,\; R_0 + A_1 \cos(k_1 \theta + \phi_1) + A_2 \cos(k_2 \theta + \phi_2))$, where $R_0$ is `baseRadius`, $(k_1, A_1, \phi_1)$ are `lobes` (default 6), `amplitude` (default 0), `phase` (default 0), and $(k_2, A_2, \phi_2)$ are `secondaryLobes` (default 0), `secondaryAmplitude` (default 0), `secondaryPhase` (default 0).
+- The contour is sampled at `samples` uniform angles (default `clamp(round(max(lobes, secondaryLobes, 3) * 8), 24, 128)`) and emitted as closed Hermite cubic Bézier segments using the exact analytic tangent $(x'(\theta), y'(\theta))$, centered at `(centerX, centerY)` (defaulting to the center of `viewBox`).
+- If `viewBox` is omitted on a `wave` path, it defaults to `[cx - extent, cy - extent, 2 * extent, 2 * extent]` where `extent = baseRadius + |amplitude| + |secondaryAmplitude|` (with default `cx = cy = extent`, so `[0, 0, 2 * extent, 2 * extent]`).
+- `wave.phase`, `wave.amplitude`, `wave.secondaryPhase`, `wave.secondaryAmplitude`, `wave.baseRadius`, `wave.lobes`, and `wave.secondaryLobes` are animatable scalar fields usable in `states`, `transitions`, `timelines`, and `bindings`. Every runtime synthesizes the same SVG path from the current look so `fill`, `gradient`, `stroke`, `trim`, and `trimStart` work identically across Web, Apple, Android, Flutter, and React Native.
+
 ## 4. Layout
 
 Layout runs top-down, in points (dp on Android, CSS px on the web), with no rounding. The host proposes a size for the root; the root's own `width` and `height` (in `component.width` and `component.height`, defaulting to `"fill"` and `"hug"`) decide how much it takes.
@@ -206,6 +232,11 @@ The look of every part comes from layers of overrides, each a map of `"part.fiel
 ```
 
 Variants may override any field, layout included. A variant entry may also set the root's own size with a bare `"width"` or `"height"` key (no part name), which replaces `component.width` or `component.height` (§4) by the same layering: one preset of a full-width button can hug its label (the depth button's `chip` size). States may override only animatable fields, and never the root's size.
+
+A state entry (or a variant's `states.<name>` entry) may also declare state-bound timeline metadata with bare keys (no dot):
+- `"timeline"`: a timeline name declared in `timelines` (typically `"loop": true`) that plays automatically while the component is in that state (`null` in a variant override suppresses the base state's timeline).
+- `"blendIn"`: crossfade duration in milliseconds (number $\ge 0$) or a theme motion token (`"token:motion.<name>"`) used when smoothly blending into this state's timeline.
+- `"blendOut"`: crossfade duration in milliseconds or a theme motion token used when blending out of this state's timeline.
 
 ## 6. Machine and inputs
 
@@ -254,7 +285,8 @@ A runtime tracks presses on the component root when the machine reads `pressed`,
 ```
 
 - `duration` in frames; `params` are numbers with defaults the host can override when it plays. `"loop": true` plays it again from the start at its end until the host stops it, firing its cues every time round (the coin's pulsing ring, the idle glint sweep).
-- Each track animates one number field of one part (`translateX`, `translateY`, `scale`, `scaleX`, `scaleY`, `rotate`, `opacity`, `strokeWidth`, the shadow numbers, `extrude`, `tiltX`, `tiltY`, `trim`, `trimStart`). `part` may interpolate `{expr}` over the timeline scope (rounded to an integer), skipping the track if no part with the resolved name exists. A track may carry `"repeat": { "from"?, "to"? | "count"?, "as"? }` (`from` defaults to 1, `as` defaults to `"i"`), emitting one track per integer from `from` through `to` (inclusive) with `as` bound in the scope for both `part` and `keys`. Keys are `[frame, value, easing?]` like animation keys (format §5): frames and values may be expressions over the number and bool props, the params, `fps`, and `width` and `height`: the component's laid-out size when it plays, so a motion can scale with the element (the depth button's `bounce` damps its squash on wide buttons and sweeps its sheen across the whole face); a runtime resolves the timeline again when the component is laid out at a new size; the easing of a key shapes the segment it starts; two keys on one frame jump.
+- `blendIn` / `blendOut` (optional): crossfade durations in milliseconds (number $\ge 0$) or a theme motion token (`"token:motion.<name>"`). When starting or interrupting a timeline, the runtime captures the current rendered pose and blends smoothly into the new timeline over `blendIn`; when a non-looping, non-holding timeline finishes, it blends smoothly over `blendOut` back into the active state's bound timeline (or resting state look).
+- Each track animates one number field of one part (`translateX`, `translateY`, `scale`, `scaleX`, `scaleY`, `rotate`, `opacity`, `strokeWidth`, the shadow numbers, `extrude`, `tiltX`, `tiltY`, `trim`, `trimStart`, or `wave.phase`, `wave.amplitude`, `wave.secondaryPhase`, `wave.secondaryAmplitude`, `wave.baseRadius`, `wave.lobes`, `wave.secondaryLobes` on `path` parts). `part` may interpolate `{expr}` over the timeline scope (rounded to an integer), skipping the track if no part with the resolved name exists. A track may carry `"repeat": { "from"?, "to"? | "count"?, "as"? }` (`from` defaults to 1, `as` defaults to `"i"`), emitting one track per integer from `from` through `to` (inclusive) with `as` bound in the scope for both `part` and `keys`. Keys are `[frame, value, easing?]` like animation keys (format §5): frames and values may be expressions over the number and bool props, the params, `fps`, and `width` and `height`: the component's laid-out size when it plays, so a motion can scale with the element (the depth button's `bounce` damps its squash on wide buttons and sweeps its sheen across the whole face); a runtime resolves the timeline again when the component is laid out at a new size; the easing of a key shapes the segment it starts; two keys on one frame jump.
 - Tracks on the same field stack: translations add, scales multiply, other fields take the later track. The result applies on top of the current state's look the same way: translations add to it, scales multiply it, other fields replace it. Fields no track animates keep the state's value, so a timeline can play in any state.
 - `cues` are `{ "at", "emit", "value"? }`; they fire in frame order through the same handlers as events.
 - `with` (optional) maps props to the values the host sets as it plays the timeline: the look it is designed around and ends on (the level button's `complete` plays with `glints` on and `ring` none). Runtimes ignore it; previews and playgrounds apply it before playing, so a timeline shows as the app plays it.
@@ -279,7 +311,27 @@ A runtime tracks presses on the component root when the machine reads `pressed`,
 - `space` (optional): `"component"` (default) or `"part"`. Controls which bounding box normalizes `tapX` and `tapY` to `[0, 1]`. With `"component"`, `tapX` and `tapY` are relative to the component's bounds; with `"part"`, they are relative to the tapped part's bounds (falling back to the component's bounds for a root `"tap"`). Keyboard and accessibility activations default all tap coordinates to `0.5` (center).
 - `params` (optional): maps timeline param names (declared in `timelines[play].params`) to static numbers or expressions evaluated when the trigger fires, with number and bool props, `fps`, `width`, `height`, `tapX`, `tapY`, `partTapX`, and `partTapY` in scope (`partTapX`/`partTapY` are always normalized `[0, 1]` to the tapped part's bounds, or component bounds for root `"tap"`).
 - **Auto-bound tap params:** if the target timeline declares any of `tapX`, `tapY`, `partTapX`, or `partTapY` in its `params` and the trigger does not explicitly set that param in `trigger.params`, the runtime automatically passes the resolved tap coordinate. Explicit entries in `trigger.params` always take precedence.
+- `blendIn` / `blendOut` (optional): crossfade durations in milliseconds or a theme motion token (`"token:motion.<name>"`), overriding the target timeline's own `blendIn` / `blendOut`.
+- `then` (optional): `"resumeStateTimeline"` (default) or `"stop"`. When `"resumeStateTimeline"`, completing a non-looping, non-holding triggered timeline smoothly blends back into the active state's bound `timeline` (if any) using `blendOut` (falling back to the state's `blendIn`). With `"stop"`, it blends back to the static state look without restarting the state timeline.
 - Overlapping part tap zones hit-test top-most first (reverse drawing order, children before parents). Timeline cues do not re-fire `triggers`.
+
+### 7.3 Reactive bindings & continuous hover tracking
+
+`bindings` is an ordered list of continuous reactive field expressions evaluated live on top of the current state and timeline looks, enabling cursor-following eyes, 3D hover tilt cards, and magnetic controls declaratively with zero host glue code:
+
+```json
+"bindings": [
+  { "part": "eyeGaze", "field": "translateX", "expr": "(pointerX - 0.5) * 32", "when": { "hovered": true }, "spring": "token:motion.fieldFocus" },
+  { "part": "eyeGaze", "field": "translateY", "expr": "(pointerY - 0.5) * 26", "when": { "hovered": true }, "spring": "token:motion.fieldFocus" }
+]
+```
+
+- **Pointer tracking**: While a mouse/trackpad/pen pointer hovers over the component on Web, macOS/iPadOS, Desktop Compose, and Flutter, runtimes track normalized `pointerX` and `pointerY` in `[0, 1]` relative to the component's root bounds (defaulting to `0.5` at rest).
+- **`part` / `field`**: Any animatable scalar field of an existing part (same set as timeline tracks, including `wave.*`).
+- **`expr`**: A number or expression evaluated with number and bool props, `fps`, `width`, `height`, `pointerX`, `pointerY`, `hovered` (`0`/`1`), `pressed` (`0`/`1`), and `focused` (`0`/`1`) in scope.
+- **`when`** (optional): A map of prop values, input booleans (`hovered`, `pressed`, `focused`, `<event>Pressed`), and/or `"state"` matching the current state. When `when` stops matching, the binding smoothly springs back to its resting value (`0` for additive fields, `1` for multiplicative fields, or the base look value for replacement fields).
+- **`additive`** (optional): Defaults to `true` for `translateX`, `translateY`, `rotate`, `tiltX`, `tiltY` (adds offset on top of state/timeline looks), multiplicative for `scale`, `scaleX`, `scaleY`, and replacement for other fields. Explicitly setting `additive: true` or `false` overrides the default combination mode.
+- **`spring`** (optional): Closed-form damped harmonic oscillator smoothing: a theme motion token (`"token:motion.<name>"`), `"springResponse(response, damping)"`, `"spring(damping[, velocity])"`, or `{ "response"?: number, "damping"?: number }`. When omitted or under Reduce Motion, the target value applies immediately.
 
 ## 8. Conformance
 

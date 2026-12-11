@@ -1,6 +1,7 @@
 import { gradientProblem, parseColorRef } from "./component-color.js";
 import { CORNER_STYLES } from "./corners.js";
-import { checkComponentTimelines, checkComponentTriggers } from "./component-check-timelines.js";
+import { checkComponentBindings, checkComponentTimelines, checkComponentTriggers, isValidBlendDuration } from "./component-check-timelines.js";
+import { WAVE_ALL_KEYS } from "./component-wave.js";
 import { EasingError, parseEasing } from "./easing.js";
 import {
   COMPONENT_INPUTS,
@@ -24,7 +25,7 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
   };
   const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
   if (!isObject(raw)) return fail("component", "Must be an object");
-  const allowed = new Set(["width", "height", "props", "parts", "variants", "states", "machine", "transitions", "timelines", "triggers", "events", "accessibility", "doc"]);
+  const allowed = new Set(["width", "height", "props", "parts", "variants", "states", "machine", "transitions", "timelines", "triggers", "bindings", "events", "accessibility", "doc"]);
   for (const key of Object.keys(raw)) if (!allowed.has(key)) fail(`component.${key}`, `Unknown field "${key}"`);
 
   const props = isObject(raw.props) ? raw.props : {};
@@ -79,10 +80,33 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
       if (part.children !== undefined) fail(`${partPath}.children`, "An image has no children");
     }
     if (type === "path") {
-      if (typeof part.d !== "string" || !/^[MmLlHhVvCcSsQqTtAaZz0-9.,\s+-eE]+$/.test(part.d) || !/^\s*[Mm]/.test(part.d)) fail(`${partPath}.d`, "Needs SVG path data starting with M");
-      const box = part.viewBox;
-      if (!Array.isArray(box) || box.length !== 4 || !box.every((value) => typeof value === "number") || (box[2] as number) <= 0 || (box[3] as number) <= 0) {
-        fail(`${partPath}.viewBox`, "Needs [x, y, width, height] with a positive size");
+      const hasWave = part.wave !== undefined;
+      if (hasWave) {
+        if (!isObject(part.wave)) {
+          fail(`${partPath}.wave`, "Must be an object with at least baseRadius");
+        } else {
+          const wave = part.wave;
+          for (const key of Object.keys(wave)) {
+            if (!(WAVE_ALL_KEYS as readonly string[]).includes(key)) fail(`${partPath}.wave.${key}`, `Unknown wave field "${key}"`);
+          }
+          const isScalar = (v: unknown) => (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.trim() !== "");
+          if (!isScalar(wave.baseRadius)) fail(`${partPath}.wave.baseRadius`, "Needs a number or expression");
+          for (const key of ["lobes", "amplitude", "phase", "secondaryLobes", "secondaryAmplitude", "secondaryPhase", "centerX", "centerY"]) {
+            if (wave[key] !== undefined && !isScalar(wave[key])) fail(`${partPath}.wave.${key}`, "Must be a number or expression");
+          }
+          if (wave.samples !== undefined && (typeof wave.samples !== "number" || !Number.isInteger(wave.samples) || wave.samples < 8 || wave.samples > 256)) {
+            fail(`${partPath}.wave.samples`, "Must be an integer from 8 to 256");
+          }
+        }
+      }
+      if (!hasWave || part.d !== undefined) {
+        if (typeof part.d !== "string" || !/^[MmLlHhVvCcSsQqTtAaZz0-9.,\s+-eE]+$/.test(part.d) || !/^\s*[Mm]/.test(part.d)) fail(`${partPath}.d`, "Needs SVG path data starting with M");
+      }
+      if (!hasWave || part.viewBox !== undefined) {
+        const box = part.viewBox;
+        if (!Array.isArray(box) || box.length !== 4 || !box.every((value) => typeof value === "number") || (box[2] as number) <= 0 || (box[3] as number) <= 0) {
+          fail(`${partPath}.viewBox`, "Needs [x, y, width, height] with a positive size");
+        }
       }
       if (part.children !== undefined) fail(`${partPath}.children`, "A path has no children");
     }
@@ -153,7 +177,8 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
   };
   visit(raw.parts, "component.parts");
 
-  const checkOverrides = (overrides: unknown, path: string, statesOnly: boolean, indexed = false) => {
+  const timelineNames = isObject(raw.timelines) ? Object.keys(raw.timelines) : [];
+  const checkOverrides = (overrides: unknown, path: string, statesOnly: boolean, indexed = false, allowNullTimeline = false) => {
     if (!isObject(overrides)) return fail(path, "Must be an object");
     for (const key of Object.keys(overrides)) {
       if (key === "states" && !statesOnly) continue;
@@ -164,6 +189,21 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
       }
       if (statesOnly && (key === "width" || key === "height")) {
         fail(`${path}.${key}`, `States can't change the root's ${key}; use a variant`);
+        continue;
+      }
+      if (statesOnly && key === "timeline") {
+        const val = (overrides as Record<string, unknown>).timeline;
+        if (val === null && allowNullTimeline) continue;
+        if (typeof val !== "string" || !timelineNames.includes(val)) {
+          fail(`${path}.timeline`, `No timeline named ${JSON.stringify(val)}`);
+        }
+        continue;
+      }
+      if (statesOnly && (key === "blendIn" || key === "blendOut")) {
+        const val = (overrides as Record<string, unknown>)[key];
+        if (!isValidBlendDuration(val)) {
+          fail(`${path}.${key}`, 'Must be a non-negative number (ms) or motion token like "token:motion.release"');
+        }
         continue;
       }
       const dot = key.indexOf(".");
@@ -217,7 +257,7 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
           if (isObject(stateEntries)) {
             for (const [state, overrides] of Object.entries(stateEntries)) {
               if (!(state in states)) fail(`${valuePath}.states.${state}`, `No state named "${state}"`);
-              checkOverrides(overrides, `${valuePath}.states.${state}`, true, indexed);
+              checkOverrides(overrides, `${valuePath}.states.${state}`, true, indexed, true);
             }
           }
         }
@@ -274,6 +314,14 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
     isObject(raw.timelines) ? raw.timelines : {},
     props as Record<string, Record<string, unknown>>,
     stateNames,
+    fail,
+  );
+  checkComponentBindings(
+    raw.bindings,
+    partTypes,
+    props as Record<string, Record<string, unknown>>,
+    stateNames,
+    partPressInputs,
     fail,
   );
 

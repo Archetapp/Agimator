@@ -91,7 +91,9 @@ extension BBAComponent {
       let part = part(name)!
       let own = fields[name] ?? [:]
       let fallback: Sizing = part.kind == .text || part.kind == .path ? .hug : .fill
-      let viewBox = Self.viewBox(own["viewBox"])
+      let viewBox = part.kind == .path
+        ? try Self.resolvePathViewBox(own, scope, name, theme: theme)
+        : [0, 0, 0, 0]
       var padding = (top: 0.0, right: 0.0, bottom: 0.0, left: 0.0)
       if let raw = own["padding"] {
         if let sides = raw.array {

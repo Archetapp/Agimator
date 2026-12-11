@@ -34,6 +34,11 @@
     var pressedPart: (name: String, event: String)?
     var props: [String: BBAPropValue]
     var inputs: [String: Bool] = ["pressed": false, "hovered": false, "focused": false]
+    var pointer = BBAPointerLocation()
+    var bindingStates: [BBABindingSpringState] = []
+    var lastBindingTime: CFTimeInterval?
+    let overlayClock = BBADisplayLinkClock()
+    var timelineBlend: (from: [String: BBALook], start: CFTimeInterval, durationMs: Double, easing: BBAEasing)?
     var forced: String?
     var eventHandlers: [String: [(Double?) -> Void]] = [:]
     var focusRingLayer: CAShapeLayer?
@@ -101,6 +106,7 @@
       apply(shown)
       setUpInput()
       updateAccessibility()
+      syncStateTimeline(initial: true)
       if followsTheme {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
           (view: BBAComponentView, _: UITraitCollection) in
@@ -456,6 +462,7 @@
       shown = target
       guard hasLaidOut else {
         running = nil
+        syncStateTimeline(initial: false, previousState: previous)
         return
       }
       removeAnimations(prefix: "bba.")
@@ -463,16 +470,79 @@
         running = nil
         apply(settled)
         if playing != nil { restartTimelineAnimations() }
+        syncStateTimeline(initial: false, previousState: previous)
         return
       }
-      apply(target)
-      guard let transition else {
+      apply(currentRenderedLooks(target))
+      if let transition {
+        let start = CACurrentMediaTime()
+        running = (transition, from, target, start)
+        addAnimations(transition, from: from, to: target, begin: start)
+      } else {
         running = nil
-        return
       }
-      let start = CACurrentMediaTime()
-      running = (transition, from, target, start)
-      addAnimations(transition, from: from, to: target, begin: start)
+      syncStateTimeline(initial: false, previousState: previous)
+    }
+
+    /// Computes base looks + active timeline + active pose crossfade blend (before reactive bindings).
+    func basePoseWithBlend(_ looks: [String: BBALook]) -> [String: BBALook] {
+      let target: [String: BBALook]
+      if let run = playing {
+        target = BBAComponentTimeline.apply(run.timeline.sample(atFrame: run.frame), to: looks)
+      } else if let frozen {
+        target = BBAComponentTimeline.apply(frozen.timeline.sample(atFrame: frozen.frame), to: looks)
+      } else {
+        target = looks
+      }
+      guard let blend = timelineBlend else { return target }
+      let elapsedMs = (CACurrentMediaTime() - blend.start) * 1000.0
+      let rawT = blend.durationMs > 0 ? elapsedMs / blend.durationMs : 1.0
+      if rawT >= 1.0 {
+        timelineBlend = nil
+        return target
+      }
+      let eased = blend.easing.progress(max(0, rawT), segmentSeconds: blend.durationMs / 1000.0)
+      return BBAComponent.blend(blend.from, target, progress: eased)
+    }
+
+    /// Computes final looks including pose crossfade and reactive spring bindings, starting the display link if needed.
+    func currentRenderedLooks(_ looks: [String: BBALook]) -> [String: BBALook] {
+      let base = basePoseWithBlend(looks)
+      if !component.hasBindings {
+        if timelineBlend != nil && playing == nil { startOverlayClock() }
+        return base
+      }
+      let now = CACurrentMediaTime()
+      let dt = lastBindingTime.map { max(0, now - $0) } ?? 0
+      lastBindingTime = now
+      let stepped = component.stepBindings(
+        looks: base,
+        states: &bindingStates,
+        props: props,
+        inputs: inputs,
+        state: current,
+        fps: document.fps,
+        size: laidOutSize,
+        pointer: pointer,
+        dt: dt,
+        reduceMotion: reduceMotion,
+        theme: document.theme
+      )
+      if stepped.active || (timelineBlend != nil && playing == nil) {
+        startOverlayClock()
+      } else {
+        lastBindingTime = nil
+        if timelineBlend == nil { overlayClock.stop() }
+      }
+      return stepped.looks
+    }
+
+    func startOverlayClock() {
+      overlayClock.start { [weak self] in
+        guard let self else { return }
+        let rendered = self.currentRenderedLooks(self.shown)
+        self.apply(rendered)
+      }
     }
 
     /// The rest of a state transition still easing when the looks change within the same state

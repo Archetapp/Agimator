@@ -53,6 +53,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -128,17 +129,119 @@ fun AnimatorComponent(
     val stateChanged by rememberUpdatedState(onStateChange)
     val currentState by rememberUpdatedState(state)
     val currentProps by rememberUpdatedState(resolved)
+    val inputsMap = mapOf("pressed" to pressed, "hovered" to hovered, "focused" to focused) + partPress
+    val currentInputs by rememberUpdatedState(inputsMap)
+    var pointer by remember(component) { mutableStateOf(PointerLocation()) }
     val overlay = remember(component) { mutableStateOf<Map<String, Map<String, Double>>?>(null) }
-    val displayed = remember(component) { derivedStateOf { overlay.value?.let { ComponentTimeline.apply(it, shown.value) } ?: shown.value } }
+    val blendFrom = remember(component) { mutableStateOf<Map<String, Look>?>(null) }
+    val blendProgress = remember(component) { mutableStateOf(1.0) }
+    val boundLooks = remember(component) { mutableStateOf<Map<String, Look>?>(null) }
+    val baseDisplayed = remember(component) {
+        derivedStateOf {
+            val withTl = overlay.value?.let { ComponentTimeline.apply(it, shown.value) } ?: shown.value
+            val from = blendFrom.value
+            val p = blendProgress.value
+            if (from != null && p < 1.0) ComponentResolver.blend(from, withTl, p) else withTl
+        }
+    }
+    val displayed = remember(component) {
+        derivedStateOf { boundLooks.value ?: baseDisplayed.value }
+    }
     val internalTimelines = remember(component) { ComponentTimelineController() }
     val activeTimelines = timelines ?: internalTimelines
     val request = activeTimelines.request
     val laidOutSize = remember(component) { mutableStateOf(0.0 to 0.0) }
+    val activeBlendSpec = remember(component) { mutableStateOf<Pair<BlendSpec, Int>?>(null) }
+    val blendSerial = remember(component) { mutableStateOf(0) }
+    val bindingStates = remember(component) { mutableListOf<BindingSpringState>() }
+
+    fun triggerPoseBlend(spec: BlendSpec?) {
+        val cfg = if (reduceMotion) null else ComponentBindings.resolveBlendConfig(spec, theme)
+        if (cfg != null) {
+            blendFrom.value = baseDisplayed.value
+            blendProgress.value = 0.0
+            blendSerial.value += 1
+            activeBlendSpec.value = spec!! to blendSerial.value
+        } else {
+            blendFrom.value = null
+            blendProgress.value = 1.0
+            activeBlendSpec.value = null
+        }
+    }
 
     fun fireInteractionEvent(event: String, tap: ComponentTimeline.TapLocation = ComponentTimeline.TapLocation()) {
         emit(event)
         ComponentTimeline.resolveTrigger(component, event, currentProps, currentState, document.fps, laidOutSize.value, tap)?.let { trigger ->
-            activeTimelines.play(trigger.timeline, trigger.params)
+            activeTimelines.play(
+                trigger.timeline, trigger.params,
+                blendIn = trigger.blendIn, blendOut = trigger.blendOut,
+                then = trigger.then ?: "resumeStateTimeline",
+            )
+        }
+    }
+
+    LaunchedEffect(activeBlendSpec.value) {
+        val pair = activeBlendSpec.value ?: return@LaunchedEffect
+        val cfg = ComponentBindings.resolveBlendConfig(pair.first, theme) ?: run {
+            blendFrom.value = null
+            blendProgress.value = 1.0
+            return@LaunchedEffect
+        }
+        val start = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val elapsedMs = (now - start) / 1e6
+            val rawT = if (cfg.durationMs > 0.0) (elapsedMs / cfg.durationMs).coerceIn(0.0, 1.0) else 1.0
+            blendProgress.value = cfg.easing.progress(rawT, cfg.durationMs / 1000.0)
+            if (rawT >= 1.0) {
+                blendFrom.value = null
+                blendProgress.value = 1.0
+                break
+            }
+        }
+    }
+
+    LaunchedEffect(component, state, resolved) {
+        val req = activeTimelines.request
+        if (req != null && !req.isStateTimeline) return@LaunchedEffect
+        val nextBind = ComponentBindings.stateTimeline(component, resolved, state)
+        if (nextBind != null) {
+            if (req?.isStateTimeline == true && req.name == nextBind.timeline) return@LaunchedEffect
+            if (reduceMotion) return@LaunchedEffect
+            val isInitial = req == null && previous.value == state
+            activeTimelines.playStateTimeline(
+                nextBind.timeline,
+                blendIn = if (isInitial) null else nextBind.blendIn,
+                blendOut = nextBind.blendOut,
+            )
+        } else if (req?.isStateTimeline == true) {
+            triggerPoseBlend(req.blendOut)
+            activeTimelines.stop()
+        }
+    }
+
+    LaunchedEffect(component, pointer, hovered, pressed, focused, state, resolved, baseDisplayed.value) {
+        if (!component.hasBindings) {
+            boundLooks.value = null
+            return@LaunchedEffect
+        }
+        val (initial, active) = ComponentBindings.step(
+            component, baseDisplayed.value, bindingStates, currentProps, currentInputs,
+            currentState, document.fps, laidOutSize.value, pointer, 0.0, reduceMotion, theme,
+        )
+        boundLooks.value = initial
+        if (!active) return@LaunchedEffect
+        var lastNanos = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = ((now - lastNanos) / 1e9).coerceAtLeast(0.0)
+            lastNanos = now
+            val (nextLooks, stillActive) = ComponentBindings.step(
+                component, baseDisplayed.value, bindingStates, currentProps, currentInputs,
+                currentState, document.fps, laidOutSize.value, pointer, dt, reduceMotion, theme,
+            )
+            boundLooks.value = nextLooks
+            if (!stillActive) break
         }
     }
 
@@ -153,6 +256,9 @@ fun AnimatorComponent(
             snapshotFlow { laidOutSize.value }.collect { size -> overlay.value = prepared(size).let { it.sample(frame.coerceIn(0.0, it.duration)) } }
             return@LaunchedEffect
         }
+        val blendInSpec = asked.blendIn ?: timeline.blendIn
+        val blendOutSpec = asked.blendOut ?: timeline.blendOut
+        triggerPoseBlend(blendInSpec)
         overlay.value = null
         var preparedSize = laidOutSize.value
         fun fire(cues: List<Cue>) = cues.forEach {
@@ -180,10 +286,25 @@ fun AnimatorComponent(
                 preparedSize = laidOutSize.value
                 timeline = prepared(preparedSize)
             }
-            overlay.value = if (frame >= timeline.duration && !timeline.hold) null else timeline.sample(frame)
+            val finished = !timeline.loop && frame >= timeline.duration
+            if (finished && !timeline.hold) {
+                overlay.value = timeline.sample(timeline.duration)
+                fire(timeline.cues(last, frame))
+                val resumeBind = if (asked.then != "stop") ComponentBindings.stateTimeline(component, currentProps, currentState) else null
+                if (resumeBind != null) {
+                    val exitBlend = blendOutSpec ?: resumeBind.blendIn
+                    activeTimelines.playStateTimeline(resumeBind.timeline, blendIn = exitBlend, blendOut = resumeBind.blendOut)
+                } else {
+                    triggerPoseBlend(blendOutSpec)
+                    overlay.value = null
+                    activeTimelines.finished(asked)
+                }
+                return@LaunchedEffect
+            }
+            overlay.value = timeline.sample(frame)
             fire(timeline.cues(last, frame))
             last = frame
-            if (frame >= timeline.duration) break
+            if (finished) break
         }
         if (timeline.hold) activeTimelines.held(asked, timeline.duration) else activeTimelines.finished(asked)
     }
@@ -236,6 +357,21 @@ fun AnimatorComponent(
                         }
                     }
                     true
+                }
+                .pointerInput(component, disabled, layout) {
+                    if (disabled || !component.hasBindings) return@pointerInput
+                    val pixelsPerPoint = this.density.toDouble()
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.type == PointerEventType.Move || event.type == PointerEventType.Enter) {
+                                val pos = event.changes.firstOrNull()?.position ?: continue
+                                val x = if (layout.width > 0.0) (pos.x.toDouble() / pixelsPerPoint / layout.width).coerceIn(0.0, 1.0) else 0.5
+                                val y = if (layout.height > 0.0) (pos.y.toDouble() / pixelsPerPoint / layout.height).coerceIn(0.0, 1.0) else 0.5
+                                pointer = PointerLocation(x, y)
+                            }
+                        }
+                    }
                 }
                 .pointerInput(disabled, layout) {
                     if (disabled) return@pointerInput
@@ -473,7 +609,7 @@ private fun DrawScope.drawPathPart(look: Look) {
     fun x(value: Double) = (tx + value * scale).toFloat()
     fun y(value: Double) = (ty + value * scale).toFloat()
     val path = Path()
-    for (command in PathData.parse((look["d"] as? LookValue.Txt)?.value ?: "").commands) {
+    for (command in PathData.parse(ComponentWave.resolvedPathData(look)).commands) {
         when (command) {
             is PathData.Command.Move -> path.moveTo(x(command.x), y(command.y))
             is PathData.Command.Line -> path.lineTo(x(command.x), y(command.y))

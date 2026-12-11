@@ -1,5 +1,6 @@
 import type { Look } from "./component.js";
 import { solidGeometry, type SolidGeometry } from "./component-solid.js";
+import { resolvedPathData } from "./component-wave.js";
 import { isContinuous, outlineSvg, roundedRectOutline, type CornerStyle } from "./corners.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -226,7 +227,7 @@ export function drawPath(element: HTMLElement, path: SVGPathElement, look: Look,
   const viewBox = look.viewBox as number[];
   svg.setAttribute("viewBox", viewBox.join(" "));
   svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-  const d = String(look.d ?? "");
+  const d = resolvedPathData(look);
   path.setAttribute("d", d);
   path.setAttribute("fill", css(look.fill as number[]));
   drawPathStroke(path, look, viewBox, size);

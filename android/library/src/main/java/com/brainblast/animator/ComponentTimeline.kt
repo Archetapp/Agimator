@@ -13,6 +13,10 @@ class ComponentTimeline internal constructor(
     val tracks: List<Track>,
     /** Cues in time order, ties in file order. */
     val cues: List<Cue>,
+    /** Optional crossfade duration in ms or `"token:motion.*"` when entering this timeline. */
+    val blendIn: BlendSpec? = null,
+    /** Optional crossfade duration in ms or `"token:motion.*"` when leaving this timeline. */
+    val blendOut: BlendSpec? = null,
 ) {
     /** Every track's value at [frame], by part then field. Tracks on one field stack: translations add, scales multiply, others take the later track. */
     fun sample(frame: Double): Map<String, Map<String, Double>> {
@@ -38,7 +42,13 @@ class ComponentTimeline internal constructor(
     data class TapLocation(val x: Double = 0.5, val y: Double = 0.5, val partX: Double = x, val partY: Double = y)
 
     /** A matched declarative trigger ready to pass to [ComponentTimelineController.play] (spec §7.2). */
-    data class ResolvedTrigger(val timeline: String, val params: Map<String, Double>)
+    data class ResolvedTrigger(
+        val timeline: String,
+        val params: Map<String, Double>,
+        val blendIn: BlendSpec? = null,
+        val blendOut: BlendSpec? = null,
+        val then: String? = null,
+    )
 
     companion object {
         private val ADDS = setOf("translateX", "translateY")
@@ -118,7 +128,7 @@ class ComponentTimeline internal constructor(
             val cues = raw.cues.mapIndexed { order, cue ->
                 Cue(ComponentResolver.number(cue.at, scope, "$path.cues[$order].at"), cue.emit, cue.value, order)
             }.sortedWith(compareBy({ it.frame }, { it.order }))
-            return ComponentTimeline(name, fps, ComponentResolver.number(raw.duration, scope, "$path.duration"), raw.loop, raw.hold, tracks, cues)
+            return ComponentTimeline(name, fps, ComponentResolver.number(raw.duration, scope, "$path.duration"), raw.loop, raw.hold, tracks, cues, raw.blendIn, raw.blendOut)
         }
 
         /** The looks with a timeline frame on top: translations add to the state's, scales multiply it, other fields replace it. */
@@ -186,7 +196,7 @@ class ComponentTimeline internal constructor(
                 for ((paramName, rawVal) in trigger.params) {
                     resolvedParams[paramName] = ComponentResolver.number(rawVal, scope, "component.triggers[$index].params.$paramName")
                 }
-                return ResolvedTrigger(trigger.play, resolvedParams)
+                return ResolvedTrigger(trigger.play, resolvedParams, trigger.blendIn, trigger.blendOut, trigger.then)
             }
             return null
         }

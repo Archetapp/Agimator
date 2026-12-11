@@ -124,6 +124,8 @@ public struct BBAComponent: Sendable {
     let duration: JSONValue
     let loop: Bool
     let hold: Bool
+    let blendIn: BBABlendSpec?
+    let blendOut: BBABlendSpec?
     let params: [(name: String, defaultValue: Double)]
     let tracks: [Track]
     let cues: [Cue]
@@ -136,6 +138,20 @@ public struct BBAComponent: Sendable {
     public let when: [(name: String, value: BBAPropValue)]?
     public let space: String
     let params: [(name: String, value: JSONValue)]
+    public let blendIn: BBABlendSpec?
+    public let blendOut: BBABlendSpec?
+    public let then: String?
+    public let doc: String?
+  }
+
+  /// A continuous reactive field binding on a component part (spec §7.3).
+  public struct Binding: Sendable {
+    public let part: String
+    public let field: String
+    let expr: JSONValue
+    public let when: [(name: String, value: BBAPropValue)]?
+    let spring: JSONValue?
+    public let additive: Bool?
     public let doc: String?
   }
 
@@ -148,6 +164,7 @@ public struct BBAComponent: Sendable {
   public let machine: [MachineEntry]
   public let events: [String]
   public let triggers: [Trigger]
+  public let bindings: [Binding]
   public let accessibility: Accessibility
   let width: JSONValue?
   let height: JSONValue?
@@ -163,6 +180,9 @@ public struct BBAComponent: Sendable {
 
   /// True when any declarative trigger binds the root `"tap"` event.
   public var hasRootTapTrigger: Bool { triggers.contains { $0.on == "tap" } }
+
+  /// True when the component declares continuous reactive bindings (spec §7.3).
+  public var hasBindings: Bool { !bindings.isEmpty }
 
   /// The part named `name`.
   public func part(_ name: String) -> Part? {
@@ -357,6 +377,9 @@ extension BBAComponent {
           if !isVariant { fail("\(path).\(key)", "States can't change the root's \(key); use a variant") }
           continue
         }
+        if !isVariant && (key == "timeline" || key == "blendIn" || key == "blendOut") {
+          continue
+        }
         let part = key.split(separator: ".", maxSplits: 1).first.map(String.init) ?? ""
         if indexed && part.contains("{i}") { continue }
         if !key.contains(".") || partIndex[part] == nil {
@@ -477,13 +500,50 @@ extension BBAComponent {
             continue
           }
           let params = (obj["params"]?.entries ?? []).map { (name: $0.key, value: $0.value) }
+          let thenVal = obj["then"]?.string
+          if let thenVal, thenVal != "resumeStateTimeline" && thenVal != "stop" {
+            fail("\(path).then", "Must be \"resumeStateTimeline\" or \"stop\"")
+            continue
+          }
           triggers.append(
             Trigger(
               on: on, play: play, when: whenMap(obj["when"]), space: space, params: params,
-              doc: obj["doc"]?.string))
+              blendIn: BBABlendSpec.from(obj["blendIn"]), blendOut: BBABlendSpec.from(obj["blendOut"]),
+              then: thenVal, doc: obj["doc"]?.string))
         }
       } else {
         fail("component.triggers", "Must be a list")
+      }
+    }
+
+    var bindings: [Binding] = []
+    if let rawBindings = root["bindings"] {
+      if let list = rawBindings.array {
+        for (index, entry) in list.enumerated() {
+          let path = "component.bindings[\(index)]"
+          guard let obj = entry.object else {
+            fail(path, "Must be an object")
+            continue
+          }
+          guard let partName = obj["part"]?.string, partIndex[partName] != nil else {
+            fail("\(path).part", "Needs a known part name")
+            continue
+          }
+          guard let fieldName = obj["field"]?.string, !fieldName.isEmpty else {
+            fail("\(path).field", "Needs a field name")
+            continue
+          }
+          guard let exprVal = obj["expr"], exprVal.numberOrString != nil else {
+            fail("\(path).expr", "Needs a number or expression")
+            continue
+          }
+          bindings.append(
+            Binding(
+              part: partName, field: fieldName, expr: exprVal, when: whenMap(obj["when"]),
+              spring: obj["spring"], additive: obj["additive"]?.bool, doc: obj["doc"]?.string))
+        }
+      } else {
+        fail("component.bindings", "Must be a list")
       }
     }
 
@@ -491,7 +551,7 @@ extension BBAComponent {
     return BBAComponent(
       props: props, parts: parts, rootParts: rootParts, stateNames: stateEntries.map(\.key),
       machine: machine,
-      events: eventNames, triggers: triggers, accessibility: accessibility,
+      events: eventNames, triggers: triggers, bindings: bindings, accessibility: accessibility,
       width: root["width"],
       height: root["height"], variants: variants, states: states, transitions: transitions,
       partIndex: partIndex, timelines: timelines)
@@ -555,7 +615,9 @@ extension BBAComponent {
           name,
           Timeline(
             duration: duration, loop: object["loop"]?.bool ?? false,
-            hold: object["hold"]?.bool ?? false, params: params, tracks: tracks,
+            hold: object["hold"]?.bool ?? false,
+            blendIn: BBABlendSpec.from(object["blendIn"]), blendOut: BBABlendSpec.from(object["blendOut"]),
+            params: params, tracks: tracks,
             cues: cues)))
     }
     return timelines

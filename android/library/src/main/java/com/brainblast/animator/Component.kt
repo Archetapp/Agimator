@@ -37,12 +37,16 @@ class Component internal constructor(
     internal val transitions: List<Transition>,
     internal val timelines: List<Pair<String, RawTimeline>> = emptyList(),
     val triggers: List<Trigger> = emptyList(),
+    val bindings: List<Binding> = emptyList(),
 ) {
     /** The names of the component's own timelines (spec §7.1), in file order. */
     val timelineNames: List<String> get() = timelines.map { it.first }
 
     /** True when any declarative trigger binds the root `"tap"` event (spec §7.2). */
     val hasRootTapTrigger: Boolean get() = triggers.any { it.on == "tap" }
+
+    /** True when the component declares continuous reactive bindings (spec §7.3). */
+    val hasBindings: Boolean get() = bindings.isNotEmpty()
 
     /** A declarative event-to-timeline trigger (spec §7.2). */
     data class Trigger(
@@ -52,10 +56,33 @@ class Component internal constructor(
         val space: String,
         internal val params: List<Pair<String, Json>>,
         val doc: String?,
+        val blendIn: BlendSpec? = null,
+        val blendOut: BlendSpec? = null,
+        val then: String? = null,
+    )
+
+    /** A continuous reactive field binding on a component part (spec §7.3). */
+    data class Binding(
+        val part: String,
+        val field: String,
+        internal val expr: Json,
+        val `when`: List<Pair<String, PropValue>>?,
+        internal val spring: Json?,
+        val additive: Boolean?,
+        val doc: String?,
     )
 
     /** A timeline as written; [ComponentTimeline.prepare] resolves it. */
-    internal data class RawTimeline(val duration: Json, val params: List<Pair<String, Double>>, val tracks: List<RawTrack>, val cues: List<RawCue>, val loop: Boolean = false, val hold: Boolean = false)
+    internal data class RawTimeline(
+        val duration: Json,
+        val params: List<Pair<String, Double>>,
+        val tracks: List<RawTrack>,
+        val cues: List<RawCue>,
+        val loop: Boolean = false,
+        val hold: Boolean = false,
+        val blendIn: BlendSpec? = null,
+        val blendOut: BlendSpec? = null,
+    )
 
     internal data class TrackRepeat(val from: Json?, val to: Json?, val count: Json?, val variable: String)
 
@@ -265,6 +292,9 @@ class Component internal constructor(
                         if (!isVariant) fail("$path.$key", "States can't change the root's $key; use a variant")
                         continue
                     }
+                    if (!isVariant && (key == "timeline" || key == "blendIn" || key == "blendOut")) {
+                        continue
+                    }
                     val part = key.substringBefore(".")
                     if (indexed && part.contains("{i}")) continue
                     if (!key.contains('.') || part !in partNames) fail("$path.$key", "No part named \"$part\"")
@@ -360,7 +390,51 @@ class Component internal constructor(
                             return@forEachIndexed
                         }
                         val params = obj["params"]?.obj?.entries ?: emptyList()
-                        triggers += Trigger(on, play, whenMap(obj["when"]), space, params, obj["doc"]?.str)
+                        val thenVal = obj["then"]?.str
+                        if (thenVal != null && thenVal != "resumeStateTimeline" && thenVal != "stop") {
+                            fail("$path.then", "Must be \"resumeStateTimeline\" or \"stop\"")
+                            return@forEachIndexed
+                        }
+                        triggers += Trigger(
+                            on, play, whenMap(obj["when"]), space, params, obj["doc"]?.str,
+                            BlendSpec.from(obj["blendIn"]), BlendSpec.from(obj["blendOut"]), thenVal,
+                        )
+                    }
+                }
+            }
+
+            val bindings = mutableListOf<Binding>()
+            root["bindings"]?.let { rawBindings ->
+                val list = rawBindings.arr
+                if (list == null) {
+                    fail("component.bindings", "Must be a list")
+                } else {
+                    list.forEachIndexed { index, entry ->
+                        val path = "component.bindings[$index]"
+                        val obj = entry.obj
+                        if (obj == null) {
+                            fail(path, "Must be an object")
+                            return@forEachIndexed
+                        }
+                        val partName = obj["part"]?.str
+                        if (partName == null || partName !in partNames) {
+                            fail("$path.part", "Needs a known part name")
+                            return@forEachIndexed
+                        }
+                        val fieldName = obj["field"]?.str
+                        if (fieldName.isNullOrEmpty()) {
+                            fail("$path.field", "Needs a field name")
+                            return@forEachIndexed
+                        }
+                        val exprVal = obj["expr"]
+                        if (exprVal == null || !exprVal.isScalar) {
+                            fail("$path.expr", "Needs a number or expression")
+                            return@forEachIndexed
+                        }
+                        bindings += Binding(
+                            partName, fieldName, exprVal, whenMap(obj["when"]),
+                            obj["spring"], (obj["additive"] as? Json.Bool)?.value, obj["doc"]?.str,
+                        )
                     }
                 }
             }
@@ -369,7 +443,7 @@ class Component internal constructor(
             return Component(
                 props, parts, rootParts, stateEntries.map { it.first }, machine,
                 eventNames, accessibility, root["width"], root["height"], variants, states, transitions,
-                timelines, triggers,
+                timelines, triggers, bindings,
             )
         }
 
@@ -421,7 +495,13 @@ class Component internal constructor(
                     if (at == null || emit == null) fail("$path.cues[$index]", "Needs \"at\" and \"emit\"")
                     else cues += RawCue(at, emit, cue.obj?.get("value")?.num)
                 }
-                timelines += name to RawTimeline(duration, params, tracks, cues, (body["loop"] as? Json.Bool)?.value ?: false, (body["hold"] as? Json.Bool)?.value ?: false)
+                timelines += name to RawTimeline(
+                    duration, params, tracks, cues,
+                    (body["loop"] as? Json.Bool)?.value ?: false,
+                    (body["hold"] as? Json.Bool)?.value ?: false,
+                    BlendSpec.from(body["blendIn"]),
+                    BlendSpec.from(body["blendOut"]),
+                )
             }
             return timelines
         }

@@ -60,7 +60,23 @@ function describeComponent(component: JsonObject, lines: string[]): void {
       const when = isObject(entry.when) ? ` when ${Object.entries(entry.when).map(([k, v]) => `${k}=${show(v)}`).join(" and ")}` : "";
       const space = entry.space === "part" ? " [part space]" : "";
       const params = isObject(entry.params) ? ` (${Object.entries(entry.params).map(([k, v]) => `${k}=${show(v)}`).join(", ")})` : "";
-      lines.push(`- [${index}] on ${String(entry.on)}${when} → play ${String(entry.play)}${space}${params}`);
+      const blend = [
+        entry.blendIn !== undefined ? `blendIn ${show(entry.blendIn)}` : "",
+        entry.blendOut !== undefined ? `blendOut ${show(entry.blendOut)}` : "",
+        entry.then !== undefined ? `then ${String(entry.then)}` : "",
+      ].filter(Boolean);
+      const blendStr = blend.length > 0 ? ` [${blend.join(", ")}]` : "";
+      lines.push(`- [${index}] on ${String(entry.on)}${when} → play ${String(entry.play)}${space}${params}${blendStr}`);
+    });
+  }
+  const bindings = Array.isArray(component.bindings) ? component.bindings : [];
+  if (bindings.length > 0) {
+    lines.push("", "Bindings (continuous reactive expressions over pointerX/pointerY, inputs, and props):");
+    bindings.forEach((entry, index) => {
+      if (!isObject(entry)) return;
+      const when = isObject(entry.when) ? ` when ${Object.entries(entry.when).map(([k, v]) => `${k}=${show(v)}`).join(" and ")}` : "";
+      const spring = entry.spring !== undefined ? ` spring ${show(entry.spring)}` : "";
+      lines.push(`- [${index}] ${String(entry.part)}.${String(entry.field)} = ${show(entry.expr)}${when}${spring}`);
     });
   }
   if (isObject(component.events)) lines.push("", `Events: ${Object.keys(component.events).join(", ")}`);

@@ -206,6 +206,10 @@ const partCommands: Command[] = [
         for (const timeline of timelineList(component)) {
           if (Array.isArray(timeline.tracks)) timeline.tracks = timeline.tracks.filter((track) => !(isObject(track) && removed.includes(String(track.part))));
         }
+        if (Array.isArray(component.bindings)) {
+          component.bindings = component.bindings.filter((binding) => !(isObject(binding) && removed.includes(String(binding.part))));
+          if (component.bindings.length === 0) delete component.bindings;
+        }
       });
     },
   },
@@ -228,6 +232,9 @@ const partCommands: Command[] = [
         if (isObject(ring) && ring.part === from) ring.part = to;
         for (const timeline of timelineList(component)) {
           for (const track of Array.isArray(timeline.tracks) ? timeline.tracks : []) if (isObject(track) && track.part === from) track.part = to;
+        }
+        if (Array.isArray(component.bindings)) {
+          for (const binding of component.bindings) if (isObject(binding) && binding.part === from) binding.part = to;
         }
       });
     },
@@ -284,6 +291,10 @@ const stateCommands: Command[] = [
           component.triggers = component.triggers.filter((entry) => !isObject(entry) || !isObject(entry.when) || entry.when.state !== state);
           if (component.triggers.length === 0) delete component.triggers;
         }
+        if (Array.isArray(component.bindings)) {
+          component.bindings = component.bindings.filter((entry) => !isObject(entry) || !isObject(entry.when) || entry.when.state !== state);
+          if (component.bindings.length === 0) delete component.bindings;
+        }
         if (isObject(component.variants)) {
           for (const byValue of Object.values(component.variants)) {
             if (!isObject(byValue)) continue;
@@ -316,12 +327,40 @@ const stateCommands: Command[] = [
         for (const entry of Array.isArray(component.triggers) ? component.triggers : []) {
           if (isObject(entry) && isObject(entry.when) && entry.when.state === from) entry.when.state = to;
         }
+        for (const entry of Array.isArray(component.bindings) ? component.bindings : []) {
+          if (isObject(entry) && isObject(entry.when) && entry.when.state === from) entry.when.state = to;
+        }
         if (isObject(component.variants)) {
           for (const byValue of Object.values(component.variants)) {
             if (!isObject(byValue)) continue;
             for (const entry of Object.values(byValue)) if (isObject(entry) && isObject(entry.states)) renameKey(entry.states, from, to);
           }
         }
+      });
+    },
+  },
+  {
+    name: "component.setStateTimeline",
+    title: "Set state timeline",
+    area: "component",
+    doc: "Binds an ambient/looping timeline to a state (states.<name>.timeline) with optional blendIn/blendOut (ms or token:motion.*); pass null to clear.",
+    args: {
+      doc: docArg,
+      state: stateArg,
+      timeline: { type: "json", doc: "Timeline name string, or null to clear" },
+      blendIn: { type: "json", doc: "Crossfade duration in ms or motion token, or null to clear", optional: true },
+      blendOut: { type: "json", doc: "Crossfade duration in ms or motion token, or null to clear", optional: true },
+    },
+    run(context, args) {
+      editComponent(context, args.doc, (component) => {
+        const overrides = states(component)[String(args.state)];
+        if (!isObject(overrides)) throw new CommandError(`No state named "${String(args.state)}"`);
+        if (args.timeline === null) delete overrides.timeline;
+        else overrides.timeline = String(args.timeline);
+        if (args.blendIn === null) delete overrides.blendIn;
+        else if (args.blendIn !== undefined) overrides.blendIn = args.blendIn;
+        if (args.blendOut === null) delete overrides.blendOut;
+        else if (args.blendOut !== undefined) overrides.blendOut = args.blendOut;
       });
     },
   },

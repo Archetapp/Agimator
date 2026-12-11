@@ -24,6 +24,7 @@ export {
   componentRootSize,
   componentParts,
   componentState,
+  componentStateTimeline,
   componentTransition,
   expandParts,
   layoutComponent,
@@ -42,9 +43,37 @@ export {
   type RawPart,
   type RawProp,
   type RawTransition,
+  type StateTimelineBinding,
   type TextMeasurer,
   type TrackRepeat,
 } from "./component.js";
+export {
+  WAVE_ALL_KEYS,
+  WAVE_ANIMATABLE_FIELDS,
+  WAVE_STATIC_FIELDS,
+  defaultWaveSamples,
+  isWaveLook,
+  resolvedPathData,
+  waveDefaultViewBox,
+  wavePathData,
+  type RawWave,
+  type WaveContour,
+} from "./component-wave.js";
+export {
+  bindingMatchesWhen,
+  bindingScope,
+  evaluateComponentBindings,
+  resolveBindingSpring,
+  resolveBlendConfig,
+  stepComponentBindings,
+  stepSpring,
+  type BindingSpringSpec,
+  type BindingSpringState,
+  type ComponentPointer,
+  type RawComponentBinding,
+  type ResolvedBlend,
+  type SpringParams,
+} from "./component-bindings.js";
 export { checkComponent } from "./component-check.js";
 export { LIGHT, solidGeometry, VIEW_ELEVATION, type Affine, type SolidGeometry, type SolidSurface } from "./component-solid.js";
 export { parseColorRef, resolveColorRef, rgbToHsb, hsbToRgb, type ColorAdjust } from "./component-color.js";
@@ -60,7 +89,7 @@ export {
   type ComponentTimelineFrame,
   type ResolvedComponentTrigger,
 } from "./component-timeline.js";
-export { DomComponent, domTextMeasurer, type DomComponentOptions, type TextStyle, type TextStyleResolver } from "./component-dom.js";
+export { DomComponent, domTextMeasurer, type DomComponentOptions, type PlayTimelineOptions, type TextStyle, type TextStyleResolver } from "./component-dom.js";
 export {
   checkTheme,
   parseHexColor,

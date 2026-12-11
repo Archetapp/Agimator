@@ -75,6 +75,8 @@ export const componentTimelineCommands: Command[] = [
       doc: docArg,
       timeline: timelineArg,
       duration: { type: "json", doc: "Frames or an expression", optional: true },
+      blendIn: { type: "json", doc: "Crossfade duration in ms or motion token, or null to clear", optional: true },
+      blendOut: { type: "json", doc: "Crossfade duration in ms or motion token, or null to clear", optional: true },
       about: { type: "string", doc: "The doc line", optional: true },
       param: { type: "string", doc: "A param to add, change or remove", optional: true },
       default: { type: "json", doc: "The param's default number; null removes it", optional: true },
@@ -84,6 +86,10 @@ export const componentTimelineCommands: Command[] = [
       edit(context, args.doc, (component) => {
         const timeline = requireTimeline(component, args.timeline);
         if (args.duration !== undefined) timeline.duration = args.duration;
+        if (args.blendIn === null) delete timeline.blendIn;
+        else if (args.blendIn !== undefined) timeline.blendIn = args.blendIn;
+        if (args.blendOut === null) delete timeline.blendOut;
+        else if (args.blendOut !== undefined) timeline.blendOut = args.blendOut;
         if (args.about !== undefined) timeline.doc = String(args.about);
         if (args.param !== undefined) {
           const param = requireName(args.param, "param");
@@ -116,6 +122,22 @@ export const componentTimelineCommands: Command[] = [
             if (isObject(trigger) && trigger.play === args.timeline) trigger.play = to;
           }
         }
+        if (isObject(component.states)) {
+          for (const entry of Object.values(component.states)) {
+            if (isObject(entry) && entry.timeline === args.timeline) entry.timeline = to;
+          }
+        }
+        if (isObject(component.variants)) {
+          for (const byValue of Object.values(component.variants)) {
+            if (!isObject(byValue)) continue;
+            for (const entry of Object.values(byValue)) {
+              if (!isObject(entry) || !isObject(entry.states)) continue;
+              for (const st of Object.values(entry.states)) {
+                if (isObject(st) && st.timeline === args.timeline) st.timeline = to;
+              }
+            }
+          }
+        }
       });
     },
   },
@@ -133,6 +155,22 @@ export const componentTimelineCommands: Command[] = [
         if (Array.isArray(component.triggers)) {
           component.triggers = component.triggers.filter((trigger) => !isObject(trigger) || trigger.play !== args.timeline);
           if (component.triggers.length === 0) delete component.triggers;
+        }
+        if (isObject(component.states)) {
+          for (const entry of Object.values(component.states)) {
+            if (isObject(entry) && entry.timeline === args.timeline) delete entry.timeline;
+          }
+        }
+        if (isObject(component.variants)) {
+          for (const byValue of Object.values(component.variants)) {
+            if (!isObject(byValue)) continue;
+            for (const entry of Object.values(byValue)) {
+              if (!isObject(entry) || !isObject(entry.states)) continue;
+              for (const st of Object.values(entry.states)) {
+                if (isObject(st) && st.timeline === args.timeline) delete st.timeline;
+              }
+            }
+          }
         }
       });
     },
@@ -283,6 +321,9 @@ export const componentTimelineCommands: Command[] = [
       when: { type: "json", doc: 'Optional prop/state filter object, e.g. {"state": "idle"}', optional: true },
       space: { type: "string", doc: 'Tap coordinate space: "component" (default) or "part"', optional: true },
       params: { type: "json", doc: 'Optional map of timeline param names to numbers or expressions (e.g. {"dir": "tapX * 2 - 1"})', optional: true },
+      blendIn: { type: "json", doc: 'Optional crossfade duration in ms or motion token (e.g. 120 or "token:motion.release")', optional: true },
+      blendOut: { type: "json", doc: 'Optional exit crossfade duration in ms or motion token (e.g. 220)', optional: true },
+      then: { type: "string", doc: 'Completion action: "resumeStateTimeline" (default) or "stop"', optional: true },
       about: { type: "string", doc: "Optional description", optional: true },
     },
     run(context, args) {
@@ -294,6 +335,9 @@ export const componentTimelineCommands: Command[] = [
           ...(args.when !== undefined && args.when !== null ? { when: args.when } : {}),
           ...(args.space !== undefined && args.space !== null && String(args.space) !== "component" ? { space: String(args.space) } : {}),
           ...(args.params !== undefined && args.params !== null ? { params: args.params } : {}),
+          ...(args.blendIn !== undefined && args.blendIn !== null ? { blendIn: args.blendIn } : {}),
+          ...(args.blendOut !== undefined && args.blendOut !== null ? { blendOut: args.blendOut } : {}),
+          ...(args.then !== undefined && args.then !== null ? { then: String(args.then) } : {}),
           ...(args.about ? { doc: String(args.about) } : {}),
         };
         list.push(entry);
@@ -314,6 +358,9 @@ export const componentTimelineCommands: Command[] = [
       when: { type: "json", doc: "Filter object, or null to clear", optional: true },
       space: { type: "json", doc: '"component", "part", or null to reset', optional: true },
       params: { type: "json", doc: "Params map, or null to clear", optional: true },
+      blendIn: { type: "json", doc: "Crossfade duration in ms or motion token, or null to clear", optional: true },
+      blendOut: { type: "json", doc: "Exit crossfade duration in ms or motion token, or null to clear", optional: true },
+      then: { type: "json", doc: '"resumeStateTimeline", "stop", or null to clear', optional: true },
       about: { type: "json", doc: "Description string, or null to clear", optional: true },
     },
     run(context, args) {
@@ -329,6 +376,12 @@ export const componentTimelineCommands: Command[] = [
         else if (args.space !== undefined) entry.space = String(args.space);
         if (args.params === null) delete entry.params;
         else if (args.params !== undefined) entry.params = args.params;
+        if (args.blendIn === null) delete entry.blendIn;
+        else if (args.blendIn !== undefined) entry.blendIn = args.blendIn;
+        if (args.blendOut === null) delete entry.blendOut;
+        else if (args.blendOut !== undefined) entry.blendOut = args.blendOut;
+        if (args.then === null) delete entry.then;
+        else if (args.then !== undefined) entry.then = String(args.then);
         if (args.about === null) delete entry.doc;
         else if (args.about !== undefined) entry.doc = String(args.about);
       });
@@ -349,6 +402,91 @@ export const componentTimelineCommands: Command[] = [
         if (typeof args.index !== "number" || !isObject(list[args.index])) throw new CommandError(`No trigger at ${String(args.index)}`);
         list.splice(args.index, 1);
         if (list.length === 0) delete component.triggers;
+      });
+    },
+  },
+  {
+    name: "component.addBinding",
+    title: "Add reactive binding",
+    area: "component",
+    doc: "Adds a continuous reactive binding (spec/components.md §7.3) driven by pointerX/pointerY, inputs, and props with optional spring smoothing. Returns its index.",
+    args: {
+      doc: docArg,
+      part: { type: "string", doc: "Part name to drive" },
+      field: { type: "string", doc: "Animatable scalar field (e.g. translateX, tiltY, wave.amplitude)" },
+      expr: { type: "json", doc: 'Number or expression (e.g. "(pointerX - 0.5) * 32")' },
+      when: { type: "json", doc: 'Optional condition object (e.g. {"hovered": true})', optional: true },
+      spring: { type: "json", doc: 'Optional spring smoothing ("token:motion.fieldFocus", "springResponse(0.25, 0.85)", or {response, damping})', optional: true },
+      additive: { type: "boolean", doc: "Optional explicit additive mode override", optional: true },
+      about: { type: "string", doc: "Optional description", optional: true },
+    },
+    run(context, args) {
+      return edit(context, args.doc, (component) => {
+        const list = Array.isArray(component.bindings) ? component.bindings : (component.bindings = []);
+        const entry: JsonObject = {
+          part: String(args.part ?? ""),
+          field: String(args.field ?? ""),
+          expr: args.expr ?? 0,
+          ...(args.when !== undefined && args.when !== null ? { when: args.when } : {}),
+          ...(args.spring !== undefined && args.spring !== null ? { spring: args.spring } : {}),
+          ...(typeof args.additive === "boolean" ? { additive: args.additive } : {}),
+          ...(args.about ? { doc: String(args.about) } : {}),
+        };
+        list.push(entry);
+        return list.length - 1;
+      });
+    },
+  },
+  {
+    name: "component.setBinding",
+    title: "Edit reactive binding",
+    area: "component",
+    doc: "Edits a reactive binding at index; pass null for when, spring, additive or about to clear.",
+    args: {
+      doc: docArg,
+      index: { type: "number", doc: "Binding index (from describe)" },
+      part: { type: "string", doc: "Part name", optional: true },
+      field: { type: "string", doc: "Animatable scalar field", optional: true },
+      expr: { type: "json", doc: "Number or expression", optional: true },
+      when: { type: "json", doc: "Condition object, or null to clear", optional: true },
+      spring: { type: "json", doc: "Spring config, or null to clear", optional: true },
+      additive: { type: "json", doc: "Boolean override, or null to reset to field default", optional: true },
+      about: { type: "json", doc: "Description string, or null to clear", optional: true },
+    },
+    run(context, args) {
+      edit(context, args.doc, (component) => {
+        const list = Array.isArray(component.bindings) ? component.bindings : [];
+        const entry = typeof args.index === "number" ? list[args.index] : undefined;
+        if (!isObject(entry)) throw new CommandError(`No binding at ${String(args.index)}`);
+        if (args.part !== undefined) entry.part = String(args.part);
+        if (args.field !== undefined) entry.field = String(args.field);
+        if (args.expr !== undefined) entry.expr = args.expr;
+        if (args.when === null) delete entry.when;
+        else if (args.when !== undefined) entry.when = args.when;
+        if (args.spring === null) delete entry.spring;
+        else if (args.spring !== undefined) entry.spring = args.spring;
+        if (args.additive === null) delete entry.additive;
+        else if (typeof args.additive === "boolean") entry.additive = args.additive;
+        if (args.about === null) delete entry.doc;
+        else if (args.about !== undefined) entry.doc = String(args.about);
+      });
+    },
+  },
+  {
+    name: "component.removeBinding",
+    title: "Remove reactive binding",
+    area: "component",
+    doc: "Removes a reactive binding at index.",
+    args: {
+      doc: docArg,
+      index: { type: "number", doc: "Binding index (from describe)" },
+    },
+    run(context, args) {
+      edit(context, args.doc, (component) => {
+        const list = Array.isArray(component.bindings) ? component.bindings : [];
+        if (typeof args.index !== "number" || !isObject(list[args.index])) throw new CommandError(`No binding at ${String(args.index)}`);
+        list.splice(args.index, 1);
+        if (list.length === 0) delete component.bindings;
       });
     },
   },

@@ -1,6 +1,8 @@
 package com.brainblast.animator
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -223,6 +225,115 @@ class ComponentFeatureTest {
         assertEquals(
             ComponentTimeline.ResolvedTrigger("celebrate", emptyMap()),
             ComponentTimeline.resolveTrigger(component, "tap", props, "happy", 60.0, 200.0 to 200.0),
+        )
+    }
+
+    @Test
+    fun waveContoursPointerBindingsAndStateTimelines() {
+        val doc = Document.load(
+            """
+            {
+              "bba": 0,
+              "name": "orbiFull",
+              "fps": 60,
+              "component": {
+                "width": "hug",
+                "height": "hug",
+                "events": { "pokeRight": {} },
+                "parts": {
+                  "bodyCloud": {
+                    "type": "path",
+                    "wave": {
+                      "lobes": 7,
+                      "baseRadius": 50.8,
+                      "amplitude": 6.4,
+                      "phase": 0,
+                      "secondaryLobes": 5,
+                      "secondaryAmplitude": 2.4,
+                      "secondaryPhase": 0
+                    },
+                    "fill": "token:shared.text.navy"
+                  },
+                  "eyeGaze": { "type": "ellipse", "width": 30, "height": 30, "fill": "token:shared.text.primary" }
+                },
+                "states": {
+                  "idle": { "timeline": "breathe", "blendIn": "token:motion.release" }
+                },
+                "machine": [{ "state": "idle" }],
+                "timelines": {
+                  "breathe": {
+                    "duration": 180,
+                    "loop": true,
+                    "tracks": [
+                      { "part": "bodyCloud", "field": "wave.phase", "keys": [[0, 0, "linear"], [180, 6.2832]] },
+                      { "part": "bodyCloud", "field": "wave.secondaryPhase", "keys": [[0, 0, "linear"], [180, -6.2832]] }
+                    ]
+                  },
+                  "twist": {
+                    "duration": 24,
+                    "blendIn": 100,
+                    "blendOut": 200,
+                    "params": { "dir": { "default": 1 } },
+                    "tracks": [{ "part": "bodyCloud", "field": "rotate", "keys": [[0, 0], [12, "0.5 * dir"], [24, 0]] }]
+                  }
+                },
+                "triggers": [
+                  { "on": "pokeRight", "play": "twist", "params": { "dir": 1 }, "blendIn": 120, "blendOut": 220, "then": "resumeStateTimeline" }
+                ],
+                "bindings": [
+                  { "part": "eyeGaze", "field": "translateX", "expr": "(pointerX - 0.5) * 32", "when": { "hovered": true }, "spring": { "response": 0.2, "damping": 0.85 } },
+                  { "part": "eyeGaze", "field": "translateY", "expr": "(pointerY - 0.5) * 26", "when": { "hovered": true }, "spring": { "response": 0.2, "damping": 0.85 } }
+                ]
+              }
+            }
+            """.trimIndent(),
+        )
+        val component = doc.component!!
+        val props = ComponentResolver.resolveProps(component)
+        val laid = ComponentLayoutEngine.layout(component, props, 300.0, 300.0) { _, _, _, _ -> 0.0 to 0.0 }
+        assertEquals(119.2, laid.width, 1e-6)
+
+        val idleLooks = ComponentResolver.looks(component, props, "idle", { listOf(0.1, 0.2, 0.4, 1.0) })
+        val d0 = ComponentWave.resolvedPathData(idleLooks["bodyCloud"]!!)
+        assertTrue(d0.startsWith("M") && d0.contains(" C") && d0.endsWith(" Z"))
+        val tl = ComponentTimeline.prepare(component, props, "breathe", 60.0, emptyMap(), laid.width to laid.height)
+        val midLooks = ComponentTimeline.apply(tl.sample(45.0), idleLooks)
+        assertNotEquals(d0, ComponentWave.resolvedPathData(midLooks["bodyCloud"]!!))
+
+        val hovered = ComponentBindings.evaluate(
+            component, idleLooks, props, mapOf("hovered" to true), "idle", 60.0,
+            laid.width to laid.height, PointerLocation(1.0, 0.0),
+        )
+        assertEquals(16.0, (hovered["eyeGaze"]!!["translateX"] as LookValue.Num).value, 1e-6)
+        assertEquals(-13.0, (hovered["eyeGaze"]!!["translateY"] as LookValue.Num).value, 1e-6)
+
+        val springStates = mutableListOf<BindingSpringState>()
+        var (steppedLooks, active) = ComponentBindings.step(
+            component, idleLooks, springStates, props, mapOf("hovered" to true), "idle", 60.0,
+            laid.width to laid.height, PointerLocation(1.0, 0.0), 0.016, false,
+        )
+        assertTrue(active)
+        repeat(80) {
+            val pair = ComponentBindings.step(
+                component, idleLooks, springStates, props, mapOf("hovered" to true), "idle", 60.0,
+                laid.width to laid.height, PointerLocation(1.0, 0.0), 0.016, false,
+            )
+            steppedLooks = pair.first
+            active = pair.second
+        }
+        assertFalse(active)
+        assertEquals(16.0, (steppedLooks["eyeGaze"]!!["translateX"] as LookValue.Num).value, 1e-2)
+
+        assertEquals(
+            StateTimelineBinding("breathe", BlendSpec.Token("token:motion.release"), null),
+            ComponentBindings.stateTimeline(component, props, "idle"),
+        )
+        assertEquals(
+            ComponentTimeline.ResolvedTrigger(
+                "twist", mapOf("dir" to 1.0),
+                BlendSpec.Milliseconds(120.0), BlendSpec.Milliseconds(220.0), "resumeStateTimeline",
+            ),
+            ComponentTimeline.resolveTrigger(component, "pokeRight", props, "idle", 60.0, laid.width to laid.height),
         )
     }
 }

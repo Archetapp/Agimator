@@ -146,6 +146,7 @@ function ComponentInspector({ document }: { document: WorkspaceDocument }): Reac
   const states = isObject(component.states) ? Object.keys(component.states) : [];
   const rules = Array.isArray(component.machine) ? (component.machine as JsonObject[]) : [];
   const triggers = Array.isArray(component.triggers) ? (component.triggers as JsonObject[]) : [];
+  const bindings = Array.isArray(component.bindings) ? (component.bindings as JsonObject[]) : [];
   const timelines = componentTimelines(document);
   const fps = Number(document.raw.fps ?? 60);
   const [machineJson, setMachineJson] = useState<string | null>(null);
@@ -308,6 +309,9 @@ function ComponentInspector({ document }: { document: WorkspaceDocument }): Reac
               ...whenEntries.map(([k, v]) => `${k}=${String(v)}`),
               ...(trigger.space === "part" ? ["part space"] : []),
               ...paramEntries.map(([k, v]) => `${k}:${String(v)}`),
+              ...(trigger.blendIn !== undefined ? [`in:${String(trigger.blendIn)}`] : []),
+              ...(trigger.blendOut !== undefined ? [`out:${String(trigger.blendOut)}`] : []),
+              ...(trigger.then !== undefined ? [`then:${String(trigger.then)}`] : []),
             ].join(" · ");
             return (
               <div
@@ -343,6 +347,55 @@ function ComponentInspector({ document }: { document: WorkspaceDocument }): Reac
           ) : null}
         </Group>
       ) : null}
+
+      <Group
+        title={`Reactive Bindings (${bindings.length})`}
+        action="+ Binding"
+        onAction={() =>
+          openPalette("component.addBinding", {
+            doc: document.name,
+            part: isObject(component.parts) ? (Object.keys(component.parts)[0] ?? "") : "",
+            field: "translateX",
+            expr: "(pointerX - 0.5) * 24",
+            when: { hovered: true },
+          })
+        }
+        collapsible
+        defaultOpen={bindings.length > 0}
+      >
+        {bindings.map((binding, index) => {
+          const target = `${String(binding.part ?? "")}.${String(binding.field ?? "")}`;
+          const exprText = String(binding.expr ?? "");
+          const whenEntries = isObject(binding.when) ? Object.entries(binding.when as JsonObject) : [];
+          const meta = [
+            ...whenEntries.map(([k, v]) => `${k}=${String(v)}`),
+            ...(binding.spring !== undefined ? [`spring:${typeof binding.spring === "string" ? binding.spring : JSON.stringify(binding.spring)}`] : []),
+          ].join(" · ");
+          return (
+            <div key={index} className="machine-rule" title={`${target} = ${exprText}${meta ? ` (${meta})` : ""}`}>
+              <span className="machine-cond">{target}</span>
+              <span className="machine-arrow">=</span>
+              <span className="machine-state">
+                {exprText}
+                {meta ? ` · ${meta}` : ""}
+              </span>
+              <button
+                className="clear"
+                title="Remove binding"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void run("component.removeBinding", { doc: document.name, index });
+                }}
+              >
+                ×
+              </button>
+            </div>
+          );
+        })}
+        {bindings.length === 0 ? (
+          <div className="note">Bind part fields to pointerX/pointerY, inputs, or props with optional spring smoothing.</div>
+        ) : null}
+      </Group>
 
       <Group
         title={`State Machine (${rules.length})`}

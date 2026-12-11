@@ -237,4 +237,109 @@ final class ComponentFeatureTests: XCTestCase {
       try component.resolveTrigger(for: "tap", props: props, state: "happy", fps: 60, size: (200, 200)),
       BBAResolvedTrigger(timeline: "celebrate", params: [:]))
   }
+
+  func testWaveContoursPointerBindingsAndStateTimelines() throws {
+    let json = """
+      {
+        "bba": 0,
+        "name": "orbiFull",
+        "fps": 60,
+        "component": {
+          "width": "hug",
+          "height": "hug",
+          "events": { "pokeRight": {} },
+          "parts": {
+            "bodyCloud": {
+              "type": "path",
+              "wave": {
+                "lobes": 7,
+                "baseRadius": 50.8,
+                "amplitude": 6.4,
+                "phase": 0,
+                "secondaryLobes": 5,
+                "secondaryAmplitude": 2.4,
+                "secondaryPhase": 0
+              },
+              "fill": "token:shared.text.navy"
+            },
+            "eyeGaze": { "type": "ellipse", "width": 30, "height": 30, "fill": "token:shared.text.primary" }
+          },
+          "states": {
+            "idle": { "timeline": "breathe", "blendIn": "token:motion.release" }
+          },
+          "machine": [{ "state": "idle" }],
+          "timelines": {
+            "breathe": {
+              "duration": 180,
+              "loop": true,
+              "tracks": [
+                { "part": "bodyCloud", "field": "wave.phase", "keys": [[0, 0, "linear"], [180, 6.2832]] },
+                { "part": "bodyCloud", "field": "wave.secondaryPhase", "keys": [[0, 0, "linear"], [180, -6.2832]] }
+              ]
+            },
+            "twist": {
+              "duration": 24,
+              "blendIn": 100,
+              "blendOut": 200,
+              "params": { "dir": { "default": 1 } },
+              "tracks": [{ "part": "bodyCloud", "field": "rotate", "keys": [[0, 0], [12, "0.5 * dir"], [24, 0]] }]
+            }
+          },
+          "triggers": [
+            { "on": "pokeRight", "play": "twist", "params": { "dir": 1 }, "blendIn": 120, "blendOut": 220, "then": "resumeStateTimeline" }
+          ],
+          "bindings": [
+            { "part": "eyeGaze", "field": "translateX", "expr": "(pointerX - 0.5) * 32", "when": { "hovered": true }, "spring": { "response": 0.2, "damping": 0.85 } },
+            { "part": "eyeGaze", "field": "translateY", "expr": "(pointerY - 0.5) * 26", "when": { "hovered": true }, "spring": { "response": 0.2, "damping": 0.85 } }
+          ]
+        }
+      }
+      """
+    let doc = try BBADocument(json: json)
+    let comp = try XCTUnwrap(doc.component)
+    let props = try comp.resolveProps()
+
+    // #13 Wave contour layout + path synthesis + animation
+    let laid = try comp.layout(props: props, proposed: (300, 300)) { _, _, _, _ in (0, 0) }
+    XCTAssertEqual(laid.size.width, 119.2, accuracy: 1e-6)
+    let idleLooks = try comp.looks(props: props, state: "idle", resolveColor: { _ in (0.1, 0.2, 0.4, 1) })
+    let d0 = BBAWaveContour.resolvedPathData(idleLooks["bodyCloud"]!)
+    XCTAssertTrue(d0.hasPrefix("M") && d0.contains(" C") && d0.hasSuffix(" Z"))
+    let tl = try comp.prepareTimeline("breathe", props: props, fps: 60, size: laid.size)
+    let midLooks = BBAComponentTimeline.apply(tl.sample(atFrame: 45), to: idleLooks)
+    let d45 = BBAWaveContour.resolvedPathData(midLooks["bodyCloud"]!)
+    XCTAssertNotEqual(d0, d45)
+
+    // #14 Reactive hover pointer bindings + spring smoothing
+    let hovered = comp.evaluateBindings(
+      looks: idleLooks, props: props, inputs: ["hovered": true], state: "idle", fps: 60,
+      size: laid.size, pointer: BBAPointerLocation(x: 1.0, y: 0.0))
+    XCTAssertEqual(hovered["eyeGaze"]?["translateX"]?.number ?? 0, 16, accuracy: 1e-6)
+    XCTAssertEqual(hovered["eyeGaze"]?["translateY"]?.number ?? 0, -13, accuracy: 1e-6)
+
+    var springStates: [BBABindingSpringState] = []
+    var stepRes = comp.stepBindings(
+      looks: idleLooks, states: &springStates, props: props, inputs: ["hovered": true],
+      state: "idle", fps: 60, size: laid.size, pointer: BBAPointerLocation(x: 1.0, y: 0.0),
+      dt: 0.016, reduceMotion: false)
+    XCTAssertTrue(stepRes.active)
+    for _ in 0..<80 {
+      stepRes = comp.stepBindings(
+        looks: idleLooks, states: &springStates, props: props, inputs: ["hovered": true],
+        state: "idle", fps: 60, size: laid.size, pointer: BBAPointerLocation(x: 1.0, y: 0.0),
+        dt: 0.016, reduceMotion: false)
+    }
+    XCTAssertFalse(stepRes.active)
+    XCTAssertEqual(stepRes.looks["eyeGaze"]?["translateX"]?.number ?? 0, 16, accuracy: 1e-2)
+
+    // #15 State-bound timeline + trigger blendIn/blendOut/then
+    let st = comp.stateTimeline(props: props, state: "idle")
+    XCTAssertEqual(st, BBAStateTimelineBinding(timeline: "breathe", blendIn: .token("token:motion.release")))
+    let trig = try comp.resolveTrigger(for: "pokeRight", props: props, state: "idle", fps: 60, size: laid.size)
+    XCTAssertEqual(
+      trig,
+      BBAResolvedTrigger(
+        timeline: "twist", params: ["dir": 1],
+        blendIn: .milliseconds(120), blendOut: .milliseconds(220), then: "resumeStateTimeline"))
+  }
 }

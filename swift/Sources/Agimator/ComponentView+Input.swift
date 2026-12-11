@@ -7,7 +7,8 @@
     var isComponentDisabled: Bool { component.isDisabled(props: props) }
 
     func setUpInput() {
-      if component.machine.contains(where: { $0.when?.contains { $0.name == "hovered" } ?? false })
+      if component.hasBindings
+        || component.machine.contains(where: { $0.when?.contains { $0.name == "hovered" } ?? false })
       {
         addGestureRecognizer(
           UIHoverGestureRecognizer(target: self, action: #selector(hoverChanged(_:))))
@@ -30,10 +31,28 @@
       refresh()
     }
 
+    /// Updates normalized pointer coordinates `[0, 1]` and optional hover state for reactive bindings (spec §7.3).
+    public func setPointer(x: Double, y: Double, hovered: Bool? = nil) {
+      let nx = x.isFinite ? min(1, max(0, x)) : 0.5
+      let ny = y.isFinite ? min(1, max(0, y)) : 0.5
+      let moved = nx != pointer.x || ny != pointer.y
+      pointer = BBAPointerLocation(x: nx, y: ny)
+      if let hovered { setInput("hovered", hovered) }
+      if (moved || hovered != nil) && component.hasBindings {
+        apply(currentRenderedLooks(shown))
+      }
+    }
+
     @objc private func hoverChanged(_ recognizer: UIHoverGestureRecognizer) {
       switch recognizer.state {
-      case .began, .changed: setInput("hovered", true)
-      default: setInput("hovered", false)
+      case .began, .changed:
+        let loc = recognizer.location(in: self)
+        let nx = bounds.width > 0 ? Double(loc.x / bounds.width) : 0.5
+        let ny = bounds.height > 0 ? Double(loc.y / bounds.height) : 0.5
+        setPointer(x: nx, y: ny, hovered: true)
+      default:
+        setInput("hovered", false)
+        if component.hasBindings { apply(currentRenderedLooks(shown)) }
       }
     }
 
@@ -67,7 +86,9 @@
       if let resolved = try? component.resolveTrigger(
         for: name, props: props, state: current, fps: document.fps, size: laidOutSize, tap: tap)
       {
-        try? play(resolved.timeline, params: resolved.params)
+        try? play(
+          resolved.timeline, params: resolved.params,
+          blendIn: resolved.blendIn, blendOut: resolved.blendOut, then: resolved.then)
       }
     }
 

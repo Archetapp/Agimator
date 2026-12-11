@@ -1157,6 +1157,8 @@ class AgimComponentTimeline {
   final Object duration;
   final bool loop;
   final bool hold;
+  final Object? blendIn;
+  final Object? blendOut;
   final Map<String, double> params;
   final List<AgimComponentTrack> tracks;
   final List<AgimComponentCue> cues;
@@ -1166,6 +1168,8 @@ class AgimComponentTimeline {
     required this.duration,
     this.loop = false,
     this.hold = false,
+    this.blendIn,
+    this.blendOut,
     this.params = const {},
     this.tracks = const [],
     this.cues = const [],
@@ -1206,6 +1210,8 @@ class AgimComponentTimeline {
       duration: json['duration'] ?? 0,
       loop: json['loop'] == true,
       hold: json['hold'] == true,
+      blendIn: json['blendIn'],
+      blendOut: json['blendOut'],
       params: params,
       tracks: tracks,
       cues: cues,
@@ -1221,6 +1227,9 @@ class AgimComponentTrigger {
   final Map<String, Object?>? when;
   final String space;
   final Map<String, Object?> params;
+  final Object? blendIn;
+  final Object? blendOut;
+  final String? then;
   final String? doc;
 
   const AgimComponentTrigger({
@@ -1229,6 +1238,9 @@ class AgimComponentTrigger {
     this.when,
     this.space = 'component',
     this.params = const {},
+    this.blendIn,
+    this.blendOut,
+    this.then,
     this.doc,
   });
 
@@ -1241,9 +1253,67 @@ class AgimComponentTrigger {
       when: whenRaw is Map ? Map<String, Object?>.from(whenRaw) : null,
       space: json['space'] as String? ?? 'component',
       params: paramsRaw is Map ? Map<String, Object?>.from(paramsRaw) : const {},
+      blendIn: json['blendIn'],
+      blendOut: json['blendOut'],
+      then: json['then'] as String?,
       doc: json['doc'] as String?,
     );
   }
+}
+
+/// Continuous reactive field binding on an [AgimComponent] (spec §7.3).
+class AgimComponentBinding {
+  final String part;
+  final String field;
+  final Object expr;
+  final Map<String, Object?>? when;
+  final Object? spring;
+  final bool? additive;
+  final String? doc;
+
+  const AgimComponentBinding({
+    required this.part,
+    required this.field,
+    required this.expr,
+    this.when,
+    this.spring,
+    this.additive,
+    this.doc,
+  });
+
+  factory AgimComponentBinding.fromJson(Map<String, dynamic> json) {
+    final whenRaw = json['when'];
+    return AgimComponentBinding(
+      part: json['part'] as String,
+      field: json['field'] as String,
+      expr: json['expr'] ?? 0,
+      when: whenRaw is Map ? Map<String, Object?>.from(whenRaw) : null,
+      spring: json['spring'],
+      additive: json['additive'] as bool?,
+      doc: json['doc'] as String?,
+    );
+  }
+}
+
+/// Normalized pointer location `[0, 1]` within component bounds (spec §7.3).
+class AgimPointerLocation {
+  final double x;
+  final double y;
+
+  const AgimPointerLocation({this.x = 0.5, this.y = 0.5});
+}
+
+/// Resolved state-bound timeline metadata from `states.<name>` (spec §5).
+class AgimStateTimelineBinding {
+  final String timeline;
+  final Object? blendIn;
+  final Object? blendOut;
+
+  const AgimStateTimelineBinding({
+    required this.timeline,
+    this.blendIn,
+    this.blendOut,
+  });
 }
 
 /// Normalized tap location passed to component trigger resolution (spec §7.2).
@@ -1266,8 +1336,17 @@ class AgimTapLocation {
 class AgimResolvedTrigger {
   final String timeline;
   final Map<String, double> params;
+  final Object? blendIn;
+  final Object? blendOut;
+  final String? then;
 
-  const AgimResolvedTrigger({required this.timeline, required this.params});
+  const AgimResolvedTrigger({
+    required this.timeline,
+    required this.params,
+    this.blendIn,
+    this.blendOut,
+    this.then,
+  });
 }
 
 /// Interactive UI component specification embedded inside an [AgimDocument].
@@ -1282,11 +1361,13 @@ class AgimComponent {
   final List<AgimTransition> transitions;
   final Map<String, AgimComponentTimeline> timelines;
   final List<AgimComponentTrigger> triggers;
+  final List<AgimComponentBinding> bindings;
   final Set<String> events;
   final AgimComponentAccessibility? accessibility;
   final String? doc;
 
   bool get hasRootTapTrigger => triggers.any((t) => t.on == 'tap');
+  bool get hasBindings => bindings.isNotEmpty;
 
   const AgimComponent({
     this.width,
@@ -1299,6 +1380,7 @@ class AgimComponent {
     this.transitions = const [],
     this.timelines = const {},
     this.triggers = const [],
+    this.bindings = const [],
     this.events = const {},
     this.accessibility,
     this.doc,
@@ -1397,6 +1479,17 @@ class AgimComponent {
       }
     }
 
+    final bindings = <AgimComponentBinding>[];
+    if (json['bindings'] is List) {
+      for (final item in json['bindings'] as List) {
+        if (item is Map) {
+          bindings.add(
+            AgimComponentBinding.fromJson(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+    }
+
     final events = <String>{};
     if (json['events'] is Map) {
       for (final key in (json['events'] as Map).keys) {
@@ -1422,6 +1515,7 @@ class AgimComponent {
       transitions: transitions,
       timelines: timelines,
       triggers: triggers,
+      bindings: bindings,
       events: events,
       accessibility: accessibility,
       doc: json['doc'] as String?,

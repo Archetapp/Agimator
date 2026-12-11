@@ -1,21 +1,30 @@
 import {
   applyComponentTimeline,
   componentLooks,
+  componentStateTimeline,
   componentTimelineCues,
+  evaluateComponentBindings,
   hasRootTapTrigger,
   layoutComponent,
   loadDocument,
   prepareComponentTimeline,
   prepareTimeline,
+  resolveBlendConfig,
   resolveComponentTrigger,
+  resolvedPathData,
   resolveProps,
   sampleComponentTimeline,
   sampleParticle,
   sampleTimeline,
+  stepComponentBindings,
+  stepSpring,
   cuesBetween,
   themeColorResolver,
+  wavePathData,
   type Appearance,
+  type BindingSpringState,
   type ColorResolver,
+  type ComponentPointer,
   type ComponentTapLocation,
   type ComponentTimeline,
   type ComponentTimelineFrame,
@@ -24,11 +33,17 @@ import {
   type LayoutFrame,
   type Look,
   type PropValue,
+  type RawComponentBinding,
   type RawPart,
+  type RawWave,
+  type ResolvedBlend,
   type ResolvedComponentTrigger,
   type RGBA,
+  type SpringParams,
+  type StateTimelineBinding,
   type Theme,
   type Timeline,
+  type WaveContour,
 } from "../../web/src/index.js";
 
 export interface ComponentInput {
@@ -104,6 +119,8 @@ export interface RnComponentEvaluation {
   width: number;
   height: number;
   state: string;
+  /** State-bound ambient timeline metadata for `state`, if declared (spec §5). */
+  stateTimeline?: StateTimelineBinding;
   accessibilityRole?: string;
   accessibilityLabel?: string;
   disabled: boolean;
@@ -113,6 +130,8 @@ export interface RnComponentEvaluation {
 export interface RnComponentEvalOptions {
   props?: Record<string, PropValue>;
   input?: ComponentInput;
+  /** Optional normalized pointer position `[0, 1]` for reactive bindings (spec §7.3). */
+  pointer?: ComponentPointer;
   theme?: Theme;
   appearance?: Appearance;
   resolveColor?: ColorResolver;
@@ -192,7 +211,18 @@ export function evaluateRnComponent(doc: Document, options: RnComponentEvalOptio
     options.theme,
   );
   const baseLooks = componentLooks(comp, props, state, resolveColor, options.theme);
-  const looks = options.timelineFrame ? applyComponentTimeline(baseLooks, options.timelineFrame) : baseLooks;
+  const withTimeline = options.timelineFrame ? applyComponentTimeline(baseLooks, options.timelineFrame) : baseLooks;
+  const looks = evaluateComponentBindings(
+    comp,
+    withTimeline,
+    props,
+    { pressed: Boolean(input.pressed), hovered: Boolean(input.hovered), focused: Boolean(input.focused) },
+    state,
+    doc.fps,
+    layout.size,
+    options.pointer ?? { x: 0.5, y: 0.5 },
+  );
+  const stateTimeline = componentStateTimeline(comp, props, state);
   const rawParts = new Map<string, RawPart>();
   collectParts(comp.parts, rawParts);
 
@@ -298,7 +328,7 @@ export function evaluateRnComponent(doc: Document, options: RnComponentEvalOptio
     }
 
     if (type === "path") {
-      node.pathD = String(look.d ?? raw?.d ?? "");
+      node.pathD = resolvedPathData(look) || String(raw?.d ?? "");
       if (Array.isArray(look.viewBox) && look.viewBox.length === 4) {
         node.pathViewBox = look.viewBox as [number, number, number, number];
       }
@@ -320,6 +350,7 @@ export function evaluateRnComponent(doc: Document, options: RnComponentEvalOptio
     width: layout.size[0],
     height: layout.size[1],
     state,
+    ...(stateTimeline ? { stateTimeline } : {}),
     ...(a11y?.role ? { accessibilityRole: a11y.role } : {}),
     ...(accessibilityLabel ? { accessibilityLabel } : {}),
     disabled,
@@ -405,19 +436,34 @@ export class RnTimelineSession {
 
 export {
   applyComponentTimeline,
+  componentStateTimeline,
   componentTimelineCues,
   cuesBetween,
+  evaluateComponentBindings,
   hasRootTapTrigger,
   loadDocument,
   prepareComponentTimeline,
   prepareTimeline,
+  resolveBlendConfig,
   resolveComponentTrigger,
+  resolvedPathData,
   sampleComponentTimeline,
   sampleParticle,
   sampleTimeline,
+  stepComponentBindings,
+  stepSpring,
   themeColorResolver,
+  wavePathData,
+  type BindingSpringState,
+  type ComponentPointer,
   type ComponentTapLocation,
   type ComponentTimeline,
   type ComponentTimelineFrame,
+  type RawComponentBinding,
+  type RawWave,
+  type ResolvedBlend,
   type ResolvedComponentTrigger,
+  type SpringParams,
+  type StateTimelineBinding,
+  type WaveContour,
 };

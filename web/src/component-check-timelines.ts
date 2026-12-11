@@ -1,11 +1,19 @@
-import { FIELDS, IDENTIFIER, STATIC_FIELDS, propScope, resolveProps, type PartType, type RawComponent } from "./component.js";
+import { COMPONENT_INPUTS, FIELDS, IDENTIFIER, STATIC_FIELDS, TOKEN, propScope, resolveProps, type PartType, type RawComponent } from "./component.js";
+import { WAVE_ANIMATABLE_FIELDS } from "./component-wave.js";
 import { EasingError, parseEasing } from "./easing.js";
 import { ExpressionError, evaluateExpression } from "./expr.js";
 
-const ANIMATABLE = new Set([
+export const ANIMATABLE_SCALAR_FIELDS = new Set<string>([
   "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "strokeWidth", "shadowOpacity", "shadowRadius",
   "shadowOffsetX", "shadowOffsetY", "extrude", "tiltX", "tiltY", "trim", "trimStart",
+  ...WAVE_ANIMATABLE_FIELDS,
 ]);
+
+export function isValidBlendDuration(value: unknown): boolean {
+  if (typeof value === "number") return Number.isFinite(value) && value >= 0;
+  if (typeof value === "string") return TOKEN.test(value);
+  return false;
+}
 
 /** Checks `component.timelines` (spec §7.1): number fields of real parts, ordered keys, known easings, cues. */
 export function checkComponentTimelines(
@@ -26,7 +34,9 @@ export function checkComponentTimelines(
       fail(path, "Must be an object");
       continue;
     }
-    for (const key of Object.keys(timeline)) if (!["doc", "duration", "loop", "hold", "params", "tracks", "cues", "with", "state"].includes(key)) fail(`${path}.${key}`, `Unknown field "${key}"`);
+    for (const key of Object.keys(timeline)) if (!["doc", "duration", "loop", "hold", "blendIn", "blendOut", "params", "tracks", "cues", "with", "state"].includes(key)) fail(`${path}.${key}`, `Unknown field "${key}"`);
+    if (timeline.blendIn !== undefined && !isValidBlendDuration(timeline.blendIn)) fail(`${path}.blendIn`, 'Must be a non-negative number (ms) or motion token like "token:motion.release"');
+    if (timeline.blendOut !== undefined && !isValidBlendDuration(timeline.blendOut)) fail(`${path}.blendOut`, 'Must be a non-negative number (ms) or motion token like "token:motion.release"');
     if (timeline.with !== undefined) {
       if (!isObject(timeline.with)) fail(`${path}.with`, "Must be an object of prop values");
       else {
@@ -86,14 +96,14 @@ export function checkComponentTimelines(
         const matches = [...partTypes.entries()].filter(([candidate]) => pattern.test(candidate));
         if (matches.length === 0) return fail(`${trackPath}.part`, `No part matches ${JSON.stringify(track.part)}`);
         for (const [, type] of matches) {
-          if (!FIELDS[type].has(field) || STATIC_FIELDS.has(field) || !ANIMATABLE.has(field)) {
+          if (!FIELDS[type].has(field) || STATIC_FIELDS.has(field) || !ANIMATABLE_SCALAR_FIELDS.has(field)) {
             return fail(`${trackPath}.field`, `A ${type}'s "${field}" can't be animated on a timeline`);
           }
         }
       } else {
         const type = partTypes.get(track.part);
         if (!type) return fail(`${trackPath}.part`, `No part named ${JSON.stringify(track.part)}`);
-        if (!FIELDS[type].has(field) || STATIC_FIELDS.has(field) || !ANIMATABLE.has(field)) return fail(`${trackPath}.field`, `A ${type}'s "${field}" can't be animated on a timeline`);
+        if (!FIELDS[type].has(field) || STATIC_FIELDS.has(field) || !ANIMATABLE_SCALAR_FIELDS.has(field)) return fail(`${trackPath}.field`, `A ${type}'s "${field}" can't be animated on a timeline`);
       }
       if (!Array.isArray(track.keys) || track.keys.length === 0) return fail(`${trackPath}.keys`, "Needs at least one key");
       let last = -Infinity;
@@ -152,7 +162,7 @@ export function checkComponentTriggers(
     const path = `component.triggers[${index}]`;
     if (!isObject(entry)) return fail(path, "Must be an object");
     for (const key of Object.keys(entry)) {
-      if (!["on", "play", "when", "space", "params", "doc"].includes(key)) fail(`${path}.${key}`, `Unknown field "${key}"`);
+      if (!["on", "play", "when", "space", "params", "blendIn", "blendOut", "then", "doc"].includes(key)) fail(`${path}.${key}`, `Unknown field "${key}"`);
     }
     if (typeof entry.on !== "string" || !allowedEvents.has(entry.on)) {
       fail(`${path}.on`, `Must be "tap" or an event declared in events (${events.join(", ") || "none"})`);
@@ -164,6 +174,15 @@ export function checkComponentTriggers(
     }
     if (entry.space !== undefined && entry.space !== "component" && entry.space !== "part") {
       fail(`${path}.space`, 'Must be "component" or "part"');
+    }
+    if (entry.blendIn !== undefined && !isValidBlendDuration(entry.blendIn)) {
+      fail(`${path}.blendIn`, 'Must be a non-negative number (ms) or motion token like "token:motion.release"');
+    }
+    if (entry.blendOut !== undefined && !isValidBlendDuration(entry.blendOut)) {
+      fail(`${path}.blendOut`, 'Must be a non-negative number (ms) or motion token like "token:motion.release"');
+    }
+    if (entry.then !== undefined && entry.then !== "resumeStateTimeline" && entry.then !== "stop") {
+      fail(`${path}.then`, 'Must be "resumeStateTimeline" or "stop"');
     }
     if (entry.doc !== undefined && typeof entry.doc !== "string") {
       fail(`${path}.doc`, "Must be a string");
@@ -206,6 +225,108 @@ export function checkComponentTriggers(
           }
         }
       }
+    }
+  });
+}
+
+/** Checks `component.bindings` (spec §7.3): valid part/field, expression over pointer/props/inputs, `when`, and `spring`. */
+export function checkComponentBindings(
+  raw: unknown,
+  partTypes: Map<string, PartType>,
+  props: Record<string, Record<string, unknown>>,
+  states: string[],
+  partPressInputs: string[],
+  fail: (path: string, message: string) => void,
+): void {
+  if (raw === undefined) return;
+  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+  if (!Array.isArray(raw)) return fail("component.bindings", "Must be a list");
+  const sampleProps = resolveProps({ props } as unknown as RawComponent);
+  const sampleScope: Record<string, number> = {
+    ...propScope(sampleProps),
+    fps: 60,
+    width: 100,
+    height: 100,
+    pointerX: 0.5,
+    pointerY: 0.5,
+    hovered: 1,
+    pressed: 0,
+    focused: 0,
+  };
+  for (const input of partPressInputs) sampleScope[input] = 0;
+  const knownInputs = new Set([...COMPONENT_INPUTS, ...partPressInputs]);
+
+  raw.forEach((entry: unknown, index: number) => {
+    const path = `component.bindings[${index}]`;
+    if (!isObject(entry)) return fail(path, "Must be an object");
+    for (const key of Object.keys(entry)) {
+      if (!["part", "field", "expr", "when", "spring", "additive", "doc"].includes(key)) {
+        fail(`${path}.${key}`, `Unknown field "${key}"`);
+      }
+    }
+    const partType = typeof entry.part === "string" ? partTypes.get(entry.part) : undefined;
+    if (!partType) {
+      fail(`${path}.part`, `No part named ${JSON.stringify(entry.part)}`);
+    } else if (typeof entry.field !== "string" || !FIELDS[partType].has(entry.field) || STATIC_FIELDS.has(entry.field) || !ANIMATABLE_SCALAR_FIELDS.has(entry.field)) {
+      fail(`${path}.field`, `A ${partType}'s ${JSON.stringify(entry.field)} can't be driven by a binding`);
+    }
+    if (typeof entry.expr === "number") {
+      if (!Number.isFinite(entry.expr)) fail(`${path}.expr`, "Must be a finite number or expression");
+    } else if (typeof entry.expr === "string" && entry.expr.trim() !== "") {
+      try {
+        const result = evaluateExpression(entry.expr, sampleScope);
+        if (!Number.isFinite(result)) fail(`${path}.expr`, "Expression evaluated to a non-finite number");
+      } catch (error) {
+        fail(`${path}.expr`, error instanceof ExpressionError ? error.message : String(error));
+      }
+    } else {
+      fail(`${path}.expr`, "Needs a finite number or expression");
+    }
+    if (entry.when !== undefined) {
+      if (!isObject(entry.when)) {
+        fail(`${path}.when`, "Must be an object");
+      } else {
+        for (const [key, expected] of Object.entries(entry.when)) {
+          if (key === "state") {
+            if (typeof expected !== "string" || !states.includes(expected)) {
+              fail(`${path}.when.state`, `Must be one of the states: ${states.join(", ")}`);
+            }
+            continue;
+          }
+          if (!(key in props) && !knownInputs.has(key)) {
+            fail(`${path}.when.${key}`, `No prop or input named "${key}"`);
+          }
+        }
+      }
+    }
+    if (entry.spring !== undefined) {
+      if (typeof entry.spring === "string") {
+        if (!TOKEN.test(entry.spring)) {
+          try {
+            parseEasing(entry.spring);
+          } catch (error) {
+            fail(`${path}.spring`, error instanceof EasingError ? error.message : 'Needs a motion token or spring easing like "springResponse(0.25, 0.85)"');
+          }
+        }
+      } else if (isObject(entry.spring)) {
+        for (const key of Object.keys(entry.spring)) {
+          if (key !== "response" && key !== "damping") fail(`${path}.spring.${key}`, `Unknown field "${key}"`);
+        }
+        if (entry.spring.response !== undefined && (typeof entry.spring.response !== "number" || !Number.isFinite(entry.spring.response) || entry.spring.response <= 0)) {
+          fail(`${path}.spring.response`, "Must be a positive number in seconds");
+        }
+        if (entry.spring.damping !== undefined && (typeof entry.spring.damping !== "number" || !Number.isFinite(entry.spring.damping) || entry.spring.damping <= 0)) {
+          fail(`${path}.spring.damping`, "Must be a positive damping ratio");
+        }
+      } else {
+        fail(`${path}.spring`, 'Must be a motion token, spring easing, or { "response"?, "damping"? }');
+      }
+    }
+    if (entry.additive !== undefined && typeof entry.additive !== "boolean") {
+      fail(`${path}.additive`, "Must be true or false");
+    }
+    if (entry.doc !== undefined && typeof entry.doc !== "string") {
+      fail(`${path}.doc`, "Must be a string");
     }
   });
 }

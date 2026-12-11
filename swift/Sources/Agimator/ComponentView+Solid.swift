@@ -151,13 +151,14 @@
         transform: nil)
     }
 
-    /// A path part's drawing fitted into its box (spec §3.1).
+    /// A path part's drawing fitted into its box (spec §3.1, §3.8).
     static func pathDrawing(_ look: BBALook, bounds: CGRect) -> CGPath {
       let viewBox = look["viewBox"]?.vector ?? [0, 0, 0, 0]
-      let data = look["d"]?.text ?? ""
+      let data = BBAWaveContour.resolvedPathData(look)
       let key = "\(data)|\(viewBox)|\(bounds.width)x\(bounds.height)"
       if let cached = pathDrawings[key] { return cached }
       let path = Self.parsePathDrawing(data, viewBox: viewBox, bounds: bounds)
+      if pathDrawings.count > 256 { pathDrawings.removeAll() }
       if pathDrawings.count > 512 { pathDrawings.removeAll() }
       pathDrawings[key] = path
       return path

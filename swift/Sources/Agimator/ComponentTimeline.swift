@@ -9,6 +9,10 @@ public struct BBAComponentTimeline: Sendable {
   public let loop: Bool
   /// Keeps its last frame on screen when it ends, until the host plays again or stops it (spec §7.1).
   public let hold: Bool
+  /// Optional crossfade duration in ms or `"token:motion.*"` when entering this timeline.
+  public let blendIn: BBABlendSpec?
+  /// Optional crossfade duration in ms or `"token:motion.*"` when leaving this timeline.
+  public let blendOut: BBABlendSpec?
   /// Tracks on the component's own parts: `target` is the part, `prop` the field.
   public let tracks: [BBATrack]
   /// Cues in time order, ties in file order.
@@ -158,7 +162,8 @@ extension BBAComponent {
     }.sorted { $0.frame != $1.frame ? $0.frame < $1.frame : $0.order < $1.order }
     return BBAComponentTimeline(
       name: name, fps: fps, duration: try Self.number(raw.duration, scope, "\(path).duration"),
-      loop: raw.loop, hold: raw.hold, tracks: tracks, cues: cues)
+      loop: raw.loop, hold: raw.hold, blendIn: raw.blendIn, blendOut: raw.blendOut,
+      tracks: tracks, cues: cues)
   }
 
   /// Resolves the first matching declarative trigger for `event` (spec §7.2).
@@ -209,7 +214,9 @@ extension BBAComponent {
         resolvedParams[paramName] = try Self.number(
           rawVal, scope, "component.triggers[\(index)].params.\(paramName)")
       }
-      return BBAResolvedTrigger(timeline: trigger.play, params: resolvedParams)
+      return BBAResolvedTrigger(
+        timeline: trigger.play, params: resolvedParams,
+        blendIn: trigger.blendIn, blendOut: trigger.blendOut, then: trigger.then)
     }
     return nil
   }
@@ -234,9 +241,18 @@ public struct BBATapLocation: Sendable, Equatable {
 public struct BBAResolvedTrigger: Sendable, Equatable {
   public let timeline: String
   public let params: [String: Double]
+  public let blendIn: BBABlendSpec?
+  public let blendOut: BBABlendSpec?
+  public let then: String?
 
-  public init(timeline: String, params: [String: Double]) {
+  public init(
+    timeline: String, params: [String: Double],
+    blendIn: BBABlendSpec? = nil, blendOut: BBABlendSpec? = nil, then: String? = nil
+  ) {
     self.timeline = timeline
     self.params = params
+    self.blendIn = blendIn
+    self.blendOut = blendOut
+    self.then = then
   }
 }

@@ -1,4 +1,6 @@
 import { resolveColorRef, resolveGradient } from "./component-color.js";
+import type { RawComponentBinding } from "./component-bindings.js";
+import { WAVE_ANIMATABLE_FIELDS, WAVE_STATIC_FIELDS, defaultWaveSamples, waveDefaultViewBox, type RawWave } from "./component-wave.js";
 import { parseEasing } from "./easing.js";
 import { ExpressionError, evaluateExpression } from "./expr.js";
 import { parseHexColor, themeMotion, themeScalar, themeShadow, type Theme } from "./theme.js";
@@ -26,6 +28,7 @@ export interface PartRepeat {
 export interface RawPart {
   type: "group" | "rect" | "ellipse" | "path" | "text" | "image";
   repeat?: PartRepeat;
+  wave?: RawWave;
   children?: Record<string, RawPart>;
   [field: string]: unknown;
 }
@@ -71,6 +74,10 @@ export interface RawComponentTimeline {
   duration: number | string;
   loop?: boolean;
   hold?: boolean;
+  /** Crossfade duration in ms or theme motion token (`"token:motion.*"`) when entering this timeline (spec §7.1). */
+  blendIn?: number | string;
+  /** Crossfade duration in ms or theme motion token (`"token:motion.*"`) when leaving this timeline (spec §7.1). */
+  blendOut?: number | string;
   /** The state the host shows while it plays; only previews read it. */
   state?: string;
   with?: Record<string, PropValue>;
@@ -91,7 +98,20 @@ export interface RawComponentTrigger {
   space?: "component" | "part";
   /** Optional static numbers or expressions evaluated with props, `fps`, `width`, `height`, `tapX`, `tapY`, `partTapX`, `partTapY`. */
   params?: Record<string, number | string>;
+  /** Crossfade duration in ms or `"token:motion.*"` when entering the triggered timeline. */
+  blendIn?: number | string;
+  /** Crossfade duration in ms or `"token:motion.*"` when leaving the triggered timeline. */
+  blendOut?: number | string;
+  /** What to do when a non-looping, non-holding triggered timeline completes: `"resumeStateTimeline"` (default) or `"stop"`. */
+  then?: "resumeStateTimeline" | "stop";
   doc?: string;
+}
+
+/** Resolved state-bound looping timeline metadata from `states.<name>` (spec §5). */
+export interface StateTimelineBinding {
+  timeline: string;
+  blendIn?: number | string;
+  blendOut?: number | string;
 }
 
 /** A `component` block as written. See `spec/components.md`. */
@@ -106,6 +126,7 @@ export interface RawComponent {
   transitions?: RawTransition[];
   timelines?: Record<string, RawComponentTimeline>;
   triggers?: RawComponentTrigger[];
+  bindings?: RawComponentBinding[];
   events?: Record<string, { doc?: string }>;
   accessibility?: {
     role?: string;
@@ -138,10 +159,11 @@ export type PartType = RawPart["type"];
 const NUMBER_FIELDS = new Set([
   "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity",
   "strokeWidth", "shadowOpacity", "shadowRadius", "shadowOffsetX", "shadowOffsetY", "anchorX", "anchorY", "extrude", "tiltX", "tiltY", "viewAngle", "perspective", "trim", "trimStart",
+  ...WAVE_ANIMATABLE_FIELDS, ...WAVE_STATIC_FIELDS,
 ]);
 const COLOR_FIELDS = new Set(["fill", "stroke", "shadowColor", "color", "extrudeFill", "backFill"]);
 const LAYOUT_FIELDS = new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "padding", "stack", "gap", "present"]);
-export const STATIC_FIELDS = new Set([...LAYOUT_FIELDS, "anchorX", "anchorY", "text", "style", "clip", "lit", "viewAngle", "perspective", "d", "viewBox", "gradient", "src", "fit", "outset", "textAlign", "maxLines", "strokeAlign", "cornerStyle", "hugLines", "minScale"]);
+export const STATIC_FIELDS = new Set([...LAYOUT_FIELDS, "anchorX", "anchorY", "text", "style", "clip", "lit", "viewAngle", "perspective", "d", "viewBox", "wave", ...WAVE_STATIC_FIELDS, "gradient", "src", "fit", "outset", "textAlign", "maxLines", "strokeAlign", "cornerStyle", "hugLines", "minScale"]);
 
 const MOTION_FIELDS = ["translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY"];
 const SOLID_FIELDS = [
@@ -158,7 +180,7 @@ export const FIELDS: Record<PartType, Set<string>> = {
   group: new Set([...LAYOUT_FIELDS, "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY"]),
   rect: new Set([...LAYOUT_FIELDS, ...MOTION_FIELDS, ...SOLID_FIELDS, "cornerRadius", "cornerStyle", "trim", "trimStart", "outset"]),
   ellipse: new Set([...LAYOUT_FIELDS, ...MOTION_FIELDS, ...SOLID_FIELDS, "trim", "trimStart", "outset"]),
-  path: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", ...MOTION_FIELDS, "fill", "gradient", "d", "viewBox", "stroke", "strokeWidth", "trim", "trimStart"]),
+  path: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", ...MOTION_FIELDS, "fill", "gradient", "d", "viewBox", "wave", ...WAVE_ANIMATABLE_FIELDS, ...WAVE_STATIC_FIELDS, "stroke", "strokeWidth", "trim", "trimStart"]),
   text: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY", "text", "style", "color", "textAlign", "maxLines", "hugLines", "minScale"]),
   image: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", ...MOTION_FIELDS, "src", "fit"]),
 };
@@ -379,6 +401,41 @@ export function componentRootSize(component: RawComponent, props: Record<string,
   return { width, height };
 }
 
+/** Resolves any state-bound timeline metadata (`timeline`, `blendIn`, `blendOut`) from `states[state]` and variant overrides (spec §5). */
+export function componentStateTimeline(
+  component: RawComponent,
+  props: Record<string, PropValue>,
+  state: string,
+): StateTimelineBinding | null {
+  const apply = (
+    entry: Record<string, unknown> | undefined,
+    acc: { timeline: string | null; blendIn?: number | string; blendOut?: number | string },
+  ) => {
+    if (!entry) return;
+    if ("timeline" in entry) {
+      acc.timeline = typeof entry.timeline === "string" ? entry.timeline : null;
+    }
+    if (entry.blendIn !== undefined && (typeof entry.blendIn === "number" || typeof entry.blendIn === "string")) {
+      acc.blendIn = entry.blendIn;
+    }
+    if (entry.blendOut !== undefined && (typeof entry.blendOut === "number" || typeof entry.blendOut === "string")) {
+      acc.blendOut = entry.blendOut;
+    }
+  };
+  const acc: { timeline: string | null; blendIn?: number | string; blendOut?: number | string } = { timeline: null };
+  apply(component.states[state], acc);
+  for (const { entry } of variantEntries(component, props)) {
+    const stateMap = entry.states as Record<string, Record<string, unknown>> | undefined;
+    apply(stateMap?.[state], acc);
+  }
+  if (!acc.timeline || !component.timelines?.[acc.timeline]) return null;
+  return {
+    timeline: acc.timeline,
+    ...(acc.blendIn !== undefined ? { blendIn: acc.blendIn } : {}),
+    ...(acc.blendOut !== undefined ? { blendOut: acc.blendOut } : {}),
+  };
+}
+
 /** Every part's raw fields after the override layers (spec §5). With `state` null, only base and variants apply. */
 export function componentFields(component: RawComponent, props: Record<string, PropValue>, state: string | null): Map<string, Record<string, unknown>> {
   const fields = new Map<string, Record<string, unknown>>();
@@ -411,6 +468,22 @@ function color(raw: unknown, resolveColor: ColorResolver, where: string): number
 /** A path's `viewBox` as `[x, y, width, height]`; `[0, 0, 0, 0]` when missing. */
 function viewBox(raw: unknown): number[] {
   return Array.isArray(raw) && raw.length === 4 && raw.every((value) => typeof value === "number") ? (raw as number[]) : [0, 0, 0, 0];
+}
+
+/** Resolves a path's resting `wave` object into its default `viewBox` when `viewBox` is omitted (spec §3.8). */
+function resolvePathViewBox(fields: Record<string, unknown> | undefined, scope: Record<string, number>, name: string, theme?: Theme): number[] {
+  if (fields?.viewBox !== undefined) return viewBox(fields.viewBox);
+  const rawWave = fields?.wave;
+  if (typeof rawWave === "object" && rawWave !== null && !Array.isArray(rawWave)) {
+    const w = rawWave as Record<string, unknown>;
+    const baseRadius = w.baseRadius !== undefined ? number(w.baseRadius, scope, `${name}.wave.baseRadius`, theme) : 0;
+    const amplitude = w.amplitude !== undefined ? number(w.amplitude, scope, `${name}.wave.amplitude`, theme) : 0;
+    const secondaryAmplitude = w.secondaryAmplitude !== undefined ? number(w.secondaryAmplitude, scope, `${name}.wave.secondaryAmplitude`, theme) : 0;
+    const centerX = w.centerX !== undefined ? number(w.centerX, scope, `${name}.wave.centerX`, theme) : undefined;
+    const centerY = w.centerY !== undefined ? number(w.centerY, scope, `${name}.wave.centerY`, theme) : undefined;
+    return waveDefaultViewBox(baseRadius, amplitude, secondaryAmplitude, centerX, centerY);
+  }
+  return [0, 0, 0, 0];
 }
 
 function text(raw: unknown, props: Record<string, PropValue>): string {
@@ -452,8 +525,27 @@ export function componentLooks(
         look.shadowOffsetY = preset.offsetY;
       }
     }
+    const rawWave = fields.wave;
+    if (type === "path" && typeof rawWave === "object" && rawWave !== null && !Array.isArray(rawWave)) {
+      const w = rawWave as Record<string, unknown>;
+      const lobes = w.lobes !== undefined ? number(w.lobes, scope, `${name}.wave.lobes`, theme) : 6;
+      const secondaryLobes = w.secondaryLobes !== undefined ? number(w.secondaryLobes, scope, `${name}.wave.secondaryLobes`, theme) : 0;
+      look["wave.lobes"] = lobes;
+      look["wave.baseRadius"] = w.baseRadius !== undefined ? number(w.baseRadius, scope, `${name}.wave.baseRadius`, theme) : 0;
+      look["wave.amplitude"] = w.amplitude !== undefined ? number(w.amplitude, scope, `${name}.wave.amplitude`, theme) : 0;
+      look["wave.phase"] = w.phase !== undefined ? number(w.phase, scope, `${name}.wave.phase`, theme) : 0;
+      look["wave.secondaryLobes"] = secondaryLobes;
+      look["wave.secondaryAmplitude"] = w.secondaryAmplitude !== undefined ? number(w.secondaryAmplitude, scope, `${name}.wave.secondaryAmplitude`, theme) : 0;
+      look["wave.secondaryPhase"] = w.secondaryPhase !== undefined ? number(w.secondaryPhase, scope, `${name}.wave.secondaryPhase`, theme) : 0;
+      if (w.centerX !== undefined) look["wave.centerX"] = number(w.centerX, scope, `${name}.wave.centerX`, theme);
+      if (w.centerY !== undefined) look["wave.centerY"] = number(w.centerY, scope, `${name}.wave.centerY`, theme);
+      look["wave.samples"] = w.samples !== undefined ? number(w.samples, scope, `${name}.wave.samples`, theme) : defaultWaveSamples(lobes, secondaryLobes);
+      if (fields.viewBox === undefined) {
+        look.viewBox = resolvePathViewBox(resting.get(name), scope, name, theme);
+      }
+    }
     for (const [field, raw] of Object.entries(fields)) {
-      if (field === "shadow") continue;
+      if (field === "shadow" || field === "wave") continue;
       const where = `${name}.${field}`;
       if (NUMBER_FIELDS.has(field)) look[field] = number(raw, scope, where, theme);
       else if (COLOR_FIELDS.has(field)) look[field] = color(raw, resolveColor, where);
@@ -553,7 +645,7 @@ function layoutTree(component: RawComponent, props: Record<string, PropValue>, t
       gap: own.gap === undefined ? 0 : number(own.gap, scope, `${name}.gap`, theme),
       extrude: isSolid(info.type) ? restingDepth(own, scope, name, theme) : 0,
       outset: isSolid(info.type) && own.outset !== undefined ? number(own.outset, scope, `${name}.outset`, theme) : 0,
-      box: info.type === "path" ? (viewBox(own.viewBox).slice(2) as [number, number]) : [0, 0],
+      box: info.type === "path" ? (resolvePathViewBox(own, scope, name, theme).slice(2) as [number, number]) : [0, 0],
       text: text(own.text, props),
       style: typeof own.style === "string" ? own.style.slice("token:".length) : "",
       maxLines: own.maxLines === undefined ? 0 : number(own.maxLines, scope, `${name}.maxLines`, theme),

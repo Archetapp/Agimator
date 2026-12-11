@@ -5,6 +5,7 @@ import {
   componentLooks,
   componentParts,
   componentState,
+  componentStateTimeline,
   isSolid,
   componentTransition,
   layoutComponent,
@@ -19,6 +20,12 @@ import {
   type TextMeasurer,
 } from "./component.js";
 import { currentAppearance, onAppearanceChange } from "./appearance.js";
+import {
+  resolveBlendConfig,
+  stepComponentBindings,
+  type BindingSpringState,
+  type ComponentPointer,
+} from "./component-bindings.js";
 import { createShapeStroke, createPathDrawing, createSolid, css, drawPath, drawSolid, type Solid } from "./component-dom-draw.js";
 import {
   applyComponentTimeline,
@@ -45,6 +52,18 @@ export interface TextStyle {
 
 /** Turns a text style token path such as `type.button` into a CSS font. */
 export type TextStyleResolver = (token: string) => TextStyle;
+
+/** Optional crossfade and completion options for `DomComponent.play()`. */
+export interface PlayTimelineOptions {
+  /** Crossfade duration in ms or theme motion token (`"token:motion.*"`) when entering the timeline. */
+  blendIn?: number | string;
+  /** Crossfade duration in ms or theme motion token (`"token:motion.*"`) when leaving the timeline. */
+  blendOut?: number | string;
+  /** Completion behavior when a one-shot timeline ends: `"resumeStateTimeline"` (default) or `"stop"`. */
+  then?: "resumeStateTimeline" | "stop";
+  /** Internal flag marking a state-bound ambient timeline. */
+  isStateTimeline?: boolean;
+}
 
 /** How a DOM component is themed and driven. Without resolvers it uses its bundle theme in the current appearance. */
 export interface DomComponentOptions {
@@ -156,8 +175,21 @@ export class DomComponent {
   /** The part a press started on, while it lasts. */
   private pressedPart: { name: string; event: string } | null = null;
   private playbackGeneration = 0;
-  private playing: { timeline: ComponentTimeline; params: Record<string, number>; start: number; frame: number; frameId: number } | null = null;
-  private timelineBlend: { from: Record<string, Look>; start: number; durationMs: number } | null = null;
+  private playing: {
+    timeline: ComponentTimeline;
+    params: Record<string, number>;
+    start: number;
+    frame: number;
+    frameId: number;
+    isStateTimeline: boolean;
+    blendOut?: number | string;
+    then: "resumeStateTimeline" | "stop";
+  } | null = null;
+  private timelineBlend: { from: Record<string, Look>; start: number; durationMs: number; easing: Easing } | null = null;
+  private pointer: ComponentPointer = { x: 0.5, y: 0.5 };
+  private bindingStates: BindingSpringState[] = [];
+  private lastBindingTime: number | null = null;
+  private overlayFrameId = 0;
   private readonly stateHandlers: Array<(state: string) => void> = [];
   private readonly resizeObserver: ResizeObserver;
   private props: Record<string, PropValue>;
@@ -203,6 +235,7 @@ export class DomComponent {
     this.shown = this.looksFor(this.current);
     this.applyLooks(this.shown);
     this.wireInput();
+    this.syncStateTimeline(true);
     this.resizeObserver = new ResizeObserver(() => this.relayout());
     installSlotStyle();
     if (typeof document !== "undefined" && document.fonts) {
@@ -265,10 +298,25 @@ export class DomComponent {
     this.refresh();
   }
 
+  /** Updates normalized pointer coordinates `[0, 1]` and optional hover state for reactive bindings (spec §7.3). */
+  setPointer(x: number, y: number, hovered?: boolean): void {
+    const clamp = (value: number) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0.5);
+    const nx = clamp(x);
+    const ny = clamp(y);
+    const moved = nx !== this.pointer.x || ny !== this.pointer.y;
+    this.pointer = { x: nx, y: ny };
+    if (hovered !== undefined) this.setInput("hovered", hovered);
+    if ((moved || hovered !== undefined) && this.component.bindings?.length) {
+      this.wakeOverlay();
+    }
+  }
+
   /** Takes the element out and stops listening. */
   destroy(): void {
     this.playbackGeneration++;
     cancelAnimationFrame(this.animation);
+    cancelAnimationFrame(this.overlayFrameId);
+    this.overlayFrameId = 0;
     if (this.playing) cancelAnimationFrame(this.playing.frameId);
     this.playing = null;
     this.timelineBlend = null;
@@ -412,9 +460,10 @@ export class DomComponent {
       this.running = null;
       this.shown = target;
       this.applyLooks(target);
-      return;
+    } else {
+      this.animate(transition, this.shown, target);
     }
-    this.animate(transition, this.shown, target);
+    this.syncStateTimeline(false, previous);
   }
 
   /** The rest of a state transition still easing when the looks change within the same state: it eases on from the look on screen over the time it had left, rather than snapping. */
@@ -436,7 +485,7 @@ export class DomComponent {
     step();
   }
 
-  private currentRenderedLooks(looks: Record<string, Look>): Record<string, Look> {
+  private basePoseWithBlend(looks: Record<string, Look>): Record<string, Look> {
     const playing = this.playing;
     const target = playing && playing.frame >= 0
       ? applyComponentTimeline(looks, sampleComponentTimeline(playing.timeline, playing.frame))
@@ -448,8 +497,49 @@ export class DomComponent {
       this.timelineBlend = null;
       return target;
     }
-    const eased = 1 - Math.pow(1 - Math.max(0, rawT), 3);
+    const eased = this.timelineBlend.easing.progress(Math.max(0, rawT), this.timelineBlend.durationMs / 1000);
     return blendLooks(this.timelineBlend.from, target, eased);
+  }
+
+  private currentRenderedLooks(looks: Record<string, Look>): Record<string, Look> {
+    const base = this.basePoseWithBlend(looks);
+    if (!this.component.bindings?.length) {
+      if (this.timelineBlend && !this.playing) this.scheduleOverlayTick();
+      return base;
+    }
+    const now = performance.now();
+    const dt = this.lastBindingTime === null ? 0 : Math.max(0, (now - this.lastBindingTime) / 1000);
+    this.lastBindingTime = now;
+    const { looks: bound, active } = stepComponentBindings(
+      this.component,
+      base,
+      this.bindingStates,
+      this.props,
+      this.inputs,
+      this.current,
+      this.doc.fps,
+      this.laidOutSize,
+      this.pointer,
+      dt,
+      this.reduceMotion,
+      this.theme,
+    );
+    if (active || (this.timelineBlend && !this.playing)) this.scheduleOverlayTick();
+    else if (!active) this.lastBindingTime = null;
+    return bound;
+  }
+
+  private scheduleOverlayTick(): void {
+    if (this.overlayFrameId) return;
+    if (typeof requestAnimationFrame !== "function") return;
+    this.overlayFrameId = requestAnimationFrame(() => {
+      this.overlayFrameId = 0;
+      this.applyLooks(this.shown);
+    });
+  }
+
+  private wakeOverlay(): void {
+    this.applyLooks(this.shown);
   }
 
   /**
@@ -458,11 +548,12 @@ export class DomComponent {
    * cleanly instead of snapping. No-op under reduced motion.
    */
   blendFromCurrent(durationMs = 180): void {
-    if (this.reduceMotion || durationMs <= 0) {
+    const resolved = resolveBlendConfig(durationMs, this.theme);
+    if (this.reduceMotion || !resolved) {
       this.timelineBlend = null;
       return;
     }
-    this.timelineBlend = { from: this.currentRenderedLooks(this.shown), start: performance.now(), durationMs };
+    this.timelineBlend = { from: this.basePoseWithBlend(this.shown), start: performance.now(), durationMs: resolved.durationMs, easing: resolved.easing };
   }
 
   /** Cancels any active timeline cross-fade immediately (for exact frame scrubbing). */
@@ -470,7 +561,7 @@ export class DomComponent {
     this.timelineBlend = null;
   }
 
-  /** Puts looks on screen, with a playing or frozen timeline frame (and any active switch blend) on top. */
+  /** Puts looks on screen, with a playing or frozen timeline frame (and any active switch blend + reactive bindings) on top. */
   private applyLooks(looks: Record<string, Look>): void {
     this.draw(this.currentRenderedLooks(looks));
   }
@@ -513,13 +604,37 @@ export class DomComponent {
    * once and nothing moves. A one-shot invokes onComplete after its final cues.
    * Stopping, replacing or destroying that run cancels its completion.
    */
-  play(name: string, params: Record<string, number> = {}, onComplete?: () => void): void {
-    this.stop();
-    const generation = this.playbackGeneration;
+  play(name: string, params: Record<string, number> = {}, onComplete?: () => void, options?: PlayTimelineOptions): void {
     const timeline = prepareComponentTimeline(this.component, this.props, name, this.doc.fps, params, this.laidOutSize);
+    const blendInSpec = options?.blendIn !== undefined ? options.blendIn : timeline.blendIn;
+    const blendOutSpec = options?.blendOut !== undefined ? options.blendOut : timeline.blendOut;
+    const thenMode = options?.then ?? "resumeStateTimeline";
+    const isStateTimeline = options?.isStateTimeline === true;
+
+    const capturedFrom = this.basePoseWithBlend(this.shown);
+    const stagedBlend = this.timelineBlend;
+
+    this.playbackGeneration++;
+    if (this.playing) {
+      cancelAnimationFrame(this.playing.frameId);
+      this.playing = null;
+    }
+
+    if (!this.reduceMotion && blendInSpec !== undefined) {
+      const resolved = resolveBlendConfig(blendInSpec, this.theme);
+      this.timelineBlend = resolved
+        ? { from: capturedFrom, start: performance.now(), durationMs: resolved.durationMs, easing: resolved.easing }
+        : null;
+    } else if (!this.reduceMotion && stagedBlend) {
+      this.timelineBlend = stagedBlend;
+    } else {
+      this.timelineBlend = null;
+    }
+
+    const generation = this.playbackGeneration;
     if (this.reduceMotion) {
       if (timeline.hold) {
-        this.playing = { timeline, params, start: 0, frame: timeline.duration, frameId: 0 };
+        this.playing = { timeline, params, start: 0, frame: timeline.duration, frameId: 0, isStateTimeline, blendOut: blendOutSpec, then: thenMode };
         this.applyLooks(this.shown);
       }
       for (const cue of componentTimelineCues(timeline, -1, timeline.duration)) {
@@ -529,7 +644,17 @@ export class DomComponent {
       if (!timeline.loop && this.playbackGeneration === generation) onComplete?.();
       return;
     }
-    const playing = { timeline, params, start: performance.now(), frame: -1, frameId: 0 };
+
+    const playing = {
+      timeline,
+      params,
+      start: performance.now(),
+      frame: -1,
+      frameId: 0,
+      isStateTimeline,
+      blendOut: blendOutSpec,
+      then: thenMode,
+    };
     this.playing = playing;
     const step = () => {
       if (this.playing !== playing) return;
@@ -538,26 +663,93 @@ export class DomComponent {
       let cues = componentTimelineCues(playing.timeline, playing.frame, frame);
       if (timeline.loop && frame >= timeline.duration) {
         const elapsed = ((performance.now() - playing.start) / 1000) * timeline.fps;
-        frame = elapsed % timeline.duration;
+        frame = timeline.duration > 0 ? elapsed % timeline.duration : 0;
         playing.start = performance.now() - (frame / timeline.fps) * 1000;
         cues = [...componentTimelineCues(playing.timeline, playing.frame, timeline.duration), ...componentTimelineCues(playing.timeline, -1, frame)];
       }
       playing.frame = frame;
       const finished = !timeline.loop && frame >= timeline.duration;
       if (finished) {
+        const endPose = this.basePoseWithBlend(this.shown);
         if (!timeline.hold) this.playing = null;
-        this.applyLooks(this.shown);
+        const resumeBinding = !timeline.hold && playing.then !== "stop"
+          ? componentStateTimeline(this.component, this.props, this.current)
+          : null;
+        const outSpec = !timeline.hold ? (playing.blendOut ?? resumeBinding?.blendIn) : undefined;
+        const willSmoothExit = !timeline.hold && (resumeBinding !== null || (outSpec !== undefined && resolveBlendConfig(outSpec, this.theme) !== null));
+
+        if (!willSmoothExit) {
+          this.applyLooks(this.shown);
+        }
+        for (const cue of cues) {
+          if (this.playbackGeneration !== generation) return;
+          this.emit(cue.emit, cue.value);
+        }
+        if (this.playbackGeneration !== generation) return;
+        onComplete?.();
+        if (this.playbackGeneration !== generation) return;
+        if (willSmoothExit) {
+          if (resumeBinding) {
+            const blendConfig = resolveBlendConfig(
+              playing.blendOut ?? resumeBinding.blendIn ?? this.component.timelines?.[resumeBinding.timeline]?.blendIn,
+              this.theme,
+            );
+            this.timelineBlend = blendConfig
+              ? { from: endPose, start: performance.now(), durationMs: blendConfig.durationMs, easing: blendConfig.easing }
+              : null;
+            this.play(resumeBinding.timeline, {}, undefined, {
+              isStateTimeline: true,
+              blendIn: blendConfig ? undefined : 0,
+              blendOut: resumeBinding.blendOut,
+            });
+          } else {
+            const blendConfig = resolveBlendConfig(outSpec, this.theme);
+            this.timelineBlend = blendConfig
+              ? { from: endPose, start: performance.now(), durationMs: blendConfig.durationMs, easing: blendConfig.easing }
+              : null;
+            this.applyLooks(this.shown);
+          }
+        }
       } else {
         this.applyLooks(this.shown);
         playing.frameId = requestAnimationFrame(step);
+        for (const cue of cues) {
+          if (this.playbackGeneration !== generation) return;
+          this.emit(cue.emit, cue.value);
+        }
       }
-      for (const cue of cues) {
-        if (this.playbackGeneration !== generation) return;
-        this.emit(cue.emit, cue.value);
-      }
-      if (finished && this.playbackGeneration === generation) onComplete?.();
     };
     step();
+  }
+
+  /** Synchronizes any state-bound looping timeline (`states.<name>.timeline`) on mount or state change (spec §5). */
+  private syncStateTimeline(initial: boolean, previousState?: string): void {
+    if (this.playing && !this.playing.isStateTimeline) return;
+    const nextBinding = componentStateTimeline(this.component, this.props, this.current);
+    const prevBinding = previousState ? componentStateTimeline(this.component, this.props, previousState) : null;
+    if (nextBinding) {
+      if (this.playing?.isStateTimeline && this.playing.timeline.name === nextBinding.timeline) return;
+      if (this.reduceMotion) return;
+      const blendIn = initial
+        ? 0
+        : (nextBinding.blendIn ?? prevBinding?.blendOut ?? this.component.timelines?.[nextBinding.timeline]?.blendIn);
+      this.play(nextBinding.timeline, {}, undefined, {
+        isStateTimeline: true,
+        blendIn,
+        blendOut: nextBinding.blendOut,
+      });
+    } else if (this.playing?.isStateTimeline) {
+      const endPose = this.basePoseWithBlend(this.shown);
+      const outSpec = prevBinding?.blendOut ?? this.playing.blendOut ?? this.playing.timeline.blendOut;
+      this.playbackGeneration++;
+      cancelAnimationFrame(this.playing.frameId);
+      this.playing = null;
+      const outBlend = !this.reduceMotion ? resolveBlendConfig(outSpec, this.theme) : null;
+      this.timelineBlend = outBlend
+        ? { from: endPose, start: performance.now(), durationMs: outBlend.durationMs, easing: outBlend.easing }
+        : null;
+      this.applyLooks(this.shown);
+    }
   }
 
   /** Shows a timeline frozen at `frame`, for previews and renders; `null` goes back to the state. */
@@ -569,7 +761,7 @@ export class DomComponent {
     this.playbackGeneration++;
     if (this.playing) cancelAnimationFrame(this.playing.frameId);
     const timeline = prepareComponentTimeline(this.component, this.props, name, this.doc.fps, params, this.laidOutSize);
-    this.playing = { timeline, params, start: 0, frame: Math.max(0, Math.min(frame, timeline.duration)), frameId: 0 };
+    this.playing = { timeline, params, start: 0, frame: Math.max(0, Math.min(frame, timeline.duration)), frameId: 0, isStateTimeline: false, then: "stop" };
     this.applyLooks(this.shown);
   }
 
@@ -606,7 +798,13 @@ export class DomComponent {
   private fireInteractionEvent(name: string, tap?: ComponentTapLocation): void {
     this.emit(name);
     const resolved = resolveComponentTrigger(this.component, name, this.props, this.current, this.doc.fps, this.laidOutSize, tap);
-    if (resolved) this.play(resolved.timeline, resolved.params);
+    if (resolved) {
+      this.play(resolved.timeline, resolved.params, undefined, {
+        ...(resolved.blendIn !== undefined ? { blendIn: resolved.blendIn } : {}),
+        ...(resolved.blendOut !== undefined ? { blendOut: resolved.blendOut } : {}),
+        ...(resolved.then !== undefined ? { then: resolved.then } : {}),
+      });
+    }
   }
 
   /** Normalized tap location `[0, 1]` within the component and optional tapped part bounds (spec §7.2). */
@@ -737,9 +935,17 @@ export class DomComponent {
       this.setPressedPart(null);
       this.setInput("pressed", false);
       this.setInput("hovered", false);
+      if (this.component.bindings?.length) this.wakeOverlay();
     });
     element.addEventListener("pointerenter", (event) => {
-      if (event.pointerType === "mouse") this.setInput("hovered", true);
+      if (event.pointerType && event.pointerType !== "mouse" && event.pointerType !== "pen") return;
+      const loc = this.tapLocation(event.clientX, event.clientY);
+      this.setPointer(loc.x, loc.y, true);
+    });
+    element.addEventListener("pointermove", (event) => {
+      if (event.pointerType && event.pointerType !== "mouse" && event.pointerType !== "pen") return;
+      const loc = this.tapLocation(event.clientX, event.clientY);
+      this.setPointer(loc.x, loc.y, true);
     });
     element.addEventListener("focus", () => {
       this.setInput("focused", true);

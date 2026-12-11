@@ -329,3 +329,144 @@ test("DomComponent.blendFromCurrent smoothly eases when switching timelines and 
   assert.ok(midBlend > 5 && midBlend < 95, `expected mid-blend translateX between 5 and 95, got ${midBlend}`);
   assert.equal(exactB, 0);
 });
+
+test("DomComponent renders animated wave contours (#13), tracks hover pointerX/Y springs (#14), and crossfades state/triggered timelines (#15)", { skip: !existsSync(CHROME) }, async () => {
+  const result = await inBrowser<{
+    dInitial: string;
+    dAfterBreathe: string;
+    eyeHovered: [number, number];
+    eyeRest: [number, number];
+    dResumed1: string;
+    dResumed2: string;
+  }>(`(async () => {
+    ${SETUP}
+    const doc = BBA.loadDocument(JSON.stringify({
+      bba: 0,
+      name: "orbiLive",
+      fps: 60,
+      component: {
+        width: 160,
+        height: 160,
+        events: { pokeRight: {} },
+        parts: {
+          bodyCloud: {
+            type: "path",
+            width: 160,
+            height: 160,
+            wave: {
+              lobes: 7,
+              baseRadius: 50,
+              amplitude: 6,
+              phase: 0,
+              secondaryLobes: 5,
+              secondaryAmplitude: 2,
+              secondaryPhase: 0,
+            },
+            fill: "token:shared.button.primaryBackground",
+          },
+          eyeGaze: {
+            type: "ellipse",
+            width: 30,
+            height: 30,
+            fill: "token:shared.text.primary",
+          },
+          zoneRight: {
+            type: "rect",
+            width: 80,
+            height: 160,
+            alignX: "end",
+            tap: "pokeRight",
+          },
+        },
+        states: {
+          idle: { timeline: "breathe", blendIn: 120 },
+        },
+        machine: [{ state: "idle" }],
+        timelines: {
+          breathe: {
+            duration: 30,
+            loop: true,
+            tracks: [
+              { part: "bodyCloud", field: "wave.phase", keys: [[0, 0, "linear"], [30, 6.2832]] },
+              { part: "bodyCloud", field: "translateY", keys: [[0, 0], [15, -10], [30, 0]] },
+            ],
+          },
+          twist: {
+            duration: 12,
+            params: { dir: { default: 1 } },
+            tracks: [
+              { part: "bodyCloud", field: "rotate", keys: [[0, 0], [6, "0.6 * dir"], [12, 0]] },
+            ],
+          },
+        },
+        triggers: [
+          { on: "pokeRight", play: "twist", params: { dir: 1 }, blendIn: 100, blendOut: 120, then: "resumeStateTimeline" },
+        ],
+        bindings: [
+          { part: "eyeGaze", field: "translateX", expr: "(pointerX - 0.5) * 40", when: { hovered: true }, spring: { response: 0.12, damping: 0.9 } },
+          { part: "eyeGaze", field: "translateY", expr: "(pointerY - 0.5) * 30", when: { hovered: true }, spring: { response: 0.12, damping: 0.9 } },
+        ],
+      },
+    }));
+
+    const box = document.createElement("div");
+    box.style.width = "160px";
+    document.body.append(box);
+    const comp = new BBA.DomComponent(doc, {
+      theme: THEME,
+      resolveTextStyle: style,
+      resolveColor: () => [0.2, 0.4, 0.9, 1],
+      reduceMotion: false,
+    });
+    comp.mount(box);
+
+    const pathEl = comp.partElement("bodyCloud").querySelector("path");
+    const dInitial = pathEl.getAttribute("d") || "";
+    await new Promise((r) => setTimeout(r, 120));
+    const dAfterBreathe = pathEl.getAttribute("d") || "";
+
+    const readEye = () => {
+      const m = comp.partElement("eyeGaze").style.transform.match(/translate\\(([-0-9.]+)px,\\s*([-0-9.]+)px\\)/);
+      return m ? [Number(m[1]), Number(m[2])] : [NaN, NaN];
+    };
+
+    // Continuous pointer hover toward bottom-right (x=1, y=1) -> target (+20, +15)
+    const rect = comp.element.getBoundingClientRect();
+    comp.element.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse", clientX: rect.left + rect.width, clientY: rect.top + rect.height, bubbles: true }));
+    comp.element.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: rect.left + rect.width, clientY: rect.top + rect.height, bubbles: true }));
+    await new Promise((r) => setTimeout(r, 260));
+    const eyeHovered = readEye();
+
+    // Pointer leaves -> eyes spring back toward (0, 0)
+    comp.element.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse", bubbles: true }));
+    await new Promise((r) => setTimeout(r, 280));
+    const eyeRest = readEye();
+
+    // Trigger twist on pokeRight and verify it completes and resumes breathe
+    const rightX = rect.left + rect.width * 0.75;
+    const midY = rect.top + rect.height * 0.5;
+    comp.element.dispatchEvent(new PointerEvent("pointerdown", { button: 0, clientX: rightX, clientY: midY, bubbles: true }));
+    comp.element.dispatchEvent(new PointerEvent("pointerup", { button: 0, clientX: rightX, clientY: midY, bubbles: true }));
+    await new Promise((r) => setTimeout(r, 420));
+    const dResumed1 = pathEl.getAttribute("d") || "";
+    await new Promise((r) => setTimeout(r, 100));
+    const dResumed2 = pathEl.getAttribute("d") || "";
+
+    comp.destroy();
+    return { dInitial, dAfterBreathe, eyeHovered, eyeRest, dResumed1, dResumed2 };
+  })()`);
+
+  const r = result as {
+    dInitial: string;
+    dAfterBreathe: string;
+    eyeHovered: [number, number];
+    eyeRest: [number, number];
+    dResumed1: string;
+    dResumed2: string;
+  };
+  assert.ok(r.dInitial.startsWith("M") && r.dInitial.includes(" C") && r.dInitial.endsWith(" Z"));
+  assert.notEqual(r.dInitial, r.dAfterBreathe, "state-bound breathe timeline should auto-play and animate wave contour");
+  assert.ok(r.eyeHovered[0] > 14 && r.eyeHovered[1] > 10, `expected hovered eyes to track toward (+20, +15), got ${JSON.stringify(r.eyeHovered)}`);
+  assert.ok(Math.abs(r.eyeRest[0]) < 2 && Math.abs(r.eyeRest[1]) < 2, `expected eyes to spring back near (0, 0), got ${JSON.stringify(r.eyeRest)}`);
+  assert.notEqual(r.dResumed1, r.dResumed2, "state-bound breathe timeline should resume animating after triggered twist finishes");
+});
