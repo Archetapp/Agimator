@@ -216,13 +216,19 @@ class GeneratedLibraryTest {
     @Test
     fun everyBundledDocumentMatchesItsFileAndHasTheTheme() {
         val library = com.brainblast.animator.library.AnimatorLibrary
-        assertEquals(File(root, "animations").list { _, name -> name.endsWith(".bba.json") }!!.size, library.names.size)
+        assertEquals(
+            File(root, "animations").list { _, name -> name.endsWith(".bba.json") || name.endsWith(".agim") }!!.size,
+            library.names.size,
+        )
         for (name in library.names + library.componentNames) {
             val document = library.document(name)!!
             assertEquals(name, document.name)
             assertTrue(document.theme === library.bundle.theme)
             val folder = if (name in library.componentNames) "components" else "animations"
-            val fromFile = Document.load(File(root, "$folder/$name.bba.json").readText())
+            val file = listOf("$folder/$name.agim", "$folder/$name.bba.json")
+                .map { File(root, it) }
+                .first { it.exists() }
+            val fromFile = Document.load(file.readText())
             assertEquals(fromFile.copy(component = null), document.copy(theme = null, component = null))
         }
     }
