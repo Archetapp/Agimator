@@ -3849,7 +3849,8 @@ public enum BBAScene3DEvaluator {
       for j in 0..<radial {
         let a = Int32(i) * stride + Int32(j)
         let b = a + stride
-        idx.append(contentsOf: [a, b, a + 1, a + 1, b, b + 1])
+        // Counter-clockwise around the outward normal (N, B, T is right-handed): SceneKit culls clockwise faces.
+        idx.append(contentsOf: [a, a + 1, b, a + 1, b + 1, b])
       }
     }
 

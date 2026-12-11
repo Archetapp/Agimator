@@ -23,7 +23,8 @@ public typealias BBAPlatformFont = UIFont
 public enum BBAScene3DShapeFactory {
   public static func platformColor(_ rgba: BBARGBA) -> BBAPlatformColor {
     #if canImport(AppKit) && !targetEnvironment(macCatalyst)
-    return NSColor(calibratedRed: rgba.red, green: rgba.green, blue: rgba.blue, alpha: rgba.alpha)
+    // Token colors are sRGB. calibratedRed is Generic RGB (gamma 1.8), which SceneKit linearizes with the wrong curve.
+    return NSColor(srgbRed: rgba.red, green: rgba.green, blue: rgba.blue, alpha: rgba.alpha)
     #else
     return UIColor(red: rgba.red, green: rgba.green, blue: rgba.blue, alpha: rgba.alpha)
     #endif

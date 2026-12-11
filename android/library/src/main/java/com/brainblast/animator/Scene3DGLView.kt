@@ -18,6 +18,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.tan
 
@@ -399,18 +400,26 @@ internal class Scene3DGLSurfaceView(
                             lastDynamicKeys[node.name] = "gpuConform:$activeD"
                             Scene3DEvaluator.evaluateUnconformedNodeMeshes(currentScene, pose, node.name)
                         }
+                        // Tessellation matches web/iOS on GPUs; the coarse caps only apply to CPU rasterizers.
                         node.type == Scene3DNodeType.Sphere -> {
-                            val lon = if (node.radius < 0.05) 8 else min(node.segments, 24)
-                            val lat = if (node.radius < 0.05) 6 else max(8, lon * 2 / 3)
+                            val lon = when {
+                                node.radius < 0.05 -> 8
+                                isSoftwareRenderer -> min(node.segments, 24)
+                                else -> max(8, node.segments)
+                            }
+                            val lat = if (node.radius < 0.05) 6 else max(6, (lon * 0.67).roundToInt())
                             listOf(Scene3DEvaluator.evaluateWaveSphereMesh(node.radius, node.radius, Scene3DWave(), lon, lat))
                         }
                         node.type == Scene3DNodeType.Torus -> {
-                            listOf(Scene3DEvaluator.evaluateTorusMesh(node.radius, node.tubeRadius, min(node.segments, 64), min(node.tubeSegments, 6)))
+                            val segs = if (isSoftwareRenderer) min(node.segments, 64) else node.segments
+                            val tubeSegs = if (isSoftwareRenderer) min(node.tubeSegments, 6) else node.tubeSegments
+                            listOf(Scene3DEvaluator.evaluateTorusMesh(node.radius, node.tubeRadius, segs, tubeSegs))
                         }
                         node.type == Scene3DNodeType.Cylinder -> {
                             val hh = node.height * 0.5
                             val prof = listOf(Vec2(0.0, -hh), Vec2(node.radius, -hh), Vec2(node.radius, hh), Vec2(0.0, hh))
-                            listOf(Scene3DEvaluator.evaluateMorphedLatheMesh(prof, segments = min(node.segments, 12)))
+                            val segs = if (isSoftwareRenderer) min(node.segments, 12) else max(3, node.segments)
+                            listOf(Scene3DEvaluator.evaluateMorphedLatheMesh(prof, segments = segs))
                         }
                         else -> Scene3DEvaluator.evaluateNodeMeshes(currentScene, pose, node.name)
                     }

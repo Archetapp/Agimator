@@ -171,7 +171,7 @@ function mat3NormalFromMat4(m: Mat4): Float32Array {
 
 // MARK: - Primitive Mesh Builders
 
-interface SubMesh {
+export interface SubMesh {
   positions: Float32Array;
   normals: Float32Array;
   uvs: Float32Array;
@@ -231,7 +231,7 @@ function buildWaveSphereLattice(segments: number, latSegments: number): SubMesh 
   return { positions, normals, uvs, indices, materialSlot: 0 };
 }
 
-function buildBoxSubMeshes(w: number, h: number, d: number, chamferRadius = 0): SubMesh[] {
+export function buildBoxSubMeshes(w: number, h: number, d: number, chamferRadius = 0): SubMesh[] {
   const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
   const r = Math.max(0, Math.min(chamferRadius, hw * 0.98, hh * 0.98, hd * 0.98));
   if (r <= 1e-5) {
@@ -353,7 +353,7 @@ function buildBoxSubMeshes(w: number, h: number, d: number, chamferRadius = 0): 
   ];
 }
 
-function buildRoundedBoardSubMeshes(
+export function buildRoundedBoardSubMeshes(
   w: number, h: number, d: number, spineRadius: number, outerRadius: number, chamferRadius = 0,
 ): SubMesh[] {
   const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
@@ -425,7 +425,7 @@ function buildRoundedBoardSubMeshes(
   ];
 }
 
-function buildPlaneSubMeshes(w: number, h: number): SubMesh[] {
+export function buildPlaneSubMeshes(w: number, h: number): SubMesh[] {
   const hw = w * 0.5, hh = h * 0.5;
   return [{
     positions: new Float32Array([-hw, -hh, 0, hw, -hh, 0, hw, hh, 0, -hw, hh, 0]),
@@ -436,7 +436,7 @@ function buildPlaneSubMeshes(w: number, h: number): SubMesh[] {
   }];
 }
 
-function buildCylinderSubMeshes(
+export function buildCylinderSubMeshes(
   radius: number,
   height: number,
   segs = 72,
@@ -549,7 +549,7 @@ function buildCylinderSubMeshes(
   ];
 }
 
-function buildSphereSubMeshes(radius: number, segs = 48, flatShading = false): SubMesh[] {
+export function buildSphereSubMeshes(radius: number, segs = 48, flatShading = false): SubMesh[] {
   const lon = Math.max(8, Math.round(segs));
   const lat = Math.max(6, Math.round(lon * 0.67));
   const pos: number[] = [], norm: number[] = [], uv: number[] = [], idx: number[] = [];
@@ -570,7 +570,8 @@ function buildSphereSubMeshes(radius: number, segs = 48, flatShading = false): S
   for (let j = 0; j < lat; j++) {
     for (let i = 0; i < lon; i++) {
       const a = j * stride + i, b = a + 1, c = a + stride, d = c + 1;
-      idx.push(a, c, b, b, c, d);
+      // Counter-clockwise around the outward normal: gl_FrontFacing (and back-face culling) rely on it.
+      idx.push(a, b, c, b, d, c);
     }
   }
   if (flatShading) {
@@ -1565,7 +1566,8 @@ export class Scene3DWebRenderer {
       const tex = this.textures.get("procedural:contactShadow");
       if (tex) {
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        // Straight-alpha color over a premultiplied canvas: alpha must accumulate as a + dst·(1 − a), not a².
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
         gl.uniform1f(this.loc("uDeformMode"), 0);
         gl.uniformMatrix4fv(this.loc("uModel"), false, model);
@@ -1601,12 +1603,21 @@ export class Scene3DWebRenderer {
     if (translucentQueue.length > 0) {
       translucentQueue.sort((a, b) => b.distSq - a.distSq);
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      // Straight-alpha color over a premultiplied canvas: alpha must accumulate as a + dst·(1 − a), not a².
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
-      gl.disable(gl.CULL_FACE);
       for (const item of translucentQueue) {
+        // Matches SceneKit: back faces only on doubleSided materials, so a
+        // translucent closed mesh shows its front shell instead of index-ordered blends of its inside.
+        if (resolveNodeMat(item.node, item.sub.materialSlot)?.doubleSided) {
+          gl.disable(gl.CULL_FACE);
+        } else {
+          gl.enable(gl.CULL_FACE);
+          gl.cullFace(gl.BACK);
+        }
         this.drawSubMesh(item.node, item.sub, item.world, debugMode === "wireframe", pose);
       }
+      gl.disable(gl.CULL_FACE);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
@@ -1615,7 +1626,8 @@ export class Scene3DWebRenderer {
     if (glassQueue.length > 0) {
       glassQueue.sort((a, b) => b.distSq - a.distSq);
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      // Straight-alpha color over a premultiplied canvas: alpha must accumulate as a + dst·(1 − a), not a².
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(true);
       for (const item of glassQueue) {
         const mat = resolveNodeMat(item.node, item.sub.materialSlot);

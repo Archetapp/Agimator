@@ -3906,7 +3906,8 @@ export function evaluateTubeMesh(
       const b = a + stride;
       const c = a + 1;
       const d = b + 1;
-      indices.push(a, b, c, c, b, d);
+      // Counter-clockwise around the outward normal (N, B, T is right-handed, so a→c→b winds outward).
+      indices.push(a, c, b, c, d, b);
     }
   }
 
