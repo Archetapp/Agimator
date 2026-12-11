@@ -17,7 +17,8 @@ typealias Look = Map<String, LookValue>
 class ComponentException(message: String) : Exception(message)
 
 /** A state change's eased run: its length in frames and its easing. */
-data class ComponentTransition(val frames: Double, val easing: Easing)
+/** A resolved state transition; `colorSpace`/`hueMode` (RFC-11) say how its colors and gradient stops mix (null: plain sRGB). */
+data class ComponentTransition(val frames: Double, val easing: Easing, val colorSpace: String? = null, val hueMode: String? = null)
 
 /** Props, state machine, override layers, looks and transitions. Matches `web/src/component.ts`. */
 object ComponentResolver {
@@ -309,16 +310,24 @@ object ComponentResolver {
             return null
         }
         if (frames <= 0) return null
-        return ComponentTransition(frames, Easing.parse(entry.easing ?: preset?.easing))
+        return ComponentTransition(frames, Easing.parse(entry.easing ?: preset?.easing), entry.colorSpace, entry.hueMode)
     }
 
-    /** Looks part way through a transition: numbers and colors eased from [from] to [to]; the rest take [to]. */
-    fun blend(from: Map<String, Look>, to: Map<String, Look>, progress: Double): Map<String, Look> = to.mapValues { (name, target) ->
+    /**
+     * Looks part way through a transition: numbers, colors and SVG paths (`d`) eased from [from] to [to]; the rest
+     * take [to]. Colors and gradient stops mix in [colorSpace] (plain sRGB when null), as `blendLooks` does on web.
+     */
+    fun blend(from: Map<String, Look>, to: Map<String, Look>, progress: Double, colorSpace: String? = null, hueMode: String? = null): Map<String, Look> = to.mapValues { (name, target) ->
         val start = from[name] ?: target
+        val perceptual = ColorSpaces.isPerceptual(colorSpace)
         target.mapValues { (field, value) ->
             val was = start[field]
             when {
                 value is LookValue.Num && was is LookValue.Num -> LookValue.Num(was.value + (value.value - was.value) * progress)
+                perceptual && field in colorFields && value is LookValue.Vec && was is LookValue.Vec && was.parts.size == 4 && value.parts.size == 4 ->
+                    LookValue.Vec(ColorSpaces.mixColor(was.parts, value.parts, progress, colorSpace!!, hueMode ?: "shorter"))
+                perceptual && field == "gradient" && value is LookValue.Vec && was is LookValue.Vec && was.parts.size == value.parts.size && value.parts.size > 5 ->
+                    LookValue.Vec(blendGradient(was.parts, value.parts, progress, colorSpace!!, hueMode ?: "shorter"))
                 value is LookValue.Vec && was is LookValue.Vec && was.parts.size == value.parts.size ->
                     LookValue.Vec(was.parts.zip(value.parts) { a, b -> a + (b - a) * progress })
                 field == "d" && value is LookValue.Txt && was is LookValue.Txt ->
@@ -328,9 +337,21 @@ object ComponentResolver {
         }
     }
 
+    /** A resolved gradient (`[radial, sx, sy, ex, ey, (location, r, g, b, a)…]`) part way to another with as many stops. */
+    private fun blendGradient(from: List<Double>, to: List<Double>, progress: Double, colorSpace: String, hueMode: String): List<Double> {
+        val out = from.mapIndexed { index, value -> value + (to[index] - value) * progress }.toMutableList()
+        var stop = 5
+        while (stop + 4 < to.size) {
+            val mixed = ColorSpaces.mixColor(from.subList(stop + 1, stop + 5), to.subList(stop + 1, stop + 5), progress, colorSpace, hueMode)
+            for (channel in 0 until 4) out[stop + 1 + channel] = mixed[channel]
+            stop += 5
+        }
+        return out
+    }
+
     /** Looks [frame] frames into [transition] from [from] to [to]. */
     fun sample(transition: ComponentTransition, from: Map<String, Look>, to: Map<String, Look>, frame: Double, fps: Double): Map<String, Look> {
         val linear = min(max(frame / transition.frames, 0.0), 1.0)
-        return blend(from, to, transition.easing.progress(linear, transition.frames / fps))
+        return blend(from, to, transition.easing.progress(linear, transition.frames / fps), transition.colorSpace, transition.hueMode)
     }
 }

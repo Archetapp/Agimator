@@ -466,6 +466,10 @@ data class Scene3DShadow(
 data class RawScene3D(
     val lets: List<Pair<String, Json>>,
     val environment: String = "studio",
+    /** RFC-11 view transform; null keeps the legacy gamma-space look. */
+    val toneMapping: String? = null,
+    val dither: Boolean = false,
+    val edrHeadroomMax: Double = 1.0,
     val backdrop: String? = null,
     val camera: RawScene3DCamera?,
     val lights: List<RawScene3DLight>,
@@ -490,7 +494,7 @@ data class RawScene3D(
     companion object {
         private val identifier = Regex("^[a-z][A-Za-z0-9]*$")
         private val allowedTop = setOf(
-            "doc", "let", "environment", "backdrop", "camera", "lights", "materials", "props", "variants", "bindings", "nodes",
+            "doc", "let", "environment", "toneMapping", "dither", "edrHeadroomMax", "backdrop", "camera", "lights", "materials", "props", "variants", "bindings", "nodes",
             "initialState", "states", "transitions", "constraints", "actions", "idle", "interaction", "flight", "shadow",
         )
         private val allowedEnvironments = setOf("studio", "warmJewelry", "dramaticDark", "softPastel")
@@ -504,6 +508,16 @@ data class RawScene3D(
             val environment = root["environment"]?.str ?: "studio"
             if (environment !in allowedEnvironments) {
                 issues += Issue("scene3d.environment", "Unknown environment \"$environment\"")
+            }
+            val toneMapping = root["toneMapping"]
+            if (toneMapping != null && !ToneMapping.isToneMapping(toneMapping.str)) {
+                issues += Issue("scene3d.toneMapping", "Must be ${ToneMapping.TONE_MAPPINGS.joinToString(", ") { "\"$it\"" }}")
+            }
+            val dither = root["dither"]
+            if (dither != null && dither !is Json.Bool) issues += Issue("scene3d.dither", "Must be true or false")
+            val edrHeadroomMax = root["edrHeadroomMax"]
+            if (edrHeadroomMax != null && (edrHeadroomMax.num == null || !(edrHeadroomMax.num!! >= 1 && edrHeadroomMax.num!! <= 16))) {
+                issues += Issue("scene3d.edrHeadroomMax", "Must be a number from 1 to 16 (times SDR white)")
             }
 
             val lets = mutableListOf<Pair<String, Json>>()
@@ -1098,6 +1112,9 @@ data class RawScene3D(
             return RawScene3D(
                 lets = lets,
                 environment = environment,
+                toneMapping = toneMapping?.str?.takeIf { ToneMapping.isToneMapping(it) },
+                dither = (dither as? Json.Bool)?.value == true,
+                edrHeadroomMax = edrHeadroomMax?.num?.takeIf { it in 1.0..16.0 } ?: 1.0,
                 backdrop = root["backdrop"]?.str,
                 camera = camera,
                 lights = lights,
@@ -1394,6 +1411,11 @@ data class PeelingSheetMeshData(
 data class Scene3D(
     val scope: Map<String, Double>,
     val environment: String = "studio",
+    /** RFC-11 view transform (`pbrNeutral`, `agx`, `aces2`, `none`); null keeps the legacy gamma-space look. */
+    val toneMapping: String? = null,
+    val dither: Boolean = false,
+    /** How far above SDR white highlights may go on an EDR display; Android renders SDR (headroom 1) whatever this says. */
+    val edrHeadroomMax: Double = 1.0,
     val backdropSlot: String? = null,
     val backdropComponent: String? = null,
     val backdropProcedural: String? = null,
@@ -1843,6 +1865,9 @@ object Scene3DEvaluator {
         return Scene3D(
             scope = scope,
             environment = raw.environment,
+            toneMapping = raw.toneMapping,
+            dither = raw.dither,
+            edrHeadroomMax = raw.edrHeadroomMax,
             backdropSlot = backdropSlot,
             backdropComponent = backdropComp,
             backdropProcedural = backdropProc,

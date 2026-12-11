@@ -462,6 +462,10 @@ public struct BBAScene3DShadow: Sendable, Equatable {
 public struct BBARawScene3D: Sendable {
   public let lets: [(String, BBANumberOrString)]
   public let environment: BBAScene3DEnvironment
+  /// RFC-11 view transform, `dither` and EDR cap (see `BBAScene3D`).
+  public var toneMapping: BBAToneMapping? = nil
+  public var dither = false
+  public var edrHeadroomMax = 1.0
   public let backdrop: String?
   public let camera: BBARawScene3DCamera?
   public let lights: [BBARawScene3DLight]
@@ -746,6 +750,12 @@ public struct BBAPeelingSheetMeshData: Sendable {
 public struct BBAScene3D: Sendable {
   public let scope: [String: Double]
   public let environment: BBAScene3DEnvironment
+  /// RFC-11 view transform; nil keeps the legacy gamma-space shading.
+  public var toneMapping: BBAToneMapping? = nil
+  /// Adds ±1 LSB triangular noise before 8-bit output so dark gradients don't band.
+  public var dither = false
+  /// The most EDR headroom (× SDR white) highlights may use; 1 keeps SDR.
+  public var edrHeadroomMax = 1.0
   public let backdropSlot: String?
   public let backdropComponent: String?
   public let backdropProcedural: String?
@@ -785,7 +795,7 @@ extension BBARawScene3D {
       return nil
     }
     let allowedTop: Set<String> = [
-      "doc", "let", "environment", "backdrop", "camera", "lights", "materials", "props", "variants", "nodes",
+      "doc", "let", "environment", "toneMapping", "dither", "edrHeadroomMax", "backdrop", "camera", "lights", "materials", "props", "variants", "nodes",
       "initialState", "states", "transitions", "constraints", "bindings", "actions", "idle", "interaction", "flight", "shadow",
     ]
     for key in root.keys.sorted() where !allowedTop.contains(key) {
@@ -800,6 +810,7 @@ extension BBARawScene3D {
         issues.append(BBAIssue(path: "scene3d.environment", message: "Unknown environment \"\(envStr)\""))
       }
     }
+    let view = Self.loadViewTransform(root, issues: &issues)
 
     var lets: [(String, BBANumberOrString)] = []
     if let rawLet = root["let"] {
@@ -1541,6 +1552,9 @@ extension BBARawScene3D {
     return BBARawScene3D(
       lets: lets,
       environment: environment,
+      toneMapping: view.toneMapping,
+      dither: view.dither,
+      edrHeadroomMax: view.edrHeadroomMax,
       backdrop: root["backdrop"]?.string,
       camera: camera,
       lights: lights,
@@ -2039,6 +2053,9 @@ public enum BBAScene3DEvaluator {
     return BBAScene3D(
       scope: scope,
       environment: raw.environment,
+      toneMapping: raw.toneMapping,
+      dither: raw.dither,
+      edrHeadroomMax: raw.edrHeadroomMax,
       backdropSlot: backdropSlot,
       backdropComponent: backdropComponent,
       backdropProcedural: backdropProcedural,

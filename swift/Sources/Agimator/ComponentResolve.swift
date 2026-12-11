@@ -1,5 +1,8 @@
 import Foundation
 
+/// A state transition: its length in frames, its easing, and how it mixes colors (RFC-11).
+public typealias BBAComponentTransition = (frames: Double, easing: BBAEasing, colors: BBAColorMix)
+
 /// A resolved look field: a number, an RGBA color or four corner radii, or text.
 public enum BBALookValue: Sendable, Equatable {
   case number(Double)
@@ -377,9 +380,9 @@ extension BBAComponent {
   }
 
   /// The transition for a state change, or nil when the change is instant.
-  public func transition(from: String, to: String, fps: Double, theme: BBATheme? = nil) -> (
-    frames: Double, easing: BBAEasing
-  )? {
+  public func transition(from: String, to: String, fps: Double, theme: BBATheme? = nil)
+    -> BBAComponentTransition?
+  {
     guard from != to else { return nil }
     guard
       let entry = transitions.first(where: {
@@ -403,13 +406,15 @@ extension BBAComponent {
     guard frames > 0, let easing = try? BBAEasing(parsing: entry.easing ?? preset?.easing) else {
       return nil
     }
-    return (frames, easing)
+    return (frames, easing, entry.colors)
   }
 
-  /// Looks part way through a transition: numbers and colors eased from `from` to `to`; the rest take `to`.
-  public static func blend(_ from: [String: BBALook], _ to: [String: BBALook], progress: Double)
-    -> [String: BBALook]
-  {
+  /// Looks part way through a transition: numbers and colors eased from `from` to `to`; the rest take `to`. Colors and
+  /// gradient stops mix in `colors.colorSpace` (RFC-11; plain sRGB when left out).
+  public static func blend(
+    _ from: [String: BBALook], _ to: [String: BBALook], progress: Double, colors: BBAColorMix = BBAColorMix()
+  ) -> [String: BBALook] {
+    let perceptual = colors.isPerceptual
     var blended: [String: BBALook] = [:]
     blended.reserveCapacity(to.count)
     for (name, target) in to {
@@ -424,6 +429,12 @@ extension BBAComponent {
         switch (start[field], value) {
         case (.number(let was)?, .number(let now)):
           look[field] = .number(was + (now - was) * progress)
+        case (.vector(let was)?, .vector(let now))
+        where perceptual && was.count == 4 && now.count == 4 && colorFields.contains(field):
+          look[field] = .vector(colors.mix(was, now, progress))
+        case (.vector(let was)?, .vector(let now))
+        where perceptual && field == "gradient" && was.count == now.count && now.count > 5:
+          look[field] = .vector(blendGradient(was, now, progress, colors))
         case (.vector(let was)?, .vector(let now)) where was.count == now.count:
           look[field] = .vector(zip(was, now).map { $0 + ($1 - $0) * progress })
         case (.text(let was)?, .text(let now)) where field == "d":
@@ -437,14 +448,27 @@ extension BBAComponent {
     return blended
   }
 
+  /// A resolved gradient (`[radial, sx, sy, ex, ey, (location, r, g, b, a)…]`) part way to another with as many stops.
+  static func blendGradient(_ from: [Double], _ to: [Double], _ progress: Double, _ colors: BBAColorMix) -> [Double] {
+    var out = from.indices.map { from[$0] + (to[$0] - from[$0]) * progress }
+    var stop = 5
+    while stop + 4 < to.count {
+      let mixed = colors.mix(Array(from[(stop + 1)...(stop + 4)]), Array(to[(stop + 1)...(stop + 4)]), progress)
+      for channel in 0..<4 { out[stop + 1 + channel] = mixed[channel] }
+      stop += 5
+    }
+    return out
+  }
+
   /// Looks `frame` frames into a transition from `from` to `to`.
   public static func sample(
-    _ transition: (frames: Double, easing: BBAEasing), from: [String: BBALook],
+    _ transition: BBAComponentTransition, from: [String: BBALook],
     to: [String: BBALook], frame: Double, fps: Double
   ) -> [String: BBALook] {
     let linear = min(max(frame / transition.frames, 0), 1)
     return blend(
       from, to,
-      progress: transition.easing.progress(linear, segmentSeconds: transition.frames / fps))
+      progress: transition.easing.progress(linear, segmentSeconds: transition.frames / fps),
+      colors: transition.colors)
   }
 }

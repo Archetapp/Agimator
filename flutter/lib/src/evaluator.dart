@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'color_space.dart';
 import 'easing.dart';
 import 'expr.dart';
 import 'random.dart';
@@ -374,7 +375,40 @@ class _Preparer {
         ),
       );
     }
-    return AgimTrack(target: raw.target, prop: raw.prop, kind: kind, keys: keys);
+    final colorSpace = raw.colorSpace;
+    final hueMode = raw.hueMode;
+    if (colorSpace != null && !ColorSpaces.isColorSpace(colorSpace)) {
+      issues.add(
+        AgimIssue(
+          '$path.colorSpace',
+          'Must be one of ${ColorSpaces.spaces.map((name) => '"$name"').join(', ')}',
+        ),
+      );
+    }
+    if (hueMode != null && !ColorSpaces.isHueMode(hueMode)) {
+      issues.add(AgimIssue('$path.hueMode', 'Must be "shorter" or "longer"'));
+    }
+    if ((colorSpace != null || hueMode != null) && kind != AgimValueKind.color) {
+      issues.add(
+        AgimIssue(
+          '$path.${colorSpace != null ? 'colorSpace' : 'hueMode'}',
+          'Only color tracks mix in a color space; "${raw.prop}" isn\'t a color',
+        ),
+      );
+    }
+    if (hueMode != null && colorSpace != 'oklch') {
+      issues.add(
+        AgimIssue('$path.hueMode', 'hueMode only applies to colorSpace "oklch"'),
+      );
+    }
+    return AgimTrack(
+      target: raw.target,
+      prop: raw.prop,
+      kind: kind,
+      keys: keys,
+      colorSpace: ColorSpaces.isColorSpace(colorSpace) ? colorSpace as String : null,
+      hueMode: ColorSpaces.isHueMode(hueMode) ? hueMode as String : null,
+    );
   }
 }
 
@@ -766,6 +800,20 @@ Object sampleTrack(AgimTrack track, double frame, double fps) {
   final length = end.frame - start.frame;
   final progress =
       start.easing.progress((frame - start.frame) / length, length / fps);
+  final colorSpace = track.colorSpace;
+  if (track.kind == AgimValueKind.color &&
+      colorSpace != null &&
+      colorSpace != 'srgb' &&
+      start.value is List<double> &&
+      end.value is List<double>) {
+    return ColorSpaces.mixColor(
+      start.value as List<double>,
+      end.value as List<double>,
+      progress,
+      colorSpace,
+      track.hueMode ?? 'shorter',
+    );
+  }
   return _lerpValue(start.value, end.value, progress);
 }
 

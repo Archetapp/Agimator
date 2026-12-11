@@ -16,7 +16,7 @@ data class RawParam(val default: Double, val min: Double?, val max: Double?)
 data class RawKey(val time: Json, val value: Json, val easing: String?)
 
 /** A track as written in a timeline. */
-data class RawTrack(val target: String, val prop: String, val keys: List<RawKey>)
+data class RawTrack(val target: String, val prop: String, val keys: List<RawKey>, val colorSpace: String? = null, val hueMode: String? = null)
 
 /** A cue as written in a timeline. */
 data class RawCue(val at: Json, val emit: String, val value: Json?)
@@ -173,7 +173,8 @@ typealias ColorResolver = (String) -> List<Double>
 data class Key(val frame: Double, val value: Value, val easing: Easing)
 
 /** A track ready to sample. */
-data class Track(val target: String, val prop: String, val kind: ValueKind, val keys: List<Key>)
+/** `colorSpace`/`hueMode` (RFC-11): how a color track mixes between keys; null is plain sRGB. */
+data class Track(val target: String, val prop: String, val kind: ValueKind, val keys: List<Key>, val colorSpace: String? = null, val hueMode: String? = null)
 
 /** A cue ready to fire. */
 data class Cue(val frame: Double, val emit: String, val value: Double?, val order: Int)

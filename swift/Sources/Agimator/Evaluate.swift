@@ -14,6 +14,11 @@ extension BBATrack {
     let length = end.frame - start.frame
     let progress = start.easing.progress(
       (frame - start.frame) / length, segmentSeconds: length / fps)
+    if kind == .color, let colorSpace, colorSpace != .srgb {
+      return .vector(
+        BBAColorMath.mixColor(
+          start.value.components, end.value.components, progress, space: colorSpace, hueMode: hueMode ?? .shorter))
+    }
     return Self.lerp(start.value, end.value, progress)
   }
 

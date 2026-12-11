@@ -51,6 +51,10 @@ public struct BBATrack: Sendable, Equatable {
   public let prop: String
   public let kind: BBAValueKind
   public let keys: [BBAKey]
+  /// RFC-11: the space a color track mixes in (nil = `srgb`).
+  public var colorSpace: BBAColorSpace? = nil
+  /// RFC-11: which way an `oklch` track turns its hue (nil = `shorter`).
+  public var hueMode: BBAHueMode? = nil
 }
 
 /// A cue ready to fire.
@@ -259,6 +263,15 @@ enum BBAPreparer {
         fail("\(path).prop", "Unknown property \"\(raw.prop)\"; custom ones start with \"x-\"")
         return nil
       }
+      if (raw.colorSpace != nil || raw.hueMode != nil) && kind != .color {
+        fail(
+          "\(path).\(raw.colorSpace != nil ? "colorSpace" : "hueMode")",
+          "Only color tracks mix in a color space; \"\(raw.prop)\" isn't a color"
+        )
+      }
+      if raw.hueMode != nil && raw.colorSpace != .oklch {
+        fail("\(path).hueMode", "hueMode only applies to colorSpace \"oklch\"")
+      }
       let holdOnly = BBAProperties.all[raw.prop]?.holdOnly == true
       var keys: [BBAKey] = []
       for (index, rawKey) in raw.keys.enumerated() {
@@ -297,7 +310,9 @@ enum BBAPreparer {
         }
         keys.append(BBAKey(frame: frame, value: value, easing: holdOnly ? .hold : easing))
       }
-      return BBATrack(target: raw.target, prop: raw.prop, kind: kind, keys: keys)
+      return BBATrack(
+        target: raw.target, prop: raw.prop, kind: kind, keys: keys, colorSpace: raw.colorSpace, hueMode: raw.hueMode
+      )
     }
   }
 }

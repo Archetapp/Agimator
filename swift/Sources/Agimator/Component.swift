@@ -81,6 +81,8 @@ public struct BBAComponent: Sendable {
     let duration: JSONValue?
     let easing: String?
     let motion: String?
+    /// RFC-11: how colors and gradient stops mix during the transition (plain sRGB when left out).
+    var colors = BBAColorMix()
   }
 
   /// The keyboard focus ring drawn around one part.
@@ -455,10 +457,31 @@ extension BBAComponent {
           fail("component.transitions[\(index)].easing", "\(error)")
         }
       }
+      var colors = BBAColorMix()
+      let transitionPath = "component.transitions[\(index)]"
+      if let raw = object["colorSpace"] {
+        if let space = raw.string.flatMap(BBAColorSpace.init(rawValue:)) {
+          colors.colorSpace = space
+        } else {
+          fail(
+            "\(transitionPath).colorSpace",
+            "Must be one of " + BBAColorSpace.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", "))
+        }
+      }
+      if let raw = object["hueMode"] {
+        if let mode = raw.string.flatMap(BBAHueMode.init(rawValue:)) {
+          colors.hueMode = mode
+          if colors.colorSpace != .oklch {
+            fail("\(transitionPath).hueMode", "hueMode only applies to colorSpace \"oklch\"")
+          }
+        } else {
+          fail("\(transitionPath).hueMode", "Must be \"shorter\" or \"longer\"")
+        }
+      }
       transitions.append(
         Transition(
           from: object["from"]?.string ?? "*", to: object["to"]?.string ?? "*",
-          duration: duration, easing: object["easing"]?.string, motion: motion))
+          duration: duration, easing: object["easing"]?.string, motion: motion, colors: colors))
     }
 
     let access = root["accessibility"]?.object

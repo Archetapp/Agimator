@@ -57,7 +57,7 @@
     var shown: [String: BBALook]
     private var running:
       (
-        transition: (frames: Double, easing: BBAEasing), from: [String: BBALook],
+        transition: BBAComponentTransition, from: [String: BBALook],
         to: [String: BBALook], start: CFTimeInterval
       )?
     private var layoutBounds: CGSize?
@@ -475,14 +475,27 @@
             shapeLayer.path = drawing
             shapeLayer.fillColor = Self.cgColor(look["fill"])
             let strokeWidth = look["strokeWidth"]?.number ?? 0
-            let start = min(max(look["trimStart"]?.number ?? 0, 0), 1)
-            let end = min(max(look["trim"]?.number ?? 1, 0), 1)
+            // The trim window (spec §3.1): `trimEnd` / `trimOffset` included, a wrapped window's second piece
+            // drawn on `pathTrimWraps`, as the keyframed path in `layerValues` does.
+            let pieces = BBATrim.pathTrimSegments(look)
+            let clampedStart = min(max(look["trimStart"]?.number ?? 0, 0), 1)
+            let main = pieces.first ?? (clampedStart, clampedStart)
             shapeLayer.strokeColor = Self.cgColor(look["stroke"])
             shapeLayer.lineWidth = CGFloat(strokeWidth)
-            shapeLayer.strokeStart = CGFloat(start)
-            shapeLayer.strokeEnd = CGFloat(max(end, start))
+            shapeLayer.strokeStart = CGFloat(main.start)
+            shapeLayer.strokeEnd = CGFloat(max(main.end, main.start))
             shapeLayer.lineCap = .round
             shapeLayer.lineJoin = .round
+            if let wrap = pathTrimWraps[part.name] {
+              let second = pieces.count > 1 ? pieces[1] : nil
+              wrap.bounds = CGRect(origin: .zero, size: bounds.size)
+              wrap.position = CGPoint(x: bounds.midX, y: bounds.midY)
+              wrap.path = drawing
+              wrap.strokeColor = shapeLayer.strokeColor
+              wrap.lineWidth = CGFloat(strokeWidth)
+              wrap.strokeStart = CGFloat(second?.start ?? 0)
+              wrap.strokeEnd = CGFloat(second?.end ?? 0)
+            }
             if let gradient = pathGradients[part.name] {
               let gradVector = look["gradient"]?.vector ?? []
               let hasGradient = gradVector.count >= 15
@@ -677,16 +690,16 @@
     /// The rest of a state transition still easing when the looks change within the same state
     /// (another prop changed mid-press or mid-lift): it eases on from the look on screen to the
     /// new target over the time it had left, rather than snapping to its end. Nil when none runs.
-    private func continuingTransition() -> (frames: Double, easing: BBAEasing)? {
+    private func continuingTransition() -> BBAComponentTransition? {
       guard !reduceMotion, let running else { return nil }
       let elapsed = (CACurrentMediaTime() - running.start) * document.fps
       let left = running.transition.frames - elapsed
-      return left > 1 ? (left, running.transition.easing) : nil
+      return left > 1 ? (left, running.transition.easing, running.transition.colors) : nil
     }
 
     /// Bakes the transition into keyframes for every layer value that changes, at 120 Hz.
     private func addAnimations(
-      _ transition: (frames: Double, easing: BBAEasing), from: [String: BBALook],
+      _ transition: BBAComponentTransition, from: [String: BBALook],
       to: [String: BBALook], begin: CFTimeInterval
     ) {
       let changing = Set(to.keys.filter { from[$0] != to[$0] })

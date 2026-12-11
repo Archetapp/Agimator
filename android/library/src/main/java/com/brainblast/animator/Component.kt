@@ -125,7 +125,7 @@ class Component internal constructor(
 
     internal data class Overrides(val fields: List<Pair<String, Json>>, val states: Map<String, List<Pair<String, Json>>>)
 
-    internal data class Transition(val from: String, val to: String, val duration: Json?, val easing: String?, val motion: String? = null)
+    internal data class Transition(val from: String, val to: String, val duration: Json?, val easing: String?, val motion: String? = null, val colorSpace: String? = null, val hueMode: String? = null)
 
     private val partIndex = parts.withIndex().associate { it.value.name to it.index }
 
@@ -344,7 +344,14 @@ class Component internal constructor(
                         fail("component.transitions[$index].easing", error.message ?: "Bad easing")
                     }
                 }
-                transitions += Transition(body["from"]?.str ?: "*", body["to"]?.str ?: "*", duration, body["easing"]?.str, motion)
+                val colorSpace = body["colorSpace"]
+                val hueMode = body["hueMode"]
+                if (colorSpace != null && !ColorSpaces.isColorSpace(colorSpace.str)) {
+                    fail("component.transitions[$index].colorSpace", "Must be one of ${ColorSpaces.COLOR_SPACES.joinToString(", ") { "\"$it\"" }}")
+                }
+                if (hueMode != null && !ColorSpaces.isHueMode(hueMode.str)) fail("component.transitions[$index].hueMode", "Must be \"shorter\" or \"longer\"")
+                else if (hueMode != null && colorSpace?.str != "oklch") fail("component.transitions[$index].hueMode", "hueMode only applies to colorSpace \"oklch\"")
+                transitions += Transition(body["from"]?.str ?: "*", body["to"]?.str ?: "*", duration, body["easing"]?.str, motion, colorSpace?.str, hueMode?.str)
             }
 
             val access = root["accessibility"]?.obj

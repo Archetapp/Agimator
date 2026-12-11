@@ -203,7 +203,11 @@ object Preparer {
                 }
                 keys += Key(frame, value, if (holdOnly) Easing.Hold else easing)
             }
-            return Track(raw.target, raw.prop, kind, keys)
+            if ((raw.colorSpace != null || raw.hueMode != null) && kind != ValueKind.Color) {
+                issues += Issue("$path.${if (raw.colorSpace != null) "colorSpace" else "hueMode"}", "Only color tracks mix in a color space; \"${raw.prop}\" isn't a color")
+            }
+            if (raw.hueMode != null && raw.colorSpace != "oklch") issues += Issue("$path.hueMode", "hueMode only applies to colorSpace \"oklch\"")
+            return Track(raw.target, raw.prop, kind, keys, raw.colorSpace, raw.hueMode)
         }
 
         fun parse(raw: Json, path: String): ExprNode? {

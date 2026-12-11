@@ -348,6 +348,8 @@ internal class Scene3DGLSurfaceView(
                 "softPastel" -> 3f
                 else -> 0f
             }
+            toneMapIdx = ToneMappingGlsl.toneMapCode(currentScene.toneMapping)
+            ditherIdx = if (currentScene.dither) 1f else 0f
             precomputeLights(currentScene)
             buildMeshes(currentScene, currentScene.nodes, pose)
             builtSceneRef = currentScene

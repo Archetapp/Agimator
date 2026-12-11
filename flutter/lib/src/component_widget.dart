@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import 'color_space.dart';
 import 'component_goo.dart';
 import 'component_path.dart';
 import 'component_trim.dart';
@@ -556,7 +557,7 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
       transition.frames / widget.document.fps,
     );
     setState(() {
-      _currentLooks = _blendLooks(from, to, eased);
+      _currentLooks = _blendLooks(from, to, eased, transition);
       if (linear >= 1.0) {
         _currentLooks = to;
         _transition = null;
@@ -862,7 +863,14 @@ class _ActiveTransition {
   final double frames;
   final AgimEasing easing;
 
-  const _ActiveTransition(this.frames, this.easing);
+  /// The space colors mix in (`null` is plain sRGB) and the hue direction.
+  final String? colorSpace;
+  final String? hueMode;
+
+  const _ActiveTransition(this.frames, this.easing, [this.colorSpace, this.hueMode]);
+
+  /// Whether colors mix in a perceptual space rather than plain sRGB.
+  bool get perceptual => ColorSpaces.isColorSpace(colorSpace) && colorSpace != 'srgb';
 }
 
 class _PreparedComponentKey {
@@ -2421,6 +2429,8 @@ _ActiveTransition? _findTransition(
       return _ActiveTransition(
         frames,
         parseEasing(candidate.easing ?? preset?.easing),
+        candidate.colorSpace,
+        candidate.hueMode,
       );
     }
     return null;
@@ -2428,11 +2438,16 @@ _ActiveTransition? _findTransition(
   return null;
 }
 
+/// Looks part way through a transition: numbers, colors and SVG paths (`d`)
+/// eased from [from] to [to]; everything else takes [to]. Colors and gradient
+/// stops mix in [colors]' color space (plain sRGB when it names none).
 Map<String, _PartLook> _blendLooks(
   Map<String, _PartLook> from,
   Map<String, _PartLook> to,
-  double progress,
-) {
+  double progress, [
+  _ActiveTransition? colors,
+]) {
+  final perceptual = colors != null && colors.perceptual;
   final blended = <String, _PartLook>{};
   for (final entry in to.entries) {
     final target = entry.value;
@@ -2443,6 +2458,26 @@ Map<String, _PartLook> _blendLooks(
       final was = start[f.key];
       if (value is double && was is double) {
         look[f.key] = was + (value - was) * progress;
+      } else if (perceptual &&
+          _colorFields.contains(f.key) &&
+          value is List<double> &&
+          was is List<double> &&
+          was.length == 4 &&
+          value.length == 4) {
+        look[f.key] = ColorSpaces.mixColor(
+          was,
+          value,
+          progress,
+          colors.colorSpace!,
+          colors.hueMode ?? 'shorter',
+        );
+      } else if (perceptual &&
+          f.key == 'gradient' &&
+          value is List<double> &&
+          was is List<double> &&
+          was.length == value.length &&
+          value.length > 5) {
+        look[f.key] = _blendGradient(was, value, progress, colors);
       } else if (value is List<double> &&
           was is List<double> &&
           was.length == value.length) {
@@ -2460,6 +2495,89 @@ Map<String, _PartLook> _blendLooks(
     blended[entry.key] = look;
   }
   return blended;
+}
+
+/// A resolved gradient (`[radial, sx, sy, ex, ey, (location, r, g, b, a)…]`)
+/// part way to another with as many stops, each stop's color mixed in
+/// [colors]' color space.
+List<double> _blendGradient(
+  List<double> from,
+  List<double> to,
+  double progress,
+  _ActiveTransition colors,
+) {
+  final out = List<double>.generate(
+    from.length,
+    (i) => from[i] + (to[i] - from[i]) * progress,
+  );
+  for (var stop = 5; stop + 4 < to.length; stop += 5) {
+    final mixed = ColorSpaces.mixColor(
+      from.sublist(stop + 1, stop + 5),
+      to.sublist(stop + 1, stop + 5),
+      progress,
+      colors.colorSpace!,
+      colors.hueMode ?? 'shorter',
+    );
+    for (var channel = 0; channel < 4; channel += 1) {
+      out[stop + 1 + channel] = mixed[channel];
+    }
+  }
+  return out;
+}
+
+/// The result of [sampleAgimComponentTransition].
+class AgimTransitionSample {
+  /// The machine states before and after the change of props.
+  final String fromState;
+  final String toState;
+
+  /// The transition's length in frames (0 when none applies).
+  final double frames;
+
+  /// The resolved looks of every part at the sampled frame.
+  final Map<String, Map<String, Object>> looks;
+
+  const AgimTransitionSample({
+    required this.fromState,
+    required this.toState,
+    required this.frames,
+    required this.looks,
+  });
+}
+
+/// Samples the state transition [component] runs when its props change from
+/// [fromProps] to [toProps], [frame] frames in, through the same transition
+/// lookup and look blending the widget animates with. Without a matching
+/// transition the sample is the destination looks.
+AgimTransitionSample sampleAgimComponentTransition(
+  AgimComponent component, {
+  required Map<String, Object?> fromProps,
+  required Map<String, Object?> toProps,
+  required double frame,
+  required double fps,
+  required AgimColorResolver resolveColor,
+  Map<String, bool> fromInputs = const {},
+  Map<String, bool> toInputs = const {},
+  AgimTheme? theme,
+}) {
+  final before = _resolveProps(component, fromProps);
+  final after = _resolveProps(component, toProps);
+  final fromState = _componentState(component, before, fromInputs);
+  final toState = _componentState(component, after, toInputs);
+  final fromLooks = _computeLooks(component, before, fromState, resolveColor, theme);
+  final toLooks = _computeLooks(component, after, toState, resolveColor, theme);
+  final transition = _findTransition(component, fromState, toState, fps, theme);
+  if (transition == null) {
+    return AgimTransitionSample(fromState: fromState, toState: toState, frames: 0, looks: toLooks);
+  }
+  final linear = (frame / transition.frames).clamp(0.0, 1.0);
+  final eased = transition.easing.progress(linear, transition.frames / fps);
+  return AgimTransitionSample(
+    fromState: fromState,
+    toState: toState,
+    frames: transition.frames,
+    looks: _blendLooks(fromLooks, toLooks, eased, transition),
+  );
 }
 
 // ---------------------------------------------------------------------------

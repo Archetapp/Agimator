@@ -277,7 +277,8 @@ enum BBALoader {
         fail(path, "Must be an object")
         return nil
       }
-      allowOnly(object, ["target", "prop", "keys", "doc"], path)
+      allowOnly(object, ["target", "prop", "keys", "colorSpace", "hueMode", "doc"], path)
+      let mix = colorMix(object, path)
       let target = object["target"]?.string
       let prop = object["prop"]?.string
       if target == nil { fail("\(path).target", "Needs a target name") }
@@ -291,7 +292,27 @@ enum BBALoader {
         if let key = key(rawKey, "\(path).keys[\(index)]") { keys.append(key) }
       }
       guard let target, let prop else { return nil }
-      return BBARawTrack(target: target, prop: prop, keys: keys)
+      return BBARawTrack(target: target, prop: prop, keys: keys, colorSpace: mix.colorSpace, hueMode: mix.hueMode)
+    }
+
+    /// Reads and checks an object's RFC-11 `colorSpace` and `hueMode` (tracks and component transitions).
+    mutating func colorMix(_ object: [String: JSONValue], _ path: String) -> BBAColorMix {
+      var mix = BBAColorMix()
+      if let raw = object["colorSpace"] {
+        if let name = raw.string, let space = BBAColorSpace(rawValue: name) {
+          mix.colorSpace = space
+        } else {
+          fail("\(path).colorSpace", "Must be one of " + BBAColorSpace.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", "))
+        }
+      }
+      if let raw = object["hueMode"] {
+        if let name = raw.string, let mode = BBAHueMode(rawValue: name) {
+          mix.hueMode = mode
+        } else {
+          fail("\(path).hueMode", "Must be \"shorter\" or \"longer\"")
+        }
+      }
+      return mix
     }
 
     mutating func key(_ json: JSONValue, _ path: String) -> BBARawKey? {

@@ -40,6 +40,11 @@ object Sampler {
         if (start.easing.isHold) return start.value
         val length = end.frame - start.frame
         val progress = start.easing.progress((frame - start.frame) / length, length / fps)
+        if (track.kind == ValueKind.Color && ColorSpaces.isPerceptual(track.colorSpace)) {
+            val from = (start.value as? Value.Vector)?.parts
+            val to = (end.value as? Value.Vector)?.parts
+            if (from != null && to != null) return Value.Vector(ColorSpaces.mixColor(from, to, progress, track.colorSpace!!, track.hueMode ?: "shorter"))
+        }
         return lerp(start.value, end.value, progress)
     }
 

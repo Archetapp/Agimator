@@ -24,6 +24,10 @@ public struct BBARawTrack: Sendable, Equatable {
   public let target: String
   public let prop: String
   public let keys: [BBARawKey]
+  /// RFC-11: the space a color track mixes in (nil = `srgb`).
+  public var colorSpace: BBAColorSpace? = nil
+  /// RFC-11: which way an `oklch` track turns its hue (nil = `shorter`).
+  public var hueMode: BBAHueMode? = nil
 }
 
 /// A cue as written in a timeline.

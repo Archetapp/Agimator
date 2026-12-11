@@ -124,6 +124,7 @@ fun AnimatorComponent(
     val state = forcedState ?: ComponentResolver.state(component, resolved, mapOf("pressed" to pressed, "hovered" to hovered, "focused" to focused) + partPress)
     val target = remember(component, resolved, state, colors, theme) { ComponentResolver.looks(component, resolved, state, colors, theme) }
     val shown = remember(component) { mutableStateOf(target) }
+    val running = remember(component) { RunningTransition() }
     val previous = remember(component) { mutableStateOf(state) }
     val emit by rememberUpdatedState(onEvent)
     val cue by rememberUpdatedState(onCue)
@@ -319,9 +320,15 @@ fun AnimatorComponent(
 
     LaunchedEffect(state, target) {
         val from = shown.value
-        val transition = if (reduceMotion) null else ComponentResolver.transition(component, previous.value, state, document.fps, theme)
+        // Looks changing within one state continue the running transition from the look on screen over the time it
+        // had left, keeping its easing and color mix (web `continuingTransition`), rather than snapping.
+        val transition = if (reduceMotion) null
+        else if (previous.value == state) running.continuing()
+        else ComponentResolver.transition(component, previous.value, state, document.fps, theme)
         if (previous.value != state) stateChanged(state)
         previous.value = state
+        running.transition = transition
+        running.frame = 0.0
         if (transition == null) {
             shown.value = target
             return@LaunchedEffect
@@ -329,9 +336,11 @@ fun AnimatorComponent(
         val start = withFrameNanos { it }
         while (true) {
             val frame = (withFrameNanos { it } - start) / 1e9 * document.fps
+            running.frame = frame
             shown.value = ComponentResolver.sample(transition, from, target, frame, document.fps)
             if (frame >= transition.frames) break
         }
+        running.transition = null
     }
 
     val measurer = rememberTextMeasurer()
@@ -1129,4 +1138,17 @@ private fun DrawScope.drawFocusRing(look: Look, ring: Component.FocusRing, resol
         else addRoundRect(RoundRect(-outset, -outset, size.width + outset, size.height + outset, corner(0), corner(1), corner(2), corner(3)))
     }
     drawPath(path, animatorColor(resolveColor(ring.color.removePrefix("token:"))), style = Stroke(width))
+}
+
+/** The state transition easing on screen and how far into it the last frame was. */
+internal class RunningTransition {
+    var transition: ComponentTransition? = null
+    var frame = 0.0
+
+    /** The rest of the running transition, or null when none is running or under a frame is left. */
+    fun continuing(): ComponentTransition? {
+        val current = transition ?: return null
+        val left = current.frames - frame
+        return if (left <= 1) null else current.copy(frames = left)
+    }
 }

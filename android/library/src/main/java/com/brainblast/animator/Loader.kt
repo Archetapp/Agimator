@@ -116,6 +116,8 @@ internal object DocumentChecker {
                     val parts = key.arr!!
                     RawKey(parts[0], parts[1], parts.getOrNull(2)?.str)
                 },
+                colorSpace = track["colorSpace"]?.str,
+                hueMode = track["hueMode"]?.str,
             )
         } ?: emptyList(),
         cues = raw["cues"]?.arr?.map { item ->
@@ -254,8 +256,12 @@ internal object DocumentChecker {
 
         private fun track(raw: Json, path: String) {
             val track = raw.obj ?: return fail(path, "Must be an object")
-            allowOnly(track, listOf("target", "prop", "keys", "doc"), path)
+            allowOnly(track, listOf("target", "prop", "keys", "colorSpace", "hueMode", "doc"), path)
             docField(track, path)
+            if (track["colorSpace"] != null && !ColorSpaces.isColorSpace(track["colorSpace"]?.str)) {
+                fail("$path.colorSpace", "Must be one of ${ColorSpaces.COLOR_SPACES.joinToString(", ") { "\"$it\"" }}")
+            }
+            if (track["hueMode"] != null && !ColorSpaces.isHueMode(track["hueMode"]?.str)) fail("$path.hueMode", "Must be \"shorter\" or \"longer\"")
             if (track["target"] !is Json.Str) fail("$path.target", "Needs a target name")
             if (track["prop"] !is Json.Str) fail("$path.prop", "Needs a property name")
             val keys = track["keys"]?.arr

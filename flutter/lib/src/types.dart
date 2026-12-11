@@ -647,11 +647,20 @@ class AgimRawTrack {
   final List<AgimRawKey> keys;
   final String? doc;
 
+  /// The space a color track mixes in between keys, as written (validated when
+  /// the scene is prepared): `srgb`, `linearSrgb`, `oklab` or `oklch`.
+  final Object? colorSpace;
+
+  /// `shorter` or `longer`, the way round the hue wheel an `oklch` track turns.
+  final Object? hueMode;
+
   const AgimRawTrack({
     required this.target,
     required this.prop,
     required this.keys,
     this.doc,
+    this.colorSpace,
+    this.hueMode,
   });
 
   factory AgimRawTrack.fromJson(Map<String, dynamic> json) {
@@ -663,6 +672,8 @@ class AgimRawTrack {
           .map((k) => AgimRawKey.fromJson(k as List<dynamic>))
           .toList(growable: false),
       doc: json['doc'] as String?,
+      colorSpace: json['colorSpace'],
+      hueMode: json['hueMode'],
     );
   }
 }
@@ -1020,21 +1031,35 @@ class AgimTransition {
   final String? easing;
   final String? motion;
 
+  /// The space colors and gradient stops mix in during the transition:
+  /// `srgb` (the default), `linearSrgb`, `oklab` or `oklch`.
+  final String? colorSpace;
+
+  /// `shorter` (the default) or `longer`, the way round the hue wheel an
+  /// `oklch` transition turns.
+  final String? hueMode;
+
   const AgimTransition({
     this.from,
     this.to,
     this.duration,
     this.easing,
     this.motion,
+    this.colorSpace,
+    this.hueMode,
   });
 
   factory AgimTransition.fromJson(Map<String, dynamic> json) {
+    final colorSpace = json['colorSpace'];
+    final hueMode = json['hueMode'];
     return AgimTransition(
       from: json['from'] as String?,
       to: json['to'] as String?,
       duration: json['duration'],
       easing: json['easing'] as String?,
       motion: json['motion'] as String?,
+      colorSpace: colorSpace is String ? colorSpace : null,
+      hueMode: hueMode is String ? hueMode : null,
     );
   }
 }
@@ -1720,11 +1745,19 @@ class AgimTrack {
   final AgimValueKind kind;
   final List<AgimKey> keys;
 
+  /// The color space a color track mixes in (`null` is plain sRGB).
+  final String? colorSpace;
+
+  /// The hue direction for an `oklch` track (`null` is `shorter`).
+  final String? hueMode;
+
   const AgimTrack({
     required this.target,
     required this.prop,
     required this.kind,
     required this.keys,
+    this.colorSpace,
+    this.hueMode,
   });
 }
 
