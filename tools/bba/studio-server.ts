@@ -25,6 +25,7 @@ import { captureLiveApp, discoverHostDevices, LiveClientRegistry, type LiveCaptu
 import { isProviderId, type AuthMethod } from "./provider-auth.js";
 import { checkForUpdate, formatUpdateNotice, type UpdateInfo } from "./update-check.js";
 import { createMcpHttpController } from "./mcp-http.js";
+import { submitFeedbackReport } from "./mcp-tools.js";
 
 /**
  * The editor's local server. It owns the workspace and its history: the
@@ -66,6 +67,7 @@ const chat = new AgentChat(
   `http://127.0.0.1:${PORT}`,
   (providers) => event(editors, "providers", { ...chat.availability(), providers }),
   {
+    ...(process.env.BBA_THREADS_STORE ? { storePath: process.env.BBA_THREADS_STORE } : {}),
     onThreadsChange: (threads) => event(editors, "threads", threads),
   },
 );
@@ -534,6 +536,40 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     if (!widget) return send(response, 400, { error: error ?? "Invalid widget" });
     const id = chat.pushWidget(widget);
     return send(response, 200, { ok: true, id, widget });
+  }
+  if (path === "/api/feedback" && method === "POST") {
+    let body: {
+      title?: string;
+      summary?: string;
+      area?: string;
+      example?: string;
+      labels?: string[];
+      dryRun?: boolean;
+      pushWidget?: boolean;
+      widgetId?: string;
+    };
+    try {
+      body = JSON.parse((await readBody(request)) || "{}") as typeof body;
+    } catch {
+      return send(response, 400, { error: "Not JSON" });
+    }
+    const outcome = await submitFeedbackReport({
+      title: String(body.title ?? ""),
+      summary: String(body.summary ?? ""),
+      area: typeof body.area === "string" ? body.area : undefined,
+      example: typeof body.example === "string" ? body.example : undefined,
+      labels: Array.isArray(body.labels) ? body.labels.map((l) => String(l)) : undefined,
+      dryRun: body.dryRun === true,
+    });
+    if (!outcome.ok) return send(response, 400, { ok: false, error: outcome.text });
+    let id: string | undefined;
+    if (typeof body.widgetId === "string" && body.widgetId.trim()) {
+      chat.updateWidget(body.widgetId.trim(), outcome.widget);
+      id = body.widgetId.trim();
+    } else if (body.pushWidget) {
+      id = chat.pushWidget(outcome.widget);
+    }
+    return send(response, 200, { ok: true, ...(id ? { id } : {}), widget: outcome.widget, text: outcome.text });
   }
   if ((path === "/api/agent/chat/stop" || path === "/api/agent/chat/reset") && method === "POST") {
     if (path.endsWith("stop")) chat.stop();

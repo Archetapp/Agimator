@@ -3,6 +3,7 @@ import type { Json, StagedChange, WorkspaceDocument } from "../core/index.js";
 import {
   AgentWidgetCard,
   buildCompareWidget,
+  buildFeedbackDraftWidget,
   buildPaletteWidget,
   buildPreviewWidget,
   buildSuggestionsWidget,
@@ -226,6 +227,7 @@ const SLASH_COMMANDS: SlashCommand[] = [
   { cmd: "/render", label: "Render & Audit", desc: "Ask Agent to render and visually critique selection", icon: "sparkles" },
   { cmd: "/live", label: "Inspect Live App", desc: "Capture the live simulator or connected app and inspect it", icon: "phone" },
   { cmd: "/health", label: "Workspace Health", desc: "Ask Agent to validate every document in workspace", icon: "check" },
+  { cmd: "/feedback", label: "Support Feedback", desc: "File a bug report or feature request widget", icon: "lifebuoy", local: true },
 ];
 
 function argSummary(input: Json): string {
@@ -266,6 +268,7 @@ function friendlyToolName(item: Extract<ChatItem, { kind: "tool" }>): string {
     list_live_apps: "List live apps",
     inspect_live_app: "Inspect live app",
     present_widget: "Present widget",
+    submit_feature_request: "File support report",
     play_on_device: "Send to device",
     run_fixtures: "Run tests",
   };
@@ -289,6 +292,13 @@ function groupChatItems(items: ChatItem[]): GroupedEntry[] {
     if (item.kind === "tool") {
       // Hide completed present_widget tool chrome when the live widget card itself is displayed
       if (item.name === "present_widget" && item.status === "ok" && !item.image) continue;
+      // Hide completed submit_feature_request tool chrome when its feedback widget card is displayed nearby
+      if (item.name === "submit_feature_request" && item.status === "ok" && !item.image) {
+        const hasNearbyFeedbackWidget = items
+          .slice(Math.max(0, i - 2), Math.min(items.length, i + 4))
+          .some((other) => other.kind === "widget" && other.widget.type === "feedback");
+        if (hasNearbyFeedbackWidget) continue;
+      }
       const prev = out.at(-1);
       if (prev && prev.kind === "tools") prev.tools.push(item);
       else out.push({ kind: "tools", tools: [item], index: i });
@@ -654,9 +664,13 @@ export function Dock(): ReactElement | null {
 
   if (!dock.open) return null;
 
-  const spawnWidget = async (which: "preview" | "tweak" | "compare" | "suggest" | "palette") => {
+  const spawnWidget = async (which: "preview" | "tweak" | "compare" | "suggest" | "palette" | "feedback") => {
     if (which === "palette") {
       await presentLocalWidget(buildPaletteWidget(theme, docObj));
+      return;
+    }
+    if (which === "feedback") {
+      await presentLocalWidget(buildFeedbackDraftWidget(docObj));
       return;
     }
     const target = docObj ?? Object.values(documents)[0];
@@ -681,6 +695,7 @@ export function Dock(): ReactElement | null {
     if (clean === "/compare") { void spawnWidget("compare"); return true; }
     if (clean === "/suggest") { void spawnWidget("suggest"); return true; }
     if (clean === "/palette") { void spawnWidget("palette"); return true; }
+    if (clean === "/feedback") { void spawnWidget("feedback"); return true; }
     if (clean === "/export") { void exportDocument("agim", { doc: docObj?.name ?? null }); return true; }
     if (clean === "/dark") {
       update({ appearance: appearance === "light" ? "dark" : "light" });
@@ -949,7 +964,7 @@ export function Dock(): ReactElement | null {
               if (item.kind === "widget") {
                 return (
                   <div key={item.id} className="dock-widget-slot">
-                    <AgentWidgetCard widget={item.widget} />
+                    <AgentWidgetCard widget={item.widget} widgetId={item.id} />
                   </div>
                 );
               }

@@ -199,6 +199,26 @@ export interface SummaryWidget {
   nextSteps?: WidgetAction[];
 }
 
+/** Delivery state of a filed support / feature feedback report. */
+export type FeedbackStatus = "submitted" | "ready" | "draft";
+
+/** Confirmation card for a filed bug report, support feedback, or feature request. */
+export interface FeedbackWidget {
+  type: "feedback";
+  title: string;
+  summary?: string;
+  status: FeedbackStatus;
+  repo?: string;
+  area?: string;
+  labels?: string[];
+  url?: string;
+  issueNumber?: number;
+  via?: string;
+  reason?: string;
+  example?: string;
+  accent?: WidgetAccent;
+}
+
 /** Any interactive widget an agent can send into the Studio Agent Dock. */
 export type AgentWidget =
   | PreviewWidget
@@ -206,11 +226,34 @@ export type AgentWidget =
   | TweakWidget
   | CompareWidget
   | PaletteWidget
-  | SummaryWidget;
+  | SummaryWidget
+  | FeedbackWidget;
 
 const ACCENTS = new Set<WidgetAccent>(["purple", "blue", "green", "orange", "pink", "neutral"]);
 const CONTROL_KINDS = new Set<TweakControl["kind"]>(["slider", "easing", "choice", "color"]);
 const CHANGE_KINDS = new Set<SummaryChange["kind"]>(["added", "updated", "removed"]);
+const FEEDBACK_STATUSES = new Set<FeedbackStatus>(["submitted", "ready", "draft"]);
+
+function asHttpUrl(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return undefined;
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+export function extractGitHubIssueNumber(url: string | undefined): number | undefined {
+  if (!url) return undefined;
+  const match = /\/issues\/(\d+)(?:[/?#]|$)/.exec(url);
+  if (!match) return undefined;
+  const num = Number(match[1]);
+  return Number.isSafeInteger(num) && num > 0 ? num : undefined;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -512,5 +555,41 @@ export function validateWidget(raw: unknown): { widget?: AgentWidget; error?: st
       },
     };
   }
-  return { error: `Unknown widget type "${String(type)}". Use preview, suggestions, tweak, compare, palette, or summary.` };
+  if (type === "feedback") {
+    const title = asString(raw.title);
+    const rawStatus = typeof raw.status === "string" && FEEDBACK_STATUSES.has(raw.status as FeedbackStatus)
+      ? (raw.status as FeedbackStatus)
+      : undefined;
+    if (!title && rawStatus !== "draft") return { error: 'feedback widget requires "title"' };
+    if (raw.url !== undefined && raw.url !== "" && !asHttpUrl(raw.url)) {
+      return { error: 'feedback widget "url" must be a valid http(s) URL' };
+    }
+    const url = asHttpUrl(raw.url);
+    const issueNumber =
+      typeof raw.issueNumber === "number" && Number.isSafeInteger(raw.issueNumber) && raw.issueNumber > 0
+        ? raw.issueNumber
+        : extractGitHubIssueNumber(url);
+    const status: FeedbackStatus = rawStatus ?? (issueNumber ? "submitted" : url ? "ready" : "draft");
+    const labels = Array.isArray(raw.labels)
+      ? [...new Set(raw.labels.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((item) => item.trim()))].slice(0, 10)
+      : undefined;
+    return {
+      widget: {
+        type: "feedback",
+        title: title ?? "",
+        status,
+        ...(asString(raw.summary) ? { summary: asString(raw.summary) } : {}),
+        ...(asString(raw.repo) ? { repo: asString(raw.repo) } : {}),
+        ...(asString(raw.area) ? { area: asString(raw.area) } : {}),
+        ...(labels && labels.length > 0 ? { labels } : {}),
+        ...(url ? { url } : {}),
+        ...(issueNumber !== undefined ? { issueNumber } : {}),
+        ...(asString(raw.via) ? { via: asString(raw.via) } : {}),
+        ...(asString(raw.reason) ? { reason: asString(raw.reason) } : {}),
+        ...(asString(raw.example) ? { example: asString(raw.example) } : {}),
+        ...(asAccent(raw.accent) ? { accent: asAccent(raw.accent) } : {}),
+      },
+    };
+  }
+  return { error: `Unknown widget type "${String(type)}". Use preview, suggestions, tweak, compare, palette, summary, or feedback.` };
 }

@@ -98,7 +98,31 @@ test("validateWidget accepts all 6 interactive widget types and rejects malforme
     }).widget?.type,
     "summary",
   );
+  const submittedFeedback = validateWidget({
+    type: "feedback",
+    title: "Add backdrop blur filter",
+    summary: "Support frosted glass blur on 2.5D cards.",
+    repo: "Archetapp/Agimator",
+    area: "components",
+    labels: ["roadmap", "components"],
+    url: "https://github.com/Archetapp/Agimator/issues/42",
+    via: "gh CLI",
+  }).widget;
+  assert.equal(submittedFeedback?.type, "feedback");
+  if (submittedFeedback?.type === "feedback") {
+    assert.equal(submittedFeedback.status, "submitted");
+    assert.equal(submittedFeedback.issueNumber, 42);
+    assert.equal(submittedFeedback.via, "gh CLI");
+  }
+  const blankDraftFeedback = validateWidget({ type: "feedback", status: "draft", area: "studio" }).widget;
+  assert.equal(blankDraftFeedback?.type, "feedback");
+  if (blankDraftFeedback?.type === "feedback") {
+    assert.equal(blankDraftFeedback.status, "draft");
+    assert.equal(blankDraftFeedback.title, "");
+  }
 
+  assert.ok(validateWidget({ type: "feedback", status: "submitted" }).error);
+  assert.ok(validateWidget({ type: "feedback", title: "Bad url", url: "javascript:alert(1)" }).error);
   assert.ok(validateWidget({ type: "preview" }).error);
   assert.ok(validateWidget({ type: "suggestions", items: [] }).error);
   assert.ok(validateWidget({ type: "compare", doc: "depthButton", variants: [{ label: "Only one" }] }).error);
@@ -637,6 +661,122 @@ test("AgentChat persists multi-chat threads to disk across instances and support
     assert.equal(afterDelete.activeThreadId, secondId);
     assert.equal(afterDelete.threads.threads.length, 1);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("AgentChat.updateWidget updates a draft feedback widget in place and persists it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agimator-feedback-widget-"));
+  const storePath = join(dir, "threads.json");
+  try {
+    const chat = new AgentChat(ROOT, () => {}, "http://127.0.0.1:0", undefined, { storePath });
+    const widgetId = chat.pushWidget({
+      type: "feedback",
+      status: "draft",
+      title: "",
+      area: "components",
+    });
+    const updated = chat.updateWidget(widgetId, {
+      type: "feedback",
+      status: "submitted",
+      title: "Support blur filter",
+      summary: "Need blur on cards.",
+      area: "components",
+      issueNumber: 99,
+      url: "https://github.com/Archetapp/Agimator/issues/99",
+      via: "gh CLI",
+    });
+    assert.equal(updated, true);
+
+    const reloaded = new AgentChat(ROOT, () => {}, "http://127.0.0.1:0", undefined, { storePath });
+    const entry = reloaded.transcript.find((ev) => ev.type === "widget" && ev.id === widgetId);
+    assert.ok(entry && entry.type === "widget" && entry.widget.type === "feedback");
+    assert.equal(entry.widget.status, "submitted");
+    assert.equal(entry.widget.issueNumber, 99);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("submit_feature_request auto-presents a feedback widget to Studio and /api/feedback supports dryRun", async () => {
+  const port = 4198;
+  const dir = mkdtempSync(join(tmpdir(), "agimator-studio-feedback-"));
+  const storePath = join(dir, "threads.json");
+  const server = spawn(process.execPath, ["build/tools/bba/studio-server.js"], {
+    cwd: ROOT,
+    env: { ...process.env, BBA_EDITOR_PORT: String(port), BBA_THREADS_STORE: storePath },
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  await new Promise<void>((resolveReady) => {
+    server.stdout.on("data", (chunk: Buffer) => {
+      if (chunk.toString("utf8").includes("Agimator Studio")) resolveReady();
+    });
+  });
+
+  const mcp = spawn(process.execPath, ["build/tools/bba/cli.js", "mcp"], {
+    cwd: ROOT,
+    env: { ...process.env, BBA_EDITOR_URL: `http://127.0.0.1:${port}` },
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  const pending = new Map<number, (message: { result?: Record<string, unknown>; error?: unknown }) => void>();
+  createInterface({ input: mcp.stdout }).on("line", (line) => {
+    const message = JSON.parse(line) as { id: number; result?: Record<string, unknown>; error?: unknown };
+    pending.get(message.id)?.(message);
+  });
+  let reqId = 0;
+  const callMcp = (method: string, params: unknown) =>
+    new Promise<{ result?: Record<string, unknown>; error?: unknown }>((resolveCall) => {
+      pending.set(++reqId, resolveCall);
+      mcp.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: reqId, method, params })}\n`);
+    });
+
+  try {
+    // 1. Call submit_feature_request (dryRun) over MCP while Studio is open -> pushes feedback widget into dock transcript
+    const toolRes = (
+      await callMcp("tools/call", {
+        name: "submit_feature_request",
+        arguments: {
+          title: "Support blur filter",
+          summary: "Add frosted backdrop blur to component rects.",
+          area: "components",
+          dryRun: true,
+        },
+      })
+    ).result!;
+    assert.notEqual(toolRes.isError, true);
+
+    const chatSnap = (await (await fetch(`http://127.0.0.1:${port}/api/agent/chat`)).json()) as {
+      transcript: Array<{ type: string; widget?: { type: string; status?: string; title?: string; area?: string } }>;
+    };
+    const feedbackEvents = chatSnap.transcript.filter((e) => e.type === "widget" && e.widget?.type === "feedback");
+    assert.ok(feedbackEvents.length >= 1, "expected feedback widget in Studio chat transcript");
+    const lastFeedback = feedbackEvents.at(-1)!;
+    assert.equal(lastFeedback.widget?.title, "Support blur filter");
+    assert.equal(lastFeedback.widget?.status, "draft");
+    assert.equal(lastFeedback.widget?.area, "components");
+
+    // 2. Call POST /api/feedback directly with dryRun
+    const apiRes = await fetch(`http://127.0.0.1:${port}/api/feedback`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "Add SVG mask clipping",
+        summary: "Clip component children against an arbitrary vector path.",
+        area: "web",
+        dryRun: true,
+      }),
+    });
+    assert.equal(apiRes.status, 200);
+    const apiJson = (await apiRes.json()) as { ok: boolean; widget: { type: string; status: string; title: string; url?: string } };
+    assert.equal(apiJson.ok, true);
+    assert.equal(apiJson.widget.type, "feedback");
+    assert.equal(apiJson.widget.status, "draft");
+    assert.equal(apiJson.widget.title, "Add SVG mask clipping");
+    assert.match(apiJson.widget.url ?? "", /^https:\/\/github\.com\//);
+  } finally {
+    mcp.stdin.end();
+    mcp.kill();
+    server.kill();
     rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -23,6 +23,7 @@ import {
   isObject,
   type AgentWidget,
   type CompareWidget,
+  type FeedbackWidget,
   type Json,
   type JsonObject,
   type PaletteColorSlot,
@@ -40,7 +41,9 @@ import {
 import { Icon } from "./icons.js";
 import { EditorStage } from "./stage.js";
 import {
+  apiUrl,
   askAgent,
+  copyTextToClipboard,
   current,
   exportDocument,
   resetParamOverrides,
@@ -3700,10 +3703,332 @@ function SummaryWidgetCard({ widget }: { widget: SummaryWidget }): ReactElement 
 }
 
 /* ==========================================================================
+   Widget 7: Support / Feature Feedback Report Card
+   ========================================================================== */
+
+const FEEDBACK_AREAS = ["components", "scene3d", "studio", "web", "apple", "android", "mcp", "cli"] as const;
+const DEFAULT_FEEDBACK_REPO = "Archetapp/Agimator";
+
+function buildClientGitHubIssueUrl(opts: {
+  repo: string;
+  title: string;
+  summary: string;
+  area: string;
+  labels: string[];
+  example?: string;
+}): string {
+  const lines = ["## Summary", opts.summary.trim(), "", "## Area", `\`${opts.area}\``];
+  if (opts.example?.trim()) {
+    lines.push("", "## Proposed `.agim` / API Example", "```json", opts.example.trim(), "```");
+  }
+  lines.push("", "---", "_Submitted via Agimator Studio._");
+  const params = new URLSearchParams({
+    title: opts.title.trim(),
+    body: lines.join("\n"),
+    labels: opts.labels.join(","),
+  });
+  return `https://github.com/${opts.repo}/issues/new?${params.toString()}`;
+}
+
+function FeedbackWidgetCard({ widget, widgetId }: { widget: FeedbackWidget; widgetId?: string }): ReactElement {
+  const { connection } = useStudio();
+  const [live, setLive] = useState<FeedbackWidget>(widget);
+  const [editing, setEditing] = useState<boolean>(widget.status === "draft" && !widget.title.trim());
+  const [draftTitle, setDraftTitle] = useState(widget.title);
+  const [draftSummary, setDraftSummary] = useState(widget.summary ?? "");
+  const [draftArea, setDraftArea] = useState(widget.area || "components");
+  const [submitting, setSubmitting] = useState(false);
+  const [showExample, setShowExample] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [openedOnGitHub, setOpenedOnGitHub] = useState(false);
+
+  useEffect(() => {
+    setLive(widget);
+    setDraftTitle(widget.title);
+    setDraftSummary(widget.summary ?? "");
+    setDraftArea(widget.area || "components");
+    setEditing(widget.status === "draft" && !widget.title.trim());
+    setOpenedOnGitHub(false);
+  }, [widget]);
+
+  const repo = live.repo || DEFAULT_FEEDBACK_REPO;
+  const labels = live.labels ?? [];
+  const isSubmitted = live.status === "submitted";
+  const isReady = live.status === "ready";
+  const isDraft = live.status === "draft";
+  const visualConfirmed = isSubmitted || (isReady && openedOnGitHub);
+
+  const badgeLabel = isSubmitted
+    ? "Report Filed"
+    : isReady
+      ? openedOnGitHub
+        ? "Opened on GitHub"
+        : "Ready to File"
+      : "Draft Preview";
+  const badgeAccent = visualConfirmed ? "green" : isReady ? "orange" : "blue";
+
+  const copyPayload = async () => {
+    const textToCopy =
+      isSubmitted && live.url
+        ? live.url
+        : [
+            `# ${live.title}`,
+            live.area ? `Area: ${live.area}` : "",
+            live.summary ? `\n${live.summary}` : "",
+            live.example ? `\n\`\`\`json\n${live.example}\n\`\`\`` : "",
+            live.url ? `\n${live.url}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n");
+    const ok = await copyTextToClipboard(textToCopy);
+    if (ok) {
+      setCopied(true);
+      toast(isSubmitted && live.url ? "Copied issue link" : "Copied report");
+      window.setTimeout(() => setCopied(false), 1800);
+    } else {
+      toast("Couldn't copy to clipboard", "error");
+    }
+  };
+
+  const submitDraft = async () => {
+    const title = draftTitle.trim();
+    const summary = draftSummary.trim();
+    if (!title || !summary) {
+      toast("Enter both a title and a short summary", "error");
+      return;
+    }
+    const nextLabels = [...new Set(["roadmap", draftArea, ...(live.labels ?? []).filter((l) => !FEEDBACK_AREAS.includes(l as (typeof FEEDBACK_AREAS)[number]))])];
+
+    if (connection.mode === "sandbox") {
+      const fallbackUrl = buildClientGitHubIssueUrl({
+        repo,
+        title,
+        summary,
+        area: draftArea,
+        labels: nextLabels,
+        example: live.example,
+      });
+      setLive({
+        ...live,
+        status: "ready",
+        title,
+        summary,
+        area: draftArea,
+        repo,
+        labels: nextLabels,
+        url: fallbackUrl,
+      });
+      setEditing(false);
+      setOpenedOnGitHub(true);
+      window.open(fallbackUrl, "_blank", "noopener,noreferrer");
+      toast("Opened prefilled GitHub report");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch(apiUrl("/api/feedback"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          summary,
+          area: draftArea,
+          labels: nextLabels,
+          ...(live.example ? { example: live.example } : {}),
+          ...(widgetId ? { widgetId } : {}),
+        }),
+      });
+      const json = (await res.json()) as { ok?: boolean; widget?: FeedbackWidget; error?: string };
+      if (!res.ok || !json.ok || !json.widget) {
+        toast(json.error || "Couldn't file report", "error");
+        return;
+      }
+      setLive(json.widget);
+      setEditing(false);
+      toast(
+        json.widget.status === "submitted"
+          ? `Filed report${json.widget.issueNumber ? ` #${json.widget.issueNumber}` : ""}`
+          : "Prepared 1-click GitHub report",
+      );
+    } catch {
+      toast("Couldn't reach Studio server to submit report", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className={`w-card w-feedback-card status-${visualConfirmed ? "submitted" : live.status}`}>
+      <div className="w-feedback-head">
+        <span className={`w-feedback-icon accent-${badgeAccent}`} aria-hidden="true">
+          <Icon name={visualConfirmed ? "check" : "lifebuoy"} size={14} />
+        </span>
+        <div className="w-head-text">
+          <div className="w-title-line">
+            <span className={`w-badge accent-${badgeAccent}`}>{badgeLabel}</span>
+            {live.issueNumber ? (
+              live.url ? (
+                <a className="w-feedback-issue" href={live.url} target="_blank" rel="noreferrer">
+                  #{live.issueNumber}
+                </a>
+              ) : (
+                <span className="w-feedback-issue">#{live.issueNumber}</span>
+              )
+            ) : null}
+            <span className="w-feedback-repo">{repo}</span>
+          </div>
+          {!editing ? (
+            <div className="w-feedback-title">{live.title || "Support Feedback"}</div>
+          ) : (
+            <div className="w-feedback-title">File Support Report</div>
+          )}
+        </div>
+      </div>
+
+      {editing ? (
+        <div className="w-feedback-form">
+          <input
+            type="text"
+            className="w-feedback-input"
+            placeholder="Short title — e.g. Support backdrop blur filter"
+            value={draftTitle}
+            onChange={(e) => setDraftTitle(e.target.value)}
+          />
+          <div className="w-feedback-area-row">
+            <span className="w-bar-label">Area</span>
+            <select
+              className="w-palette-select"
+              value={draftArea}
+              onChange={(e) => setDraftArea(e.target.value)}
+            >
+              {FEEDBACK_AREAS.map((areaOption) => (
+                <option key={areaOption} value={areaOption}>
+                  {areaOption}
+                </option>
+              ))}
+            </select>
+          </div>
+          <textarea
+            className="w-feedback-textarea"
+            rows={3}
+            placeholder="Describe the bug, missing primitive, or feature idea…"
+            value={draftSummary}
+            onChange={(e) => setDraftSummary(e.target.value)}
+          />
+          <div className="w-footer">
+            <button
+              type="button"
+              className="w-btn primary"
+              disabled={submitting || !draftTitle.trim() || !draftSummary.trim()}
+              onClick={() => void submitDraft()}
+            >
+              {submitting ? "Filing…" : connection.mode === "sandbox" ? "File on GitHub ↗" : "File Report"}
+            </button>
+            {live.title.trim() ? (
+              <button type="button" className="w-btn quiet" disabled={submitting} onClick={() => setEditing(false)}>
+                Cancel
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <>
+          {live.summary ? <p className="w-feedback-summary">{live.summary}</p> : null}
+
+          {live.area || labels.length > 0 || live.via ? (
+            <div className="w-feedback-meta">
+              {live.area ? <span className="w-feedback-tag area">{live.area}</span> : null}
+              {labels
+                .filter((label) => label !== live.area)
+                .map((label) => (
+                  <span key={label} className="w-feedback-tag">
+                    {label}
+                  </span>
+                ))}
+              {live.via ? <span className="w-feedback-via">via {live.via}</span> : null}
+            </div>
+          ) : null}
+
+          {live.reason && isReady && !openedOnGitHub ? (
+            <div className="w-feedback-note">
+              Auto-submit unavailable ({live.reason}) — click below to open the prefilled GitHub issue.
+            </div>
+          ) : null}
+
+          {live.example ? (
+            <div className="w-feedback-example">
+              <button
+                type="button"
+                className="w-feedback-example-toggle"
+                onClick={() => setShowExample((open) => !open)}
+              >
+                <Icon name={showExample ? "chevronDown" : "chevronRight"} size={11} />
+                <span>Attached `.agim` / API sketch</span>
+              </button>
+              {showExample ? <pre className="w-feedback-code">{live.example}</pre> : null}
+            </div>
+          ) : null}
+
+          <div className="w-footer">
+            {isDraft ? (
+              <button
+                type="button"
+                className="w-btn primary"
+                disabled={submitting}
+                onClick={() => void submitDraft()}
+              >
+                {submitting ? "Filing…" : "File Report"}
+              </button>
+            ) : null}
+
+            {live.url ? (
+              <a
+                className={`w-btn${isDraft ? "" : isSubmitted ? " success" : " primary"}`}
+                href={live.url}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => {
+                  if (isReady) setOpenedOnGitHub(true);
+                }}
+              >
+                <span>
+                  {isSubmitted
+                    ? live.issueNumber
+                      ? `View Issue #${live.issueNumber}`
+                      : "View on GitHub"
+                    : isReady
+                      ? openedOnGitHub
+                        ? "Open GitHub Issue"
+                        : "File on GitHub"
+                      : "Open on GitHub"}
+                </span>
+                <Icon name="external" size={11} />
+              </a>
+            ) : null}
+
+            {isDraft ? (
+              <button type="button" className="w-btn quiet" onClick={() => setEditing(true)}>
+                Edit
+              </button>
+            ) : null}
+
+            <button type="button" className="w-btn quiet" onClick={() => void copyPayload()}>
+              <Icon name={copied ? "check" : "copy"} size={11} />
+              <span>{copied ? "Copied" : isSubmitted && live.url ? "Copy link" : "Copy"}</span>
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ==========================================================================
    Main Dispatcher
    ========================================================================== */
 
-export function AgentWidgetCard({ widget }: { widget: AgentWidget }): ReactElement {
+export function AgentWidgetCard({ widget, widgetId }: { widget: AgentWidget; widgetId?: string }): ReactElement {
   switch (widget.type) {
     case "preview":
       return <PreviewWidgetCard widget={widget} />;
@@ -3717,7 +4042,28 @@ export function AgentWidgetCard({ widget }: { widget: AgentWidget }): ReactEleme
       return <PaletteWidgetCard widget={widget} />;
     case "summary":
       return <SummaryWidgetCard widget={widget} />;
+    case "feedback":
+      return <FeedbackWidgetCard widget={widget} widgetId={widgetId} />;
   }
+}
+
+export function buildFeedbackDraftWidget(doc?: WorkspaceDocument): FeedbackWidget {
+  const area = !doc
+    ? "studio"
+    : isScene3D(doc)
+      ? "scene3d"
+      : doc.kind === "component"
+        ? "components"
+        : "web";
+  return {
+    type: "feedback",
+    status: "draft",
+    title: "",
+    summary: "",
+    area,
+    repo: DEFAULT_FEEDBACK_REPO,
+    labels: ["roadmap", area],
+  };
 }
 
 /* ==========================================================================

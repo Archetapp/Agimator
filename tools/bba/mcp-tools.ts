@@ -20,7 +20,15 @@ import {
   type RGBA,
   type Scene3DDebugMode,
 } from "../../web/src/index.js";
-import { createRegistry, describeDocument, isObject, type Json, type JsonObject } from "../../studio/core/index.js";
+import {
+  createRegistry,
+  describeDocument,
+  extractGitHubIssueNumber,
+  isObject,
+  type FeedbackWidget,
+  type Json,
+  type JsonObject,
+} from "../../studio/core/index.js";
 import { kotlinComponentSource } from "./codegen-kotlin-component.js";
 import { kotlinScene3DSource } from "./codegen-kotlin-scene3d.js";
 import { kotlinSource } from "./codegen-kotlin.js";
@@ -750,13 +758,13 @@ const writeTools: Tool[] = [
   {
     name: "present_widget",
     description:
-      "Sends a live interactive widget card directly into the Agimator Studio Agent Dock so the user can play, scrub, orbit, tweak, compare, pick or customize design-system palettes, or click suggestions right inside the chat! Supports 6 types: 'preview' (live DomComponent, playable 2D animation/timeline, or orbitable WebGL 3D scene), 'suggestions' (clickable follow-up ideas or 1-click commands), 'tweak' (live sliders, easing curve pickers, choices, and theme colors), 'compare' (2-4 states/appearances/frames side-by-side), 'palette' (interactive design-decision & palette picker with prefilled palettes, Light/Dark swatches, radius/spacing/shadow/motion scale picks, and full customization or custom palette creation), and 'summary' (structured creation/change breakdown with next steps).",
+      "Sends a live interactive widget card directly into the Agimator Studio Agent Dock so the user can play, scrub, orbit, tweak, compare, pick or customize design-system palettes, confirm a filed support/feedback report, or click suggestions right inside the chat! Supports 7 types: 'preview' (live DomComponent, playable 2D animation/timeline, or orbitable WebGL 3D scene), 'suggestions' (clickable follow-up ideas or 1-click commands), 'tweak' (live sliders, easing curve pickers, choices, and theme colors), 'compare' (2-4 states/appearances/frames side-by-side), 'palette' (interactive design-decision & palette picker with prefilled palettes, Light/Dark swatches, radius/spacing/shadow/motion scale picks, and full customization or custom palette creation), 'summary' (structured creation/change breakdown with next steps), and 'feedback' (confirmation card showing a filed or draft support/feature report with issue status, labels, summary, and GitHub link).",
     inputSchema: {
       type: "object",
       properties: {
         type: {
           type: "string",
-          enum: ["preview", "suggestions", "tweak", "compare", "palette", "summary"],
+          enum: ["preview", "suggestions", "tweak", "compare", "palette", "summary", "feedback"],
           description: "Widget kind",
         },
         title: { type: "string", description: "Card title shown at top of the widget" },
@@ -920,6 +928,16 @@ const writeTools: Tool[] = [
           },
         },
         nextSteps: { type: "array", items: { type: "object" }, description: "Follow-up action chips for type='summary'" },
+        status: { type: "string", enum: ["submitted", "ready", "draft"], description: "Delivery status for type='feedback'" },
+        summary: { type: "string", description: "Report summary text for type='feedback'" },
+        repo: { type: "string", description: "Target GitHub repo for type='feedback', e.g. 'Archetapp/Agimator'" },
+        area: { type: "string", description: "Agimator subsystem area for type='feedback'" },
+        labels: { type: "array", items: { type: "string" }, description: "GitHub labels applied to type='feedback'" },
+        url: { type: "string", description: "GitHub issue URL (created or 1-click prefilled) for type='feedback'" },
+        issueNumber: { type: "number", description: "Created GitHub issue number for type='feedback'" },
+        via: { type: "string", description: "Submission method for type='feedback', e.g. 'GitHub API' or 'gh CLI'" },
+        reason: { type: "string", description: "Optional fallback reason for type='feedback'" },
+        example: { type: "string", description: "Optional .agim JSON or API sketch for type='feedback'" },
       },
       required: ["type"],
       additionalProperties: false,
@@ -932,7 +950,7 @@ const writeTools: Tool[] = [
   {
     name: "submit_feature_request",
     description:
-      "Submits an Agimator feature request or missing-primitive report directly to the Agimator GitHub Roadmap (tagged `roadmap` so it appears on agimator.com). Uses GITHUB_TOKEN/GH_TOKEN or local `gh` CLI when available, and always returns a 1-click prefilled GitHub issue URL if offline/unauthenticated. Pass dryRun: true to preview without posting.",
+      "Submits an Agimator feature request or missing-primitive report directly to the Agimator GitHub Roadmap (tagged `roadmap` so it appears on agimator.com). Uses GITHUB_TOKEN/GH_TOKEN or local `gh` CLI when available, and always returns a 1-click prefilled GitHub issue URL if offline/unauthenticated. Automatically displays a 'feedback' report confirmation widget in the Agimator Studio Agent Dock when Studio is open. Pass dryRun: true to preview without posting.",
     inputSchema: schema(
       {
         title: { type: "string", description: "Short, specific feature request title" },
@@ -948,45 +966,26 @@ const writeTools: Tool[] = [
       },
       ["title", "summary"],
     ),
-    async call(args) {
-      const title = String(args.title ?? "").trim();
-      const summary = String(args.summary ?? "").trim();
-      if (!title || !summary) return text("Both title and summary are required.", true);
-      const area = typeof args.area === "string" && args.area.trim() ? args.area.trim() : "components";
-      const example = typeof args.example === "string" ? args.example : undefined;
-      const extraLabels = Array.isArray(args.labels) ? args.labels.map((l) => String(l).trim()).filter(Boolean) : [];
-      const labels = [...new Set(["roadmap", area, ...extraLabels])];
-      const repo = (process.env.AGIMATOR_FEEDBACK_REPO || DEFAULT_FEEDBACK_REPO).trim();
-      const body = buildFeatureRequestBody({ summary, area, example });
-      const fallbackUrl = prefilledIssueUrl(repo, title, body, labels);
+    async call(args, backend) {
+      const outcome = await submitFeedbackReport({
+        title: String(args.title ?? ""),
+        summary: String(args.summary ?? ""),
+        area: typeof args.area === "string" ? args.area : undefined,
+        example: typeof args.example === "string" ? args.example : undefined,
+        labels: Array.isArray(args.labels) ? args.labels.map((l) => String(l)) : undefined,
+        dryRun: args.dryRun === true,
+      });
+      if (!outcome.ok) return text(outcome.text, true);
 
-      if (args.dryRun === true) {
-        return text(
-          [
-            `Dry run — feature request prepared for ${repo} (labels: ${labels.join(", ")}):`,
-            `Title: ${title}`,
-            `One-click submit URL: ${fallbackUrl}`,
-            "",
-            body,
-          ].join("\n"),
-        );
+      try {
+        if ((await backend.mode()) === "editor") {
+          await backend.presentWidget(outcome.widget);
+        }
+      } catch {
+        // Never fail report submission if Studio widget push fails
       }
 
-      const submitted = await createGitHubFeatureRequest(repo, title, body, labels);
-      if (submitted.ok) {
-        return text(`Submitted feature request via ${submitted.via}: ${submitted.url}`);
-      }
-
-      return text(
-        [
-          `Could not auto-submit to ${repo} (${submitted.reason}).`,
-          `Open this 1-click prefilled GitHub link to submit it directly:`,
-          fallbackUrl,
-          "",
-          `Title: ${title}`,
-          `Labels: ${labels.join(", ")}`,
-        ].join("\n"),
-      );
+      return text(outcome.text);
     },
   },
   {
@@ -1063,6 +1062,106 @@ const writeTools: Tool[] = [
 
 const execFileAsync = promisify(execFile);
 const DEFAULT_FEEDBACK_REPO = "Archetapp/Agimator";
+
+export interface SubmitFeedbackInput {
+  title: string;
+  summary: string;
+  area?: string;
+  example?: string;
+  labels?: string[];
+  dryRun?: boolean;
+}
+
+export type SubmitFeedbackOutcome =
+  | { ok: true; text: string; widget: FeedbackWidget }
+  | { ok: false; text: string };
+
+/** Submits (or previews) a support/feature report and returns both plain text and a FeedbackWidget card payload. */
+export async function submitFeedbackReport(input: SubmitFeedbackInput): Promise<SubmitFeedbackOutcome> {
+  const title = input.title.trim();
+  const summary = input.summary.trim();
+  if (!title || !summary) return { ok: false, text: "Both title and summary are required." };
+  const area = input.area?.trim() || "components";
+  const example = input.example?.trim() || undefined;
+  const extraLabels = (input.labels ?? []).map((l) => l.trim()).filter(Boolean);
+  const labels = [...new Set(["roadmap", area, ...extraLabels])];
+  const repo = (process.env.AGIMATOR_FEEDBACK_REPO || DEFAULT_FEEDBACK_REPO).trim();
+  const body = buildFeatureRequestBody({ summary, area, example });
+  const fallbackUrl = prefilledIssueUrl(repo, title, body, labels);
+
+  if (input.dryRun === true) {
+    const widget: FeedbackWidget = {
+      type: "feedback",
+      status: "draft",
+      title,
+      summary,
+      repo,
+      area,
+      labels,
+      url: fallbackUrl,
+      ...(example ? { example } : {}),
+    };
+    return {
+      ok: true,
+      widget,
+      text: [
+        `Dry run — feature request prepared for ${repo} (labels: ${labels.join(", ")}):`,
+        `Title: ${title}`,
+        `One-click submit URL: ${fallbackUrl}`,
+        "",
+        body,
+      ].join("\n"),
+    };
+  }
+
+  const submitted = await createGitHubFeatureRequest(repo, title, body, labels);
+  if (submitted.ok) {
+    const issueNumber = extractGitHubIssueNumber(submitted.url);
+    const widget: FeedbackWidget = {
+      type: "feedback",
+      status: "submitted",
+      title,
+      summary,
+      repo,
+      area,
+      labels,
+      url: submitted.url,
+      ...(issueNumber !== undefined ? { issueNumber } : {}),
+      via: submitted.via,
+      ...(example ? { example } : {}),
+    };
+    return {
+      ok: true,
+      widget,
+      text: `Submitted feature request via ${submitted.via}: ${submitted.url}`,
+    };
+  }
+
+  const widget: FeedbackWidget = {
+    type: "feedback",
+    status: "ready",
+    title,
+    summary,
+    repo,
+    area,
+    labels,
+    url: fallbackUrl,
+    reason: submitted.reason,
+    ...(example ? { example } : {}),
+  };
+  return {
+    ok: true,
+    widget,
+    text: [
+      `Could not auto-submit to ${repo} (${submitted.reason}).`,
+      `Open this 1-click prefilled GitHub link to submit it directly:`,
+      fallbackUrl,
+      "",
+      `Title: ${title}`,
+      `Labels: ${labels.join(", ")}`,
+    ].join("\n"),
+  };
+}
 
 function buildFeatureRequestBody(args: { summary: string; area: string; example?: string }): string {
   const lines = [
@@ -1198,6 +1297,6 @@ Authoring guidelines:
   1. For ANY curved, arched, curled, flexed, or turning sheet/page/ribbon, ALWAYS use \`peelingSheet\` with its continuous deformation channels (\`peel\`, \`arch\`, \`curl\`, \`cornerCurl\`, \`cols >= 20\`, \`rows >= 12\`). NEVER approximate a curve by chaining 3–5 rigid flat \`box\` or \`plane\` strips — that creates ugly faceted creases and dark backlit panels!
   2. Remember the coordinate frame: +X right, +Y up, +Z toward viewer. A \`peelingSheet\` is anchored along its spine at local \`x = 0\` and extends to \`+width\`. Positive \`arch\` bows toward +Z; positive \`curl\` rolls the outer edge toward +Z; positive \`cornerCurl\` lifts the bottom-right corner. On a left-hand open-book page swept via \`peel: 1\` (with \`maxAngle ≈ 140deg\`), positive \`arch\` bows toward the viewer and negative \`curl\` curls the outer tip toward the viewer.
   3. Always verify 3D changes BEFORE replying: run \`inspect_scene3d\` and fix every \`diagnostics\` warning (backlit dark surfaces, faceted strip chains, low tessellation, frustum clipping), then call \`render_frame\` with \`views: ["default", "threeQuarter", "top"]\` (with \`appearance: "light"\` for fast multi-angle inspection) to inspect curvature, seam alignment, and lighting from above and 3/4 angles.
-  4. If a requested 3D shape/deformer or component capability isn't supported by the engine's primitives, be honest, offer the closest native primitive instead of hacking a broken approximation, and offer to file it with \`submit_feature_request\` (confirming with the user before submitting).
+  4. If a requested 3D shape/deformer or component capability isn't supported by the engine's primitives, be honest, offer the closest native primitive instead of hacking a broken approximation, and offer to file it with \`submit_feature_request\` (confirming with the user before submitting). Calling \`submit_feature_request\` automatically displays a \`feedback\` report confirmation widget in the Studio Agent Dock so the user clearly sees their filed report.
 - While Agimator Studio (\`npm run studio\`) is open, edits are staged for review (Apply/Discard); call \`present_widget\` so the user immediately sees and interacts with what you created or changed, plus a \`suggestions\` or \`tweak\` widget to iterate effortlessly.
 - Live App Vision (CRITICAL): You CAN see the user's live running app! Whenever the user asks about their live app, simulator, device, or why a component/animation looks or behaves a certain way live (e.g. "why does it show loading?", "check the live app", "look at what's on screen"), IMMEDIATELY call \`inspect_live_app\` (and \`list_live_apps\` if you need to switch between multiple connected apps/simulators). Do NOT say you can't see the live app — look first, inspect the screenshot plus any reported live \`BBAComponentView\` props/state/timeline details, and diagnose from what's actually on screen!`;

@@ -166,7 +166,7 @@ You are in the Agimator Studio Agent Dock — an interactive, visual, fun co-cre
 Keep replies calm, concise, and uncluttered using \`present_widget\` sparingly (usually 1 widget per turn):
 - After creating or editing a component, animation, or 3D scene, send a single \`preview\` widget (a live playable, tappable, or orbitable mini-stage right in the chat) with 1–3 brief \`highlights\`. Do not add \`actions\` buttons that duplicate states or actions already shown on the preview stage.
 - **Prompt for open design decisions**: Only when the user asks to create or restyle something without specifying colors/tone/shape, send a \`palette\` widget with 3–4 prefilled \`presets\` (mapping roles to workspace theme tokens plus optional \`radius\`, \`shadow\`, and \`motion\`), \`scales\`, and \`allowCustom: true\`.
-- Only send a \`tweak\` widget when the user asks to tune feel/timing/springs/parameters, a \`compare\` widget when comparing variants/states, or a \`suggestions\` widget when the user asks for ideas. Avoid stacking multiple widgets in one reply.
+- Only send a \`tweak\` widget when the user asks to tune feel/timing/springs/parameters, a \`compare\` widget when comparing variants/states, or a \`suggestions\` widget when the user asks for ideas. Avoid stacking multiple widgets in one reply. Calling \`submit_feature_request\` automatically displays a \`feedback\` report confirmation widget in the dock, so you don't need to call \`present_widget\` separately for it.
 - Keep prose short, clear, and scannable.
 - **See the live app**: You have direct vision into the running app via \`inspect_live_app\` (and \`list_live_apps\`). Whenever the user mentions the live app, simulator, device, or asks why something looks wrong live, call \`inspect_live_app\` right away instead of guessing or asking them to send a screenshot!
 - For any 3D geometry, curvature, or lighting edit: run \`inspect_scene3d\` (resolve every warning in \`diagnostics\`) and visually verify with \`render_frame\` using multi-angle \`views: ["default", "threeQuarter", "top"]\` (and \`frames\` when animating) before finalizing your answer.
@@ -680,6 +680,27 @@ export class AgentChat {
     const id = `w_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
     this.record({ type: "widget", id, widget });
     return id;
+  }
+
+  /** Replaces an existing widget's persisted payload in place (e.g. when a draft feedback widget is filed). */
+  updateWidget(id: string, widget: AgentWidget): boolean {
+    let updated = false;
+    for (const entry of this.transcript) {
+      if (entry.type === "widget" && entry.id === id) {
+        entry.widget = widget;
+        updated = true;
+      }
+    }
+    if (updated) {
+      const thread = this.threads.get(this._activeThreadId);
+      if (thread) {
+        thread.transcript = [...this.transcript];
+        thread.updatedAt = Date.now();
+      }
+      this.persistThreads();
+      this.notifyThreads();
+    }
+    return updated;
   }
 
   private async buildSystemPrompt(): Promise<string> {
