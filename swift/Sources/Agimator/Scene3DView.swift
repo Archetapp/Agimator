@@ -932,11 +932,11 @@ final class BBAScene3DGraph {
           let targetKey: String
           if let ct = spec.conformTo, let targetNode = model.nodeMap[ct] {
             let tt = pose.nodes[ct] ?? targetNode.base
-            targetKey = "\(Int((tt.wavePhase * 1000).rounded())):\(Int((tt.waveAmplitude * 1000).rounded())):\(Int((tt.waveSecondaryPhase * 1000).rounded()))"
+            targetKey = "\(Int((tt.translateX * 1000).rounded())):\(Int((tt.translateY * 1000).rounded())):\(Int((tt.scaleX * 1000).rounded())):\(Int((tt.scaleY * 1000).rounded())):\(Int((tt.scaleZ * 1000).rounded())):\(Int((tt.waveLobes * 100).rounded())):\(Int((tt.wavePhase * 1000).rounded())):\(Int((tt.waveAmplitude * 1000).rounded())):\(Int((tt.waveSecondaryLobes * 100).rounded())):\(Int((tt.waveSecondaryPhase * 1000).rounded())):\(Int((tt.waveSecondaryAmplitude * 1000).rounded()))"
           } else {
             targetKey = ""
           }
-          let key = "dyn:\(Int((t.wavePhase * 1000).rounded())):\(Int((t.waveAmplitude * 1000).rounded())):\(Int((t.waveSecondaryPhase * 1000).rounded())):\(Int((t.waveSecondaryAmplitude * 1000).rounded())):\(t.d ?? ""):\(morphKey):\(targetKey)"
+          let key = "dyn:\(Int((t.translateX * 1000).rounded())):\(Int((t.translateY * 1000).rounded())):\(Int((t.waveLobes * 100).rounded())):\(Int((t.wavePhase * 1000).rounded())):\(Int((t.waveAmplitude * 1000).rounded())):\(Int((t.waveSecondaryLobes * 100).rounded())):\(Int((t.waveSecondaryPhase * 1000).rounded())):\(Int((t.waveSecondaryAmplitude * 1000).rounded())):\(t.d ?? ""):\(morphKey):\(targetKey)"
           if lastSheetKeys[name] != key {
             lastSheetKeys[name] = key
             let meshes = BBAScene3DEvaluator.evaluateNodeMeshes(model, node: spec, pose: pose)
@@ -1292,10 +1292,12 @@ public final class BBAScene3DController: ObservableObject {
 
   @Published public private(set) var currentState: String
   @Published public private(set) var isCustomOrbit: Bool = false
+  @Published public private(set) var sceneVersion: Int = 0
 
   public private(set) var currentPose: BBAScene3DEvaluatedPose
   private var currentRestPose: BBAScene3DEvaluatedPose
   public var onPoseChanged: ((BBAScene3DEvaluatedPose) -> Void)?
+  public var onSceneChanged: ((BBAScene3D) -> Void)?
   public var onCue: ((String, Double?) -> Void)?
   public var onEvent: ((String) -> Void)?
 
@@ -1314,21 +1316,30 @@ public final class BBAScene3DController: ObservableObject {
   private var idleStartTime: CFTimeInterval = CACurrentMediaTime()
   private var idleClockOrigins: [String: CFTimeInterval] = [:]
   private var resolveColor: BBAColorResolver?
+  private var allParams: [String: Double] = [:]
+  private var currentProps: [String: BBAPropValue] = [:]
+  private var currentColorSlots: [String: BBARGBA] = [:]
   public private(set) var timelineParams: [String: Double] = [:]
 
   public init(
     document: BBADocument,
     params: [String: Double] = [:],
+    props: [String: BBAPropValue] = [:],
     resolveColor: BBAColorResolver? = nil,
     colorSlots: [String: BBARGBA] = [:]
   ) throws {
     self.document = document
-    self.resolveColor = resolveColor
+    let effectiveResolver = resolveColor ?? document.theme?.colorResolver(BBATheme.appearance())
+    self.resolveColor = effectiveResolver
+    self.allParams = params
+    self.currentProps = props
+    self.currentColorSlots = colorSlots
     self.timelineParams = Self.filterDeclaredParams(params, for: document)
     let resolved = try BBAScene3DEvaluator.prepare(
       document,
       params: params,
-      resolveColor: resolveColor,
+      props: props,
+      resolveColor: effectiveResolver,
       colorSlots: colorSlots
     )
     self.scene3d = resolved
@@ -1347,18 +1358,54 @@ public final class BBAScene3DController: ObservableObject {
     return out
   }
 
+  public func setProps(_ newProps: [String: BBAPropValue]) {
+    for (k, v) in newProps { currentProps[k] = v }
+    guard let updated = try? BBAScene3DEvaluator.prepare(
+      document,
+      params: allParams,
+      props: currentProps,
+      resolveColor: resolveColor,
+      colorSlots: currentColorSlots
+    ) else { return }
+    self.scene3d = updated
+    if transitionPlayer == nil && actionPlayer == nil {
+      currentRestPose = BBAScene3DEvaluator.evaluateState(
+        updated,
+        state: currentState,
+        orbitYaw: orbitYaw + activeDragYaw,
+        orbitPitch: orbitPitch + activeDragPitch
+      )
+      currentPose = applyActiveLoop(to: currentRestPose)
+    }
+    self.sceneVersion += 1
+    self.onSceneChanged?(updated)
+    self.onPoseChanged?(currentPose)
+  }
+
   public func updateParams(_ params: [String: Double], colorSlots: [String: BBARGBA] = [:]) {
+    self.allParams = params
+    if !colorSlots.isEmpty { self.currentColorSlots = colorSlots }
     self.timelineParams = Self.filterDeclaredParams(params, for: document)
     guard let updated = try? BBAScene3DEvaluator.prepare(
       document,
       params: params,
+      props: currentProps,
       resolveColor: resolveColor,
-      colorSlots: colorSlots
+      colorSlots: currentColorSlots
     ) else { return }
     self.scene3d = updated
     if transitionPlayer == nil && actionPlayer == nil {
-      reapplyCurrentState()
+      currentRestPose = BBAScene3DEvaluator.evaluateState(
+        updated,
+        state: currentState,
+        orbitYaw: orbitYaw + activeDragYaw,
+        orbitPitch: orbitPitch + activeDragPitch
+      )
+      currentPose = applyActiveLoop(to: currentRestPose)
     }
+    self.sceneVersion += 1
+    self.onSceneChanged?(updated)
+    self.onPoseChanged?(currentPose)
   }
 
   public func snap(to state: String) {
@@ -1840,6 +1887,7 @@ public struct BBAScene3DRepresentable: NSViewRepresentable {
   public final class Coordinator: NSObject {
     weak var controller: BBAScene3DController?
     weak var view: BBAScene3DView?
+    var lastSceneVersion: Int = -1
 
     @MainActor @objc func handlePan(_ recognizer: NSPanGestureRecognizer) {
       guard let view else { return }
@@ -1855,7 +1903,13 @@ public struct BBAScene3DRepresentable: NSViewRepresentable {
     @MainActor @objc func handleClick(_ recognizer: NSClickGestureRecognizer) {
       guard let view else { return }
       let loc = recognizer.location(in: view)
-      controller?.handleTap(normalizedX: Double(loc.x / max(view.bounds.width, 1)))
+      let w = max(view.bounds.width, 1)
+      let h = max(view.bounds.height, 1)
+      controller?.handleTap(
+        normalizedX: Double(loc.x / w),
+        normalizedY: Double(1.0 - loc.y / h),
+        aspect: Double(w / h)
+      )
     }
   }
 
@@ -1866,12 +1920,20 @@ public struct BBAScene3DRepresentable: NSViewRepresentable {
     view.debugController = controller
     context.coordinator.controller = controller
     context.coordinator.view = view
+    context.coordinator.lastSceneVersion = controller.sceneVersion
     view.configure(scene3d: controller.scene3d)
     for (slot, color) in colorSlots { view.setSlotColorForce(color, for: slot) }
     for (slot, img) in imageSlots { view.setSlotImage(img, for: slot) }
     for (slot, comp) in componentTextures { view.setComponentTexture(comp, for: slot) }
     view.applyPose(controller.currentPose)
     controller.onPoseChanged = { [weak view] pose in view?.applyPose(pose) }
+    controller.onSceneChanged = { [weak view, weak coordinator = context.coordinator] scene in
+      view?.configure(scene3d: scene)
+      if let ctrl = coordinator?.controller {
+        coordinator?.lastSceneVersion = ctrl.sceneVersion
+        view?.applyPose(ctrl.currentPose)
+      }
+    }
     if interactive {
       view.addGestureRecognizer(NSPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:))))
       view.addGestureRecognizer(NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleClick(_:))))
@@ -1882,6 +1944,10 @@ public struct BBAScene3DRepresentable: NSViewRepresentable {
   public func updateNSView(_ nsView: BBAScene3DView, context: Context) {
     nsView.debugController = controller
     context.coordinator.controller = controller
+    if context.coordinator.lastSceneVersion != controller.sceneVersion {
+      context.coordinator.lastSceneVersion = controller.sceneVersion
+      nsView.configure(scene3d: controller.scene3d)
+    }
     for (slot, color) in colorSlots { nsView.setSlotColor(color, for: slot) }
     for (slot, img) in imageSlots { nsView.setSlotImage(img, for: slot) }
     for (slot, comp) in componentTextures { nsView.setComponentTexture(comp, for: slot) }
@@ -1913,6 +1979,7 @@ public struct BBAScene3DRepresentable: UIViewRepresentable {
   public final class Coordinator: NSObject {
     weak var controller: BBAScene3DController?
     weak var view: BBAScene3DView?
+    var lastSceneVersion: Int = -1
 
     @MainActor @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
       guard let view else { return }
@@ -1928,7 +1995,13 @@ public struct BBAScene3DRepresentable: UIViewRepresentable {
     @MainActor @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
       guard let view else { return }
       let loc = recognizer.location(in: view)
-      controller?.handleTap(normalizedX: Double(loc.x / max(view.bounds.width, 1)))
+      let w = max(view.bounds.width, 1)
+      let h = max(view.bounds.height, 1)
+      controller?.handleTap(
+        normalizedX: Double(loc.x / w),
+        normalizedY: Double(loc.y / h),
+        aspect: Double(w / h)
+      )
     }
   }
 
@@ -1939,12 +2012,20 @@ public struct BBAScene3DRepresentable: UIViewRepresentable {
     view.debugController = controller
     context.coordinator.controller = controller
     context.coordinator.view = view
+    context.coordinator.lastSceneVersion = controller.sceneVersion
     view.configure(scene3d: controller.scene3d)
     for (slot, color) in colorSlots { view.setSlotColorForce(color, for: slot) }
     for (slot, img) in imageSlots { view.setSlotImage(img, for: slot) }
     for (slot, comp) in componentTextures { view.setComponentTexture(comp, for: slot) }
     view.applyPose(controller.currentPose)
     controller.onPoseChanged = { [weak view] pose in view?.applyPose(pose) }
+    controller.onSceneChanged = { [weak view, weak coordinator = context.coordinator] scene in
+      view?.configure(scene3d: scene)
+      if let ctrl = coordinator?.controller {
+        coordinator?.lastSceneVersion = ctrl.sceneVersion
+        view?.applyPose(ctrl.currentPose)
+      }
+    }
     if interactive {
       view.addGestureRecognizer(UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:))))
       view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:))))
@@ -1955,6 +2036,10 @@ public struct BBAScene3DRepresentable: UIViewRepresentable {
   public func updateUIView(_ uiView: BBAScene3DView, context: Context) {
     uiView.debugController = controller
     context.coordinator.controller = controller
+    if context.coordinator.lastSceneVersion != controller.sceneVersion {
+      context.coordinator.lastSceneVersion = controller.sceneVersion
+      uiView.configure(scene3d: controller.scene3d)
+    }
     for (slot, color) in colorSlots { uiView.setSlotColor(color, for: slot) }
     for (slot, img) in imageSlots { uiView.setSlotImage(img, for: slot) }
     for (slot, comp) in componentTextures { uiView.setComponentTexture(comp, for: slot) }

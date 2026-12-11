@@ -29,12 +29,14 @@ import kotlin.math.tan
  */
 internal class Scene3DGLSurfaceView(
     context: Context,
-    private val scene: Scene3D,
     private val controller: Scene3DController,
 ) : GLSurfaceView(context) {
 
     @Volatile private var pendingPose: Scene3DEvaluatedPose = controller.currentPose
-    private val glRenderer = GLSceneRenderer(scene, controller) { pendingPose }
+    @Volatile private var lastSceneRef: Scene3D = controller.scene
+    private val glRenderer = GLSceneRenderer(controller, { pendingPose }) { scaledW, scaledH ->
+        post { holder.setFixedSize(scaledW, scaledH) }
+    }
     private val poseListener: (Scene3DEvaluatedPose) -> Unit = { pose ->
         pendingPose = pose
         requestRender()
@@ -47,14 +49,22 @@ internal class Scene3DGLSurfaceView(
         setZOrderOnTop(true)
         preserveEGLContextOnPause = true
         setRenderer(glRenderer)
-        renderMode = if (controller.hasActiveAnimation()) RENDERMODE_CONTINUOUSLY else RENDERMODE_WHEN_DIRTY
+        // Drive renders 1:1 with Choreographer VSYNC pose updates via requestRender() to avoid GL busy-loop contention
+        renderMode = RENDERMODE_WHEN_DIRTY
+    }
+
+    fun syncScene(nextScene: Scene3D) {
+        if (nextScene !== lastSceneRef) {
+            lastSceneRef = nextScene
+            pendingPose = controller.currentPose
+            requestRender()
+        }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         controller.addPoseListener(poseListener)
         pendingPose = controller.currentPose
-        renderMode = if (controller.hasActiveAnimation()) RENDERMODE_CONTINUOUSLY else RENDERMODE_WHEN_DIRTY
         requestRender()
     }
 
@@ -69,6 +79,7 @@ internal class Scene3DGLSurfaceView(
         val normBuf: Int,
         val uvBuf: Int,
         val idxBuf: Int,
+        val vertCount: Int,
         val count: Int,
         val indexType: Int,
         val materialSlot: Int,
@@ -82,28 +93,36 @@ internal class Scene3DGLSurfaceView(
     )
 
     private class GLSceneRenderer(
-        private val scene: Scene3D,
         private val controller: Scene3DController,
         private val poseProvider: () -> Scene3DEvaluatedPose,
+        private val onRequestBufferSize: (Int, Int) -> Unit,
     ) : Renderer {
 
         private var viewWidth = 1
         private var viewHeight = 1
+        private var appliedSoftwareScale = false
         private var transW = 256
         private var transH = 512
 
-        // Fast opaque/translucent shader program
+        // Fast opaque/translucent PBR shader program (diffuse + clearcoat specular + dual light + rim)
         private var fastProg = 0
         private var fAPos = -1; private var fANorm = -1
         private var fUModel = -1; private var fUNormalMat = -1; private var fUViewProj = -1
+        private var fUDeformMode = -1; private var fUWave0 = -1; private var fUWave1 = -1
+        private var fUConform = -1; private var fUConform2 = -1
+        private var fUCamPos = -1
         private var fUColor = -1; private var fUEmissive = -1; private var fUOpacity = -1
+        private var fURoughness = -1; private var fUClearcoat = -1
         private var fUPremultiply = -1; private var fUAmbient = -1
         private var fULightDir0 = -1; private var fULightCol0 = -1
+        private var fULightDir1 = -1; private var fULightCol1 = -1
 
         // Full optical glass + 5-band smooth chromatic dispersion shader
         private var glassProg = 0
         private var gAPos = -1; private var gANorm = -1
         private var gUModel = -1; private var gUNormalMat = -1; private var gUViewProj = -1
+        private var gUDeformMode = -1; private var gUWave0 = -1; private var gUWave1 = -1
+        private var gUConform = -1; private var gUConform2 = -1
         private var gUCamPos = -1; private var gUColor = -1
         private var gURoughness = -1; private var gUMetalness = -1; private var gUEmissive = -1
         private var gUOpacity = -1; private var gUClearcoat = -1; private var gUIridescence = -1
@@ -118,7 +137,14 @@ internal class Scene3DGLSurfaceView(
         private var transmissionTex = 0
         private var transmissionDepth = 0
         private val meshes = HashMap<String, List<GLSubMesh>>()
+        private val lastDynamicKeys = HashMap<String, String>()
+        private val baseExtrudeCache = HashMap<String, Pair<String, List<Scene3DMeshData>>>()
+        private var scratchPosF = FloatArray(0)
+        private var scratchNormF = FloatArray(0)
+        private var scratchDirectBuf: FloatBuffer = ByteBuffer.allocateDirect(4096).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        private var builtSceneRef: Scene3D? = null
         private var hasUint32Indices = true
+        private var isSoftwareRenderer = false
 
         // Pre-computed static light arrays
         private val ambientArr = floatArrayOf(0.35f, 0.35f, 0.35f)
@@ -126,12 +152,7 @@ internal class Scene3DGLSurfaceView(
         private val lightCol0Arr = floatArrayOf(0.8f, 0.8f, 0.8f)
         private val lightDir1Arr = floatArrayOf(0f, 0f, 1f)
         private val lightCol1Arr = floatArrayOf(0.4f, 0.4f, 0.45f)
-        private val envIdx: Float = when (scene.environment) {
-            "warmJewelry" -> 1f
-            "dramaticDark" -> 2f
-            "softPastel" -> 3f
-            else -> 0f
-        }
+        private var envIdx: Float = 0f
 
         // Pre-allocated scratch buffers (zero GC per frame)
         private val camArr = FloatArray(3)
@@ -158,7 +179,11 @@ internal class Scene3DGLSurfaceView(
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
             val exts = GLES20.glGetString(GLES20.GL_EXTENSIONS) ?: ""
             val ver = GLES20.glGetString(GLES20.GL_VERSION) ?: ""
+            val rendererStr = GLES20.glGetString(GLES20.GL_RENDERER) ?: ""
             hasUint32Indices = ver.contains("ES 3.") || exts.contains("GL_OES_element_index_uint")
+            isSoftwareRenderer = rendererStr.contains("SwiftShader", ignoreCase = true) ||
+                rendererStr.contains("LLVM", ignoreCase = true) ||
+                rendererStr.contains("Android Emulator", ignoreCase = true)
 
             fastProg = linkProgram(VERT_SRC, FAST_FRAG_SRC)
             fAPos = GLES20.glGetAttribLocation(fastProg, "aPos")
@@ -166,13 +191,23 @@ internal class Scene3DGLSurfaceView(
             fUModel = GLES20.glGetUniformLocation(fastProg, "uModel")
             fUNormalMat = GLES20.glGetUniformLocation(fastProg, "uNormalMat")
             fUViewProj = GLES20.glGetUniformLocation(fastProg, "uViewProj")
+            fUDeformMode = GLES20.glGetUniformLocation(fastProg, "uDeformMode")
+            fUWave0 = GLES20.glGetUniformLocation(fastProg, "uWave0")
+            fUWave1 = GLES20.glGetUniformLocation(fastProg, "uWave1")
+            fUConform = GLES20.glGetUniformLocation(fastProg, "uConform")
+            fUConform2 = GLES20.glGetUniformLocation(fastProg, "uConform2")
+            fUCamPos = GLES20.glGetUniformLocation(fastProg, "uCamPos")
             fUColor = GLES20.glGetUniformLocation(fastProg, "uColor")
             fUEmissive = GLES20.glGetUniformLocation(fastProg, "uEmissive")
             fUOpacity = GLES20.glGetUniformLocation(fastProg, "uOpacity")
+            fURoughness = GLES20.glGetUniformLocation(fastProg, "uRoughness")
+            fUClearcoat = GLES20.glGetUniformLocation(fastProg, "uClearcoat")
             fUPremultiply = GLES20.glGetUniformLocation(fastProg, "uPremultiply")
             fUAmbient = GLES20.glGetUniformLocation(fastProg, "uAmbient")
             fULightDir0 = GLES20.glGetUniformLocation(fastProg, "uLightDir0")
             fULightCol0 = GLES20.glGetUniformLocation(fastProg, "uLightCol0")
+            fULightDir1 = GLES20.glGetUniformLocation(fastProg, "uLightDir1")
+            fULightCol1 = GLES20.glGetUniformLocation(fastProg, "uLightCol1")
 
             glassProg = linkProgram(VERT_SRC, GLASS_FRAG_SRC)
             gAPos = GLES20.glGetAttribLocation(glassProg, "aPos")
@@ -180,6 +215,11 @@ internal class Scene3DGLSurfaceView(
             gUModel = GLES20.glGetUniformLocation(glassProg, "uModel")
             gUNormalMat = GLES20.glGetUniformLocation(glassProg, "uNormalMat")
             gUViewProj = GLES20.glGetUniformLocation(glassProg, "uViewProj")
+            gUDeformMode = GLES20.glGetUniformLocation(glassProg, "uDeformMode")
+            gUWave0 = GLES20.glGetUniformLocation(glassProg, "uWave0")
+            gUWave1 = GLES20.glGetUniformLocation(glassProg, "uWave1")
+            gUConform = GLES20.glGetUniformLocation(glassProg, "uConform")
+            gUConform2 = GLES20.glGetUniformLocation(glassProg, "uConform2")
             gUCamPos = GLES20.glGetUniformLocation(glassProg, "uCamPos")
             gUColor = GLES20.glGetUniformLocation(glassProg, "uColor")
             gURoughness = GLES20.glGetUniformLocation(glassProg, "uRoughness")
@@ -205,14 +245,19 @@ internal class Scene3DGLSurfaceView(
             gULightDir1 = GLES20.glGetUniformLocation(glassProg, "uLightDir1")
             gULightCol1 = GLES20.glGetUniformLocation(glassProg, "uLightCol1")
 
-            precomputeLights()
-            meshes.clear()
-            buildMeshes(scene.nodes, controller.currentPose)
+            val currentScene = controller.scene
+            rebuildSceneResources(currentScene, controller.currentPose)
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
             viewWidth = max(1, width)
             viewHeight = max(1, height)
+            // Software emulators (SwiftShader) rasterize every pixel on CPU; cap backing buffer to ~720px short side for locked 60fps
+            if (isSoftwareRenderer && !appliedSoftwareScale && min(viewWidth, viewHeight) > 680) {
+                appliedSoftwareScale = true
+                val ratio = 640.0 / min(viewWidth, viewHeight).toDouble()
+                onRequestBufferSize(max(1, (viewWidth * ratio).toInt()), max(1, (viewHeight * ratio).toInt()))
+            }
             // Aspect-matched half-res transmission FBO (max 384px on short side) — silky optical bokeh without glGenerateMipmap stalls
             val scale = min(0.35f, 360f / max(min(viewWidth, viewHeight), 1).toFloat())
             transW = max(128, (viewWidth * scale).toInt())
@@ -242,10 +287,33 @@ internal class Scene3DGLSurfaceView(
             return prog
         }
 
-        private fun precomputeLights() {
+        private fun deleteSubMeshes(list: List<GLSubMesh>?) {
+            if (list == null) return
+            for (s in list) {
+                GLES20.glDeleteBuffers(4, intArrayOf(s.posBuf, s.normBuf, s.uvBuf, s.idxBuf), 0)
+            }
+        }
+
+        private fun rebuildSceneResources(currentScene: Scene3D, pose: Scene3DEvaluatedPose) {
+            for (list in meshes.values) deleteSubMeshes(list)
+            meshes.clear()
+            lastDynamicKeys.clear()
+            baseExtrudeCache.clear()
+            envIdx = when (currentScene.environment) {
+                "warmJewelry" -> 1f
+                "dramaticDark" -> 2f
+                "softPastel" -> 3f
+                else -> 0f
+            }
+            precomputeLights(currentScene)
+            buildMeshes(currentScene, currentScene.nodes, pose)
+            builtSceneRef = currentScene
+        }
+
+        private fun precomputeLights(currentScene: Scene3D) {
             var dirIdx = 0
             val rot = FloatArray(16)
-            for (light in scene.lights) {
+            for (light in currentScene.lights) {
                 val scale = (light.intensity / 1000.0).toFloat()
                 val r = (light.color.getOrElse(0) { 1.0 } * scale).toFloat()
                 val g = (light.color.getOrElse(1) { 1.0 } * scale).toFloat()
@@ -266,44 +334,201 @@ internal class Scene3DGLSurfaceView(
             }
         }
 
-        private fun buildMeshes(nodes: List<Scene3DNode>, pose: Scene3DEvaluatedPose) {
+        private fun buildParametricWaveSphereGrid(segments: Int, latSegments: Int): Scene3DMeshData {
+            val segs = max(6, segments)
+            val rings = max(4, latSegments)
+            val stride = segs + 1
+            val vCount = (rings + 1) * stride
+            val positions = DoubleArray(vCount * 3)
+            val normals = DoubleArray(vCount * 3)
+            val uvs = DoubleArray(vCount * 2)
+            for (j in 0..rings) {
+                val v = j.toDouble() / rings.toDouble()
+                val theta = v * PI
+                val pole = when (j) {
+                    0 -> 1.0
+                    rings -> -1.0
+                    else -> 0.0
+                }
+                val rowOff = j * stride
+                for (i in 0..segs) {
+                    val u = i.toDouble() / segs.toDouble()
+                    val phi = u * 2.0 * PI
+                    val idx = rowOff + i
+                    val i3 = idx * 3
+                    positions[i3] = theta
+                    positions[i3 + 1] = phi
+                    positions[i3 + 2] = pole
+                    normals[i3] = 0.0; normals[i3 + 1] = 0.0; normals[i3 + 2] = 1.0
+                    uvs[idx * 2] = u; uvs[idx * 2 + 1] = v
+                }
+            }
+            val indices = IntArray(rings * segs * 6)
+            var k = 0
+            for (j in 0 until rings) {
+                for (i in 0 until segs) {
+                    val a = j * stride + i
+                    val b = a + 1
+                    val c = (j + 1) * stride + i
+                    val d = c + 1
+                    indices[k++] = a; indices[k++] = c; indices[k++] = b
+                    indices[k++] = b; indices[k++] = c; indices[k++] = d
+                }
+            }
+            return Scene3DMeshData(positions, normals, uvs, indices, 0)
+        }
+
+        private fun isGpuConformedToWaveSphere(currentScene: Scene3D, node: Scene3DNode): Boolean {
+            val ct = node.conformTo ?: return false
+            return currentScene.nodeMap[ct]?.type == Scene3DNodeType.WaveSphere
+        }
+
+        private fun buildMeshes(currentScene: Scene3D, nodes: List<Scene3DNode>, pose: Scene3DEvaluatedPose) {
             for (node in nodes) {
                 if (node.type != Scene3DNodeType.Group && node.type != Scene3DNodeType.Sparkle) {
-                    val dataList = when (node.type) {
-                        Scene3DNodeType.Sphere -> {
+                    val dataList = when {
+                        node.type == Scene3DNodeType.WaveSphere && node.conformTo == null -> {
+                            val segs = if (isSoftwareRenderer) min(node.segments, 84) else node.segments
+                            val lats = if (isSoftwareRenderer) min(node.latSegments, 32) else node.latSegments
+                            listOf(buildParametricWaveSphereGrid(segs, lats))
+                        }
+                        isGpuConformedToWaveSphere(currentScene, node) -> {
+                            // Upload unconformed local mesh; GPU vertex shader projects onto waveSphere in real time
+                            val t = pose.nodes[node.name] ?: node.base
+                            val activeD = t.d ?: node.d ?: ""
+                            lastDynamicKeys[node.name] = "gpuConform:$activeD"
+                            Scene3DEvaluator.evaluateUnconformedNodeMeshes(currentScene, pose, node.name)
+                        }
+                        node.type == Scene3DNodeType.Sphere -> {
                             val lon = if (node.radius < 0.05) 8 else min(node.segments, 24)
                             val lat = if (node.radius < 0.05) 6 else max(8, lon * 2 / 3)
                             listOf(Scene3DEvaluator.evaluateWaveSphereMesh(node.radius, node.radius, Scene3DWave(), lon, lat))
                         }
-                        Scene3DNodeType.Torus -> {
+                        node.type == Scene3DNodeType.Torus -> {
                             listOf(Scene3DEvaluator.evaluateTorusMesh(node.radius, node.tubeRadius, min(node.segments, 64), min(node.tubeSegments, 6)))
                         }
-                        Scene3DNodeType.Cylinder -> {
+                        node.type == Scene3DNodeType.Cylinder -> {
                             val hh = node.height * 0.5
                             val prof = listOf(Vec2(0.0, -hh), Vec2(node.radius, -hh), Vec2(node.radius, hh), Vec2(0.0, hh))
                             listOf(Scene3DEvaluator.evaluateMorphedLatheMesh(prof, segments = min(node.segments, 12)))
                         }
-                        else -> Scene3DEvaluator.evaluateNodeMeshes(scene, pose, node.name)
+                        else -> Scene3DEvaluator.evaluateNodeMeshes(currentScene, pose, node.name)
                     }
                     if (dataList.isNotEmpty()) {
-                        meshes[node.name] = dataList.filter { it.indices.isNotEmpty() }.map { uploadSubMesh(it) }
+                        meshes[node.name] = dataList.filter { it.indices.isNotEmpty() }.map { uploadSubMesh(it, dynamic = false) }
                     }
                 }
-                buildMeshes(node.children, pose)
+                buildMeshes(currentScene, node.children, pose)
             }
         }
 
-        private fun uploadSubMesh(mesh: Scene3DMeshData): GLSubMesh {
+        private fun waveKeyOf(t: Scene3DNodeTransform): String =
+            "${(t.waveLobes * 100.0).toInt()}:${(t.waveAmplitude * 10000.0).toInt()}:${(t.wavePhase * 10000.0).toInt()}:${(t.waveSecondaryLobes * 100.0).toInt()}:${(t.waveSecondaryAmplitude * 10000.0).toInt()}:${(t.waveSecondaryPhase * 10000.0).toInt()}"
+
+        private fun ensureScratchFloats(floatCount: Int) {
+            if (scratchPosF.size < floatCount) {
+                scratchPosF = FloatArray(floatCount)
+                scratchNormF = FloatArray(floatCount)
+            }
+            if (scratchDirectBuf.capacity() < floatCount) {
+                scratchDirectBuf = ByteBuffer.allocateDirect(floatCount * 4)
+                    .order(ByteOrder.nativeOrder()).asFloatBuffer()
+            }
+        }
+
+        private fun updateFloatBufInPlace(bufId: Int, data: FloatArray, floatCount: Int) {
+            scratchDirectBuf.clear()
+            scratchDirectBuf.put(data, 0, floatCount)
+            scratchDirectBuf.flip()
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, bufId)
+            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, floatCount * 4, scratchDirectBuf)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        }
+
+        private fun syncDynamicMeshes(currentScene: Scene3D, pose: Scene3DEvaluatedPose) {
+            for (node in currentScene.nodeMap.values) {
+                val t = pose.nodes[node.name] ?: node.base
+                if (!t.visible) continue
+
+                // WaveSphere deformation runs 100% in VERT_SRC on the GPU — zero CPU rebuild or VBO upload!
+                if (node.type == Scene3DNodeType.WaveSphere && node.conformTo == null) continue
+
+                val morphKey = if (t.morphWeights.isNotEmpty()) {
+                    t.morphWeights.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${(it.value * 10000.0).toInt()}" }
+                } else ""
+
+                // Nodes conformed to a WaveSphere project on the GPU; only re-extrude when SVG `d` or morph weights change!
+                if (isGpuConformedToWaveSphere(currentScene, node)) {
+                    val activeD = t.d ?: node.d ?: ""
+                    val key = "gpuConform:$activeD:$morphKey"
+                    if (lastDynamicKeys[node.name] == key) continue
+                    lastDynamicKeys[node.name] = key
+                    val built = Scene3DEvaluator.evaluateUnconformedNodeMeshes(currentScene, pose, node.name)
+                        .filter { it.indices.isNotEmpty() }
+                    if (built.isNotEmpty()) {
+                        val existing = meshes[node.name]
+                        if (existing != null && existing.size == built.size &&
+                            existing.indices.all { idx -> existing[idx].vertCount == built[idx].positions.size / 3 && existing[idx].count == built[idx].indices.size }
+                        ) {
+                            for (idx in built.indices) {
+                                val bm = built[idx]
+                                val fCount = bm.positions.size
+                                ensureScratchFloats(fCount)
+                                for (k in 0 until fCount) {
+                                    scratchPosF[k] = bm.positions[k].toFloat()
+                                    scratchNormF[k] = bm.normals[k].toFloat()
+                                }
+                                updateFloatBufInPlace(existing[idx].posBuf, scratchPosF, fCount)
+                                updateFloatBufInPlace(existing[idx].normBuf, scratchNormF, fCount)
+                            }
+                        } else {
+                            val uploaded = built.map { uploadSubMesh(it, dynamic = true) }
+                            deleteSubMeshes(existing)
+                            meshes[node.name] = uploaded
+                        }
+                    }
+                    continue
+                }
+
+                val isDynamic = node.conformTo != null ||
+                    (node.type == Scene3DNodeType.Extrude && t.d != null) ||
+                    ((node.type == Scene3DNodeType.Mesh || node.type == Scene3DNodeType.Lathe) && t.morphWeights.isNotEmpty())
+                if (!isDynamic) continue
+
+                val targetKey = node.conformTo?.let { ct ->
+                    val targetNode = currentScene.nodeMap[ct]
+                    val tt = targetNode?.let { pose.nodes[ct] ?: it.base }
+                    if (tt != null) {
+                        "${(tt.translateX * 1000.0).toInt()}:${(tt.translateY * 1000.0).toInt()}:${(tt.scaleX * 1000.0).toInt()}:${(tt.scaleY * 1000.0).toInt()}:${(tt.scaleZ * 1000.0).toInt()}:${waveKeyOf(tt)}"
+                    } else ""
+                } ?: ""
+                val key = "${(t.translateX * 1000.0).toInt()}:${(t.translateY * 1000.0).toInt()}:${t.d ?: ""}:$morphKey:$targetKey"
+                if (lastDynamicKeys[node.name] == key) continue
+                lastDynamicKeys[node.name] = key
+
+                val dataList = Scene3DEvaluator.evaluateNodeMeshes(currentScene, pose, node.name)
+                if (dataList.isNotEmpty()) {
+                    val uploaded = dataList.filter { it.indices.isNotEmpty() }.map { uploadSubMesh(it, dynamic = true) }
+                    if (uploaded.isNotEmpty()) {
+                        deleteSubMeshes(meshes[node.name])
+                        meshes[node.name] = uploaded
+                    }
+                }
+            }
+        }
+
+        private fun uploadSubMesh(mesh: Scene3DMeshData, dynamic: Boolean = false): GLSubMesh {
             val bufs = IntArray(4)
             GLES20.glGenBuffers(4, bufs, 0)
+            val usage = if (dynamic) GLES20.GL_DYNAMIC_DRAW else GLES20.GL_STATIC_DRAW
 
             val posF = FloatArray(mesh.positions.size) { mesh.positions[it].toFloat() }
             val normF = FloatArray(mesh.normals.size) { mesh.normals[it].toFloat() }
             val uvF = FloatArray(mesh.uvs.size) { mesh.uvs[it].toFloat() }
 
-            uploadFloatBuf(bufs[0], posF)
-            uploadFloatBuf(bufs[1], normF)
-            uploadFloatBuf(bufs[2], uvF)
+            uploadFloatBuf(bufs[0], posF, usage)
+            uploadFloatBuf(bufs[1], normF, usage)
+            uploadFloatBuf(bufs[2], uvF, GLES20.GL_STATIC_DRAW)
 
             val maxIdx = mesh.indices.maxOrNull() ?: 0
             val useInt = maxIdx > 65535 && hasUint32Indices
@@ -328,19 +553,20 @@ internal class Scene3DGLSurfaceView(
                 normBuf = bufs[1],
                 uvBuf = bufs[2],
                 idxBuf = bufs[3],
+                vertCount = mesh.positions.size / 3,
                 count = mesh.indices.size,
                 indexType = if (useInt) GLES30.GL_UNSIGNED_INT else GLES20.GL_UNSIGNED_SHORT,
                 materialSlot = mesh.materialSlot,
             )
         }
 
-        private fun uploadFloatBuf(bufId: Int, data: FloatArray) {
+        private fun uploadFloatBuf(bufId: Int, data: FloatArray, usage: Int = GLES20.GL_STATIC_DRAW) {
             val fb: FloatBuffer = ByteBuffer.allocateDirect(data.size * 4)
                 .order(ByteOrder.nativeOrder()).asFloatBuffer()
             fb.put(data)
             fb.position(0)
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, bufId)
-            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, data.size * 4, fb, GLES20.GL_STATIC_DRAW)
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, data.size * 4, fb, usage)
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         }
 
@@ -380,12 +606,12 @@ internal class Scene3DGLSurfaceView(
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         }
 
-        private fun resolveNodeMaterial(node: Scene3DNode, slot: Int, pose: Scene3DEvaluatedPose): Scene3DMaterial? {
+        private fun resolveNodeMaterial(currentScene: Scene3D, node: Scene3DNode, slot: Int, pose: Scene3DEvaluatedPose): Scene3DMaterial? {
             val t = pose.nodes[node.name] ?: node.base
             val mats = if (!t.materials.isNullOrEmpty()) t.materials!! else node.materials
             if (mats.isEmpty()) return null
             val name = mats[min(slot, mats.lastIndex)]
-            return pose.materials?.get(name) ?: scene.materials[name]
+            return pose.materials?.get(name) ?: currentScene.materials[name]
         }
 
         private fun borrowDraw(): PendingDraw {
@@ -396,6 +622,13 @@ internal class Scene3DGLSurfaceView(
         private fun render(pose: Scene3DEvaluatedPose, width: Int, height: Int) {
             if (fastProg == 0 || glassProg == 0 || width <= 0 || height <= 0) return
 
+            val currentScene = controller.scene
+            if (builtSceneRef !== currentScene) {
+                rebuildSceneResources(currentScene, pose)
+            } else {
+                syncDynamicMeshes(currentScene, pose)
+            }
+
             val aspect = width.toFloat() / max(height, 1).toFloat()
             camArr[0] = pose.cameraPosition.x.toFloat()
             camArr[1] = pose.cameraPosition.y.toFloat()
@@ -404,7 +637,7 @@ internal class Scene3DGLSurfaceView(
             lookArr[1] = pose.cameraLookAt.y.toFloat()
             lookArr[2] = pose.cameraLookAt.z.toFloat()
 
-            writeMat4Perspective(projMat, (pose.cameraFov * PI / 180.0).toFloat(), aspect, scene.camera.near.toFloat(), scene.camera.far.toFloat())
+            writeMat4Perspective(projMat, (pose.cameraFov * PI / 180.0).toFloat(), aspect, currentScene.camera.near.toFloat(), currentScene.camera.far.toFloat())
             writeMat4LookAt(viewMat, camArr, lookArr, upArr)
             writeMat4Mul(viewProjMat, projMat, viewMat)
 
@@ -412,8 +645,8 @@ internal class Scene3DGLSurfaceView(
             opaqueQueue.clear()
             translucentQueue.clear()
             glassQueue.clear()
-            for (i in scene.nodes.indices) {
-                collectNode(scene.nodes[i], identMat, pose)
+            for (i in currentScene.nodes.indices) {
+                collectNode(currentScene, currentScene.nodes[i], identMat, pose)
             }
 
             val hasTransmissive = glassQueue.isNotEmpty() && transmissionFbo != 0 && transmissionTex != 0
@@ -430,13 +663,13 @@ internal class Scene3DGLSurfaceView(
                 GLES20.glDisable(GLES20.GL_BLEND)
 
                 useFastProgram(premultiply = false)
-                for (i in opaqueQueue.indices) drawFastSubMesh(opaqueQueue[i], pose)
+                for (i in opaqueQueue.indices) drawFastSubMesh(currentScene, opaqueQueue[i], pose)
                 if (translucentQueue.isNotEmpty()) {
                     translucentQueue.sortWith(depthDescComparator)
                     GLES20.glEnable(GLES20.GL_BLEND)
                     GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
                     GLES20.glDepthMask(false)
-                    for (i in translucentQueue.indices) drawFastSubMesh(translucentQueue[i], pose)
+                    for (i in translucentQueue.indices) drawFastSubMesh(currentScene, translucentQueue[i], pose)
                     GLES20.glDepthMask(true)
                     GLES20.glDisable(GLES20.GL_BLEND)
                 }
@@ -452,14 +685,17 @@ internal class Scene3DGLSurfaceView(
             GLES20.glDisable(GLES20.GL_BLEND)
 
             useFastProgram(premultiply = true)
-            for (i in opaqueQueue.indices) drawFastSubMesh(opaqueQueue[i], pose)
+            GLES20.glEnable(GLES20.GL_CULL_FACE)
+            GLES20.glCullFace(GLES20.GL_BACK)
+            for (i in opaqueQueue.indices) drawFastSubMesh(currentScene, opaqueQueue[i], pose)
+            GLES20.glDisable(GLES20.GL_CULL_FACE)
 
             if (translucentQueue.isNotEmpty()) {
                 translucentQueue.sortWith(depthDescComparator)
                 GLES20.glEnable(GLES20.GL_BLEND)
                 GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
                 GLES20.glDepthMask(false)
-                for (i in translucentQueue.indices) drawFastSubMesh(translucentQueue[i], pose)
+                for (i in translucentQueue.indices) drawFastSubMesh(currentScene, translucentQueue[i], pose)
                 GLES20.glDepthMask(true)
                 GLES20.glDisable(GLES20.GL_BLEND)
             }
@@ -489,7 +725,7 @@ internal class Scene3DGLSurfaceView(
                 GLES20.glDepthMask(true)
                 GLES20.glEnable(GLES20.GL_CULL_FACE)
                 GLES20.glCullFace(GLES20.GL_BACK)
-                for (i in glassQueue.indices) drawGlassSubMesh(glassQueue[i], pose)
+                for (i in glassQueue.indices) drawGlassSubMesh(currentScene, glassQueue[i], pose)
                 GLES20.glDisable(GLES20.GL_CULL_FACE)
                 GLES20.glDisable(GLES20.GL_BLEND)
             }
@@ -498,13 +734,16 @@ internal class Scene3DGLSurfaceView(
         private fun useFastProgram(premultiply: Boolean) {
             GLES20.glUseProgram(fastProg)
             GLES20.glUniformMatrix4fv(fUViewProj, 1, false, viewProjMat, 0)
+            GLES20.glUniform3fv(fUCamPos, 1, camArr, 0)
             GLES20.glUniform1f(fUPremultiply, if (premultiply) 1f else 0f)
             GLES20.glUniform3fv(fUAmbient, 1, ambientArr, 0)
             GLES20.glUniform3fv(fULightDir0, 1, lightDir0Arr, 0)
             GLES20.glUniform3fv(fULightCol0, 1, lightCol0Arr, 0)
+            GLES20.glUniform3fv(fULightDir1, 1, lightDir1Arr, 0)
+            GLES20.glUniform3fv(fULightCol1, 1, lightCol1Arr, 0)
         }
 
-        private fun collectNode(node: Scene3DNode, parentMat: FloatArray, pose: Scene3DEvaluatedPose) {
+        private fun collectNode(currentScene: Scene3D, node: Scene3DNode, parentMat: FloatArray, pose: Scene3DEvaluatedPose) {
             val t = pose.nodes[node.name] ?: node.base
             if (!t.visible) return
             writeMat4TRS(
@@ -536,7 +775,7 @@ internal class Scene3DGLSurfaceView(
                     val dz = draw.world[14] - camArr[2]
                     draw.distSq = dx * dx + dy * dy + dz * dz
 
-                    val mat = resolveNodeMaterial(node, sub.materialSlot, pose)
+                    val mat = resolveNodeMaterial(currentScene, node, sub.materialSlot, pose)
                     when {
                         (mat?.transmission ?: 0.0) > 0.001 -> glassQueue += draw
                         (mat?.opacity ?: 1.0) < 0.99 || (mat?.color?.getOrElse(3) { 1.0 } ?: 1.0) < 0.99 -> translucentQueue += draw
@@ -546,19 +785,47 @@ internal class Scene3DGLSurfaceView(
             }
             if (worldMat != null) {
                 for (i in node.children.indices) {
-                    collectNode(node.children[i], worldMat, pose)
+                    collectNode(currentScene, node.children[i], worldMat, pose)
                 }
             }
         }
 
-        private fun drawFastSubMesh(item: PendingDraw, pose: Scene3DEvaluatedPose) {
+        private fun uploadDeformUniforms(
+            currentScene: Scene3D,
+            node: Scene3DNode,
+            pose: Scene3DEvaluatedPose,
+            uMode: Int, uW0: Int, uW1: Int, uConf: Int, uConf2: Int,
+        ) {
+            if (node.type == Scene3DNodeType.WaveSphere && node.conformTo == null) {
+                val t = pose.nodes[node.name] ?: node.base
+                GLES20.glUniform1f(uMode, 1f)
+                GLES20.glUniform4f(uW0, node.radiusXY.toFloat(), node.radiusZ.toFloat(), t.waveLobes.toFloat(), t.waveAmplitude.toFloat())
+                GLES20.glUniform4f(uW1, t.wavePhase.toFloat(), t.waveSecondaryLobes.toFloat(), t.waveSecondaryAmplitude.toFloat(), t.waveSecondaryPhase.toFloat())
+            } else if (isGpuConformedToWaveSphere(currentScene, node)) {
+                val hostNode = currentScene.nodeMap[node.conformTo!!]!!
+                val ht = pose.nodes[hostNode.name] ?: hostNode.base
+                val t = pose.nodes[node.name] ?: node.base
+                val invSx = if (abs(ht.scaleX) > 1e-6) (1.0 / ht.scaleX).toFloat() else 1f
+                val invSy = if (abs(ht.scaleY) > 1e-6) (1.0 / ht.scaleY).toFloat() else 1f
+                GLES20.glUniform1f(uMode, 2f)
+                GLES20.glUniform4f(uW0, hostNode.radiusXY.toFloat(), hostNode.radiusZ.toFloat(), ht.waveLobes.toFloat(), ht.waveAmplitude.toFloat())
+                GLES20.glUniform4f(uW1, ht.wavePhase.toFloat(), ht.waveSecondaryLobes.toFloat(), ht.waveSecondaryAmplitude.toFloat(), ht.waveSecondaryPhase.toFloat())
+                GLES20.glUniform4f(uConf, (t.translateX - ht.translateX).toFloat(), (t.translateY - ht.translateY).toFloat(), node.conformOffset.toFloat(), invSx)
+                GLES20.glUniform4f(uConf2, invSy, ht.scaleZ.toFloat(), 0f, 0f)
+            } else {
+                GLES20.glUniform1f(uMode, 0f)
+            }
+        }
+
+        private fun drawFastSubMesh(currentScene: Scene3D, item: PendingDraw, pose: Scene3DEvaluatedPose) {
             val node = item.node ?: return
             val sub = item.sub ?: return
-            val mat = resolveNodeMaterial(node, sub.materialSlot, pose)
+            val mat = resolveNodeMaterial(currentScene, node, sub.materialSlot, pose)
             val col = mat?.color
             val em = mat?.emissive
             val emInt = (mat?.emissiveIntensity ?: 0.0).toFloat()
 
+            uploadDeformUniforms(currentScene, node, pose, fUDeformMode, fUWave0, fUWave1, fUConform, fUConform2)
             writeMat3NormalFromMat4(scratchNormalMat, item.world)
             GLES20.glUniformMatrix4fv(fUModel, 1, false, item.world, 0)
             GLES20.glUniformMatrix3fv(fUNormalMat, 1, false, scratchNormalMat, 0)
@@ -576,6 +843,8 @@ internal class Scene3DGLSurfaceView(
                 (em?.getOrElse(2) { 0.0 }?.toFloat() ?: 0f) * emInt,
             )
             GLES20.glUniform1f(fUOpacity, (mat?.opacity ?: 1.0).toFloat())
+            GLES20.glUniform1f(fURoughness, (mat?.roughness ?: 0.5).toFloat())
+            GLES20.glUniform1f(fUClearcoat, (mat?.clearcoat ?: 0.0).toFloat())
 
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, sub.posBuf)
             GLES20.glEnableVertexAttribArray(fAPos)
@@ -589,15 +858,16 @@ internal class Scene3DGLSurfaceView(
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, sub.count, sub.indexType, 0)
         }
 
-        private fun drawGlassSubMesh(item: PendingDraw, pose: Scene3DEvaluatedPose) {
+        private fun drawGlassSubMesh(currentScene: Scene3D, item: PendingDraw, pose: Scene3DEvaluatedPose) {
             val node = item.node ?: return
             val sub = item.sub ?: return
-            val mat = resolveNodeMaterial(node, sub.materialSlot, pose)
+            val mat = resolveNodeMaterial(currentScene, node, sub.materialSlot, pose)
             val col = mat?.color
             val em = mat?.emissive
             val emInt = (mat?.emissiveIntensity ?: 0.0).toFloat()
             val atten = mat?.attenuationColor
 
+            uploadDeformUniforms(currentScene, node, pose, gUDeformMode, gUWave0, gUWave1, gUConform, gUConform2)
             writeMat3NormalFromMat4(scratchNormalMat, item.world)
             GLES20.glUniformMatrix4fv(gUModel, 1, false, item.world, 0)
             GLES20.glUniformMatrix3fv(gUNormalMat, 1, false, scratchNormalMat, 0)
@@ -748,12 +1018,79 @@ attribute vec3 aNorm;
 uniform mat4 uModel;
 uniform mat3 uNormalMat;
 uniform mat4 uViewProj;
+uniform float uDeformMode;
+uniform vec4 uWave0;
+uniform vec4 uWave1;
+uniform vec4 uConform;
+uniform vec4 uConform2;
 varying vec3 vNorm;
 varying vec3 vWorld;
 void main() {
-  vec4 wp = uModel * vec4(aPos, 1.0);
+  vec3 lp = aPos;
+  vec3 ln = aNorm;
+  if (uDeformMode > 0.5 && uDeformMode < 1.5) {
+    float theta = aPos.x;
+    float phi = aPos.y;
+    float rxyBase = max(0.001, uWave0.x);
+    float rzBase = max(0.001, uWave0.y);
+    float k1 = uWave0.z; float a1 = uWave0.w; float p1 = uWave1.x;
+    float k2 = uWave1.y; float a2 = uWave1.z; float p2 = uWave1.w;
+    float st = sin(theta); float ct = cos(theta);
+    float cp = cos(phi); float sp = sin(phi);
+    float arg1 = k1 * phi + p1;
+    float arg2 = k2 * phi + p2;
+    float w = a1 * cos(arg1) + a2 * cos(arg2);
+    float dw = -a1 * k1 * sin(arg1) - a2 * k2 * sin(arg2);
+    float r = max(0.001, rxyBase + w * st) * st;
+    lp = vec3(r * cp, r * sp, rzBase * ct);
+    if (aPos.z > 0.5) {
+      ln = vec3(0.0, 0.0, 1.0);
+    } else if (aPos.z < -0.5) {
+      ln = vec3(0.0, 0.0, -1.0);
+    } else {
+      float tz = -rzBase * st;
+      float drDTheta = (rxyBase + 2.0 * w * st) * ct;
+      float drDPhi = dw * st * st;
+      float tx = drDTheta * cp; float ty = drDTheta * sp;
+      float bx = drDPhi * cp - r * sp; float by = drDPhi * sp + r * cp;
+      vec3 nn = vec3(-tz * by, tz * bx, tx * by - ty * bx);
+      float nl = length(nn);
+      ln = nl > 1e-6 ? nn / nl : vec3(0.0, 0.0, ct >= 0.0 ? 1.0 : -1.0);
+    }
+  } else if (uDeformMode > 1.5) {
+    float rxyBase = max(0.001, uWave0.x);
+    float rzBase = max(0.001, uWave0.y);
+    float k1 = uWave0.z; float a1 = uWave0.w; float p1 = uWave1.x;
+    float k2 = uWave1.y; float a2 = uWave1.z; float p2 = uWave1.w;
+    float sx = (aPos.x + uConform.x) * uConform.w;
+    float sy = (aPos.y + uConform.y) * uConform2.x;
+    float rho = length(vec2(sx, sy));
+    float phi = rho > 1e-6 ? atan(sy, sx) : 0.0;
+    float waveOff = a1 * cos(k1 * phi + p1) + a2 * cos(k2 * phi + p2);
+    float s;
+    if (abs(waveOff) < 1e-5) {
+      s = min(0.999, rho / rxyBase);
+    } else {
+      float disc = rxyBase * rxyBase + 4.0 * waveOff * rho;
+      float rawS = disc >= 0.0 ? (-rxyBase + sqrt(disc)) / (2.0 * waveOff) : rho / max(0.001, rxyBase + waveOff);
+      s = clamp(rawS, 0.0, 0.999);
+    }
+    float ct = sqrt(max(0.0, 1.0 - s * s));
+    float surfZ = rzBase * ct * uConform2.y;
+    float rEq = max(0.001, rxyBase + waveOff * s);
+    float invREq2 = 1.0 / (rEq * rEq);
+    vec3 surfN = normalize(vec3(sx * invREq2, sy * invREq2, ct / rzBase));
+    float lift = aPos.z + uConform.z;
+    lp = vec3(aPos.x + surfN.x * lift, aPos.y + surfN.y * lift, surfZ + surfN.z * lift);
+    if (abs(aNorm.z) > 0.85) {
+      ln = surfN * (aNorm.z >= 0.0 ? 1.0 : -1.0);
+    } else {
+      ln = normalize(aNorm + surfN * 0.25);
+    }
+  }
+  vec4 wp = uModel * vec4(lp, 1.0);
   vWorld = wp.xyz;
-  vNorm = normalize(uNormalMat * aNorm);
+  vNorm = normalize(uNormalMat * ln);
   gl_Position = uViewProj * wp;
 }
 """
@@ -761,17 +1098,58 @@ void main() {
         private const val FAST_FRAG_SRC = """
 precision mediump float;
 varying vec3 vNorm;
+varying vec3 vWorld;
+uniform vec3 uCamPos;
 uniform vec4 uColor;
 uniform vec3 uEmissive;
 uniform float uOpacity;
+uniform float uRoughness;
+uniform float uClearcoat;
 uniform float uPremultiply;
 uniform vec3 uAmbient;
 uniform vec3 uLightDir0;
 uniform vec3 uLightCol0;
+uniform vec3 uLightDir1;
+uniform vec3 uLightCol1;
 void main() {
   vec3 N = normalize(vNorm);
-  float ndl = max(dot(N, normalize(-uLightDir0)), 0.0);
-  vec3 lit = uColor.rgb * (uAmbient + uLightCol0 * (0.35 + 0.65 * ndl)) + uEmissive;
+  vec3 V = normalize(uCamPos - vWorld);
+  vec3 L0 = normalize(-uLightDir0);
+  vec3 L1 = normalize(-uLightDir1);
+  float ndl0 = max(dot(N, L0), 0.0);
+  float ndl1 = max(dot(N, L1), 0.0);
+  float ndv = max(dot(N, V), 0.0);
+  float rough = clamp(uRoughness, 0.05, 1.0);
+  float coat = clamp(uClearcoat, 0.0, 1.0);
+
+  vec3 diffuse = uColor.rgb * (uAmbient + uLightCol0 * (0.28 + 0.72 * ndl0) + uLightCol1 * (0.14 + 0.42 * ndl1));
+
+  // Fast polynomial specular + clearcoat + rim (zero expensive pow() transcendentals per pixel)
+  vec3 specCol = vec3(0.0);
+  if (ndl0 > 0.001) {
+    vec3 H0 = normalize(L0 + V);
+    float ndh0 = max(dot(N, H0), 0.0);
+    float s2 = ndh0 * ndh0;
+    float s4 = s2 * s2;
+    float s8 = s4 * s4;
+    float s16 = s8 * s8;
+    float s32 = s16 * s16;
+    float spec0 = mix(s32, s8, rough) * ndl0 * mix(0.34, 0.04, rough);
+    float coatSpec = (s32 * s32 * s32) * ndl0 * coat * 0.45;
+    specCol += uLightCol0 * (spec0 + coatSpec);
+  }
+  if (ndl1 > 0.001) {
+    vec3 H1 = normalize(L1 + V);
+    float ndh1 = max(dot(N, H1), 0.0);
+    float t2 = ndh1 * ndh1;
+    float t4 = t2 * t2;
+    float t8 = t4 * t4;
+    specCol += uLightCol1 * (t8 * t8 * ndl1 * mix(0.18, 0.02, rough));
+  }
+  float oneMinusV = 1.0 - ndv;
+  float rim = oneMinusV * oneMinusV * oneMinusV * (0.14 + 0.18 * coat);
+
+  vec3 lit = diffuse + specCol + vec3(0.76, 0.84, 1.0) * rim + uEmissive;
   vec3 soft = clamp(lit / (vec3(1.0) + max(lit - vec3(0.84), vec3(0.0)) * 0.65), 0.0, 1.0);
   float a = clamp(uColor.a * uOpacity, 0.0, 1.0);
   gl_FragColor = uPremultiply > 0.5 ? vec4(soft * a, a) : vec4(soft, a);

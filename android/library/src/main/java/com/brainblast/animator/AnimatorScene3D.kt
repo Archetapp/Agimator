@@ -46,11 +46,14 @@ class Scene3DController(
     private val onCue: ((String, Double?) -> Unit)? = null,
 ) {
     private val allParams: Map<String, Double> = params
+    private val effectiveResolveColor: ColorResolver? = resolveColor ?: document.theme?.colorResolver(Appearance.Light)
     private val timelineParams: Map<String, Double> =
         params.filterKeys { it == "unit" || it in document.params }
     private val currentProps: MutableMap<String, Json> = LinkedHashMap(props)
 
-    var scene: Scene3D = Scene3DEvaluator.prepare(document, params, resolveColor, colorSlots, currentProps)
+    var scene: Scene3D by mutableStateOf(
+        Scene3DEvaluator.prepare(document, params, effectiveResolveColor, colorSlots, currentProps),
+    )
         private set
 
     var currentState: String by mutableStateOf(scene.initialState)
@@ -90,7 +93,7 @@ class Scene3DController(
 
     fun setProps(newProps: Map<String, Json>) {
         currentProps.putAll(newProps)
-        scene = Scene3DEvaluator.prepare(document, allParams, resolveColor, colorSlots, currentProps)
+        scene = Scene3DEvaluator.prepare(document, allParams, effectiveResolveColor, colorSlots, currentProps)
         _currentRestPose = Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch)
         publishPose(applyActiveLoopToPose(_currentRestPose, System.nanoTime()))
     }
@@ -101,6 +104,11 @@ class Scene3DController(
     private var transitionBlendingLoops = false
     private var actionJob: Job? = null
     private var idleJob: Job? = null
+    private var activeLoopPrepared: Timeline? = null
+    private var activeLoopName: String? = null
+    private var activeLoopSpeed: Double = 1.0
+    private var activeLoopStartNanos: Long = -1L
+    private val loopClockOrigins = LinkedHashMap<String, Long>()
 
     init {
         syncIdleLoop()
@@ -119,12 +127,6 @@ class Scene3DController(
         }
         return null
     }
-
-    private var activeLoopPrepared: Timeline? = null
-    private var activeLoopName: String? = null
-    private var activeLoopSpeed: Double = 1.0
-    private var activeLoopStartNanos: Long = -1L
-    private val loopClockOrigins = LinkedHashMap<String, Long>()
 
     private fun prepareActiveLoop() {
         val cfg = resolveActiveLoopConfig()
@@ -181,6 +183,7 @@ class Scene3DController(
         val prepared = activeLoopPrepared ?: return
         val timelineName = activeLoopName ?: return
         idleJob = scope.launch {
+            var cachedScene: Scene3D? = null
             var cachedState = ""
             var cachedYaw = Double.NaN
             var cachedPitch = Double.NaN
@@ -194,10 +197,12 @@ class Scene3DController(
                     nanos
                 }
                 if (transitionJob?.isActive == true || actionJob?.isActive == true) continue
-                val basePose = if (cachedBase != null && cachedState == currentState && cachedYaw == orbitYaw && cachedPitch == orbitPitch) {
-                    cachedBase!!
+                val curScene = scene
+                val basePose = if (cachedBase != null && cachedScene === curScene && cachedState == currentState && cachedYaw == orbitYaw && cachedPitch == orbitPitch) {
+                    cachedBase
                 } else {
-                    Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch).also {
+                    Scene3DEvaluator.evaluateState(curScene, currentState, orbitYaw, orbitPitch).also {
+                        cachedScene = curScene
                         cachedState = currentState
                         cachedYaw = orbitYaw
                         cachedPitch = orbitPitch
@@ -397,6 +402,7 @@ class Scene3DController(
 fun rememberScene3DController(
     document: Document,
     params: Map<String, Double> = emptyMap(),
+    props: Map<String, Json> = emptyMap(),
     resolveColor: ColorResolver? = null,
     colorSlots: Map<String, List<Double>> = emptyMap(),
     imageSlots: Map<String, ImageBitmap> = emptyMap(),
@@ -404,14 +410,17 @@ fun rememberScene3DController(
     onCue: ((String, Double?) -> Unit)? = null,
 ): Scene3DController {
     val scope = rememberCoroutineScope()
-    return remember(document.name, params) {
+    val appearance = AnimatorTheme.appearance()
+    val effectiveResolver = resolveColor ?: document.theme?.colorResolver(appearance)
+    return remember(document.name, params, appearance) {
         Scene3DController(
             document = document,
             scope = scope,
             params = params,
-            resolveColor = resolveColor,
+            resolveColor = effectiveResolver,
             colorSlots = LinkedHashMap(colorSlots),
             imageSlots = LinkedHashMap(imageSlots),
+            props = props,
             onEvent = onEvent,
             onCue = onCue,
         )
@@ -427,7 +436,7 @@ fun AnimatorScene3D(
     val scene = controller.scene
     val useGpuGl = remember(scene) {
         scene.materials.values.any { it.transmission > 0.001 } ||
-            scene.nodeMap.values.any { it.type == Scene3DNodeType.Extrude }
+            scene.nodeMap.values.any { it.type == Scene3DNodeType.Extrude || it.type == Scene3DNodeType.WaveSphere }
     }
 
     val gestureMod = modifier
@@ -450,7 +459,8 @@ fun AnimatorScene3D(
         // Direct SurfaceFlinger GLSurfaceView path: bypasses TextureView's Skia copy & RenderThread sync stall.
         AndroidView(
             modifier = gestureMod,
-            factory = { ctx -> Scene3DGLSurfaceView(ctx, scene, controller) },
+            factory = { ctx -> Scene3DGLSurfaceView(ctx, controller) },
+            update = { view -> view.syncScene(scene) },
         )
         return
     }

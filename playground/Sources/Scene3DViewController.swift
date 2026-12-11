@@ -1,15 +1,16 @@
 import Agimator
+import AgimatorLibrary
 import SwiftUI
 import UIKit
 
 /// Interactive 3D Showcase tab hosting native Metal-backed SceneKit `BBAScene3DView` documents,
-/// featuring the Dispersive Prism Glass Mark with drag-to-orbit, spring pose states, and tap spin.
+/// featuring Orbi 3D and the Dispersive Prism Glass Mark.
 @MainActor
 final class Scene3DViewController: UIViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
-    view.backgroundColor = UIColor(red: 0.051, green: 0.063, blue: 0.086, alpha: 1)
-    let host = UIHostingController(rootView: PrismGlassShowcaseView())
+    view.backgroundColor = UIColor(red: 0.965, green: 0.969, blue: 0.984, alpha: 1)
+    let host = UIHostingController(rootView: Scene3DShowcaseRootView())
     host.view.backgroundColor = .clear
     host.view.translatesAutoresizingMaskIntoConstraints = false
     addChild(host)
@@ -24,10 +25,201 @@ final class Scene3DViewController: UIViewController {
   }
 }
 
+private enum Scene3DDemo: String {
+  case orbi3d
+  case prismGlass
+}
+
+private struct Scene3DShowcaseRootView: View {
+  @State private var demo: Scene3DDemo = .orbi3d
+
+  var body: some View {
+    switch demo {
+    case .orbi3d:
+      Orbi3DShowcaseView(onSwitchDemo: { demo = .prismGlass })
+    case .prismGlass:
+      PrismGlassShowcaseView(onSwitchDemo: { demo = .orbi3d })
+    }
+  }
+}
+
+private struct Orbi3DShowcaseView: View {
+  let onSwitchDemo: () -> Void
+  @StateObject private var controller: BBAScene3DController
+  @State private var selectedBody: String = "cloud"
+  @State private var selectedPalette: String = "ink"
+  @State private var lastEvent: String?
+
+  private static let moods = ["idle", "curious", "happy", "surprised", "shy", "thinking", "sleepy", "wink", "dizzy"]
+  private static let bodies = ["cloud", "blob", "dot", "star", "sparkle", "flower"]
+  private static let palettes: [(id: String, color: Color)] = [
+    ("ink", Color(red: 0.16, green: 0.21, blue: 0.34)),
+    ("pebble", Color(red: 0.62, green: 0.66, blue: 0.72)),
+    ("sky", Color(red: 0.44, green: 0.74, blue: 0.98)),
+    ("sage", Color(red: 0.50, green: 0.80, blue: 0.62)),
+    ("butter", Color(red: 0.99, green: 0.86, blue: 0.48)),
+    ("lilac", Color(red: 0.78, green: 0.66, blue: 0.96)),
+  ]
+  private static let actions: [(id: String, label: String)] = [
+    ("celebrate", "▶ celebrate"),
+    ("pat", "▶ pat"),
+    ("giggle", "▶ giggle"),
+    ("hurt", "▶ hurt"),
+  ]
+
+  init(onSwitchDemo: @escaping () -> Void) {
+    self.onSwitchDemo = onSwitchDemo
+    let doc = try! Orbi3d.document.get()
+    let resolver = doc.theme?.colorResolver(.light)
+    _controller = StateObject(wrappedValue: try! BBAScene3DController(document: doc, resolveColor: resolver))
+  }
+
+  var body: some View {
+    ZStack {
+      Color(red: 0.965, green: 0.969, blue: 0.984).ignoresSafeArea()
+      DotGridBackground(dotColor: Color(red: 0.12, green: 0.16, blue: 0.28).opacity(0.08))
+        .ignoresSafeArea()
+
+      VStack(spacing: 0) {
+        HStack {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Orbi 3D")
+              .font(.headline.weight(.bold))
+              .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.28))
+            Text(lastEvent.map { "Event: \($0)" } ?? "Drag to orbit · Tap to poke, pat & tickle")
+              .font(.caption)
+              .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.28).opacity(0.62))
+          }
+          Spacer()
+          HStack(spacing: 8) {
+            Button("Glass") { onSwitchDemo() }
+              .font(.caption.weight(.semibold))
+              .padding(.horizontal, 12)
+              .padding(.vertical, 6)
+              .background(Color.black.opacity(0.07), in: Capsule())
+              .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.28))
+            Button("Reset") {
+              lastEvent = nil
+              controller.clearOrbit()
+              controller.transition(to: "idle")
+            }
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.black.opacity(0.07), in: Capsule())
+            .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.28))
+          }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+
+        BBAScene3DRepresentable(controller: controller, interactive: true)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .onAppear {
+            controller.onEvent = { ev in lastEvent = ev }
+          }
+
+        VStack(spacing: 10) {
+          ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+              ForEach(Self.moods, id: \.self) { mood in
+                let active = controller.currentState == mood
+                Button(mood) {
+                  controller.transition(to: mood)
+                }
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(
+                  active ? Color(red: 0.20, green: 0.36, blue: 0.88) : Color.black.opacity(0.07),
+                  in: Capsule()
+                )
+                .foregroundStyle(active ? .white : Color(red: 0.12, green: 0.16, blue: 0.28))
+              }
+            }
+            .padding(.horizontal, 16)
+          }
+
+          ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+              ForEach(Self.bodies, id: \.self) { shape in
+                let active = selectedBody == shape
+                Button(shape) {
+                  selectedBody = shape
+                  controller.setProps(["body": .text(shape)])
+                }
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                  active ? Color(red: 0.14, green: 0.18, blue: 0.30) : Color.black.opacity(0.06),
+                  in: Capsule()
+                )
+                .foregroundStyle(active ? .white : Color(red: 0.12, green: 0.16, blue: 0.28))
+              }
+
+              Divider().frame(height: 18)
+
+              ForEach(Self.actions, id: \.id) { act in
+                Button(act.label) {
+                  controller.runAction(act.id)
+                }
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.white, in: Capsule())
+                .overlay(Capsule().stroke(Color.black.opacity(0.08), lineWidth: 1))
+                .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.28))
+              }
+            }
+            .padding(.horizontal, 16)
+          }
+
+          ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+              ForEach(Self.palettes, id: \.id) { pal in
+                let active = selectedPalette == pal.id
+                Button {
+                  selectedPalette = pal.id
+                  controller.setProps(["palette": .text(pal.id)])
+                } label: {
+                  HStack(spacing: 6) {
+                    Circle()
+                      .fill(pal.color)
+                      .frame(width: 12, height: 12)
+                      .overlay(Circle().stroke(Color.black.opacity(0.15), lineWidth: 0.8))
+                    Text(pal.id)
+                      .font(.caption.weight(.semibold))
+                      .fixedSize()
+                  }
+                  .padding(.horizontal, 12)
+                  .padding(.vertical, 6)
+                  .background(
+                    active ? Color.white : Color.black.opacity(0.05),
+                    in: Capsule()
+                  )
+                  .overlay(
+                    Capsule().stroke(active ? Color(red: 0.20, green: 0.36, blue: 0.88) : Color.clear, lineWidth: 1.5)
+                  )
+                  .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.28))
+                }
+              }
+            }
+            .padding(.horizontal, 16)
+          }
+        }
+        .padding(.bottom, 16)
+      }
+    }
+  }
+}
+
 private struct PrismGlassShowcaseView: View {
+  let onSwitchDemo: () -> Void
   @StateObject private var controller: BBAScene3DController
 
-  init() {
+  init(onSwitchDemo: @escaping () -> Void) {
+    self.onSwitchDemo = onSwitchDemo
     let doc = try! BBADocument(json: Self.prismGlassMarkJSON)
     _controller = StateObject(wrappedValue: try! BBAScene3DController(document: doc))
   }
@@ -35,7 +227,7 @@ private struct PrismGlassShowcaseView: View {
   var body: some View {
     ZStack {
       Color(red: 0.051, green: 0.063, blue: 0.086).ignoresSafeArea()
-      DotGridBackground()
+      DotGridBackground(dotColor: Color.white.opacity(0.09))
         .ignoresSafeArea()
 
       VStack(spacing: 0) {
@@ -49,15 +241,23 @@ private struct PrismGlassShowcaseView: View {
               .foregroundStyle(.white.opacity(0.62))
           }
           Spacer()
-          Button("Reset") {
-            controller.clearOrbit()
-            controller.transition(to: "resting")
+          HStack(spacing: 8) {
+            Button("Orbi 3D") { onSwitchDemo() }
+              .font(.caption.weight(.semibold))
+              .padding(.horizontal, 12)
+              .padding(.vertical, 6)
+              .background(.white.opacity(0.12), in: Capsule())
+              .foregroundStyle(.white)
+            Button("Reset") {
+              controller.clearOrbit()
+              controller.transition(to: "resting")
+            }
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.white.opacity(0.1), in: Capsule())
+            .foregroundStyle(.white)
           }
-          .font(.caption.weight(.semibold))
-          .padding(.horizontal, 12)
-          .padding(.vertical, 6)
-          .background(.white.opacity(0.1), in: Capsule())
-          .foregroundStyle(.white)
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)
@@ -321,15 +521,16 @@ private struct PrismGlassShowcaseView: View {
 }
 
 private struct DotGridBackground: View {
+  var dotColor: Color = Color.white.opacity(0.09)
+
   var body: some View {
     Canvas { ctx, size in
       let step: CGFloat = 20
-      let color = Color.white.opacity(0.09)
       var y: CGFloat = 10
       while y < size.height {
         var x: CGFloat = 10
         while x < size.width {
-          ctx.fill(Path(ellipseIn: CGRect(x: x - 0.8, y: y - 0.8, width: 1.6, height: 1.6)), with: .color(color))
+          ctx.fill(Path(ellipseIn: CGRect(x: x - 0.8, y: y - 0.8, width: 1.6, height: 1.6)), with: .color(dotColor))
           x += step
         }
         y += step

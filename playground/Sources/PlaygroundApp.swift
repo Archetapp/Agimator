@@ -27,7 +27,7 @@ final class PlaygroundSceneDelegate: UIResponder, UIWindowSceneDelegate {
     let components = ComponentsViewController()
     components.tabBarItem = UITabBarItem(title: "Components", image: UIImage(systemName: "square.on.square"), tag: 1)
     let scenes3d = Scene3DViewController()
-    scenes3d.tabBarItem = UITabBarItem(title: "3D Glass", image: UIImage(systemName: "cube.transparent"), tag: 2)
+    scenes3d.tabBarItem = UITabBarItem(title: "3D", image: UIImage(systemName: "cube.transparent"), tag: 2)
     let tabs = UITabBarController()
     tabs.viewControllers = [scenes3d, animations, components]
     let tabArg = UserDefaults.standard.string(forKey: "tab")

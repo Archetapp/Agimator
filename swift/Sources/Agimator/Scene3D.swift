@@ -1766,6 +1766,17 @@ public enum BBAScene3DEvaluator {
         }
       }
 
+      let finalWave: BBAScene3DWave? = n.type == .waveSphere
+        ? BBAScene3DWave(
+            lobes: baseTransform.waveLobes,
+            amplitude: baseTransform.waveAmplitude,
+            phase: baseTransform.wavePhase,
+            secondaryLobes: baseTransform.waveSecondaryLobes,
+            secondaryAmplitude: baseTransform.waveSecondaryAmplitude,
+            secondaryPhase: baseTransform.waveSecondaryPhase
+          )
+        : wave
+
       let resolved = BBAScene3DNode(
         name: n.name,
         type: n.type,
@@ -1779,7 +1790,7 @@ public enum BBAScene3DEvaluator {
         radiusXY: radiusXY,
         radiusZ: radiusZ,
         latSegments: latSegs,
-        wave: wave,
+        wave: finalWave,
         morphTargetsVec3: morphVec3,
         morphTargetsVec2: morphVec2,
         conformTo: n.conformTo,

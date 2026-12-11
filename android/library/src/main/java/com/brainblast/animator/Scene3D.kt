@@ -213,6 +213,7 @@ data class RawScene3DNode(
     val outerRadius: Json?,
     val chamferRadius: Json?,
     val segments: Json? = null,
+    val latSegments: Json? = null,
     val tubeSegments: Json? = null,
     val flatShading: Boolean? = null,
     val profile: List<RawVec2>? = null,
@@ -629,6 +630,7 @@ data class RawScene3D(
                         outerRadius = obj["outerRadius"],
                         chamferRadius = obj["chamferRadius"],
                         segments = obj["segments"],
+                        latSegments = obj["latSegments"],
                         tubeSegments = obj["tubeSegments"],
                         flatShading = (obj["flatShading"] as? Json.Bool)?.value,
                         profile = parseVec2List(obj["profile"]),
@@ -1194,6 +1196,7 @@ data class Scene3DNode(
     val outerRadius: Double,
     val chamferRadius: Double,
     val segments: Int = 64,
+    val latSegments: Int = 56,
     val tubeSegments: Int = 28,
     val flatShading: Boolean = false,
     val profile: List<Vec2> = emptyList(),
@@ -1546,6 +1549,16 @@ object Scene3DEvaluator {
                     }
                 }
             }
+            val finalWave = if (n.type == Scene3DNodeType.WaveSphere) {
+                Scene3DWave(
+                    lobes = baseTransform.waveLobes,
+                    amplitude = baseTransform.waveAmplitude,
+                    phase = baseTransform.wavePhase,
+                    secondaryLobes = baseTransform.waveSecondaryLobes,
+                    secondaryAmplitude = baseTransform.waveSecondaryAmplitude,
+                    secondaryPhase = baseTransform.waveSecondaryPhase,
+                )
+            } else waveVal
             val defaultCols = if (n.type == Scene3DNodeType.Plane) 1.0 else 22.0
             val defaultRows = if (n.type == Scene3DNodeType.Plane) 1.0 else 14.0
             val resolved = Scene3DNode(
@@ -1560,7 +1573,7 @@ object Scene3DEvaluator {
                 radius = radiusVal,
                 radiusXY = radiusXYVal,
                 radiusZ = radiusZVal,
-                wave = waveVal,
+                wave = finalWave,
                 tubeRadius = evalScalar(n.tubeRadius, scope, 0.12),
                 spineRadius = evalScalar(n.spineRadius, scope, 0.05),
                 outerRadius = evalScalar(n.outerRadius, scope, 0.15),
@@ -1576,6 +1589,14 @@ object Scene3DEvaluator {
                             Scene3DNodeType.Torus, Scene3DNodeType.Lathe -> 64.0
                             else -> 72.0
                         },
+                    ).roundToInt(),
+                ),
+                latSegments = max(
+                    6,
+                    evalScalar(
+                        n.latSegments,
+                        scope,
+                        if (n.type == Scene3DNodeType.WaveSphere) 56.0 else 32.0,
                     ).roundToInt(),
                 ),
                 tubeSegments = max(3, evalScalar(n.tubeSegments, scope, 28.0).roundToInt()),
@@ -1946,7 +1967,6 @@ object Scene3DEvaluator {
         nodes: MutableMap<String, Scene3DNodeTransform>,
         frame: Map<String, Map<String, Value>>,
     ) {
-        val scaleChannels = setOf(Scene3DChannel.ScaleX, Scene3DChannel.ScaleY, Scene3DChannel.ScaleZ)
         for ((targetName, props) in frame) {
             val node = nodes[targetName] ?: continue
             for ((propName, value) in props) {
@@ -1954,18 +1974,43 @@ object Scene3DEvaluator {
                     value.pathString?.let { node.d = it }
                     continue
                 }
-                if (propName.startsWith("morph.")) {
-                    val v = value.scalar ?: continue
-                    if (!v.isFinite()) continue
-                    val key = propName.removePrefix("morph.")
-                    node.morphWeights[key] = v
-                    continue
-                }
-                val ch = Scene3DChannel.fromWire(propName) ?: continue
                 val v = value.scalar ?: continue
                 if (!v.isFinite()) continue
-                if (ch in scaleChannels) node[ch] = node[ch] * v
-                else node[ch] = node[ch] + v
+                when (propName) {
+                    "translateX", "x-translateX" -> node.translateX += v
+                    "translateY", "x-translateY" -> node.translateY += v
+                    "translateZ", "x-translateZ" -> node.translateZ += v
+                    "rotateX", "x-rotateX" -> node.rotateX += v
+                    "rotateY", "x-rotateY" -> node.rotateY += v
+                    "rotate", "rotateZ", "x-rotateZ" -> node.rotateZ += v
+                    "scale", "x-scale" -> {
+                        node.scaleX *= v
+                        node.scaleY *= v
+                        node.scaleZ *= v
+                    }
+                    "scaleX", "x-scaleX" -> node.scaleX *= v
+                    "scaleY", "x-scaleY" -> node.scaleY *= v
+                    "scaleZ", "x-scaleZ" -> node.scaleZ *= v
+                    "peel", "x-peel" -> node.peel += v
+                    "arch", "x-arch" -> node.arch += v
+                    "curl", "x-curl" -> node.curl += v
+                    "cornerCurl", "x-cornerCurl" -> node.cornerCurl += v
+                    "wave.lobes" -> node.waveLobes = v
+                    "wave.amplitude" -> node.waveAmplitude = v
+                    "wave.phase" -> node.wavePhase = v
+                    "wave.secondaryLobes" -> node.waveSecondaryLobes = v
+                    "wave.secondaryAmplitude" -> node.waveSecondaryAmplitude = v
+                    "wave.secondaryPhase" -> node.waveSecondaryPhase = v
+                    "x-wavePhase" -> node.wavePhase += v
+                    "x-waveSecondaryPhase" -> node.waveSecondaryPhase += v
+                    "x-waveAmplitude" -> node.waveAmplitude += v
+                    "x-waveSecondaryAmplitude" -> node.waveSecondaryAmplitude += v
+                    else -> {
+                        if (propName.startsWith("morph.")) {
+                            node.morphWeights[propName.removePrefix("morph.")] = v
+                        }
+                    }
+                }
             }
         }
     }
@@ -2382,6 +2427,29 @@ object Scene3DEvaluator {
         return pose
     }
 
+    private fun matchesPointerRule(
+        whenState: List<String>?,
+        node: String?,
+        minX: Double?,
+        maxX: Double?,
+        minY: Double?,
+        maxY: Double?,
+        currentState: String,
+        normalizedX: Double,
+        normalizedY: Double?,
+        hitNodeOrChain: List<String>,
+    ): Boolean {
+        if (whenState != null && currentState !in whenState) return false
+        if (node != null && node !in hitNodeOrChain) return false
+        if (minX != null && normalizedX < minX) return false
+        if (maxX != null && (if (maxX >= 1.0) normalizedX > maxX else normalizedX >= maxX)) return false
+        if (normalizedY != null) {
+            if (minY != null && normalizedY < minY) return false
+            if (maxY != null && (if (maxY >= 1.0) normalizedY > maxY else normalizedY >= maxY)) return false
+        }
+        return true
+    }
+
     fun matchTap(
         scene: Scene3D,
         currentState: String,
@@ -2390,18 +2458,13 @@ object Scene3DEvaluator {
         hitNodeOrChain: List<String> = emptyList(),
     ): RawScene3DTapRule? {
         for (rule in scene.tapRules) {
-            if (rule.whenState != null && currentState !in rule.whenState) continue
-            if (rule.node != null) {
-                if (rule.node !in hitNodeOrChain) continue
-            } else {
-                if (rule.minX != null && normalizedX < rule.minX) continue
-                if (rule.maxX != null && normalizedX >= rule.maxX) continue
-                if (normalizedY != null) {
-                    if (rule.minY != null && normalizedY < rule.minY) continue
-                    if (rule.maxY != null && normalizedY >= rule.maxY) continue
-                }
+            if (matchesPointerRule(
+                    rule.whenState, rule.node, rule.minX, rule.maxX, rule.minY, rule.maxY,
+                    currentState, normalizedX, normalizedY, hitNodeOrChain,
+                )
+            ) {
+                return rule
             }
-            return rule
         }
         // Fallback: node-level shorthand `tap` along the hit ancestor chain (closest node first)
         for (nodeName in hitNodeOrChain) {
@@ -2420,18 +2483,13 @@ object Scene3DEvaluator {
         hitNodeOrChain: List<String> = emptyList(),
     ): RawScene3DPressRule? {
         for (rule in scene.pressRules) {
-            if (rule.whenState != null && currentState !in rule.whenState) continue
-            if (rule.node != null) {
-                if (rule.node !in hitNodeOrChain) continue
-            } else {
-                if (rule.minX != null && normalizedX < rule.minX) continue
-                if (rule.maxX != null && normalizedX >= rule.maxX) continue
-                if (normalizedY != null) {
-                    if (rule.minY != null && normalizedY < rule.minY) continue
-                    if (rule.maxY != null && normalizedY >= rule.maxY) continue
-                }
+            if (matchesPointerRule(
+                    rule.whenState, rule.node, rule.minX, rule.maxX, rule.minY, rule.maxY,
+                    currentState, normalizedX, normalizedY, hitNodeOrChain,
+                )
+            ) {
+                return rule
             }
-            return rule
         }
         // Fallback: pressedState from matching tap rule or node
         val tap = matchTap(scene, currentState, normalizedX, normalizedY, hitNodeOrChain)
@@ -2495,6 +2553,86 @@ object Scene3DEvaluator {
         return pos to normal
     }
 
+    fun writeWaveSpherePosNorm(
+        radiusXY: Double,
+        radiusZ: Double,
+        wave: Scene3DWave,
+        segments: Int,
+        rings: Int,
+        outPos: FloatArray,
+        outNorm: FloatArray,
+    ) {
+        val segs = max(6, segments)
+        val ringCount = max(4, rings)
+        val stride = segs + 1
+        val rxyBase = max(0.001, radiusXY)
+        val rzBase = max(0.001, radiusZ)
+        val k1 = wave.lobes; val a1 = wave.amplitude; val p1 = wave.phase
+        val k2 = wave.secondaryLobes; val a2 = wave.secondaryAmplitude; val p2 = wave.secondaryPhase
+
+        val cosPhi = DoubleArray(stride)
+        val sinPhi = DoubleArray(stride)
+        val waveVal = DoubleArray(stride)
+        val dWaveDPhi = DoubleArray(stride)
+        val invSegs = (2.0 * PI) / segs.toDouble()
+        for (i in 0..segs) {
+            val phi = i * invSegs
+            cosPhi[i] = cos(phi)
+            sinPhi[i] = sin(phi)
+            val arg1 = k1 * phi + p1
+            val arg2 = k2 * phi + p2
+            waveVal[i] = a1 * cos(arg1) + a2 * cos(arg2)
+            dWaveDPhi[i] = -a1 * k1 * sin(arg1) - a2 * k2 * sin(arg2)
+        }
+
+        val invRings = PI / ringCount.toDouble()
+        for (j in 0..ringCount) {
+            val theta = j * invRings
+            val st = sin(theta)
+            val ct = cos(theta)
+            val st2 = st * st
+            val pz = (rzBase * ct).toFloat()
+            val tz = -rzBase * st
+            val rowOff = j * stride
+
+            for (i in 0..segs) {
+                val cp = cosPhi[i]
+                val sp = sinPhi[i]
+                val w = waveVal[i]
+                val r = max(0.001, rxyBase + w * st) * st
+                val i3 = (rowOff + i) * 3
+                outPos[i3] = (r * cp).toFloat()
+                outPos[i3 + 1] = (r * sp).toFloat()
+                outPos[i3 + 2] = pz
+
+                if (j == 0) {
+                    outNorm[i3] = 0f; outNorm[i3 + 1] = 0f; outNorm[i3 + 2] = 1f
+                } else if (j == ringCount) {
+                    outNorm[i3] = 0f; outNorm[i3 + 1] = 0f; outNorm[i3 + 2] = -1f
+                } else {
+                    val drDTheta = (rxyBase + 2.0 * w * st) * ct
+                    val drDPhi = dWaveDPhi[i] * st2
+                    val tx = drDTheta * cp
+                    val ty = drDTheta * sp
+                    val bx = drDPhi * cp - r * sp
+                    val by = drDPhi * sp + r * cp
+                    var nx = -tz * by
+                    var ny = tz * bx
+                    var nz = tx * by - ty * bx
+                    val nLen = sqrt(nx * nx + ny * ny + nz * nz)
+                    if (nLen > 1e-8) {
+                        val inv = (1.0 / nLen).toFloat()
+                        outNorm[i3] = (nx * inv).toFloat()
+                        outNorm[i3 + 1] = (ny * inv).toFloat()
+                        outNorm[i3 + 2] = (nz * inv).toFloat()
+                    } else {
+                        outNorm[i3] = 0f; outNorm[i3 + 1] = 0f; outNorm[i3 + 2] = if (ct >= 0.0) 1f else -1f
+                    }
+                }
+            }
+        }
+    }
+
     fun evaluateWaveSphereMesh(
         radiusXY: Double,
         radiusZ: Double,
@@ -2510,22 +2648,68 @@ object Scene3DEvaluator {
         val normals = DoubleArray(vCount * 3)
         val uvs = DoubleArray(vCount * 2)
 
+        val rxyBase = max(0.001, radiusXY)
+        val rzBase = max(0.001, radiusZ)
+        val k1 = wave.lobes; val a1 = wave.amplitude; val p1 = wave.phase
+        val k2 = wave.secondaryLobes; val a2 = wave.secondaryAmplitude; val p2 = wave.secondaryPhase
+
+        val cosPhi = DoubleArray(stride)
+        val sinPhi = DoubleArray(stride)
+        val waveVal = DoubleArray(stride)
+        val dWaveDPhi = DoubleArray(stride)
+        for (i in 0..segs) {
+            val phi = (i.toDouble() / segs.toDouble()) * 2.0 * PI
+            cosPhi[i] = cos(phi)
+            sinPhi[i] = sin(phi)
+            val arg1 = k1 * phi + p1
+            val arg2 = k2 * phi + p2
+            waveVal[i] = a1 * cos(arg1) + a2 * cos(arg2)
+            dWaveDPhi[i] = -a1 * k1 * sin(arg1) - a2 * k2 * sin(arg2)
+        }
+
         for (j in 0..ringCount) {
             val v = j.toDouble() / ringCount.toDouble()
             val theta = v * PI
+            val st = sin(theta)
+            val ct = cos(theta)
+            val st2 = st * st
+            val pz = rzBase * ct
+            val tz = -rzBase * st
+            val rowOff = j * stride
             for (i in 0..segs) {
                 val u = i.toDouble() / segs.toDouble()
-                val phi = u * 2.0 * PI
-                val (pos, norm) = sampleWaveSphereSurface(radiusXY, radiusZ, wave, theta, phi)
-                val idx = j * stride + i
-                positions[idx * 3] = pos.x
-                positions[idx * 3 + 1] = pos.y
-                positions[idx * 3 + 2] = pos.z
-                normals[idx * 3] = norm.x
-                normals[idx * 3 + 1] = norm.y
-                normals[idx * 3 + 2] = norm.z
+                val cp = cosPhi[i]
+                val sp = sinPhi[i]
+                val w = waveVal[i]
+                val r = max(0.001, rxyBase + w * st) * st
+                val idx = rowOff + i
+                val i3 = idx * 3
+                positions[i3] = r * cp
+                positions[i3 + 1] = r * sp
+                positions[i3 + 2] = pz
                 uvs[idx * 2] = u
                 uvs[idx * 2 + 1] = v
+                if (j == 0) {
+                    normals[i3] = 0.0; normals[i3 + 1] = 0.0; normals[i3 + 2] = 1.0
+                } else if (j == ringCount) {
+                    normals[i3] = 0.0; normals[i3 + 1] = 0.0; normals[i3 + 2] = -1.0
+                } else {
+                    val drDTheta = (rxyBase + 2.0 * w * st) * ct
+                    val drDPhi = dWaveDPhi[i] * st2
+                    val tx = drDTheta * cp
+                    val ty = drDTheta * sp
+                    val bx = drDPhi * cp - r * sp
+                    val by = drDPhi * sp + r * cp
+                    val nx = -tz * by
+                    val ny = tz * bx
+                    val nz = tx * by - ty * bx
+                    val nLen = sqrt(nx * nx + ny * ny + nz * nz)
+                    if (nLen > 1e-8) {
+                        normals[i3] = nx / nLen; normals[i3 + 1] = ny / nLen; normals[i3 + 2] = nz / nLen
+                    } else {
+                        normals[i3] = 0.0; normals[i3 + 1] = 0.0; normals[i3 + 2] = if (ct >= 0.0) 1.0 else -1.0
+                    }
+                }
             }
         }
 
@@ -2701,6 +2885,7 @@ object Scene3DEvaluator {
         hostNode: Scene3DNode,
         hostTransform: Scene3DNodeTransform,
         conformOffset: Double,
+        nodeOffsetXY: Vec2 = Vec2(0.0, 0.0),
     ): Scene3DMeshData {
         val nVerts = source.positions.size / 3
         val outPos = DoubleArray(source.positions.size)
@@ -2714,73 +2899,196 @@ object Scene3DEvaluator {
             secondaryAmplitude = hostTransform.waveSecondaryAmplitude,
             secondaryPhase = hostTransform.waveSecondaryPhase,
         )
-        val rx = if (hostNode.type == Scene3DNodeType.WaveSphere) hostNode.radiusXY else hostNode.radius
-        val rz = if (hostNode.type == Scene3DNodeType.WaveSphere) hostNode.radiusZ else hostNode.radius
+        val rx = max(0.001, if (hostNode.type == Scene3DNodeType.WaveSphere) hostNode.radiusXY else hostNode.radius)
+        val rz = max(0.001, if (hostNode.type == Scene3DNodeType.WaveSphere) hostNode.radiusZ else hostNode.radius)
+        val hsx = if (abs(hostTransform.scaleX) > 1e-6) hostTransform.scaleX else 1.0
+        val hsy = if (abs(hostTransform.scaleY) > 1e-6) hostTransform.scaleY else 1.0
+        val hsz = hostTransform.scaleZ
+        val ox = nodeOffsetXY.x
+        val oy = nodeOffsetXY.y
 
         for (i in 0 until nVerts) {
-            val lx = source.positions[i * 3]
-            val ly = source.positions[i * 3 + 1]
-            val lz = source.positions[i * 3 + 2]
+            val vx = source.positions[i * 3]
+            val vy = source.positions[i * 3 + 1]
+            val vz = source.positions[i * 3 + 2]
             val lnx = source.normals[i * 3]
             val lny = source.normals[i * 3 + 1]
             val lnz = source.normals[i * 3 + 2]
 
-            val (surfPt, surfNorm) = when (hostNode.type) {
-                Scene3DNodeType.WaveSphere, Scene3DNodeType.Sphere -> {
-                    val radial = hypot(lx, ly)
-                    val phi = atan2(ly, lx)
-                    val waveOff = if (hostNode.type == Scene3DNodeType.WaveSphere) {
-                        wave.amplitude * cos(wave.lobes * phi + wave.phase) +
-                            wave.secondaryAmplitude * cos(wave.secondaryLobes * phi + wave.secondaryPhase)
-                    } else 0.0
-                    val approxR = max(0.05, rx + waveOff)
-                    val sinT = (radial / approxR).coerceIn(0.0, 0.999)
-                    val theta = kotlin.math.asin(sinT)
-                    if (hostNode.type == Scene3DNodeType.WaveSphere) {
-                        sampleWaveSphereSurface(rx, rz, wave, theta, phi)
+            val sx = (vx + ox) / hsx
+            val sy = (vy + oy) / hsy
+
+            val (surfZ, surfNorm) = when (hostNode.type) {
+                Scene3DNodeType.WaveSphere -> {
+                    val rho = hypot(sx, sy)
+                    val phi = if (rho > 1e-7) atan2(sy, sx) else 0.0
+                    val waveOff = wave.amplitude * cos(wave.lobes * phi + wave.phase) +
+                        wave.secondaryAmplitude * cos(wave.secondaryLobes * phi + wave.secondaryPhase)
+                    // Solve (rx + waveOff * s) * s = rho for s = sin(theta) in [0, 1]
+                    val s = if (abs(waveOff) < 1e-6) {
+                        min(0.999, rho / rx)
                     } else {
-                        val cosT = cos(theta)
-                        val pt = Vec3(rx * sinT * cos(phi), rx * sinT * sin(phi), rz * cosT)
-                        val nl = sqrt(pt.x * pt.x + pt.y * pt.y + pt.z * pt.z).coerceAtLeast(1e-6)
-                        pt to Vec3(pt.x / nl, pt.y / nl, pt.z / nl)
+                        val disc = rx * rx + 4.0 * waveOff * rho
+                        val rawS = if (disc >= 0.0) (-rx + sqrt(disc)) / (2.0 * waveOff) else rho / max(0.001, rx + waveOff)
+                        rawS.coerceIn(0.0, 0.999)
                     }
+                    val ct = sqrt(max(0.0, 1.0 - s * s))
+                    val z = rz * ct * hsz
+                    val rEq = max(0.001, rx + waveOff * s)
+                    var nx = sx / (rEq * rEq)
+                    var ny = sy / (rEq * rEq)
+                    var nz = ct / rz
+                    val nl = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6)
+                    nx /= nl; ny /= nl; nz /= nl
+                    z to Vec3(nx, ny, nz)
+                }
+                Scene3DNodeType.Sphere -> {
+                    val r2 = sx * sx + sy * sy
+                    val z = if (r2 < rx * rx) sqrt(rx * rx - r2) else 0.0
+                    val nl = sqrt(sx * sx + sy * sy + z * z).coerceAtLeast(1e-6)
+                    (z * hsz) to Vec3(sx / nl, sy / nl, z / nl)
                 }
                 Scene3DNodeType.Cylinder -> {
-                    val r = max(0.05, hostNode.radius)
-                    val angle = lx / r
-                    val pt = Vec3(r * sin(angle), ly, r * cos(angle))
-                    pt to Vec3(sin(angle), 0.0, cos(angle))
+                    val angle = sx / rx
+                    (rx * cos(angle) * hsz) to Vec3(sin(angle), 0.0, cos(angle))
                 }
-                else -> Vec3(lx, ly, 0.0) to Vec3(0.0, 0.0, 1.0)
+                else -> 0.0 to Vec3(0.0, 0.0, 1.0)
             }
 
-            val disp = conformOffset + lz
-            outPos[i * 3] = surfPt.x + surfNorm.x * disp
-            outPos[i * 3 + 1] = surfPt.y + surfNorm.y * disp
-            outPos[i * 3 + 2] = surfPt.z + surfNorm.z * disp
+            val lift = vz + conformOffset
+            outPos[i * 3] = vx + surfNorm.x * lift
+            outPos[i * 3 + 1] = vy + surfNorm.y * lift
+            outPos[i * 3 + 2] = surfZ + surfNorm.z * lift
 
-            // Blend local normal onto surface frame
-            val bx = surfNorm.x * lnz + lnx
-            val by = surfNorm.y * lnz + lny
-            val bz = surfNorm.z * lnz
-            val bl = sqrt(bx * bx + by * by + bz * bz).coerceAtLeast(1e-6)
-            outNorm[i * 3] = bx / bl
-            outNorm[i * 3 + 1] = by / bl
-            outNorm[i * 3 + 2] = bz / bl
+            // Align front/back face normals with curved surface normal, blend side bevels
+            if (abs(lnz) > 0.85) {
+                val sign = if (lnz >= 0.0) 1.0 else -1.0
+                outNorm[i * 3] = surfNorm.x * sign
+                outNorm[i * 3 + 1] = surfNorm.y * sign
+                outNorm[i * 3 + 2] = surfNorm.z * sign
+            } else {
+                val bx = lnx + surfNorm.x * 0.25
+                val by = lny + surfNorm.y * 0.25
+                val bz = lnz + surfNorm.z * 0.25
+                val bl = sqrt(bx * bx + by * by + bz * bz).coerceAtLeast(1e-6)
+                outNorm[i * 3] = bx / bl
+                outNorm[i * 3 + 1] = by / bl
+                outNorm[i * 3 + 2] = bz / bl
+            }
         }
         return Scene3DMeshData(outPos, outNorm, source.uvs.copyOf(), source.indices.copyOf(), source.materialSlot)
     }
 
-    fun evaluateNodeMeshes(scene: Scene3D, pose: Scene3DEvaluatedPose, nodeName: String): List<Scene3DMeshData> {
+    fun writeConformedPosNorm(
+        source: Scene3DMeshData,
+        hostNode: Scene3DNode,
+        hostTransform: Scene3DNodeTransform,
+        conformOffset: Double,
+        nodeOffsetXY: Vec2,
+        outPos: FloatArray,
+        outNorm: FloatArray,
+    ) {
+        val nVerts = source.positions.size / 3
+        val k1 = hostTransform.waveLobes
+        val a1 = hostTransform.waveAmplitude
+        val p1 = hostTransform.wavePhase
+        val k2 = hostTransform.waveSecondaryLobes
+        val a2 = hostTransform.waveSecondaryAmplitude
+        val p2 = hostTransform.waveSecondaryPhase
+        val rx = max(0.001, if (hostNode.type == Scene3DNodeType.WaveSphere) hostNode.radiusXY else hostNode.radius)
+        val rz = max(0.001, if (hostNode.type == Scene3DNodeType.WaveSphere) hostNode.radiusZ else hostNode.radius)
+        val invHsx = if (abs(hostTransform.scaleX) > 1e-6) 1.0 / hostTransform.scaleX else 1.0
+        val invHsy = if (abs(hostTransform.scaleY) > 1e-6) 1.0 / hostTransform.scaleY else 1.0
+        val hsz = hostTransform.scaleZ
+        val ox = nodeOffsetXY.x
+        val oy = nodeOffsetXY.y
+        val hostType = hostNode.type
+        val srcPos = source.positions
+        val srcNorm = source.normals
+
+        for (i in 0 until nVerts) {
+            val i3 = i * 3
+            val vx = srcPos[i3]
+            val vy = srcPos[i3 + 1]
+            val vz = srcPos[i3 + 2]
+            val lnx = srcNorm[i3]
+            val lny = srcNorm[i3 + 1]
+            val lnz = srcNorm[i3 + 2]
+
+            val sx = (vx + ox) * invHsx
+            val sy = (vy + oy) * invHsy
+
+            var surfZ = 0.0
+            var snx = 0.0; var sny = 0.0; var snz = 1.0
+            when (hostType) {
+                Scene3DNodeType.WaveSphere -> {
+                    val rho = hypot(sx, sy)
+                    val phi = if (rho > 1e-7) atan2(sy, sx) else 0.0
+                    val waveOff = a1 * cos(k1 * phi + p1) + a2 * cos(k2 * phi + p2)
+                    val s = if (abs(waveOff) < 1e-6) {
+                        min(0.999, rho / rx)
+                    } else {
+                        val disc = rx * rx + 4.0 * waveOff * rho
+                        val rawS = if (disc >= 0.0) (-rx + sqrt(disc)) / (2.0 * waveOff) else rho / max(0.001, rx + waveOff)
+                        rawS.coerceIn(0.0, 0.999)
+                    }
+                    val ct = sqrt(max(0.0, 1.0 - s * s))
+                    surfZ = rz * ct * hsz
+                    val rEq = max(0.001, rx + waveOff * s)
+                    val invREq2 = 1.0 / (rEq * rEq)
+                    var nx = sx * invREq2
+                    var ny = sy * invREq2
+                    var nz = ct / rz
+                    val nl = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6)
+                    snx = nx / nl; sny = ny / nl; snz = nz / nl
+                }
+                Scene3DNodeType.Sphere -> {
+                    val r2 = sx * sx + sy * sy
+                    val z = if (r2 < rx * rx) sqrt(rx * rx - r2) else 0.0
+                    val nl = sqrt(sx * sx + sy * sy + z * z).coerceAtLeast(1e-6)
+                    surfZ = z * hsz
+                    snx = sx / nl; sny = sy / nl; snz = z / nl
+                }
+                Scene3DNodeType.Cylinder -> {
+                    val angle = sx / rx
+                    surfZ = rx * cos(angle) * hsz
+                    snx = sin(angle); sny = 0.0; snz = cos(angle)
+                }
+                else -> {}
+            }
+
+            val lift = vz + conformOffset
+            outPos[i3] = (vx + snx * lift).toFloat()
+            outPos[i3 + 1] = (vy + sny * lift).toFloat()
+            outPos[i3 + 2] = (surfZ + snz * lift).toFloat()
+
+            if (abs(lnz) > 0.85) {
+                val sign = if (lnz >= 0.0) 1f else -1f
+                outNorm[i3] = snx.toFloat() * sign
+                outNorm[i3 + 1] = sny.toFloat() * sign
+                outNorm[i3 + 2] = snz.toFloat() * sign
+            } else {
+                val bx = lnx + snx * 0.25
+                val by = lny + sny * 0.25
+                val bz = lnz + snz * 0.25
+                val bl = sqrt(bx * bx + by * by + bz * bz).coerceAtLeast(1e-6)
+                outNorm[i3] = (bx / bl).toFloat()
+                outNorm[i3 + 1] = (by / bl).toFloat()
+                outNorm[i3 + 2] = (bz / bl).toFloat()
+            }
+        }
+    }
+
+    fun evaluateUnconformedNodeMeshes(scene: Scene3D, pose: Scene3DEvaluatedPose, nodeName: String): List<Scene3DMeshData> {
         val node = scene.nodeMap[nodeName] ?: return emptyList()
         val t = pose.nodes[nodeName] ?: node.base
-        val baseMeshes: List<Scene3DMeshData> = when (node.type) {
+        return when (node.type) {
             Scene3DNodeType.WaveSphere -> {
                 val wave = Scene3DWave(
                     lobes = t.waveLobes, amplitude = t.waveAmplitude, phase = t.wavePhase,
                     secondaryLobes = t.waveSecondaryLobes, secondaryAmplitude = t.waveSecondaryAmplitude, secondaryPhase = t.waveSecondaryPhase,
                 )
-                listOf(evaluateWaveSphereMesh(node.radiusXY, node.radiusZ, wave, node.segments, max(12, node.segments * 2 / 3)))
+                listOf(evaluateWaveSphereMesh(node.radiusXY, node.radiusZ, wave, node.segments, node.latSegments))
             }
             Scene3DNodeType.Sphere -> {
                 listOf(evaluateWaveSphereMesh(node.radius, node.radius, Scene3DWave(), min(node.segments, 32), max(8, min(node.segments, 32) * 2 / 3)))
@@ -2845,11 +3153,17 @@ object Scene3DEvaluator {
             }
             else -> emptyList()
         }
+    }
 
+    fun evaluateNodeMeshes(scene: Scene3D, pose: Scene3DEvaluatedPose, nodeName: String): List<Scene3DMeshData> {
+        val node = scene.nodeMap[nodeName] ?: return emptyList()
+        val t = pose.nodes[nodeName] ?: node.base
+        val baseMeshes = evaluateUnconformedNodeMeshes(scene, pose, nodeName)
         val hostName = node.conformTo ?: return baseMeshes
         val hostNode = scene.nodeMap[hostName] ?: return baseMeshes
         val hostTransform = pose.nodes[hostName] ?: hostNode.base
-        return baseMeshes.map { evaluateConformedMesh(it, hostNode, hostTransform, node.conformOffset) }
+        val offsetXY = Vec2(t.translateX - hostTransform.translateX, t.translateY - hostTransform.translateY)
+        return baseMeshes.map { evaluateConformedMesh(it, hostNode, hostTransform, node.conformOffset, offsetXY) }
     }
 
     fun evaluateTorusMesh(
