@@ -45,6 +45,8 @@
     /// The component timeline playing now (spec §7.1), and the frame a preview froze one at.
     var playing: PlayingTimeline?
     var frozen: (timeline: BBAComponentTimeline, frame: Double, params: [String: Double])?
+    var hasTimelineAnimations = false
+    var hasTransitionAnimations = false
     private(set) var current: String
     var shown: [String: BBALook]
     private var running:
@@ -68,6 +70,7 @@
     /// False until the first layout: looks are only put on layers that have their size, since
     /// a host that builds a view and sets its props at once would otherwise draw it twice for nothing.
     private var hasLaidOut = false
+    private var hasBeenInWindow = false
     private let followsTheme: Bool
     nonisolated(unsafe) private var appearanceObserver: NSObjectProtocol?
 
@@ -147,6 +150,32 @@
       if let appearanceObserver { NotificationCenter.default.removeObserver(appearanceObserver) }
     }
 
+    public override func didMoveToWindow() {
+      super.didMoveToWindow()
+      if window != nil {
+        hasBeenInWindow = true
+        if let run = playing, !run.clock.isRunning {
+          run.clock.start { [weak self] in self?.timelineTick() }
+          timelineTick()
+        } else if usesLiveClock && playing == nil {
+          apply(currentRenderedLooks(currentStateLooks()))
+        }
+      } else if hasBeenInWindow {
+        playing?.clock.stop()
+        overlayClock.stop()
+      }
+    }
+
+    /// True when looks must be composited per display frame (reactive bindings, pose crossfade,
+    /// wave contour timelines, or a state transition overlapping a timeline) rather than pre-baked
+    /// into Core Animation keyframes.
+    var usesLiveClock: Bool {
+      component.hasBindings
+        || timelineBlend != nil
+        || (running != nil && (playing != nil || frozen != nil))
+        || (playing?.timeline.hasWaveTracks == true)
+    }
+
     /// The state on screen.
     public var componentState: String { current }
 
@@ -174,6 +203,7 @@
       let naturalWidth = hugsWidth ? layout(width: Self.unboundedWidth)?.size.width : nil
       let anchors = Self.anchors(shown)
       props = next
+      if playing != nil || frozen != nil { resizeTimelines() }
       applyStatic()
       updateAccessibility()
       refresh()
@@ -298,9 +328,13 @@
       resizeTimelines()
       hasLaidOut = true
       appliedLooks.removeAll()
-      apply(settled)
+      if usesLiveClock {
+        apply(currentRenderedLooks(currentStateLooks()))
+      } else {
+        apply(settled)
+      }
       CATransaction.commit()
-      if playing != nil { restartTimelineAnimations() }
+      if playing != nil && !usesLiveClock { restartTimelineAnimations() }
     }
 
     // MARK: - Views and looks
@@ -401,27 +435,74 @@
         guard let view = partViews[part.name], let look = looks[part.name],
           appliedLooks[part.name] != look
         else { continue }
+        let opacity = min(max(look["opacity"]?.number ?? 1, 0), 1)
+        let prevOpacity = appliedLooks[part.name].map { min(max($0["opacity"]?.number ?? 1, 0), 1) }
+        if opacity <= 0 && prevOpacity == 0 && part.children.isEmpty {
+          appliedLooks[part.name] = look
+          continue
+        }
         appliedLooks[part.name] = look
-        for (layer, values) in layerValues(part, look) {
-          for (keyPath, value) in values { layer.setValue(value, forKeyPath: keyPath) }
-        }
-        if part.kind.isSolid {
+        switch part.kind {
+        case .group, .image:
+          view.layer.transform = Self.transform(look)
+          view.layer.opacity = Float(opacity)
+        case .text:
+          view.layer.transform = Self.transform(look)
+          view.layer.opacity = Float(opacity)
+          if let label = view as? UILabel, let color = Self.cgColor(look["color"]) {
+            label.textColor = UIColor(cgColor: color)
+          }
+        case .path:
+          if let shapeLayer = view.layer as? CAShapeLayer {
+            let bounds = shapeLayer.bounds
+            let drawing = Self.pathDrawing(look, bounds: bounds)
+            shapeLayer.transform = Self.transform(look)
+            shapeLayer.opacity = Float(opacity)
+            shapeLayer.path = drawing
+            shapeLayer.fillColor = Self.cgColor(look["fill"])
+            let strokeWidth = look["strokeWidth"]?.number ?? 0
+            let start = min(max(look["trimStart"]?.number ?? 0, 0), 1)
+            let end = min(max(look["trim"]?.number ?? 1, 0), 1)
+            shapeLayer.strokeColor = Self.cgColor(look["stroke"])
+            shapeLayer.lineWidth = CGFloat(strokeWidth)
+            shapeLayer.strokeStart = CGFloat(start)
+            shapeLayer.strokeEnd = CGFloat(max(end, start))
+            shapeLayer.lineCap = .round
+            shapeLayer.lineJoin = .round
+            if let gradient = pathGradients[part.name] {
+              let gradVector = look["gradient"]?.vector ?? []
+              let hasGradient = gradVector.count >= 15
+              if hasGradient {
+                gradient.gradient.isHidden = false
+                for (keyPath, value) in Self.gradientValues(gradVector, bounds: bounds) {
+                  gradient.gradient.setValue(value, forKeyPath: keyPath)
+                }
+                gradient.mask.bounds = CGRect(origin: .zero, size: bounds.size)
+                gradient.mask.position = CGPoint(x: bounds.midX, y: bounds.midY)
+                gradient.mask.path = drawing
+              } else if !gradient.gradient.isHidden {
+                gradient.gradient.isHidden = true
+                gradient.gradient.colors = nil
+                gradient.mask.path = nil
+              }
+            }
+          }
+        case .rect, .ellipse:
+          for (layer, values) in layerValues(part, look) {
+            for (keyPath, value) in values { layer.setValue(value, forKeyPath: keyPath) }
+          }
           applyClip(part, look, view.layer)
-        }
-        if part.kind == .rect {
-          let corners = look["cornerRadius"]?.vector ?? [0, 0, 0, 0]
-          var masked: CACornerMask = []
-          if corners[0] > 0 { masked.insert(.layerMinXMinYCorner) }
-          if corners[1] > 0 { masked.insert(.layerMaxXMinYCorner) }
-          if corners[2] > 0 { masked.insert(.layerMaxXMaxYCorner) }
-          if corners[3] > 0 { masked.insert(.layerMinXMaxYCorner) }
-          view.layer.maskedCorners = masked
-          view.layer.cornerCurve =
-            BBACorners.isContinuous(Self.cornerStyle(look)) ? .continuous : .circular
-        } else if part.kind == .text, let label = view as? UILabel,
-          let color = Self.cgColor(look["color"])
-        {
-          label.textColor = UIColor(cgColor: color)
+          if part.kind == .rect {
+            let corners = look["cornerRadius"]?.vector ?? [0, 0, 0, 0]
+            var masked: CACornerMask = []
+            if corners[0] > 0 { masked.insert(.layerMinXMinYCorner) }
+            if corners[1] > 0 { masked.insert(.layerMaxXMinYCorner) }
+            if corners[2] > 0 { masked.insert(.layerMaxXMaxYCorner) }
+            if corners[3] > 0 { masked.insert(.layerMinXMaxYCorner) }
+            view.layer.maskedCorners = masked
+            view.layer.cornerCurve =
+              BBACorners.isContinuous(Self.cornerStyle(look)) ? .continuous : .circular
+          }
         }
       }
       CATransaction.commit()
@@ -440,10 +521,22 @@
     }
 
     /// Looks on screen now: the running transition sampled at this moment, or the settled looks.
-    private func onScreen() -> [String: BBALook] {
+    func onScreen() -> [String: BBALook] {
       guard let running else { return shown }
       let frame = (CACurrentMediaTime() - running.start) * document.fps
       guard frame < running.transition.frames else { return running.to }
+      return BBAComponent.sample(
+        running.transition, from: running.from, to: running.to, frame: frame, fps: document.fps)
+    }
+
+    /// Current state looks, advancing any active state transition and clearing it once settled.
+    func currentStateLooks() -> [String: BBALook] {
+      guard let running else { return shown }
+      let frame = (CACurrentMediaTime() - running.start) * document.fps
+      if frame >= running.transition.frames {
+        self.running = nil
+        return running.to
+      }
       return BBAComponent.sample(
         running.transition, from: running.from, to: running.to, frame: frame, fps: document.fps)
     }
@@ -465,23 +558,34 @@
         syncStateTimeline(initial: false, previousState: previous)
         return
       }
-      removeAnimations(prefix: "bba.")
-      if playing != nil || frozen != nil {
-        running = nil
-        apply(settled)
-        if playing != nil { restartTimelineAnimations() }
-        syncStateTimeline(initial: false, previousState: previous)
-        return
+      if hasTransitionAnimations {
+        removeAnimations(prefix: "bba.")
+        hasTransitionAnimations = false
       }
-      apply(currentRenderedLooks(target))
       if let transition {
-        let start = CACurrentMediaTime()
-        running = (transition, from, target, start)
-        addAnimations(transition, from: from, to: target, begin: start)
+        running = (transition, from, target, CACurrentMediaTime())
       } else {
         running = nil
       }
       syncStateTimeline(initial: false, previousState: previous)
+      if usesLiveClock {
+        if hasTimelineAnimations {
+          removeAnimations(prefix: Self.timelineKeyPrefix)
+          hasTimelineAnimations = false
+        }
+        apply(currentRenderedLooks(currentStateLooks()))
+        return
+      }
+      if playing != nil || frozen != nil {
+        apply(settled)
+        if playing != nil { restartTimelineAnimations() }
+        return
+      }
+      apply(currentRenderedLooks(target))
+      if let running {
+        addAnimations(running.transition, from: running.from, to: running.to, begin: running.start)
+        hasTransitionAnimations = true
+      }
     }
 
     /// Computes base looks + active timeline + active pose crossfade blend (before reactive bindings).
@@ -508,8 +612,13 @@
     /// Computes final looks including pose crossfade and reactive spring bindings, starting the display link if needed.
     func currentRenderedLooks(_ looks: [String: BBALook]) -> [String: BBALook] {
       let base = basePoseWithBlend(looks)
+      let needsTransitionTick = running != nil && usesLiveClock
       if !component.hasBindings {
-        if timelineBlend != nil && playing == nil { startOverlayClock() }
+        if playing == nil && (timelineBlend != nil || needsTransitionTick) {
+          startOverlayClock()
+        } else {
+          overlayClock.stop()
+        }
         return base
       }
       let now = CACurrentMediaTime()
@@ -528,19 +637,20 @@
         reduceMotion: reduceMotion,
         theme: document.theme
       )
-      if stepped.active || (timelineBlend != nil && playing == nil) {
+      if playing == nil && (stepped.active || timelineBlend != nil || needsTransitionTick) {
         startOverlayClock()
       } else {
-        lastBindingTime = nil
-        if timelineBlend == nil { overlayClock.stop() }
+        if !stepped.active { lastBindingTime = nil }
+        overlayClock.stop()
       }
       return stepped.looks
     }
 
     func startOverlayClock() {
+      guard !overlayClock.isRunning else { return }
       overlayClock.start { [weak self] in
         guard let self else { return }
-        let rendered = self.currentRenderedLooks(self.shown)
+        let rendered = self.currentRenderedLooks(self.currentStateLooks())
         self.apply(rendered)
       }
     }

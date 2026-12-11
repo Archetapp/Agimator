@@ -117,6 +117,10 @@ private struct Orbi3DShowcaseView: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .onAppear {
             controller.onEvent = { ev in lastEvent = ev }
+            controller.setPaused(false)
+          }
+          .onDisappear {
+            controller.setPaused(true)
           }
 
         VStack(spacing: 10) {
@@ -264,6 +268,8 @@ private struct PrismGlassShowcaseView: View {
 
         BBAScene3DRepresentable(controller: controller, interactive: true)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .onAppear { controller.setPaused(false) }
+          .onDisappear { controller.setPaused(true) }
 
         HStack(spacing: 10) {
           ForEach(["resting", "profile", "showcase"], id: \.self) { st in

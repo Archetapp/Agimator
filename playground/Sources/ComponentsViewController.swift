@@ -94,17 +94,11 @@ final class ComponentsViewController: UIViewController {
     panels.arrangedSubviews.forEach { $0.removeFromSuperview() }
     guard let document, let component = document.component else { return }
     let animated = !component.timelineNames.isEmpty
-    let narrow =
-      animated
-      && ((try? BBAComponentView(document: document, props: props))?.sizeThatFits(
-        CGSize(width: 10_000, height: 10_000)
-      ).width ?? 10_000) < 200
-    panels.axis = narrow ? .horizontal : .vertical
-    panels.distribution = narrow ? .fillEqually : .fill
     for prop in component.props
     where prop.kind == .text && props[prop.name] == nil && prop.defaultValue == .text("") {
       props[prop.name] = .text("UNLOCK NOW")
     }
+    var built: [(style: UIUserInterfaceStyle, panel: UIView, view: BBAComponentView)] = []
     for style in [UIUserInterfaceStyle.light, .dark] {
       let panel = UIView()
       panel.overrideUserInterfaceStyle = style
@@ -121,11 +115,15 @@ final class ComponentsViewController: UIViewController {
         let componentView = try? BBAComponentView(
           document: document, props: props, resolveColor: colors, reduceMotion: false)
       else { continue }
-      componentView.accessibilityIdentifier = "component.\(style == .dark ? "dark" : "light")"
+      let themeName = style == .dark ? "dark" : "light"
+      componentView.accessibilityIdentifier = "component.\(themeName)"
       componentView.translatesAutoresizingMaskIntoConstraints = false
-      componentView.on("tap") { [weak self] in
-        self?.lastEvent = "tap (\(style == .dark ? "dark" : "light"))"
-        self?.updateReadout()
+      let events = Set(["tap"] + component.events)
+      for event in events {
+        componentView.on(event) { [weak self] in
+          self?.lastEvent = "\(event) (\(themeName))"
+          self?.updateReadout()
+        }
       }
       componentView.onStateChange = { [weak self] _ in self?.updateReadout() }
       for timeline in component.timelineNames {
@@ -139,15 +137,27 @@ final class ComponentsViewController: UIViewController {
           }
         }
       }
+      built.append((style, panel, componentView))
+    }
+    let naturalSize =
+      built.first?.view.sizeThatFits(CGSize(width: 10_000, height: 10_000))
+      ?? CGSize(width: 10_000, height: 0)
+    let narrow = animated && naturalSize.width < 200
+    panels.axis = narrow ? .horizontal : .vertical
+    panels.distribution = narrow ? .fillEqually : .fill
+    for (_, panel, componentView) in built {
       panel.addSubview(componentView)
       if narrow {
+        let size = componentView.sizeThatFits(CGSize(width: 10_000, height: 10_000))
+        let verticalAnchor =
+          size.height >= 120
+          ? componentView.centerYAnchor.constraint(equalTo: panel.centerYAnchor)
+          : componentView.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -28)
         NSLayoutConstraint.activate([
           componentView.centerXAnchor.constraint(equalTo: panel.centerXAnchor),
-          componentView.widthAnchor.constraint(
-            equalToConstant: componentView.sizeThatFits(CGSize(width: 10_000, height: 10_000)).width
-          ),
-          componentView.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -28),
-          panel.heightAnchor.constraint(equalToConstant: 300),
+          componentView.widthAnchor.constraint(equalToConstant: size.width),
+          verticalAnchor,
+          panel.heightAnchor.constraint(equalToConstant: size.height >= 120 ? 240 : 300),
         ])
       } else {
         NSLayoutConstraint.activate([
@@ -158,7 +168,7 @@ final class ComponentsViewController: UIViewController {
         ])
       }
       panels.addArrangedSubview(panel)
-      componentView.showState(forced)
+      if forced != nil { componentView.showState(forced) }
       views.append(componentView)
     }
     rebuildControls(component)
@@ -224,7 +234,7 @@ final class ComponentsViewController: UIViewController {
             }
             self?.set(prop.name, .text(values[index]))
           }, for: .valueChanged)
-        control = segments
+        control = Self.wrapSegmentsIfNeeded(segments, itemCount: values.count)
       case .number, .list:
         continue
       }
@@ -246,7 +256,7 @@ final class ComponentsViewController: UIViewController {
         for componentView in self.views { componentView.showState(self.forced) }
         self.updateReadout()
       }, for: .valueChanged)
-    controls.addArrangedSubview(chips)
+    controls.addArrangedSubview(Self.wrapSegmentsIfNeeded(chips, itemCount: states.count))
     guard !component.timelineNames.isEmpty else { return }
     var configuration = UIButton.Configuration.bordered()
     configuration.titleLineBreakMode = .byTruncatingTail
@@ -272,24 +282,53 @@ final class ComponentsViewController: UIViewController {
     controls.addArrangedSubview(grid)
   }
 
+  /// Wraps wide segmented controls in a horizontal scroll view so labels stay legible instead of truncating to ellipses.
+  private static func wrapSegmentsIfNeeded(_ segments: UISegmentedControl, itemCount: Int) -> UIView {
+    guard itemCount > 5 else { return segments }
+    segments.apportionsSegmentWidthsByContent = true
+    segments.translatesAutoresizingMaskIntoConstraints = false
+    let scroll = UIScrollView()
+    scroll.showsHorizontalScrollIndicator = false
+    scroll.alwaysBounceHorizontal = true
+    scroll.addSubview(segments)
+    NSLayoutConstraint.activate([
+      segments.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+      segments.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+      segments.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+      segments.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+      segments.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor),
+      segments.widthAnchor.constraint(greaterThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor),
+    ])
+    return scroll
+  }
+
   /// Sets the props and state `timeline` is designed around (its `with` and `state`, spec components §7.1), then plays it on every panel.
   private func play(_ timeline: String) {
-    let with = timelineProps(timeline)
+    let entry = timelineEntry(timeline)
+    let with = timelineProps(from: entry)
     for (name, value) in with { set(name, value) }
-    let state = timelineEntry(timeline)?["state"] as? String
+    let state = entry?["state"] as? String
     let stateChanged = state != forced
     forced = state
-    for componentView in views { componentView.showState(forced) }
+    if stateChanged {
+      for componentView in views { componentView.showState(forced) }
+    }
     if !with.isEmpty || stateChanged, let component = document?.component { rebuildControls(component) }
     for componentView in views { try? componentView.play(timeline) }
   }
 
-  /// A timeline's entry in the bundle, for its `with` and `state`.
-  private func timelineEntry(_ timeline: String) -> [String: Any]? {
+  /// Parsed bundle documents cached once so tapping timelines never re-parses the full bundle JSON on the main thread.
+  private static let bundleDocuments: [String: Any] = {
     guard let data = BBALibrary.bundleText.data(using: .utf8),
       let bundle = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let documents = bundle["documents"] as? [String: Any],
-      let document = documents[componentName] as? [String: Any],
+      let documents = bundle["documents"] as? [String: Any]
+    else { return [:] }
+    return documents
+  }()
+
+  /// A timeline's entry in the bundle, for its `with` and `state`.
+  private func timelineEntry(_ timeline: String) -> [String: Any]? {
+    guard let document = Self.bundleDocuments[componentName] as? [String: Any],
       let component = document["component"] as? [String: Any],
       let timelines = component["timelines"] as? [String: Any]
     else { return nil }
@@ -298,7 +337,11 @@ final class ComponentsViewController: UIViewController {
 
   /// A timeline's `with` props, read from the bundle.
   private func timelineProps(_ timeline: String) -> [String: BBAPropValue] {
-    guard let with = timelineEntry(timeline)?["with"] as? [String: Any] else { return [:] }
+    timelineProps(from: timelineEntry(timeline))
+  }
+
+  private func timelineProps(from entry: [String: Any]?) -> [String: BBAPropValue] {
+    guard let with = entry?["with"] as? [String: Any] else { return [:] }
     var props: [String: BBAPropValue] = [:]
     for (name, value) in with {
       if let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() {

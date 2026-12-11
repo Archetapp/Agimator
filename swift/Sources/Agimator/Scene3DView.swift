@@ -1254,10 +1254,20 @@ public final class BBAScene3DView: SCNView {
     super.layoutSubviews()
     captureTransmissionIfNeeded()
   }
+
+  public override func didMoveToWindow() {
+    super.didMoveToWindow()
+    debugController?.setPaused(window == nil)
+  }
   #elseif canImport(AppKit)
   public override func layout() {
     super.layout()
     captureTransmissionIfNeeded()
+  }
+
+  public override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    debugController?.setPaused(window == nil)
   }
   #endif
 
@@ -1310,6 +1320,7 @@ public final class BBAScene3DController: ObservableObject {
   private var transitionBlendingLoops: Bool = false
   private var actionPlayer: BBAPlayer?
   private var idleTimer: Timer?
+  private var isPaused: Bool = false
   private var idleTimeline: BBATimeline?
   private var idleTimelineName: String?
   private var idleSpeed: Double = 1.0
@@ -1690,6 +1701,19 @@ public final class BBAScene3DController: ObservableObject {
     idleTimer = nil
   }
 
+  /// Pauses or resumes the background idle timer when the hosting view leaves or enters a window.
+  public func setPaused(_ paused: Bool) {
+    guard isPaused != paused else { return }
+    isPaused = paused
+    if paused {
+      idleTimer?.invalidate()
+      idleTimer = nil
+    } else {
+      syncIdleLoop()
+      tickIdleLoop()
+    }
+  }
+
   private func resolveActiveLoopConfig() -> (timeline: String, speed: Double)? {
     if let st = scene3d.states[currentState], let tl = st.timeline, document.timelines[tl] != nil {
       return (tl, st.speed)
@@ -1738,7 +1762,7 @@ public final class BBAScene3DController: ObservableObject {
 
   private func syncIdleLoop() {
     prepareActiveLoopTimeline()
-    guard idleTimeline != nil else {
+    guard !isPaused, idleTimeline != nil else {
       idleTimer?.invalidate()
       idleTimer = nil
       return

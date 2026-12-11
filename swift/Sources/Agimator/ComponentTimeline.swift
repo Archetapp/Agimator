@@ -71,6 +71,11 @@ public struct BBAComponentTimeline: Sendable {
   /// Cues in time order, ties in file order.
   public let cues: [BBACue]
 
+  /// True when any track animates a procedural wave contour field.
+  public var hasWaveTracks: Bool {
+    tracks.contains { BBAWaveContour.animatableFields.contains($0.prop) }
+  }
+
   static let adds: Set<String> = ["translateX", "translateY"]
   static let multiplies: Set<String> = ["scale", "scaleX", "scaleY"]
 

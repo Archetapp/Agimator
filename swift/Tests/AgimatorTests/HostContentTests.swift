@@ -1,5 +1,6 @@
 #if canImport(UIKit)
   import Agimator
+  import AgimatorLibrary
   import UIKit
   import XCTest
 
@@ -47,6 +48,51 @@
         props: ["hostContent": .bool(true), "contentWidth": .number(150), "contentHeight": .number(44)],
         reduceMotion: true)
       XCTAssertEqual(bubble.sizeThatFits(CGSize(width: 343, height: 1000)), CGSize(width: 183, height: 64))
+    }
+
+    func testOrbiTransitionsAndTimelinesStayLiveWithoutBlockingCAAnimations() throws {
+      let doc = try Orbi.bundled.get()
+      let theme = try XCTUnwrap(doc.theme)
+      let orbi = try BBAComponentView(document: doc, props: ["body": .text("blob")], reduceMotion: false)
+      let size = orbi.sizeThatFits(CGSize(width: 10_000, height: 10_000))
+      orbi.frame = CGRect(origin: .zero, size: size)
+      orbi.layoutIfNeeded()
+
+      // Live-clock components with wave timelines and bindings should never bake CAKeyframeAnimations.
+      let bodyRig = try XCTUnwrap(orbi.view(forPart: "bodyRig"))
+      let bodyBlob = try XCTUnwrap(orbi.view(forPart: "bodyBlob"))
+      let leftEye = try XCTUnwrap(orbi.view(forPart: "leftEye"))
+      XCTAssertNil(bodyRig.layer.animationKeys())
+      XCTAssertNil(bodyBlob.layer.animationKeys())
+      XCTAssertNil(leftEye.layer.animationKeys())
+
+      // Mood state changes should run smoothly via live clock without blocking bba.* CA animations.
+      try orbi.setProps(["mood": .text("happy")])
+      XCTAssertEqual(orbi.componentState, "happy")
+      XCTAssertNil(bodyRig.layer.animationKeys())
+      XCTAssertNil(leftEye.layer.animationKeys())
+
+      // Triggering a reaction after a state change (like patHead -> idle -> play("pat")) must not leave bba.* animations overriding the timeline.
+      orbi.showState("headPat")
+      XCTAssertEqual(orbi.componentState, "headPat")
+      orbi.showState(nil)
+      try orbi.play("pat")
+      XCTAssertNil(bodyRig.layer.animationKeys())
+      XCTAssertNil(leftEye.layer.animationKeys())
+
+      // Direct wave CGPath synthesis matches SVG path parsing bounds.
+      let look = try doc.component!.looks(
+        props: doc.component!.resolveProps(["body": .text("blob")]),
+        state: "idle",
+        resolveColor: theme.colorResolver(.light),
+        theme: theme)["bodyBlob"]!
+      let direct = try XCTUnwrap(BBAWaveContour.cgPath(for: look, bounds: CGRect(x: 0, y: 0, width: 120, height: 120)))
+      let parsed = BBAPathData(BBAWaveContour.resolvedPathData(look))
+      XCTAssertEqual(parsed.commands.count, 66)
+      XCTAssertEqual(direct.boundingBoxOfPath.width, 100, accuracy: 20)
+      XCTAssertEqual(direct.boundingBoxOfPath.height, 100, accuracy: 20)
+
+      orbi.stopTimeline()
     }
   }
 #endif

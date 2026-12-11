@@ -39,7 +39,7 @@
       pointer = BBAPointerLocation(x: nx, y: ny)
       if let hovered { setInput("hovered", hovered) }
       if (moved || hovered != nil) && component.hasBindings {
-        apply(currentRenderedLooks(shown))
+        apply(currentRenderedLooks(currentStateLooks()))
       }
     }
 
@@ -52,7 +52,7 @@
         setPointer(x: nx, y: ny, hovered: true)
       default:
         setInput("hovered", false)
-        if component.hasBindings { apply(currentRenderedLooks(shown)) }
+        if component.hasBindings { apply(currentRenderedLooks(currentStateLooks())) }
       }
     }
 
