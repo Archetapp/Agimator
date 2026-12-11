@@ -1073,6 +1073,16 @@ function App(): ReactElement {
 
   return (
     <>
+      <div className="dev-banner" role="note">
+        <div className="wrap">
+          <strong>Currently in development — not production ready.</strong> Test and use at your own
+          risk/frustration, and{" "}
+          <a href="https://github.com/Archetapp/Agimator/issues" target="_blank" rel="noopener noreferrer">
+            submit issues
+          </a>{" "}
+          as they come up. Thanks! — Jared
+        </div>
+      </div>
       <header className="nav">
         <div className="wrap nav-inner">
           <a href="#" className="brand">

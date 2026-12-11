@@ -99,11 +99,27 @@ a:hover { text-decoration: underline; }
    ========================================================================== */
 .studio {
   display: grid;
-  grid-template-rows: 48px minmax(0, 1fr);
+  grid-template-rows: var(--s-banner-h) 48px minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
   background: var(--s-bg-app);
+  --s-banner-h: 26px;
 }
+.dev-banner {
+  height: var(--s-banner-h);
+  line-height: var(--s-banner-h);
+  padding: 0 12px;
+  font-size: 11.5px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--s-text-muted);
+  background: var(--s-amber-soft);
+  border-bottom: 1px solid color-mix(in srgb, var(--s-amber) 35%, var(--s-border));
+}
+.dev-banner strong { color: var(--s-text); font-weight: 600; }
+.dev-banner a { text-decoration: underline; text-underline-offset: 2px; }
 .body {
   display: grid;
   grid-template-columns: 76px 264px minmax(0, 1fr) 324px;
@@ -4908,7 +4924,7 @@ a.rail-btn:hover {
    Share to Explore (inside Share popover)
    ========================================================================== */
 .share-pop {
-  max-height: calc(100vh - 76px);
+  max-height: calc(100vh - 76px - var(--s-banner-h, 0px));
   overflow-y: auto;
 }
 .share-explore-divider {
