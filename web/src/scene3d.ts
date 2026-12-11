@@ -197,12 +197,20 @@ export interface RawScene3DNode {
   latSegments?: ScalarExpr;
   /** Procedural two-harmonic surface wave deformation for `waveSphere` nodes. */
   wave?: RawScene3DWave;
-  /** Named morph targets / blendshapes for `mesh` (Vec3Expr[]) or `lathe` (Vec2Expr[]). */
+  /**
+   * Named morph targets / blendshapes: one `[x, y, z]` per vertex for `mesh`, per `path` control point for `tube`, or
+   * one `[r, y]` per `profile` point for `lathe`. Driven by `morph.<name>` channels.
+   */
   morphTargets?: Record<string, Vec3Expr[] | Vec2Expr[]>;
-  /** Initial morph target weights for `mesh` or `lathe` nodes. */
+  /** Initial morph target weights for `mesh`, `tube` or `lathe` nodes. */
   morphWeights?: Record<string, ScalarExpr>;
   /** Optional target node name (`waveSphere`, `sphere`, or `mesh`) whose front curved surface this node conforms to. */
   conformTo?: string;
+  /**
+   * Authoring hint: the node (or group/joint subtree) this part must stay touching, e.g. a mouth opening on its lip
+   * line. Rendering ignores it; `analyzeScene3DMotion` reports `detached_feature` when the two drift apart.
+   */
+  attachTo?: string;
   /** Outward surface normal lift offset when `conformTo` is set (default `0.005`). */
   conformOffset?: ScalarExpr;
   /** Optional shorthand action/event name invoked when this node is directly tapped via 3D raycasting. */
@@ -710,6 +718,8 @@ export interface Scene3DNode {
   morphTargets?: Record<string, Vec3[] | Vec2[]>;
   conformTo?: string;
   conformOffset: number;
+  /** Node whose geometry this one must stay touching (diagnostics only). */
+  attachTo?: string;
   tap?: string;
   pressedState?: string;
   tubeRadius: number;
@@ -1197,6 +1207,7 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
 
   const nodeNames = new Set<string>();
   const deferredConformTargets: Array<{ path: string; target: string }> = [];
+  const deferredAttachTargets: Array<{ path: string; target: string; owner: string }> = [];
   const deferredSkinJoints: Array<{ path: string; target: string; owner: string }> = [];
   /** Parent of every checked node, for rig checks (chains, masks). */
   const parentOf = new Map<string, string | null>();
@@ -1327,6 +1338,18 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
         if (!Array.isArray(node.path) || node.path.length < 2 || !node.path.every(isVec3)) {
           issues.push({ path: `${p}.path`, message: "tube requires path: [[x, y, z], ...] with at least 2 control points" });
         }
+        if (node.morphTargets !== undefined) {
+          const cLen = Array.isArray(node.path) ? node.path.length : 0;
+          if (!isObject(node.morphTargets)) issues.push({ path: `${p}.morphTargets`, message: "Must be an object" });
+          else {
+            for (const [mtName, mtPts] of Object.entries(node.morphTargets)) {
+              if (!IDENTIFIER.test(mtName)) issues.push({ path: `${p}.morphTargets.${mtName}`, message: `"${mtName}" must be camelCase` });
+              if (!Array.isArray(mtPts) || mtPts.length !== cLen || !mtPts.every(isVec3)) {
+                issues.push({ path: `${p}.morphTargets.${mtName}`, message: `Must have ${cLen} [x, y, z] points matching path` });
+              }
+            }
+          }
+        }
       }
       if (node.type === "mesh") {
         if (!Array.isArray(node.vertices) || node.vertices.length < 3 || !node.vertices.every(isVec3)) {
@@ -1363,6 +1386,13 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
           deferredConformTargets.push({ path: `${p}.conformTo`, target: node.conformTo });
         }
       }
+      if (node.attachTo !== undefined) {
+        if (typeof node.attachTo !== "string" || !IDENTIFIER.test(node.attachTo)) {
+          issues.push({ path: `${p}.attachTo`, message: "Must be a node name" });
+        } else if (typeof node.name === "string") {
+          deferredAttachTargets.push({ path: `${p}.attachTo`, target: node.attachTo, owner: node.name });
+        }
+      }
       if (node.materials !== undefined) {
         if (!Array.isArray(node.materials)) issues.push({ path: `${p}.materials`, message: "Must be a list" });
         else {
@@ -1397,6 +1427,12 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
     for (let p = parentOf.get(node); p; p = parentOf.get(p)) if (p === anc) return true;
     return false;
   };
+  for (const ref of deferredAttachTargets) {
+    if (!nodeNames.has(ref.target)) issues.push({ path: ref.path, message: `No node named "${ref.target}"` });
+    else if (ref.target === ref.owner || isAncestor(ref.owner, ref.target)) {
+      issues.push({ path: ref.path, message: `"${ref.owner}" can't attach to "${ref.target}", which it contains` });
+    }
+  }
   for (const ref of deferredSkinJoints) {
     if (!nodeNames.has(ref.target)) issues.push({ path: ref.path, message: `No node named "${ref.target}"` });
     else if (ref.target === ref.owner || isAncestor(ref.owner, ref.target)) {
@@ -2055,6 +2091,7 @@ export function prepareScene3D(
       ...(morphTargets ? { morphTargets } : {}),
       ...(n.conformTo ? { conformTo: n.conformTo } : {}),
       conformOffset: evalScalar(n.conformOffset, scope, 0.005),
+      ...(n.attachTo ? { attachTo: n.attachTo } : {}),
       ...(n.tap ? { tap: n.tap } : {}),
       ...(n.pressedState ? { pressedState: n.pressedState } : {}),
       tubeRadius: evalScalar(n.tubeRadius, scope, 0.12),
@@ -4766,6 +4803,49 @@ export function evaluateMorphedCustomMesh(
   return evaluateCustomMesh(blended, faces, flatShading);
 }
 
+/**
+ * Evaluates a `tube` with active blendshape `morphWeights`: each `path` control point moves by the weighted sum of its
+ * target deltas before the spline and its frames are built, so a lip line can bend from closed to open as one surface.
+ */
+export function evaluateMorphedTubeMesh(
+  path: ReadonlyArray<Vec3>,
+  morphTargets?: Record<string, Vec3[] | Vec2[]>,
+  morphWeights?: Record<string, number>,
+  tubeRadius = 0.06,
+  segments = 48,
+  tubeSegments = 20,
+  closed = false,
+  flatShading = false,
+): Scene3DIndexedMesh {
+  return evaluateTubeMesh(morphScene3DTubePath(path, morphTargets, morphWeights), tubeRadius, segments, tubeSegments, closed, flatShading);
+}
+
+/** A tube's control points with active `morphWeights` applied (the base `path` when none are active). */
+export function morphScene3DTubePath(
+  path: ReadonlyArray<Vec3>,
+  morphTargets?: Record<string, Vec3[] | Vec2[]>,
+  morphWeights?: Record<string, number>,
+): Vec3[] {
+  const active: Array<{ target: Vec3[]; weight: number }> = [];
+  if (morphTargets && morphWeights) {
+    for (const [k, w] of Object.entries(morphWeights)) {
+      if (!Number.isFinite(w) || Math.abs(w) < 1e-6) continue;
+      const t = morphTargets[k];
+      if (t && t.length === path.length) active.push({ target: t as Vec3[], weight: w });
+    }
+  }
+  return path.map((v, i) => {
+    let x = v[0], y = v[1], z = v[2];
+    for (const { target, weight } of active) {
+      const tv = target[i]!;
+      x += (tv[0] - v[0]) * weight;
+      y += (tv[1] - v[1]) * weight;
+      z += (tv[2] - v[2]) * weight;
+    }
+    return [x, y, z];
+  });
+}
+
 /** Evaluates a `lathe` mesh with active blendshape `morphWeights`. */
 export function evaluateMorphedLatheMesh(
   profile: ReadonlyArray<Vec2>,
@@ -5063,7 +5143,7 @@ export function evaluateScene3DNodeMeshes(
       ).filter((m) => m.indices.length > 0);
     }
   } else if (node.type === "tube") {
-    const m = evaluateTubeMesh(node.path, node.tubeRadius, node.segments, node.tubeSegments, node.closed, node.flatShading);
+    const m = evaluateMorphedTubeMesh(node.path, node.morphTargets, t.morphWeights, node.tubeRadius, node.segments, node.tubeSegments, node.closed, node.flatShading);
     if (m.indices.length > 0) meshes = [m];
   } else if (node.type === "mesh") {
     const m = evaluateMorphedCustomMesh(node.vertices, node.faces, node.morphTargets, t.morphWeights, node.flatShading);
@@ -5745,6 +5825,10 @@ export const SCENE3D_PIVOT_CENTER_SHARE = 0.15;
 export const SCENE3D_TOUCH_SHARE = 0.02;
 /** A geometry node separated from all others in its root by more than this share of the root's size floats. */
 export const SCENE3D_FLOATING_SHARE = 0.02;
+/** An `attachTo` part may sit this share of its own size off its target's surface before it counts as detached. */
+export const SCENE3D_ATTACH_SHARE = 0.05;
+/** Smallest attach tolerance (scene units), so tiny parts aren't held to sub-pixel contact. */
+export const SCENE3D_ATTACH_EPS = 0.005;
 /** Most vertices sampled per mesh when measuring bounds. */
 const MOTION_BOUNDS_SAMPLES = 160;
 
@@ -5817,7 +5901,7 @@ function motionBounds(
         const w = worlds.get(node.name)!;
         let box: MotionBox | undefined;
         const points: Vec3[] = [];
-        for (const m of evaluateScene3DNodeMeshes(scene, node, pose, false)) {
+        for (const m of evaluateScene3DNodeMeshes(scene, node, pose)) {
           const count = Math.floor(m.positions.length / 3);
           const step = Math.max(1, Math.floor(count / MOTION_BOUNDS_SAMPLES));
           for (let v = 0; v < count; v += step) {
@@ -5838,6 +5922,69 @@ function motionBounds(
   return { boxes, points: pointsByNode, worlds };
 }
 
+/** World triangles (flat xyz triples) of the visible geometry nodes in `names` at `pose`. */
+function motionTriangles(scene: Scene3D, pose: Scene3DEvaluatedPose, names: readonly string[], worlds: Map<string, RigMat4>): Float64Array {
+  const out: number[] = [];
+  for (const n of names) {
+    const node = scene.nodeMap[n]!;
+    const w = worlds.get(n)!;
+    for (const m of evaluateScene3DNodeMeshes(scene, node, pose)) {
+      for (let i = 0; i + 2 < m.indices.length; i += 3) {
+        for (let k = 0; k < 3; k++) {
+          const v = m.indices[i + k]! * 3;
+          const q = xformPoint(w, m.positions[v]!, m.positions[v + 1]!, m.positions[v + 2]!);
+          out.push(q[0], q[1], q[2]);
+        }
+      }
+    }
+  }
+  return Float64Array.from(out);
+}
+
+/** Squared distance from `p` to triangle `t[o..o+8]` (closest point by Voronoi region). */
+function pointTriangleDistSq(p: Vec3, t: Float64Array, o: number): number {
+  const ax = t[o]!, ay = t[o + 1]!, az = t[o + 2]!;
+  const abx = t[o + 3]! - ax, aby = t[o + 4]! - ay, abz = t[o + 5]! - az;
+  const acx = t[o + 6]! - ax, acy = t[o + 7]! - ay, acz = t[o + 8]! - az;
+  const apx = p[0] - ax, apy = p[1] - ay, apz = p[2] - az;
+  const d1 = abx * apx + aby * apy + abz * apz;
+  const d2 = acx * apx + acy * apy + acz * apz;
+  let u: number, v: number;
+  if (d1 <= 0 && d2 <= 0) { u = 0; v = 0; }
+  else {
+    const bpx = apx - abx, bpy = apy - aby, bpz = apz - abz;
+    const d3 = abx * bpx + aby * bpy + abz * bpz;
+    const d4 = acx * bpx + acy * bpy + acz * bpz;
+    const cpx = apx - acx, cpy = apy - acy, cpz = apz - acz;
+    const d5 = abx * cpx + aby * cpy + abz * cpz;
+    const d6 = acx * cpx + acy * cpy + acz * cpz;
+    const vc = d1 * d4 - d3 * d2, vb = d5 * d2 - d1 * d6, va = d3 * d6 - d5 * d4;
+    if (d3 >= 0 && d4 <= d3) { u = 1; v = 0; }
+    else if (d6 >= 0 && d5 <= d6) { u = 0; v = 1; }
+    else if (vc <= 0 && d1 >= 0 && d3 <= 0) { u = d1 / (d1 - d3); v = 0; }
+    else if (vb <= 0 && d2 >= 0 && d6 <= 0) { u = 0; v = d2 / (d2 - d6); }
+    else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); u = 1 - w; v = w; }
+    else { const den = 1 / (va + vb + vc); u = vb * den; v = vc * den; }
+  }
+  const dx = apx - abx * u - acx * v, dy = apy - aby * u - acy * v, dz = apz - abz * u - acz * v;
+  return dx * dx + dy * dy + dz * dz;
+}
+
+/** Smallest distance from any of `points` to the triangle soup `tris`. */
+function pointsToSurfaceDistance(points: readonly Vec3[], tris: Float64Array): number {
+  let best = Infinity;
+  for (const p of points) {
+    for (let o = 0; o + 8 < tris.length; o += 9) {
+      const d = pointTriangleDistSq(p, tris, o);
+      if (d < best) {
+        best = d;
+        if (best === 0) return 0;
+      }
+    }
+  }
+  return Math.sqrt(best);
+}
+
 function subtreeNames(node: Scene3DNode, out: string[] = []): string[] {
   out.push(node.name);
   for (const c of node.children) subtreeNames(c, out);
@@ -5853,6 +6000,8 @@ function subtreeNames(node: Scene3DNode, out: string[] = []): string[] {
  * - `pivot_at_center`: a node animated to turn about the middle of its own geometry while that geometry touches its
  *   parent's, e.g. a head turning about its center instead of the neck.
  * - `floating_feature`: a geometry node detached from every other geometry node under the same root.
+ * - `detached_feature`: a node with an `attachTo` hint whose geometry (its subtree's) leaves the target's surface (the
+ *   target subtree's, less the part's own) in any sample, e.g. a mouth opening growing beside its lip line.
  */
 export function analyzeScene3DMotion(scene: Scene3D, samples: readonly Scene3DMotionSample[]): Scene3DDiagnostic[] {
   const diagnostics: Scene3DDiagnostic[] = [];
@@ -5966,7 +6115,7 @@ export function analyzeScene3DMotion(scene: Scene3D, samples: readonly Scene3DMo
   for (const root of scene.nodes) {
     const names = subtreeNames(root).filter((n) => {
       const node = scene.nodeMap[n]!;
-      return ref.boxes.has(n) && !node.conformTo;
+      return ref.boxes.has(n) && !node.conformTo && !node.attachTo;
     });
     if (names.length < 2) continue;
     let all: MotionBox | undefined;
@@ -5984,6 +6133,40 @@ export function analyzeScene3DMotion(scene: Scene3D, samples: readonly Scene3DMo
         message: `"${n}" floats ${rnd(nearest)} units from every other part under "${root.name}" (in ${ref.label}). Move it onto the surface it belongs to (or \`conformTo\` that surface), or parent it to the joint that carries it.`,
       });
     }
+  }
+
+  // detached_feature: the closest approach of the part's sampled vertices to the target's triangles, per sample.
+  for (const node of Object.values(scene.nodeMap)) {
+    const targetName = node.attachTo;
+    const target = targetName ? scene.nodeMap[targetName] : undefined;
+    if (!target || target === node) continue;
+    const own = subtreeNames(node);
+    const ownSet = new Set(own);
+    const targetNames = subtreeNames(target).filter((n) => !ownSet.has(n) && isGeometryNode(scene.nodeMap[n]!));
+    let worst: { gap: number; label: string } | undefined;
+    for (const m of measured) {
+      const points: Vec3[] = [];
+      let box: MotionBox | undefined;
+      for (const n of own) {
+        const b = m.boxes.get(n);
+        if (!b) continue;
+        box = boxUnion(box, b);
+        points.push(...m.points.get(n)!);
+      }
+      if (!box || boxExtent(box) < 1e-4) continue; // hidden or collapsed: nothing to see detached
+      const visible = targetNames.filter((n) => m.boxes.has(n));
+      if (visible.length === 0) continue;
+      const tolerance = Math.max(SCENE3D_ATTACH_EPS, SCENE3D_ATTACH_SHARE * boxExtent(box));
+      const gap = pointsToSurfaceDistance(points, motionTriangles(scene, m.pose, visible, m.worlds));
+      if (gap > tolerance && gap > (worst?.gap ?? 0)) worst = { gap, label: m.label };
+    }
+    if (!worst) continue;
+    diagnostics.push({
+      severity: "warning",
+      code: "detached_feature",
+      node: node.name,
+      message: `"${node.name}" should stay on "${target.name}" (\`attachTo\`) but comes ${rnd(worst.gap)} units off it (in ${worst.label}). Grow it from the target instead of beside it: morph one shape from closed to open (a \`tube\` with \`morphTargets\`, or an \`extrude\` whose \`d\` changes) and \`conformTo\` the surface, or parent it to the target and place it on the target's surface (spec/scene3d.md §5.6).`,
+    });
   }
   return diagnostics;
 }

@@ -580,7 +580,7 @@ internal class Scene3DGLSurfaceView(
                             // Upload unconformed local mesh; GPU vertex shader projects onto waveSphere in real time
                             val t = pose.nodes[node.name] ?: node.base
                             val activeD = t.d ?: node.d ?: ""
-                            lastDynamicKeys[node.name] = "gpuConform:$activeD"
+                            lastDynamicKeys[node.name] = "gpuConform:$activeD:${morphKeyOf(t)}"
                             Scene3DEvaluator.evaluateUnconformedNodeMeshes(currentScene, pose, node.name)
                         }
                         // Tessellation matches web/iOS on GPUs; the coarse caps only apply to CPU rasterizers.
@@ -700,7 +700,8 @@ internal class Scene3DGLSurfaceView(
 
                 val morphKey = morphKeyOf(t)
 
-                // Nodes conformed to a WaveSphere project on the GPU; only re-extrude when SVG `d` or morph weights change!
+                // Nodes conformed to a WaveSphere project on the GPU; only re-extrude (or re-sweep a morphed tube's path)
+                // when SVG `d` or morph weights change!
                 if (isGpuConformedToWaveSphere(currentScene, node)) {
                     val activeD = t.d ?: node.d ?: ""
                     val key = "gpuConform:$activeD:$morphKey"
@@ -714,7 +715,7 @@ internal class Scene3DGLSurfaceView(
 
                 val isDynamic = node.conformTo != null ||
                     (node.type == Scene3DNodeType.Extrude && t.d != null) ||
-                    ((node.type == Scene3DNodeType.Mesh || node.type == Scene3DNodeType.Lathe) && t.morphWeights.isNotEmpty())
+                    ((node.type == Scene3DNodeType.Mesh || node.type == Scene3DNodeType.Lathe || node.type == Scene3DNodeType.Tube) && t.morphWeights.isNotEmpty())
                 if (!isDynamic) continue
 
                 val targetKey = node.conformTo?.let { ct ->

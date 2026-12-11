@@ -695,6 +695,7 @@ export const scene3dCommands: Command[] = [
       morphTargets: { type: "json", doc: "Named blendshape targets for mesh or lathe nodes", optional: true },
       morphWeights: { type: "json", doc: "Initial blendshape target weights", optional: true },
       conformTo: { type: "string", doc: "Target node name whose curved front surface this node conforms to", optional: true },
+      attachTo: { type: "string", doc: "Node this part must keep touching (diagnostics only: inspect_scene3d reports detached_feature)", optional: true },
       conformOffset: { type: "json", doc: "Outward normal offset when conformTo is set (default 0.005)", optional: true },
       tap: { type: "string", doc: "Shorthand action/event name fired when this node is raycast-tapped", optional: true },
       pressedState: { type: "string", doc: "Anticipation state entered on pointer-down when this node is hit", optional: true },
@@ -746,7 +747,7 @@ export const scene3dCommands: Command[] = [
         if (findNodeRecursive(nodes, name)) throw new CommandError(`Node "${name}" already exists`);
         const node: JsonObject = { name, type: String(args.type) };
         for (const key of [
-          "width", "height", "depth", "radius", "radiusXY", "radiusZ", "latSegments", "wave", "morphTargets", "morphWeights", "conformTo", "conformOffset", "tap", "pressedState",
+          "width", "height", "depth", "radius", "radiusXY", "radiusZ", "latSegments", "wave", "morphTargets", "morphWeights", "conformTo", "conformOffset", "attachTo", "tap", "pressedState",
           "tubeRadius", "spineRadius", "outerRadius", "chamferRadius",
           "segments", "tubeSegments", "flatShading", "profile", "points", "holes", "d", "bevelSegments", "curveSegments", "center", "flipY", "path", "closed", "size", "phase", "speed", "vertices", "faces",
           "cols", "rows", "maxAngle", "curlBoost", "peel", "arch", "curl", "cornerCurl",
@@ -785,6 +786,7 @@ export const scene3dCommands: Command[] = [
       morphTargets: { type: "json", doc: "Named blendshape targets for mesh or lathe nodes", optional: true },
       morphWeights: { type: "json", doc: "Initial blendshape target weights", optional: true },
       conformTo: { type: "string", doc: "Target node name whose curved front surface this node conforms to", optional: true },
+      attachTo: { type: "string", doc: "Node this part must keep touching (diagnostics only: inspect_scene3d reports detached_feature)", optional: true },
       conformOffset: { type: "json", doc: "Outward normal offset when conformTo is set (default 0.005)", optional: true },
       tap: { type: "string", doc: "Shorthand action/event name fired when this node is raycast-tapped", optional: true },
       pressedState: { type: "string", doc: "Anticipation state entered on pointer-down when this node is hit", optional: true },
@@ -844,7 +846,7 @@ export const scene3dCommands: Command[] = [
           }
         }
         for (const key of [
-          "width", "height", "depth", "radius", "radiusXY", "radiusZ", "latSegments", "wave", "morphTargets", "morphWeights", "conformTo", "conformOffset", "tap", "pressedState",
+          "width", "height", "depth", "radius", "radiusXY", "radiusZ", "latSegments", "wave", "morphTargets", "morphWeights", "conformTo", "conformOffset", "attachTo", "tap", "pressedState",
           "tubeRadius", "spineRadius", "outerRadius", "chamferRadius",
           "segments", "tubeSegments", "flatShading", "profile", "points", "holes", "d", "bevelSegments", "curveSegments", "center", "flipY", "path", "closed", "size", "phase", "speed", "vertices", "faces",
           "cols", "rows", "maxAngle", "curlBoost", "peel", "arch", "curl", "cornerCurl",

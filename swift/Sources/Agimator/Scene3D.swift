@@ -360,6 +360,8 @@ public struct BBARawScene3DNode: Sendable, Equatable {
   public let morphTargetsVec2: [String: [BBARawVec2]]?
   public let morphWeights: [String: BBANumberOrString]?
   public let conformTo: String?
+  /// Node this one should stay on (spec/scene3d.md §5.6). A diagnostics hint: runtimes don't change rendering for it.
+  public let attachTo: String?
   public let conformOffset: BBANumberOrString?
   public let tap: String?
   public let pressedState: String?
@@ -772,6 +774,8 @@ public struct BBAScene3DNode: Sendable {
   public let morphTargetsVec3: [String: [BBAVec3]]
   public let morphTargetsVec2: [String: [BBAVec2]]
   public let conformTo: String?
+  /// Node this one should stay on (spec/scene3d.md §5.6). A diagnostics hint: runtimes don't change rendering for it.
+  public let attachTo: String?
   public let conformOffset: Double
   public let tap: String?
   public let pressedState: String?
@@ -1119,6 +1123,8 @@ extension BBARawScene3D {
     var nodeNames: Set<String> = []
     /// Skin joint references, checked once every node name is known.
     var deferredSkinJoints: [(path: String, target: String, owner: String)] = []
+    /// `attachTo` references, checked once every node name is known.
+    var deferredAttachTargets: [(path: String, target: String, owner: String)] = []
     /// Parent of every parsed node, for rig checks (chains, skins).
     var parentOf: [String: String] = [:]
     let skinnableTypes: [BBAScene3DNodeType] = [.sphere, .waveSphere, .lathe, .tube, .mesh, .torus, .extrude]
@@ -1254,6 +1260,33 @@ extension BBARawScene3D {
             morphTargetsVec3 = map
           }
         }
+        if nodeType == .tube, let mtVal = obj["morphTargets"] {
+          // One [x, y, z] point per `path` control point (spec/scene3d.md §5.4).
+          let cLen = obj["path"]?.array?.count ?? 0
+          if let mtEntries = mtVal.entries {
+            for (k, v) in mtEntries {
+              if !BBALoader.isIdentifier(k) {
+                issues.append(BBAIssue(path: "\(p).morphTargets.\(k)", message: "\"\(k)\" must be camelCase"))
+              }
+              let pts = v.array
+              let allVec3 = pts?.allSatisfy { pt in pt.array.map { $0.count == 3 && $0.allSatisfy { $0.numberOrString != nil } } ?? false } ?? false
+              if pts?.count != cLen || !allVec3 {
+                issues.append(BBAIssue(path: "\(p).morphTargets.\(k)", message: "Must have \(cLen) [x, y, z] points matching path"))
+              }
+            }
+          } else {
+            issues.append(BBAIssue(path: "\(p).morphTargets", message: "Must be an object"))
+          }
+        }
+        var attachTo: String? = nil
+        if let atVal = obj["attachTo"] {
+          if let at = atVal.string, BBALoader.isIdentifier(at) {
+            attachTo = at
+            if BBALoader.isIdentifier(name) { deferredAttachTargets.append((path: "\(p).attachTo", target: at, owner: name)) }
+          } else {
+            issues.append(BBAIssue(path: "\(p).attachTo", message: "Must be a node name"))
+          }
+        }
         var rawMorphWeights: [String: BBANumberOrString]? = nil
         if let mwEntries = obj["morphWeights"]?.entries {
           var map: [String: BBANumberOrString] = [:]
@@ -1356,6 +1389,7 @@ extension BBARawScene3D {
           morphTargetsVec2: morphTargetsVec2,
           morphWeights: rawMorphWeights,
           conformTo: obj["conformTo"]?.string,
+          attachTo: attachTo,
           conformOffset: obj["conformOffset"]?.numberOrString,
           tap: obj["tap"]?.string,
           pressedState: obj["pressedState"]?.string,
@@ -1413,6 +1447,13 @@ extension BBARawScene3D {
         issues.append(BBAIssue(path: ref.path, message: "No node named \"\(ref.target)\""))
       } else if ref.target == ref.owner || isAncestor(ref.owner, ref.target) {
         issues.append(BBAIssue(path: ref.path, message: "\"\(ref.target)\" can't drive the skin of \"\(ref.owner)\", which contains it"))
+      }
+    }
+    for ref in deferredAttachTargets {
+      if !nodeNames.contains(ref.target) {
+        issues.append(BBAIssue(path: ref.path, message: "No node named \"\(ref.target)\""))
+      } else if ref.target == ref.owner || isAncestor(ref.owner, ref.target) {
+        issues.append(BBAIssue(path: ref.path, message: "\"\(ref.owner)\" can't attach to \"\(ref.target)\", which it contains"))
       }
     }
 
@@ -2391,6 +2432,7 @@ public enum BBAScene3DEvaluator {
         morphTargetsVec3: morphVec3,
         morphTargetsVec2: morphVec2,
         conformTo: n.conformTo,
+        attachTo: n.attachTo,
         conformOffset: try evalScalar(n.conformOffset, scope: scope, fallback: 0.005),
         tap: n.tap,
         pressedState: n.pressedState,
@@ -4728,6 +4770,43 @@ public enum BBAScene3DEvaluator {
     return evaluateCustomMesh(vertices: blended, faces: faces, flatShading: flatShading)
   }
 
+  /// A `tube` with active blendshape `morphWeights` (spec/scene3d.md §5.4): each `path` control point moves by the
+  /// weighted sum of its target deltas before the spline and its frames are built. Mirrors web `evaluateMorphedTubeMesh`.
+  public static func evaluateMorphedTubeMesh(
+    path: [BBAVec3],
+    morphTargets: [String: [BBAVec3]],
+    morphWeights: [String: Double],
+    radius: Double = 0.06,
+    segments: Int = 48,
+    tubeSegments: Int = 20,
+    closed: Bool = false,
+    flatShading: Bool = false
+  ) -> IndexedMesh {
+    evaluateTubeMesh(
+      path: morphTubePath(path, morphTargets: morphTargets, morphWeights: morphWeights),
+      radius: radius, segments: segments, tubeSegments: tubeSegments, closed: closed, flatShading: flatShading
+    )
+  }
+
+  /// A tube's control points with active `morphWeights` applied (the base `path` when none are active); no clamping.
+  /// Mirrors web `morphScene3DTubePath`.
+  public static func morphTubePath(_ path: [BBAVec3], morphTargets: [String: [BBAVec3]], morphWeights: [String: Double]) -> [BBAVec3] {
+    let active = morphWeights.sorted { $0.key < $1.key }.compactMap { (k, w) -> ([BBAVec3], Double)? in
+      guard w.isFinite, abs(w) >= 1e-6, let t = morphTargets[k], t.count == path.count else { return nil }
+      return (t, w)
+    }
+    if active.isEmpty { return path }
+    return path.enumerated().map { (i, v) in
+      var x = v.x, y = v.y, z = v.z
+      for (t, w) in active {
+        x += (t[i].x - v.x) * w
+        y += (t[i].y - v.y) * w
+        z += (t[i].z - v.z) * w
+      }
+      return (x, y, z)
+    }
+  }
+
   public static func evaluateMorphedLatheMesh(
     profile: [BBAVec2],
     morphTargets: [String: [BBAVec2]],
@@ -4820,10 +4899,17 @@ public enum BBAScene3DEvaluator {
       pos[i3] = vx + surfN.x * lift
       pos[i3 + 1] = vy + surfN.y * lift
       pos[i3 + 2] = surfZ + surfN.z * lift
-      let lnz = norm[i3 + 2]
+      // Front/back faces take the surface normal; side faces (a tube's ring, an extrude's walls) lean a quarter of
+      // the way toward it, as web does.
+      let lnx = norm[i3], lny = norm[i3 + 1], lnz = norm[i3 + 2]
       if abs(lnz) > 0.85 {
         let sign = lnz >= 0 ? 1.0 : -1.0
         norm[i3] = surfN.x * sign; norm[i3 + 1] = surfN.y * sign; norm[i3 + 2] = surfN.z * sign
+      } else {
+        let bx = lnx + surfN.x * 0.25, by = lny + surfN.y * 0.25, bz = lnz + surfN.z * 0.25
+        var bl = sqrt(bx * bx + by * by + bz * bz)
+        if bl == 0 { bl = 1 }
+        norm[i3] = bx / bl; norm[i3 + 1] = by / bl; norm[i3 + 2] = bz / bl
       }
     }
     return IndexedMesh(positions: pos, normals: norm, uvs: mesh.uvs, indices: mesh.indices, materialSlot: mesh.materialSlot)
@@ -4873,7 +4959,7 @@ public enum BBAScene3DEvaluator {
         meshes = evaluateExtrudeShapes(shapes: shapes, depth: node.depth, chamferRadius: node.chamferRadius, flatShading: node.flatShading, bevelSegments: node.bevelSegments, center: node.center, flipY: node.flipY).filter { !$0.indices.isEmpty }
       }
     case .tube:
-      let m = evaluateTubeMesh(path: node.path, radius: node.tubeRadius, segments: node.segments, tubeSegments: node.tubeSegments, closed: node.closed, flatShading: node.flatShading)
+      let m = evaluateMorphedTubeMesh(path: node.path, morphTargets: node.morphTargetsVec3, morphWeights: t.morphWeights, radius: node.tubeRadius, segments: node.segments, tubeSegments: node.tubeSegments, closed: node.closed, flatShading: node.flatShading)
       if !m.indices.isEmpty { meshes = [m] }
     case .mesh:
       let m = evaluateMorphedCustomMesh(vertices: node.vertices, faces: node.faces, morphTargets: node.morphTargetsVec3, morphWeights: t.morphWeights, flatShading: node.flatShading)

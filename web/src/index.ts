@@ -172,6 +172,8 @@ export {
 export {
   analyzeScene3DMotion,
   SCENE3D_FLOATING_SHARE,
+  SCENE3D_ATTACH_SHARE,
+  SCENE3D_ATTACH_EPS,
   SCENE3D_FOOT_SLIDE_TOLERANCE,
   SCENE3D_GROUND_CONTACT_EPS,
   SCENE3D_PIVOT_CENTER_SHARE,
@@ -198,6 +200,8 @@ export {
   evaluateLatheMesh,
   evaluateMorphedCustomMesh,
   evaluateMorphedLatheMesh,
+  evaluateMorphedTubeMesh,
+  morphScene3DTubePath,
   evaluatePeelingSheetMesh,
   evaluateScene3DActionFrame,
   evaluateScene3DBindings,
