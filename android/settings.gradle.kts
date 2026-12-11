@@ -16,4 +16,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "BrainblastAnimator-Android"
 include(":library")
+include(":samples")
+include(":standalone-check")
 include(":playground")

@@ -1,12 +1,13 @@
 import type { Document } from "../../web/src/index.js";
 import { typeName } from "./codegen-swift.js";
+import { typescriptRuntimeImport, type TypescriptModuleOptions } from "./codegen-ts.js";
 
 function union(values: string[]): string {
   return values.length === 0 ? "never" : values.map((v) => JSON.stringify(v)).join(" | ");
 }
 
 /** Generates typed TypeScript bindings for any `scene3d` `.bba.json` file. */
-export function typescriptScene3DSource(doc: Document, sourcePath: string): string {
+export function typescriptScene3DSource(doc: Document, sourcePath: string, options: TypescriptModuleOptions = {}): string {
   const scene = doc.scene3d!;
   const type = typeName(doc.name);
   const states = Object.keys(scene.states ?? {});
@@ -23,7 +24,7 @@ export function typescriptScene3DSource(doc: Document, sourcePath: string): stri
   const params = Object.entries(doc.params);
 
   return [
-    'import { WebScene3DController, type Document, type RGBA, type WebScene3DOptions } from "../src/index.js";',
+    `import { WebScene3DController, type Document, type RGBA, type WebScene3DOptions } from "${typescriptRuntimeImport(options)}";`,
     "",
     `/** States in \`${sourcePath}\`. */`,
     `export type ${type}State = ${union(states)};`,

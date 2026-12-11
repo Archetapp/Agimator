@@ -23,6 +23,19 @@ let package = Package(
       path: "swift/Sources/AgimatorLibrary",
       resources: [.copy("Images")]
     ),
+    // `agimator codegen-file --lang swift` output (fixtures/standalone/swift, written by `npm run bba -- codegen`),
+    // compiled against the Agimator runtime alone: a generated file that needs AgimatorLibrary fails `swift build`.
+    // Not a product, so apps that depend on this package never build it.
+    .target(
+      name: "AgimatorStandaloneCheck",
+      dependencies: ["Agimator"],
+      path: "fixtures/standalone/swift"
+    ),
+    .testTarget(
+      name: "AgimatorStandaloneTests",
+      dependencies: ["Agimator", "AgimatorStandaloneCheck"],
+      path: "swift/Tests/AgimatorStandaloneTests"
+    ),
     .testTarget(
       name: "AgimatorTests",
       dependencies: ["Agimator", "AgimatorLibrary"],

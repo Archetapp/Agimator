@@ -17,6 +17,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Generated code, bundle and standalone fixtures are up to date
+        run: node build/tools/bba/cli.js codegen --check
+      - name: Standalone TypeScript wrappers typecheck against the runtime alone
+        run: npx tsc -p fixtures/standalone/ts
       - run: npm run studio:build
       - run: npm run site:build
       - run: node --test build/web/test/conformance.test.js build/web/test/mcp.test.js build/web/test/mcp-http.test.js build/web/test/framework-codegen.test.js build/web/test/importers.test.js build/web/test/curve-editor.test.js build/web/test/share-link.test.js build/web/test/runtimes-rn-flutter.test.js build/web/test/init-release.test.js
@@ -31,7 +35,7 @@ jobs:
       - run: swift test
 
   android:
-    name: Android Compose library unit tests
+    name: Android Compose runtime and sample library unit tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,9 +43,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Run library unit tests
+      - name: Run runtime and sample library unit tests
         working-directory: android
-        run: ./gradlew :library:testDebugUnitTest
+        run: ./gradlew :library:testDebugUnitTest :samples:testDebugUnitTest :standalone-check:testDebugUnitTest
 
   flutter:
     name: Flutter analyzer & conformance tests

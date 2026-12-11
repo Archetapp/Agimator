@@ -1,0 +1,15 @@
+{
+  "//": "Typechecks fixtures/standalone/ts against the agimator runtime alone (CI: npx tsc -p fixtures/standalone/ts).",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "paths": { "agimator": ["../../../web/src/index.ts"] }
+  },
+  "include": ["*.ts"]
+}

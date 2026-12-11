@@ -79,3 +79,33 @@ test("CLI `agimator codegen-file` emits React, Vue, and SwiftUI wrappers directl
   const swiftuiOut = execFileSync(process.execPath, [cli, "codegen-file", target, "--lang", "swiftui"], { encoding: "utf8" });
   assert.match(swiftuiOut, /public struct DepthButtonView: View/);
 });
+
+test("CLI `agimator codegen-file` Swift, Kotlin and TypeScript output needs only the published runtime", () => {
+  const cli = join(ROOT, "build/tools/bba/cli.js");
+  const files = ["components/depthButton.bba.json", "animations/pathCoinDropIn.bba.json", "animations/orbi3d.agim"];
+  const repoOnly = /BBALibrary|AgimatorLibrary|AnimatorLibrary|brainblastBundle|\.\/bundle\.js|\.\.\/src\/index|com\.brainblast\.animator\.library/;
+  for (const file of files) {
+    const target = join(ROOT, file);
+    const name = loadDocument(readFileSync(target, "utf8")).name;
+    for (const lang of ["swift", "kotlin", "ts"]) {
+      const out = execFileSync(process.execPath, [cli, "codegen-file", target, "--lang", lang], { encoding: "utf8" });
+      assert.doesNotMatch(out, repoOnly, `${file} --lang ${lang} refers to the sample library or a repo path`);
+      if (lang === "kotlin") {
+        assert.match(out, /^package agimator\.generated$/m, `${file}: default Kotlin package`);
+        assert.match(out, /val SOURCE: String = listOf\(/, `${file}: Kotlin embeds its file`);
+      }
+      if (lang === "swift") assert.match(out, /public static let embeddedSource: String = #+"""/, `${file}: Swift embeds its file`);
+      if (lang === "ts") assert.match(out, /from "agimator";/, `${file}: TypeScript imports the agimator package`);
+    }
+    if (name !== "orbi3d") {
+      const ts = execFileSync(process.execPath, [cli, "codegen-file", target, "--lang", "ts"], { encoding: "utf8" });
+      assert.match(ts, /const SOURCE = "/, `${file}: TypeScript embeds its file`);
+    }
+  }
+
+  const target = join(ROOT, "components/depthButton.bba.json");
+  const kotlin = execFileSync(process.execPath, [cli, "codegen-file", target, "--lang", "kotlin", "--package", "com.example.app.motion"], { encoding: "utf8" });
+  assert.match(kotlin, /^package com\.example\.app\.motion$/m);
+  const ts = execFileSync(process.execPath, [cli, "codegen-file", target, "--lang", "ts", "--runtime-import", "@acme/agimator"], { encoding: "utf8" });
+  assert.match(ts, /from "@acme\/agimator";/);
+});

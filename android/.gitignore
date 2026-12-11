@@ -1,6 +1,8 @@
 .gradle/
 build/
 library/build/
+samples/build/
+standalone-check/build/
 local.properties
 playground/build/
 .kotlin/

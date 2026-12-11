@@ -1,5 +1,5 @@
 import type { Document, RawProp } from "../../web/src/index.js";
-import { docLines, identifier, typeName } from "./codegen-swift.js";
+import { docLines, identifier, rawStringDelimiter, typeName } from "./codegen-swift.js";
 
 function swiftLiteral(prop: RawProp, enumType: string): string {
   switch (prop.type) {
@@ -51,10 +51,11 @@ function propValue(name: string, prop: RawProp): string {
   }
 }
 
+/** A multi-line raw string literal holding `text` exactly: content and closing delimiter start at column 0. */
 function swiftRawString(text: string): string {
-  let hashes = "#";
-  while (text.includes(`"${hashes}`) || text.includes(`${hashes}"`)) hashes += "#";
-  return `${hashes}"\n${text}\n"${hashes}`;
+  const body = text.trimEnd();
+  const hashes = rawStringDelimiter(body);
+  return `${hashes}"""\n${body}\n"""${hashes}`;
 }
 
 function swiftUIComponentDoc(doc: Document, sourcePath: string, sourceText: string): string {

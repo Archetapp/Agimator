@@ -1,13 +1,14 @@
 import type { Document } from "../../web/src/index.js";
 import { propDocs } from "./codegen-prop-docs.js";
 import { typeName } from "./codegen-swift.js";
+import { typescriptDocumentLoader, typescriptImport, typescriptRuntimeImport, type TypescriptModuleOptions } from "./codegen-ts.js";
 
 function union(values: string[]): string {
   return values.length === 0 ? "never" : values.map((value) => JSON.stringify(value)).join(" | ");
 }
 
 /** The generated TypeScript for one component file: typed props, state and event names, and a DOM factory. */
-export function typescriptComponentSource(doc: Document, sourcePath: string, sourceText: string): string {
+export function typescriptComponentSource(doc: Document, sourcePath: string, sourceText: string, options: TypescriptModuleOptions = {}): string {
   const component = doc.component!;
   const type = typeName(doc.name);
   const props = Object.entries(component.props ?? {});
@@ -22,9 +23,10 @@ export function typescriptComponentSource(doc: Document, sourcePath: string, sou
           : prop.type === "list"
             ? `${type}${typeName(name)}[]`
             : `${type}${typeName(name)}`;
+  const loader = typescriptDocumentLoader(doc.name, type, sourceText, options);
   return [
-    'import { DomComponent, type ColorResolver, type Document, type PropValue, type TextStyleResolver } from "../src/index.js";',
-    'import { brainblastBundle } from "./bundle.js";',
+    typescriptImport(["DomComponent", "type ColorResolver", "type Document", "type PropValue", "type TextStyleResolver"], loader.imports, typescriptRuntimeImport(options)),
+    ...loader.head,
     "",
     ...props
       .filter(([, prop]) => prop.type === "enum" || prop.type === "list")
@@ -42,9 +44,7 @@ export function typescriptComponentSource(doc: Document, sourcePath: string, sou
     "",
     "let loaded: Document | undefined;",
     "",
-    "function load(): Document {",
-    `  return (loaded ??= brainblastBundle().documents[${JSON.stringify(doc.name)}]!);`,
-    "}",
+    ...loader.load,
     "",
     "function defined(props: object): Record<string, PropValue> {",
     '  return Object.fromEntries(Object.entries(props).filter((entry): entry is [string, PropValue] => entry[1] !== undefined));',

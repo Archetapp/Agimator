@@ -73,7 +73,11 @@ npx agimator fmt
 npx agimator validate
 npx agimator build
 npx agimator codegen-file components/primaryButton.agim --lang ts --out src/generated/primaryButton.ts
+npx agimator codegen-file components/primaryButton.agim --lang kotlin --package com.example.app.motion --out app/src/main/java/com/example/app/motion/PrimaryButton.kt
+npx agimator codegen-file components/primaryButton.agim --lang swift --out Sources/App/Generated/PrimaryButton.swift
 ```
+
+`codegen-file` output is self-contained: it embeds its own file and needs only the runtime (`agimator` on npm, the `Agimator` Swift product, `agimator-compose` on Android), never the sample library. Your `token:` colors and text styles resolve against the theme you set once at launch: `setPrimaryButtonTheme(checkTheme(json).theme)` (TypeScript), `PrimaryButton.theme = try BBATheme(json: text)` (Swift), `PrimaryButton.theme = AnimatorTheme.load(text)` (Kotlin).
 
 #### Web / TypeScript (`agimator`)
 ```ts
@@ -112,7 +116,7 @@ button.on(DepthButton.Event.tap.rawValue) { startFlow() }
 - Native **SceneKit** renderer for `scene3d` documents
 
 #### Android — Jetpack Compose (Gradle)
-Include `android/library` in your Gradle build:
+Include `android/library` (the runtime, `agimator-compose`) in your Gradle build. `android/samples` (`agimator-compose-library`) holds Agimator's own generated components and animations; add it only if you use them:
 
 ```kotlin
 DepthButton.Content(
@@ -162,6 +166,7 @@ Pass `--root <dir>` (or set `AGIMATOR_ROOT`) to target a specific workspace from
 | `web/src/` | TypeScript runtime (`DomComponent`, `WebAnimationsPlayer`, `WebScene3DController`) & reference evaluator |
 | `swift/Sources/Agimator/` | Swift runtime (evaluator, Core Animation driver, `UIControl` components, SceneKit 3D) |
 | `android/library/` | Kotlin & Jetpack Compose runtime + Maven Central publishing + JVM conformance tests |
+| `android/samples/` | The generated sample library (every file in `animations/` and `components/`, typed), published separately as `agimator-compose-library` |
 | `react-native/` | Conformance-tested React Native evaluator & component/timeline runtime (`@agimator/react-native`) |
 | `flutter/` | Conformance-tested pure-Dart evaluator & Flutter widget runtime (`agimator_flutter`) |
 | `studio/core/` | Shared command registry, undo history, workspace loader & agent staging |

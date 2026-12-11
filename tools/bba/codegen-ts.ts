@@ -1,5 +1,66 @@
 import type { Document } from "../../web/src/index.js";
 
+/** How a generated TypeScript module reaches the runtime and its own document. */
+export interface TypescriptModuleOptions {
+  /**
+   * For a module used outside this repo (`agimator codegen-file`): the file's text is embedded, so the module needs
+   * no generated bundle, and the runtime comes from the published package (`runtimeImport`, default `agimator`).
+   * Without it the module imports `../src/index.js` and reads the repo's `./bundle.js`.
+   */
+  standalone?: { runtimeImport?: string };
+}
+
+/** The module the generated code imports the runtime from. */
+export function typescriptRuntimeImport(options: TypescriptModuleOptions = {}): string {
+  return options.standalone ? (options.standalone.runtimeImport ?? "agimator") : "../src/index.js";
+}
+
+/**
+ * The runtime names the document loader needs beyond the module's own, and the loader itself: `load()` reads the
+ * repo bundle, or (standalone) parses the embedded file once and gives it the theme set with `set<Type>Theme`.
+ */
+export function typescriptDocumentLoader(
+  name: string,
+  type: string,
+  sourceText: string,
+  options: TypescriptModuleOptions = {},
+): { imports: string[]; head: string[]; load: string[] } {
+  if (!options.standalone) {
+    return {
+      imports: [],
+      head: ['import { brainblastBundle } from "./bundle.js";'],
+      load: ["function load(): Document {", `  return (loaded ??= brainblastBundle().documents[${JSON.stringify(name)}]!);`, "}"],
+    };
+  }
+  return {
+    imports: ["loadDocument", "type Theme"],
+    head: [],
+    load: [
+      `/** \`${name}\`'s file, embedded so this module needs only the \`${options.standalone.runtimeImport ?? "agimator"}\` runtime. */`,
+      `const SOURCE = ${JSON.stringify(sourceText)};`,
+      "",
+      "let parsed: Document | undefined;",
+      "let theme: Theme | undefined;",
+      "",
+      `/** The theme \`${name}\`'s \`token:\` colors and text styles read, e.g. \`checkTheme(yourThemeJson).theme\`. Set it before first use; \`undefined\` clears it. */`,
+      `export function set${type}Theme(next: Theme | undefined): void {`,
+      "  theme = next;",
+      "  loaded = undefined;",
+      "}",
+      "",
+      "function load(): Document {",
+      "  parsed ??= loadDocument(SOURCE);",
+      "  return (loaded ??= theme ? { ...parsed, theme } : parsed);",
+      "}",
+    ],
+  };
+}
+
+/** `import { a, b } from "x";` with `extra` names added after `names`. */
+export function typescriptImport(names: string[], extra: string[], from: string): string {
+  return `import { ${[...names, ...extra].join(", ")} } from "${from}";`;
+}
+
 
 function pascal(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
@@ -15,16 +76,17 @@ function union(values: string[]): string {
 }
 
 /** The generated TypeScript for one animation file. */
-export function typescriptSource(doc: Document, sourcePath: string, sourceText: string): string {
+export function typescriptSource(doc: Document, sourcePath: string, sourceText: string, options: TypescriptModuleOptions = {}): string {
   const type = pascal(doc.name);
   const params: Array<[string, number, string | undefined]> = Object.entries(doc.params).map(([name, param]) => [name, param.default, param.doc]);
   if (!("unit" in doc.params)) params.unshift(["unit", 1, "Screen points per design point"]);
   const hasScene = Object.keys(doc.nodes).length > 0;
   const sequences = Object.keys(doc.sequences);
   const emits = [...new Set(Object.values(doc.timelines).flatMap((timeline) => (timeline.cues ?? []).map((cue) => cue.emit)))];
+  const loader = typescriptDocumentLoader(doc.name, type, sourceText, options);
   return [
-    'import { prepareTimeline, WebAnimationsPlayer, WebSequencePlayer, type ColorResolver, type Document, type Timeline } from "../src/index.js";',
-    'import { brainblastBundle } from "./bundle.js";',
+    typescriptImport(["prepareTimeline", "WebAnimationsPlayer", "WebSequencePlayer", "type ColorResolver", "type Document", "type Timeline"], loader.imports, typescriptRuntimeImport(options)),
+    ...loader.head,
     "",
     `/** The timelines in \`${sourcePath}\`. */`,
     `export type ${type}Timeline = ${union(Object.keys(doc.timelines))};`,
@@ -48,9 +110,7 @@ export function typescriptSource(doc: Document, sourcePath: string, sourceText: 
     "  return Object.fromEntries(Object.entries(params ?? {}).filter((entry): entry is [string, number] => typeof entry[1] === \"number\"));",
     "}",
     "",
-    "function load(): Document {",
-    `  return (loaded ??= brainblastBundle().documents[${JSON.stringify(doc.name)}]!);`,
-    "}",
+    ...loader.load,
     "",
     "/**",
     ...(doc.doc ? [` * ${doc.doc.replace(/\*\//g, "* /")}`, " *"] : []),
