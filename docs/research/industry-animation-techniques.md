@@ -12,7 +12,7 @@
 | **Session 1** | Foundational Industry Landscape (2D, 2.5D, 3D, Hybrid, Math, Formats, Emerging 2025–2026 Trends, Agimator Gap Matrix) | Complete (v1.0) | Baseline reference document (this file) |
 | **Session 2** | **Rigging, Materials, Water, Fluids & Technical VFX** ([rigging-materials-fluids-vfx.md](rigging-materials-fluids-vfx.md)) | Complete (v1.0) | FK/IK, LBS/DQS/FACS, OpenPBR/NPR, Gerstner/FFT/SWE/Stable Fluids/PBF/MLS-MPM/SSFR, cloth/fur/VFX/juice |
 | **Session 3** | **Fluid UI Physics, NPR Craft, Sensory Choreography & `.agim` RFCs** ([ui-physics-npr-sensory-choreography.md](ui-physics-npr-sensory-choreography.md)) | Complete (v1.0) | Perceptual springs, O(1) inertialization, multi-layer FSMs, cel/SDF face/halftone/Liquid Glass NPR, Core Haptics/Android/Web Audio, RFCs 01–05 |
-| **Session 4** | _Candidate:_ GPU Vector/3D Runtime Benchmarks, 2D/3D Skeletal Schema, or First `.agim` RFC Implementation Prototype | Planned | Deep-dive architecture teardown or live spec + fixture prototyping |
+| **Session 4** | **GPU Runtimes, 120 Hz Budgets, Skeletal Schema (RFC-06) & Roadmap** ([gpu-runtimes-skeletal-schema-roadmap.md](gpu-runtimes-skeletal-schema-roadmap.md)) | Complete (v1.0) | Rive PLS vs Vello Sparse Strips vs Impeller/Metal/RealityKit/WebGPU, declarative 2D/3D skeletal & glTF schema, 4-phase Agimator roadmap |
 
 ---
 
