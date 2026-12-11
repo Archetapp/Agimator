@@ -30,8 +30,13 @@ import {
   GITHUB_NEW_ISSUE_URL,
   GITHUB_REPO,
   GITHUB_URL,
+  ROADMAP_PRIORITY_LABELS,
+  ROADMAP_PRIORITY_ORDER,
+  ROADMAP_PRIORITY_TITLES,
   fetchGitHubRoadmap,
+  sortRoadmapItems,
   type RoadmapItem,
+  type RoadmapPriority,
   type RoadmapStatus,
 } from "./roadmap.js";
 
@@ -750,6 +755,7 @@ function RoadmapSection(): ReactElement {
   const [items, setItems] = useState<RoadmapItem[]>(FALLBACK_ROADMAP);
   const [source, setSource] = useState<"github" | "fallback">("fallback");
   const [filter, setFilter] = useState<"all" | RoadmapStatus>("all");
+  const [priorityFilter, setPriorityFilter] = useState<"all" | RoadmapPriority>("all");
 
   useEffect(() => {
     let active = true;
@@ -763,13 +769,22 @@ function RoadmapSection(): ReactElement {
     };
   }, []);
 
-  const visible = filter === "all" ? items : items.filter((item) => item.status === filter);
+  const ordered = sortRoadmapItems(items);
+  const statusScoped = filter === "all" ? ordered : ordered.filter((item) => item.status === filter);
+  const visible = priorityFilter === "all" ? statusScoped : statusScoped.filter((item) => item.priority === priorityFilter);
   const counts = {
-    all: items.length,
-    shipped: items.filter((i) => i.status === "shipped").length,
-    "in-progress": items.filter((i) => i.status === "in-progress").length,
-    planned: items.filter((i) => i.status === "planned").length,
+    all: ordered.length,
+    shipped: ordered.filter((i) => i.status === "shipped").length,
+    "in-progress": ordered.filter((i) => i.status === "in-progress").length,
+    planned: ordered.filter((i) => i.status === "planned").length,
   };
+  const priorityCounts: Record<RoadmapPriority, number> = {
+    p0: statusScoped.filter((i) => i.priority === "p0").length,
+    p1: statusScoped.filter((i) => i.priority === "p1").length,
+    p2: statusScoped.filter((i) => i.priority === "p2").length,
+    p3: statusScoped.filter((i) => i.priority === "p3").length,
+  };
+  const hasAnyPriority = ordered.some((i) => i.priority !== undefined);
 
   return (
     <section id="roadmap" className="section">
@@ -778,8 +793,8 @@ function RoadmapSection(): ReactElement {
           <div>
             <h2>Roadmap</h2>
             <p className="section-desc">
-              Tracked openly via GitHub Issues. Label an issue <code>roadmap</code>, <code>in-progress</code>,
-              or close it to update this list automatically.
+              Tracked openly via GitHub Issues and sorted by priority. Label an issue <code>roadmap</code>,{" "}
+              <code>p0</code>–<code>p3</code>, <code>in-progress</code>, or close it to update this list automatically.
             </p>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -793,31 +808,70 @@ function RoadmapSection(): ReactElement {
         </div>
 
         <div className="roadmap-bar">
-          <div
-            className="seg"
-            role="group"
-            aria-label="Filter roadmap"
-            onKeyDown={(e) => {
-              if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-              e.preventDefault();
-              const order = ["all", "in-progress", "planned", "shipped"] as const;
-              const idx = order.indexOf(filter);
-              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : -1) + order.length) % order.length;
-              setFilter(order[nextIdx]!);
-              e.currentTarget.querySelectorAll<HTMLButtonElement>("button")[nextIdx]?.focus();
-            }}
-          >
-            {(["all", "in-progress", "planned", "shipped"] as const).map((key) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={filter === key}
-                className={filter === key ? "active" : ""}
-                onClick={() => setFilter(key)}
+          <div className="roadmap-filters">
+            <div
+              className="seg"
+              role="group"
+              aria-label="Filter roadmap by status"
+              onKeyDown={(e) => {
+                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                e.preventDefault();
+                const order = ["all", "in-progress", "planned", "shipped"] as const;
+                const idx = order.indexOf(filter);
+                const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : -1) + order.length) % order.length;
+                setFilter(order[nextIdx]!);
+                e.currentTarget.querySelectorAll<HTMLButtonElement>("button")[nextIdx]?.focus();
+              }}
+            >
+              {(["all", "in-progress", "planned", "shipped"] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={filter === key}
+                  className={filter === key ? "active" : ""}
+                  onClick={() => setFilter(key)}
+                >
+                  {key === "all" ? "All" : STATUS_LABELS[key]} ({counts[key]})
+                </button>
+              ))}
+            </div>
+            {hasAnyPriority ? (
+              <div
+                className="seg roadmap-priority-seg"
+                role="group"
+                aria-label="Filter roadmap by priority"
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                  e.preventDefault();
+                  const order = ["all", ...ROADMAP_PRIORITY_ORDER] as const;
+                  const idx = order.indexOf(priorityFilter);
+                  const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : -1) + order.length) % order.length;
+                  setPriorityFilter(order[nextIdx]!);
+                  e.currentTarget.querySelectorAll<HTMLButtonElement>("button")[nextIdx]?.focus();
+                }}
               >
-                {key === "all" ? "All" : STATUS_LABELS[key]} ({counts[key]})
-              </button>
-            ))}
+                <button
+                  type="button"
+                  aria-pressed={priorityFilter === "all"}
+                  className={priorityFilter === "all" ? "active" : ""}
+                  onClick={() => setPriorityFilter("all")}
+                >
+                  All priorities
+                </button>
+                {ROADMAP_PRIORITY_ORDER.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-pressed={priorityFilter === p}
+                    title={ROADMAP_PRIORITY_TITLES[p]}
+                    className={priorityFilter === p ? "active" : ""}
+                    onClick={() => setPriorityFilter(p)}
+                  >
+                    {ROADMAP_PRIORITY_LABELS[p]} ({priorityCounts[p]})
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
           <span className="roadmap-meta">
             {source === "github" ? `live from github.com/${GITHUB_REPO}` : `github.com/${GITHUB_REPO}`}
@@ -825,35 +879,47 @@ function RoadmapSection(): ReactElement {
         </div>
 
         <ul className="roadmap-list">
-          {visible.map((item) => (
-            <li key={item.id} className="roadmap-row">
-              <span className="roadmap-status">
-                <span className={`status-dot ${item.status}`} />
-                {STATUS_LABELS[item.status]}
-              </span>
-              <div>
-                <div className="roadmap-title">
-                  {item.url ? (
-                    <a href={item.url} target="_blank" rel="noreferrer">
-                      {item.title}
-                    </a>
-                  ) : (
-                    item.title
-                  )}
+          {visible.length === 0 ? (
+            <li className="roadmap-empty">No roadmap items match the current status &amp; priority filter.</li>
+          ) : (
+            visible.map((item) => (
+              <li key={item.id} className="roadmap-row">
+                <span className="roadmap-status">
+                  <span className={`status-dot ${item.status}`} />
+                  {STATUS_LABELS[item.status]}
+                </span>
+                <div>
+                  <div className="roadmap-title">
+                    {item.priority ? (
+                      <span
+                        className={`roadmap-priority ${item.priority}`}
+                        title={ROADMAP_PRIORITY_TITLES[item.priority]}
+                      >
+                        {ROADMAP_PRIORITY_LABELS[item.priority]}
+                      </span>
+                    ) : null}
+                    {item.url ? (
+                      <a href={item.url} target="_blank" rel="noreferrer">
+                        {item.title}
+                      </a>
+                    ) : (
+                      item.title
+                    )}
+                  </div>
+                  {item.detail ? <p className="roadmap-detail">{item.detail}</p> : null}
                 </div>
-                {item.detail ? <p className="roadmap-detail">{item.detail}</p> : null}
-              </div>
-              <div className="roadmap-right">
-                <span>{item.area}</span>
-                {item.issueNumber ? (
-                  <a href={item.url} target="_blank" rel="noreferrer" className="roadmap-issue">
-                    #{item.issueNumber}
-                    {item.votes ? ` · 👍 ${item.votes}` : ""}
-                  </a>
-                ) : null}
-              </div>
-            </li>
-          ))}
+                <div className="roadmap-right">
+                  <span>{item.area}</span>
+                  {item.issueNumber ? (
+                    <a href={item.url} target="_blank" rel="noreferrer" className="roadmap-issue">
+                      #{item.issueNumber}
+                      {item.votes ? ` · 👍 ${item.votes}` : ""}
+                    </a>
+                  ) : null}
+                </div>
+              </li>
+            ))
+          )}
         </ul>
       </div>
     </section>

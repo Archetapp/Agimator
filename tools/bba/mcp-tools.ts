@@ -963,6 +963,11 @@ const writeTools: Tool[] = [
           enum: ["web", "apple", "android", "studio", "mcp", "scene3d", "components", "cli"],
           description: "Primary Agimator subsystem (default: components)",
         },
+        priority: {
+          type: "string",
+          enum: ["p0", "p1", "p2", "p3"],
+          description: "Optional roadmap priority label (p0=critical, p1=high, p2=medium, p3=exploring)",
+        },
         example: { type: "string", description: "Optional minimal .agim JSON or API sketch showing the desired behavior" },
         labels: { type: "array", items: { type: "string" }, description: "Optional extra GitHub labels (roadmap is always included)" },
         dryRun: { type: "boolean", description: "When true, formats the issue and returns the 1-click GitHub URL without posting" },
@@ -974,6 +979,7 @@ const writeTools: Tool[] = [
         title: String(args.title ?? ""),
         summary: String(args.summary ?? ""),
         area: typeof args.area === "string" ? args.area : undefined,
+        priority: typeof args.priority === "string" ? args.priority : undefined,
         example: typeof args.example === "string" ? args.example : undefined,
         labels: Array.isArray(args.labels) ? args.labels.map((l) => String(l)) : undefined,
         dryRun: args.dryRun === true,
@@ -1070,6 +1076,7 @@ export interface SubmitFeedbackInput {
   title: string;
   summary: string;
   area?: string;
+  priority?: string;
   example?: string;
   labels?: string[];
   dryRun?: boolean;
@@ -1085,9 +1092,11 @@ export async function submitFeedbackReport(input: SubmitFeedbackInput): Promise<
   const summary = input.summary.trim();
   if (!title || !summary) return { ok: false, text: "Both title and summary are required." };
   const area = input.area?.trim() || "components";
+  const priority = input.priority?.trim().toLowerCase();
+  const validPriority = priority && ["p0", "p1", "p2", "p3"].includes(priority) ? priority : undefined;
   const example = input.example?.trim() || undefined;
   const extraLabels = (input.labels ?? []).map((l) => l.trim()).filter(Boolean);
-  const labels = [...new Set(["roadmap", area, ...extraLabels])];
+  const labels = [...new Set(["roadmap", ...(validPriority ? [validPriority] : []), area, ...extraLabels])];
   const repo = (process.env.AGIMATOR_FEEDBACK_REPO || DEFAULT_FEEDBACK_REPO).trim();
   const body = buildFeatureRequestBody({ summary, area, example });
   const fallbackUrl = prefilledIssueUrl(repo, title, body, labels);

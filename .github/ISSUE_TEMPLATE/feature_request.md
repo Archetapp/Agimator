@@ -12,6 +12,12 @@ One-sentence description of what you want to build or improve.
 ## Problem / Motivation
 What animation, UI component, or workflow is difficult or impossible today?
 
+## Priority (optional)
+- [ ] `p0` — Critical / build now
+- [ ] `p1` — High / up next
+- [ ] `p2` — Medium / planned
+- [ ] `p3` — Exploring / long-horizon
+
 ## Affected Area
 - [ ] Web Runtime (DOM / WAAPI / WebGL)
 - [ ] Apple Runtime (Swift / Core Animation / SceneKit)

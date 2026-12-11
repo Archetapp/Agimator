@@ -4,8 +4,13 @@ import {
   GITHUB_ISSUES_URL,
   GITHUB_NEW_ISSUE_URL,
   GITHUB_REPO,
+  ROADMAP_PRIORITY_LABELS,
+  ROADMAP_PRIORITY_ORDER,
+  ROADMAP_PRIORITY_TITLES,
   fetchGitHubRoadmap,
+  sortRoadmapItems,
   type RoadmapItem,
+  type RoadmapPriority,
   type RoadmapStatus,
 } from "../../site/roadmap.js";
 import { renderShareOgSvg } from "../../tools/bba/og-render.js";
@@ -1019,6 +1024,7 @@ export function RoadmapModal(): ReactElement | null {
   const [items, setItems] = useState<RoadmapItem[]>(FALLBACK_ROADMAP);
   const [source, setSource] = useState<"github" | "fallback">("fallback");
   const [filter, setFilter] = useState<"all" | RoadmapStatus>("all");
+  const [priorityFilter, setPriorityFilter] = useState<"all" | RoadmapPriority>("all");
 
   useEffect(() => {
     if (!roadmapOpen) return;
@@ -1035,13 +1041,22 @@ export function RoadmapModal(): ReactElement | null {
 
   if (!roadmapOpen) return null;
   const close = () => update({ roadmapOpen: false });
-  const visible = filter === "all" ? items : items.filter((item) => item.status === filter);
+  const ordered = sortRoadmapItems(items);
+  const statusScoped = filter === "all" ? ordered : ordered.filter((item) => item.status === filter);
+  const visible = priorityFilter === "all" ? statusScoped : statusScoped.filter((item) => item.priority === priorityFilter);
   const counts = {
-    all: items.length,
-    "in-progress": items.filter((i) => i.status === "in-progress").length,
-    planned: items.filter((i) => i.status === "planned").length,
-    shipped: items.filter((i) => i.status === "shipped").length,
+    all: ordered.length,
+    "in-progress": ordered.filter((i) => i.status === "in-progress").length,
+    planned: ordered.filter((i) => i.status === "planned").length,
+    shipped: ordered.filter((i) => i.status === "shipped").length,
   };
+  const priorityCounts: Record<RoadmapPriority, number> = {
+    p0: statusScoped.filter((i) => i.priority === "p0").length,
+    p1: statusScoped.filter((i) => i.priority === "p1").length,
+    p2: statusScoped.filter((i) => i.priority === "p2").length,
+    p3: statusScoped.filter((i) => i.priority === "p3").length,
+  };
+  const hasAnyPriority = ordered.some((i) => i.priority !== undefined);
 
   return (
     <div
@@ -1059,7 +1074,7 @@ export function RoadmapModal(): ReactElement | null {
           <div>
             <b>Roadmap</b>
             <div className="note">
-              {source === "github" ? `Live from github.com/${GITHUB_REPO}` : `Tracked openly via github.com/${GITHUB_REPO}`}
+              {source === "github" ? `Live from github.com/${GITHUB_REPO} · sorted by priority` : `Tracked openly via github.com/${GITHUB_REPO}`}
             </div>
           </div>
           <span className="spacer" />
@@ -1078,7 +1093,7 @@ export function RoadmapModal(): ReactElement | null {
           <div
             className="roadmap-filter-group"
             role="group"
-            aria-label="Filter roadmap"
+            aria-label="Filter roadmap by status"
             onKeyDown={(event) => {
               if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
               event.preventDefault();
@@ -1101,38 +1116,87 @@ export function RoadmapModal(): ReactElement | null {
               </button>
             ))}
           </div>
+          {hasAnyPriority ? (
+            <div
+              className="roadmap-filter-group roadmap-priority-group"
+              role="group"
+              aria-label="Filter roadmap by priority"
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                event.preventDefault();
+                const order = ["all", ...ROADMAP_PRIORITY_ORDER] as const;
+                const idx = order.indexOf(priorityFilter);
+                const nextIdx = (idx + (event.key === "ArrowRight" ? 1 : -1) + order.length) % order.length;
+                setPriorityFilter(order[nextIdx]!);
+                event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[nextIdx]?.focus();
+              }}
+            >
+              <button
+                type="button"
+                aria-pressed={priorityFilter === "all"}
+                className={`roadmap-filter-btn${priorityFilter === "all" ? " on" : ""}`}
+                onClick={() => setPriorityFilter("all")}
+              >
+                Any
+              </button>
+              {ROADMAP_PRIORITY_ORDER.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={priorityFilter === p}
+                  title={ROADMAP_PRIORITY_TITLES[p]}
+                  className={`roadmap-filter-btn priority-${p}${priorityFilter === p ? " on" : ""}`}
+                  onClick={() => setPriorityFilter(p)}
+                >
+                  {ROADMAP_PRIORITY_LABELS[p]} <span className="roadmap-filter-count">{priorityCounts[p]}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <ul className="roadmap-modal-list">
-          {visible.map((item) => (
-            <li key={item.id} className="roadmap-modal-row">
-              <span className={`roadmap-modal-status ${item.status}`}>
-                <span className="roadmap-modal-dot" />
-                {ROADMAP_STATUS_LABELS[item.status]}
-              </span>
-              <div className="roadmap-modal-body">
-                <div className="roadmap-modal-title">
-                  {item.url ? (
-                    <a href={item.url} target="_blank" rel="noreferrer">
-                      {item.title}
-                    </a>
-                  ) : (
-                    item.title
-                  )}
+          {visible.length === 0 ? (
+            <li className="roadmap-modal-empty">No roadmap items match the selected status and priority.</li>
+          ) : (
+            visible.map((item) => (
+              <li key={item.id} className="roadmap-modal-row">
+                <span className={`roadmap-modal-status ${item.status}`}>
+                  <span className="roadmap-modal-dot" />
+                  {ROADMAP_STATUS_LABELS[item.status]}
+                </span>
+                <div className="roadmap-modal-body">
+                  <div className="roadmap-modal-title">
+                    {item.priority ? (
+                      <span
+                        className={`roadmap-modal-priority ${item.priority}`}
+                        title={ROADMAP_PRIORITY_TITLES[item.priority]}
+                      >
+                        {ROADMAP_PRIORITY_LABELS[item.priority]}
+                      </span>
+                    ) : null}
+                    {item.url ? (
+                      <a href={item.url} target="_blank" rel="noreferrer">
+                        {item.title}
+                      </a>
+                    ) : (
+                      item.title
+                    )}
+                  </div>
+                  {item.detail ? <p className="roadmap-modal-detail">{item.detail}</p> : null}
                 </div>
-                {item.detail ? <p className="roadmap-modal-detail">{item.detail}</p> : null}
-              </div>
-              <div className="roadmap-modal-right">
-                <span className="roadmap-modal-area">{item.area}</span>
-                {item.issueNumber ? (
-                  <a href={item.url} target="_blank" rel="noreferrer" className="roadmap-modal-issue">
-                    #{item.issueNumber}
-                    {item.votes ? ` · 👍 ${item.votes}` : ""}
-                  </a>
-                ) : null}
-              </div>
-            </li>
-          ))}
+                <div className="roadmap-modal-right">
+                  <span className="roadmap-modal-area">{item.area}</span>
+                  {item.issueNumber ? (
+                    <a href={item.url} target="_blank" rel="noreferrer" className="roadmap-modal-issue">
+                      #{item.issueNumber}
+                      {item.votes ? ` · 👍 ${item.votes}` : ""}
+                    </a>
+                  ) : null}
+                </div>
+              </li>
+            ))
+          )}
         </ul>
 
         <div className="shortcuts-foot">
