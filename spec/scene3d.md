@@ -64,6 +64,18 @@ Output is dithered by default: the display write adds `(fract(52.9829189 · frac
 
 `web/src/tone-mapping.ts` is the reference: `fixtures/color/color.expected.json` lists each operator's output for given radiance and headroom (match within 1e−4), and `web/test/scene3d-tonemap.test.ts` runs the library's operators on the GPU against it. The `toneLab*` scenes in `fixtures/scene3d/goldens` check every operator on every runtime (§4.2).
 
+### 3.4 `wind`
+
+An optional `wind` object blows on every furry surface in the scene (§4.1, Fur motion). Its fields are literal numbers:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `direction` | `[1, 0, 0]` | World direction the wind blows toward; normalized on use |
+| `strength` | `0` | Mean bend, in pile lengths, that the wind gives the softest fur (`≥ 0`; `0` means no wind). Stiffer fur bends less |
+| `gust` | `0.5` | In `[0, 1]`: how much the wind gusts above and below its mean, and how strong the ripples traveling across the coat are |
+
+Wind is a scene property: states and variants don't change it. Gusting is a fixed function of time (`scene3dWindGust`), so every runtime moves the same way.
+
 ## 4. PBR materials (`materials`)
 
 A map of `name -> material`:
@@ -84,8 +96,13 @@ A map of `name -> material`:
 | `sheen` | scalar/expr | `0.0` | Grazing-angle fuzz layer in `[0, 1]` for velvet, felt, peach skin and plush (glTF `KHR_materials_sheen`, OpenPBR fuzz). Adds a Charlie-distribution retro-reflective lobe on top of the base and dims the base by the sheen's directional albedo |
 | `sheenColor` | color ref | `#FFFFFF` | Sheen highlight color; the lobe's strength is `sheen × sheenColor` |
 | `sheenRoughness` | scalar/expr | `0.5` | Sheen spread in `[0, 1]`: low gives a tight silk/satin rim, high a broad velvet glow |
-| `fur` | scalar/expr | `0.0` | Pile length in scene units (`≥ 0`): grows a coat of strands over the surface (plush, teddy fur, felt, velvet pile), with depth, dark roots and a fuzzy silhouette (§4.1, Fur). Opaque materials only; ignored when `opacity < 1`, on glass, or on a translucent color |
-| `furDensity` | scalar/expr | `160` | Fur strands per scene unit along the surface (`≥ 1`). Pick it for the on-screen size: strands narrower than a pixel read as grain |
+| `fur` | scalar/expr | `0.0` | Pile length in scene units (`≥ 0`): grows a coat of strands over the surface (plush, teddy fur, felt, velvet pile), with depth, shaded roots and a fuzzy silhouette that moves with the object (§4.1, Fur). Opaque materials only; ignored when `opacity < 1`, on glass, or on a translucent color |
+| `furDensity` | scalar/expr | `160` | Fur strands per scene unit along the surface (`≥ 1`). Where strands would be thinner than a few pixels, the pile fades to its average instead of flickering as grain |
+| `furClump` | scalar/expr | `0.4` | In `[0, 1]`: gathers strands into tufts. `0` is an even pile; `1` gives distinct clumps (wet, matted or teddy fur) |
+| `furStiffness` | scalar/expr | `0.5` | In `[0, 1]`: how strands resist bending. `0` is long, limp fur that droops under gravity and swings far when the object moves; `1` stands straight and only quivers (§4.1, Fur motion) |
+| `furDamping` | scalar/expr | `0.35` | In `[0, 1]`: how quickly the coat stops swinging after the object moves (the motion spring's damping ratio, at least `0.05`). Low is wobbly plush; high is dense felt |
+| `furFlow` | scalar/expr | `0.0` | In `[0, 1]`: combs the coat in one direction across the surface (its nap); `0` leaves strands leaning at random |
+| `furFlowRotation` | scalar/expr | `0.0` | Comb direction around the normal, in radians. `0` runs along the mesh's UV `u` axis, as `anisotropyRotation` does |
 | `anisotropy` | scalar/expr | `0.0` | Stretches specular highlights along the surface tangent, in `[0, 1]` (brushed metal, satin, hair, vinyl). Tangent roughness is `mix(roughness², 1, anisotropy²)` and bitangent roughness stays `roughness²`, as in glTF `KHR_materials_anisotropy` |
 | `anisotropyRotation` | scalar/expr | `0.0` | Rotation of the anisotropy direction around the normal, in radians. `0` runs along the mesh's UV `u` axis (§4.1 Tangents); meshes without usable UVs fall back to the world up axis crossed with the normal |
 | `transmission` | scalar/expr | `0.0` | Physically-based optical transmission in `[0, 1]` (`> 0` refracts opaque scene nodes and any `scene3d.backdrop` through the mesh) |
@@ -110,10 +127,11 @@ Every runtime shades lit materials with one model, so a scene looks the same on 
 The model's single source is `spec/shaders/`:
 
 - `scene3d-shading.glsl` is the shading library.
+- `scene3d-fur.glsl` is the fur motion library: where bent fur shells and fins sit (§4.1, Fur). The vertex entry point (and the iOS geometry modifier) inline it.
 - `scene3d.vert.glsl` and `scene3d.frag.glsl` are the GLSL ES 3.00 entry points for WebGL2 and OpenGL ES 3.
 - `scene3d.scn-fragment.metal` is the SceneKit fragment-modifier entry point.
 
-`npm run shaders` generates `web/src/scene3d-shaders.ts`, `Scene3DShaders.kt` and `swift/Sources/Agimator/Generated/Scene3DShaderSource.swift` from them. It also translates the library to Metal for iOS; `npm run shaders -- --check` additionally compiles that Metal translation. The library is written in a portable GLSL subset that `tools/bba/gen-shaders.ts` enforces. Never edit a generated copy.
+`npm run shaders` generates `web/src/scene3d-shaders.ts`, `Scene3DShaders.kt` and `swift/Sources/Agimator/Generated/Scene3DShaderSource.swift` from them. It also translates the libraries to Metal for iOS; `npm run shaders -- --check` additionally compiles that Metal translation. The libraries are written in a portable GLSL subset that `tools/bba/gen-shaders.ts` enforces. Never edit a generated copy.
 
 - **Color space: physically linear light.** Every color input reaches the shader decoded from sRGB to linear: material `color`, `emissive` (× `emissiveIntensity` before decoding), `attenuationColor`, and each light's color. Base-color textures are sRGB textures, which the GPU decodes. All terms add in linear HDR, and the sum is scaled by `BBA_EXPOSURE`.
   - **Tone mapping.** The scene's view transform (§3.3) then maps the sum to display-referred linear `[0, 1]`. By default that is the Khronos PBR Neutral tone mapper without its toe: colors below 0.8 pass through unchanged, so an authored color lit at unit strength lands on its own value. Brighter values compress smoothly and keep their hue.
@@ -130,6 +148,8 @@ The model's single source is `spec/shaders/`:
   | `BBA_DIELECTRIC_F0` | `0.04` | Non-metal reflectance at normal incidence |
   | `BBA_REFRACTION_GAIN` | `0.6667` | Brightness of the backdrop seen through glass: `1 / BBA_EXPOSURE`, so the backdrop shows at its own brightness |
   | `BBA_THIN_WALL` | `0.05` | Transmission thickness at and above which a material is a full volume; `0` is thin-walled |
+  | `BBA_FUR_ROOT` | `0.45` | Light reaching the skin under a fur pile |
+  | `BBA_FUR_SHINE` | `0.35` | Strand highlights on fur |
   | `BBA_SPECULAR_AA_VARIANCE`, `BBA_SPECULAR_AA_MAX` | `0.15`, `0.2` | Specular antialiasing (below) |
 
 - **Lights.** The last `ambient` light sets the ambient color. The first **4** `directional` lights in document order fill the light slots; later ones are ignored.
@@ -152,11 +172,23 @@ The model's single source is `spec/shaders/`:
   - That pass writes linear premultiplied color into an RGBA16F target where float color buffers render (WebGL2 `EXT_color_buffer_float`; Android `GL_EXT_color_buffer_(half_)float`; always on iOS). Elsewhere it falls back to `SRGB8_ALPHA8`.
   - The entry points' output mode selects this write (`uOutputMode`/`bbaOutputMode` `1`) or the display write (`0`).
 - **Tangents.** Anisotropy follows a per-vertex tangent, the direction in which texture `u` grows. Web and Android compute it from each mesh's positions, normals and UVs (area-weighted `dP/du`, welded across UV seams where position and normal agree, orthogonalized against the normal) and send it as `aTangent`. iOS reads SceneKit's tangents, which SceneKit derives from the same UVs. Deformed wave spheres use the analytic `dP/dφ`. The plain `sphere` primitive has the same UV layout on every runtime: poles on local Y, `u` growing around Y from +X toward +Z, `v` from the top pole down.
-- **Fur.** A material with `fur > 0` (and opaque, as above) draws its surface, then **16** shells after the opaque pass. Shell `k` (1…16) is the surface pushed out along its normal by `t · fur`, with `t = k / 16`.
-  - Shells draw back to front by node, each mesh's shells from the skin out. They blend `(ONE, ONE_MINUS_SRC_ALPHA)`, test depth without writing it, and cull back faces.
-  - `bbaFurStrand` in the shading library sets each shell fragment's coverage (its alpha) and brightness. It looks up the strand under the fragment's unextruded local position and normal. Space is cut into cubes `1 / furDensity` on a side, each holding one strand: a column along the normal with a random position, height and lean that tapers toward its tip. The surface itself and every shell are darkened by `bbaFurOcclusion(t)`, from `BBA_FUR_ROOT` at the skin to 1 at the tips.
-  - Hit testing and `conformTo` use the surface, never the shells.
-  - SceneKit can't blend by a shader's alpha. iOS therefore draws each shell as a `.multiply` pass (keeping `1 − alpha`) and an `.add` pass (the color premultiplied in linear light), on geometry lifted on the CPU. SceneKit primitives keep a unit template in their sources, so for them the shells use the web's sphere, torus or evaluator mesh. GPU-deformed wave spheres get no shells on iOS yet.
+- **Fur.** A material with `fur > 0` (and opaque, as above) draws its surface, then **shells** and **fins** after the opaque pass. Each furry node's shells and fins draw together, nodes back to front. They blend `(ONE, ONE_MINUS_SRC_ALPHA)` and test depth without writing it.
+  - **Shells.** A node draws `n` shells, from the skin out, culling back faces. `n` follows the pile's projected size: `scene3dFurShellCount` gives one shell per about 1.25 px of pile (pile length × the node's world scale, seen from the node's distance through the camera's field of view), at least **16** and at most **32**. Shell `k` (1…`n`) sits at pile height `t = k / n`.
+  - **Bending.** The vertex stage places each shell vertex on its strand with the fur motion library, `spec/shaders/scene3d-fur.glsl`. `bbaFurBendAt` gives the strand's bend `d` from the node's motion (below), the comb (`furFlow` along `furFlowRotation`), and a gust ripple traveling across the coat. The bend saturates smoothly at `BBA_FUR_MAX_BEND` pile lengths. `bbaFurStrandPoint` puts height `t` at `root + normalize(N·(1 + t·max(d·N, −0.6)) + t·d⊥) · t · fur`. Strands keep their length and lean more toward their tips, and a push into the skin only flattens them so far.
+  - **Strands.** `bbaFurStrand` sets each fur fragment's coverage (its alpha) and brightness from the fragment's unextruded local position and normal, so strands move with the shells. Strand space is turned off the local axes by a fixed rotation, then cut into cubes `1 / furDensity` on a side. Each cube holds two guard strands; a short undercoat, one strand per cube twice as fine, fills the pile near the skin so the skin never shows through as a grid of gaps. Each strand is a column along the normal with a random position, height and lean, tapering toward its tip. `furClump` gathers guard strands into tufts 4 cubes wide: they lean toward the tuft's center and grow shorter away from it. Where strand cubes are smaller than about 3 px, coverage fades to the pile's average at that height (the footprint is the smaller screen-space derivative of the local position × density).
+  - **Shading.** Shells and fins are shaded by the material's lobes, plus strand highlights (`bbaFurHighlight`): Scheuermann's two Kajiya-Kay lobes along the strand's direction (`bbaFurStrandDirection`), a white primary shifted toward the tips and a base-tinted secondary toward the roots, tight on smooth fur and broad and dim on rough fur. The skin and every shell are then darkened by `bbaFurOcclusion(t)`, from `BBA_FUR_ROOT` at the skin to 1 at the tips.
+  - **Fins.** Shells leave gaps where the skin turns edge-on, so every edge of a furry mesh also gets a fin (`buildScene3DFurFins`, after Lengyel et al. 2001). A fin is a quad from the edge's two ends at the root to the same points lifted along their bent strands at the tip. Edges are welded by position and visited in triangle order. Fins draw two-sided after the node's shells. In fins, `bbaFurStrand` measures distance across the fin's plane too, so the fin shows every strand along its edge, half of them kept. Fins fade in only where the skin is within a few degrees of edge-on (`bbaFurFinFade`). GPU-deformed meshes (wave spheres and meshes conformed onto them) get no fins.
+  - Hit testing and `conformTo` use the surface, never the shells or fins.
+  - SceneKit can't blend by a shader's alpha. iOS therefore draws each shell and fin as a `.multiply` pass (keeping `1 − alpha`) and an `.add` pass (the color premultiplied in linear light). SceneKit primitives keep a unit template in their sources, so for them the shells use the web's sphere, torus or evaluator mesh. GPU-deformed wave spheres get no shells on iOS yet.
+- **Fur motion.** Each furry node carries two damped springs (`Scene3DFurDynamics`, `web/src/scene3d-fur.ts`), stepped once per rendered frame with the exact closed-form oscillator, so the coat moves the same at any frame rate. `fixtures/scene3d/furMotion.expected.json` holds the reference trajectory, and every runtime must reproduce it within `1e−4`.
+  - The **linear** spring is the bend every strand of the node shares. Its target is gravity, `(0, −0.9·(1 − furStiffness)², 0)` in world space; plus the mean wind, `direction · strength · (1 + gust · scene3dWindGust(time)) · (1 − 0.6·furStiffness)`; minus drag, `0.45·(1 − 0.8·furStiffness)` × the node's world velocity.
+  - The **angular** spring is the swirl spinning gives the strands. Its target is minus the same drag × the node's world angular velocity × its world scale. A strand rooted at local `p` bends by `swirl × p`.
+  - Velocities are measured from the node's world transform between frames. Pose springs, timelines, orbit drags and pointer bindings therefore all move the fur: it trails while the object moves, swings on when it stops, and settles.
+  - The spring's response runs from `0.45 s` (`furStiffness` 0) to `0.15 s` (1). Its damping ratio is `furDamping`, at least `0.05`.
+  - A node starts, and restarts after a gap of more than `0.25 s` between frames, at rest: gravity and the mean wind, no inertia. A single render, such as a golden, therefore shows fur hanging at rest.
+  - Gust ripples add `direction · strength · gust · 0.5 · (1 − 0.6·furStiffness)` × `0.5 + 0.5·sin(p·direction·BBA_FUR_RIPPLE − phase)`, with the phase advancing `2π · 0.9` radians per second.
+  - With reduced motion, fur only hangs under gravity.
+  - Hosts keep drawing frames while fur still moves (`Scene3DWebRenderer.furAnimating`). `WebScene3DController` redraws the current pose until the fur settles, or for as long as the wind blows.
 - **Geometry.** Triangles wind counter-clockwise around the outward normal. The shader flips the normal on back faces, so a clockwise primitive renders inside-out.
 - **Culling.** Back faces are culled for translucent and transmissive materials unless `doubleSided` is set.
 - **Alpha.** Every pass writes premultiplied color and blends with `(ONE, ONE_MINUS_SRC_ALPHA)`, so canvas alpha accumulates as `a + dst·(1 − a)`. Blending happens on the sRGB-encoded values on every runtime, as a browser canvas does. SceneKit writes `decode(encoded · alpha)` into its linear target to reproduce this.

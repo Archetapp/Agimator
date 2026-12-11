@@ -598,6 +598,11 @@ export const scene3dCommands: Command[] = [
       sheenRoughness: { type: "number", doc: "Sheen spread 0..1 (low = tight silk rim, high = broad velvet glow)", optional: true },
       fur: { type: "number", doc: "Fur pile length in scene units (0 = none): a fuzzy coat of strands for plush, fur, felt, moss", optional: true },
       furDensity: { type: "number", doc: "Fur strands per scene unit along the surface (default 160; higher = finer pile)", optional: true },
+      furClump: { type: "number", doc: "Fur clumping 0..1: strands gather into tufts (0 = even pile, 1 = matted locks; default 0.4)", optional: true },
+      furStiffness: { type: "number", doc: "Fur stiffness 0..1: how little gravity, wind and motion bend it (0 = floppy, 1 = bristle; default 0.5)", optional: true },
+      furDamping: { type: "number", doc: "Fur damping 0..1: how quickly the coat stops swinging (default 0.35)", optional: true },
+      furFlow: { type: "number", doc: "Groomed lean 0..1 along the flow direction (0 = straight out; default 0)", optional: true },
+      furFlowRotation: { type: "number", doc: "Groom direction rotation in radians from UV u (default 0)", optional: true },
       anisotropy: { type: "number", doc: "Stretched highlights along the surface tangent 0..1 (brushed metal, satin, hair)", optional: true },
       anisotropyRotation: { type: "number", doc: "Anisotropy direction rotation in radians (0 = along UV u)", optional: true },
       transmission: { type: "number", doc: "Optical glass transmission 0..1 (refracts background/scene behind mesh)", optional: true },
@@ -628,7 +633,8 @@ export const scene3dCommands: Command[] = [
         }
         for (const key of [
           "color", "roughness", "metalness", "emissiveIntensity", "opacity", "clearcoat", "iridescence",
-          "sheen", "sheenRoughness", "fur", "furDensity", "anisotropy", "anisotropyRotation",
+          "sheen", "sheenRoughness", "fur", "furDensity", "furClump", "furStiffness", "furDamping", "furFlow",
+          "furFlowRotation", "anisotropy", "anisotropyRotation",
           "transmission", "ior", "thickness", "dispersion", "attenuationDistance", "doubleSided",
         ] as const) {
           if (args[key] !== undefined) mat[key] = args[key]!;
@@ -1073,6 +1079,47 @@ export const scene3dCommands: Command[] = [
           if (!Number.isFinite(value) || value < 1 || value > 16) throw new CommandError("edrHeadroomMax must be a number from 1 to 16");
           scene.edrHeadroomMax = value;
         }
+      });
+    },
+  },
+  {
+    name: "scene3d.setWind",
+    title: "Set 3D wind",
+    area: "scene3d",
+    doc: "Sets the wind that bends fur and sends gust ripples across it (spec/scene3d.md §3.4), or clears it (wind: null). Strength 0 is still air.",
+    args: {
+      doc: docArg,
+      wind: { type: "json", doc: "null to clear, or { direction?: [x, y, z], strength?: >= 0 (pile lengths of bend), gust?: 0..1 }", optional: true },
+      direction: { type: "json", doc: "World direction the wind blows toward, [x, y, z] (default [1, 0, 0])", optional: true },
+      strength: { type: "number", doc: "Mean bend of the softest fur, in pile lengths (0 = still)", optional: true },
+      gust: { type: "number", doc: "How much the wind gusts and ripples 0..1 (default 0.5)", optional: true },
+    },
+    run(context, args) {
+      editScene(context, args, (scene) => {
+        if (args.wind === null) {
+          delete scene.wind;
+          return;
+        }
+        const wind: JsonObject = isObject(scene.wind) ? (scene.wind as JsonObject) : {};
+        const patch: JsonObject = isObject(args.wind) ? (args.wind as JsonObject) : {};
+        const direction = args.direction ?? patch.direction;
+        const strength = args.strength ?? patch.strength;
+        const gust = args.gust ?? patch.gust;
+        if (direction !== undefined) {
+          if (!Array.isArray(direction) || direction.length !== 3 || !direction.every((v) => typeof v === "number" && Number.isFinite(v))) {
+            throw new CommandError("wind direction must be [x, y, z] numbers");
+          }
+          wind.direction = direction;
+        }
+        if (strength !== undefined) {
+          if (typeof strength !== "number" || !Number.isFinite(strength) || strength < 0) throw new CommandError("wind strength must be a number >= 0");
+          wind.strength = strength;
+        }
+        if (gust !== undefined) {
+          if (typeof gust !== "number" || !Number.isFinite(gust) || gust < 0 || gust > 1) throw new CommandError("wind gust must be a number from 0 to 1");
+          wind.gust = gust;
+        }
+        scene.wind = wind;
       });
     },
   },

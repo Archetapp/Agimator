@@ -259,6 +259,21 @@ export {
   type Scene3DRenderOptions,
   type WebScene3DOptions,
 } from "./scene3d-web.js";
+export {
+  buildScene3DFurFins,
+  scene3dFurRestBend,
+  scene3dFurShellCount,
+  scene3dFurSpring,
+  scene3dWindGust,
+  Scene3DFurDynamics,
+  SCENE3D_FUR_MAX_SHELLS,
+  SCENE3D_FUR_MIN_SHELLS,
+  SCENE3D_FUR_MOTION,
+  type Scene3DFurFins,
+  type Scene3DFurMotionMaterial,
+  type Scene3DFurMotionUniforms,
+  type Scene3DWind,
+} from "./scene3d-fur.js";
 export { FlightStageController, type FlightRect, type FlightStageOptions } from "./flight.js";
 export {
   ACHROMATIC,

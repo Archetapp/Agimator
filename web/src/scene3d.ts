@@ -11,6 +11,7 @@ import { interpolatePathData, isValidPathData } from "./component-path.js";
 import type { PropValue } from "./component.js";
 import { evaluateExpression, RESERVED_NAMES } from "./expr.js";
 import { applyMaterialUse, materialUseToken } from "./material.js";
+import type { Scene3DWind } from "./scene3d-fur.js";
 import { parseHexColor, type Theme } from "./theme.js";
 import type { ColorResolver, Frame, Issue, RGBA, Timeline } from "./types.js";
 import { sampleTimeline } from "./evaluate.js";
@@ -115,6 +116,16 @@ export interface RawScene3DMaterial {
   fur?: ScalarExpr;
   /** Fur strands per scene unit along the surface (default 160). */
   furDensity?: ScalarExpr;
+  /** In [0, 1]: gathers fur strands into tufts (default 0.4). */
+  furClump?: ScalarExpr;
+  /** In [0, 1]: how fur resists bending under gravity, wind and motion (default 0.5). */
+  furStiffness?: ScalarExpr;
+  /** In [0, 1]: damping of the fur's swing after the object moves (default 0.35). */
+  furDamping?: ScalarExpr;
+  /** In [0, 1]: combs the fur along the surface (default 0). */
+  furFlow?: ScalarExpr;
+  /** Comb direction around the normal in radians (0 = along the mesh's UV u axis). */
+  furFlowRotation?: ScalarExpr;
   /** Specular stretch along the surface tangent in [0, 1] (brushed metal, satin, hair; KHR_materials_anisotropy). */
   anisotropy?: ScalarExpr;
   /** Anisotropy direction rotation around the normal in radians (0 = along the mesh's UV u axis). */
@@ -478,6 +489,8 @@ export interface RawScene3D {
   dither?: boolean;
   /** The most EDR headroom (× SDR white) highlights may use on displays that have it; 1 (default) keeps SDR. */
   edrHeadroomMax?: number;
+  /** Wind that bends fur and sends gust ripples across it (spec/scene3d.md §4.1, Fur motion). */
+  wind?: { direction?: [number, number, number]; strength?: number; gust?: number };
   /** Optional transmission-only refraction backdrop (`slot:<name>`, `component:<name>`, or `procedural:starfield`). */
   backdrop?: string;
   camera?: RawScene3DCamera;
@@ -542,6 +555,11 @@ export interface Scene3DMaterial {
   sheenRoughness: number;
   fur: number;
   furDensity: number;
+  furClump: number;
+  furStiffness: number;
+  furDamping: number;
+  furFlow: number;
+  furFlowRotation: number;
   anisotropy: number;
   anisotropyRotation: number;
   transmission: number;
@@ -705,6 +723,8 @@ export interface Scene3D {
   toneMapping?: ToneMapping;
   dither: boolean;
   edrHeadroomMax: number;
+  /** The scene's wind; absent when it sets none. */
+  wind?: Scene3DWind;
   backdropSlot?: string;
   backdropComponent?: string;
   backdropProcedural?: string;
@@ -845,7 +865,7 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
     return;
   }
   const allowedTop = new Set([
-    "doc", "let", "environment", "toneMapping", "dither", "edrHeadroomMax", "backdrop", "camera", "lights", "materials", "props", "variants", "nodes",
+    "doc", "let", "environment", "toneMapping", "dither", "edrHeadroomMax", "wind", "backdrop", "camera", "lights", "materials", "props", "variants", "nodes",
     "initialState", "states", "transitions", "constraints", "bindings", "actions", "idle", "interaction", "flight", "shadow",
   ]);
   for (const k of Object.keys(raw)) {
@@ -860,6 +880,24 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
   if (raw.dither !== undefined && typeof raw.dither !== "boolean") issues.push({ path: "scene3d.dither", message: "Must be true or false" });
   if (raw.edrHeadroomMax !== undefined && (typeof raw.edrHeadroomMax !== "number" || !(raw.edrHeadroomMax >= 1 && raw.edrHeadroomMax <= 16))) {
     issues.push({ path: "scene3d.edrHeadroomMax", message: "Must be a number from 1 to 16 (times SDR white)" });
+  }
+  if (raw.wind !== undefined) {
+    if (!isObject(raw.wind)) issues.push({ path: "scene3d.wind", message: "Must be an object" });
+    else {
+      const w = raw.wind;
+      for (const k of Object.keys(w)) {
+        if (k !== "direction" && k !== "strength" && k !== "gust") issues.push({ path: `scene3d.wind.${k}`, message: `Unknown field "${k}"` });
+      }
+      if (w.direction !== undefined && !(Array.isArray(w.direction) && w.direction.length === 3 && w.direction.every((x) => typeof x === "number" && Number.isFinite(x)))) {
+        issues.push({ path: "scene3d.wind.direction", message: "Must be [x, y, z] numbers" });
+      }
+      if (w.strength !== undefined && !(typeof w.strength === "number" && w.strength >= 0)) {
+        issues.push({ path: "scene3d.wind.strength", message: "Must be a number >= 0" });
+      }
+      if (w.gust !== undefined && !(typeof w.gust === "number" && w.gust >= 0 && w.gust <= 1)) {
+        issues.push({ path: "scene3d.wind.gust", message: "Must be a number from 0 to 1" });
+      }
+    }
   }
   if (raw.let !== undefined) {
     if (!isObject(raw.let)) issues.push({ path: "scene3d.let", message: "Must be an object" });
@@ -930,6 +968,11 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
           "sheenRoughness",
           "fur",
           "furDensity",
+          "furClump",
+          "furStiffness",
+          "furDamping",
+          "furFlow",
+          "furFlowRotation",
           "anisotropy",
           "anisotropyRotation",
           "transmission",
@@ -1304,6 +1347,10 @@ function evalScalar(expr: ScalarExpr | undefined, scope: Record<string, number>,
   return evaluateExpression(expr, scope);
 }
 
+function clamp01(x: number): number {
+  return Math.min(1, Math.max(0, x));
+}
+
 function evalVec3(expr: Vec3Expr | undefined, scope: Record<string, number>, fallback: Vec3): Vec3 {
   if (!expr) return [...fallback];
   return [
@@ -1422,6 +1469,11 @@ function resolveMaterialSpec(
     sheenRoughness: Math.max(0, Math.min(1, evalScalar(m.sheenRoughness, scope, base?.sheenRoughness ?? 0.5))),
     fur: Math.max(0, evalScalar(m.fur, scope, base?.fur ?? 0)),
     furDensity: Math.max(1, evalScalar(m.furDensity, scope, base?.furDensity ?? 160)),
+    furClump: clamp01(evalScalar(m.furClump, scope, base?.furClump ?? 0.4)),
+    furStiffness: clamp01(evalScalar(m.furStiffness, scope, base?.furStiffness ?? 0.5)),
+    furDamping: clamp01(evalScalar(m.furDamping, scope, base?.furDamping ?? 0.35)),
+    furFlow: clamp01(evalScalar(m.furFlow, scope, base?.furFlow ?? 0)),
+    furFlowRotation: evalScalar(m.furFlowRotation, scope, base?.furFlowRotation ?? 0),
     anisotropy: Math.max(0, Math.min(1, evalScalar(m.anisotropy, scope, base?.anisotropy ?? 0))),
     anisotropyRotation: evalScalar(m.anisotropyRotation, scope, base?.anisotropyRotation ?? 0),
     transmission: Math.max(0, Math.min(1, evalScalar(m.transmission, scope, base?.transmission ?? 0))),
@@ -1932,6 +1984,15 @@ export function prepareScene3D(
     ...(raw.toneMapping ? { toneMapping: raw.toneMapping } : {}),
     dither: raw.dither !== false,
     edrHeadroomMax: raw.edrHeadroomMax ?? 1,
+    ...(raw.wind
+      ? {
+          wind: {
+            direction: raw.wind.direction ?? [1, 0, 0],
+            strength: Math.max(0, raw.wind.strength ?? 0),
+            gust: Math.min(1, Math.max(0, raw.wind.gust ?? 0.5)),
+          },
+        }
+      : {}),
     ...(backdropSlot ? { backdropSlot } : {}),
     ...(backdropComponent ? { backdropComponent } : {}),
     ...(backdropProcedural ? { backdropProcedural } : {}),

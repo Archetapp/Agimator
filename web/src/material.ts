@@ -48,6 +48,11 @@ export const MATERIAL_FIELDS: readonly MaterialFieldInfo[] = [
   { name: "sheenRoughness", kind: "scalar", group: "sheen", default: 0.5, min: 0, max: 1, doc: "Sheen spread: low = tight rim on silk/satin, high = broad velvet glow" },
   { name: "fur", kind: "scalar", group: "fur", default: 0, min: 0, uiMax: 0.2, doc: "Pile length in scene units: grows a fuzzy coat of strands (plush, fur, felt, moss); 0 = none" },
   { name: "furDensity", kind: "scalar", group: "fur", default: 160, min: 1, uiMax: 600, doc: "Fur strands per scene unit along the surface: higher = finer, denser pile" },
+  { name: "furClump", kind: "scalar", group: "fur", default: 0.4, min: 0, max: 1, doc: "Gathers strands into tufts: 0 = an even pile, 1 = distinct clumps (wet or matted fur)" },
+  { name: "furStiffness", kind: "scalar", group: "fur", default: 0.5, min: 0, max: 1, doc: "How strands resist bending: 0 = long and limp (droops, swings), 1 = stands straight and only quivers" },
+  { name: "furDamping", kind: "scalar", group: "fur", default: 0.35, min: 0, max: 1, doc: "How fast the coat stops swinging after the object moves: low = wobbly plush, high = dense felt" },
+  { name: "furFlow", kind: "scalar", group: "fur", default: 0, min: 0, max: 1, doc: "Combs the coat in one direction across the surface (the nap); 0 = strands lean at random" },
+  { name: "furFlowRotation", kind: "scalar", group: "fur", default: 0, uiMin: -3.1416, uiMax: 3.1416, doc: "Comb direction around the normal, in radians (0 = along the UV u axis, like anisotropyRotation)" },
   { name: "emissive", kind: "color", group: "emission", default: "#000000", doc: "Self-illumination color" },
   { name: "emissiveIntensity", kind: "scalar", group: "emission", default: 0, min: 0, uiMax: 10, doc: "Emissive strength (1 when emissive is set and this is not)" },
   { name: "opacity", kind: "scalar", group: "opacity", default: 1, min: 0, max: 1, doc: "Alpha coverage; below 1 renders in the translucent pass" },
@@ -95,6 +100,11 @@ export interface ThemeMaterialToken {
   sheenRoughness?: number;
   fur?: number;
   furDensity?: number;
+  furClump?: number;
+  furStiffness?: number;
+  furDamping?: number;
+  furFlow?: number;
+  furFlowRotation?: number;
   anisotropy?: number;
   anisotropyRotation?: number;
   transmission?: number;

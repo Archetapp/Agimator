@@ -52,6 +52,7 @@ import {
 import type { Theme } from "./theme.js";
 import type { ColorResolver, Document, Frame, RGBA } from "./types.js";
 import { SCENE3D_FRAG_SRC, SCENE3D_VERT_SRC } from "./scene3d-shaders.js";
+import { buildScene3DFurFins, scene3dFurShellCount, Scene3DFurDynamics, type Scene3DFurMotionUniforms } from "./scene3d-fur.js";
 
 // MARK: - Minimal 4x4 Column-Major Matrix Math
 
@@ -1013,6 +1014,17 @@ interface GLSubMesh {
   wireIndexType?: number;
   count: number;
   materialSlot: number;
+  /** CPU copies of the vertex data, kept for building fur fins (§4.1, Fur fins) on first need. */
+  src?: SubMesh;
+  tangents?: Float32Array;
+  /** Fur fins for this mesh, built on the first fur draw (null: the mesh gets none). */
+  fins?: GLFurFins | null;
+}
+
+/** A mesh's fur fins: their geometry plus the per-vertex aFin buffer. */
+interface GLFurFins {
+  mesh: GLSubMesh;
+  finBuf: WebGLBuffer;
 }
 
 export type Scene3DDebugMode = "shaded" | "normals" | "wireframe";
@@ -1024,6 +1036,13 @@ export interface Scene3DRenderOptions {
   cameraFov?: number;
   /** Elapsed time in seconds for animated sparkle twinkle. */
   timeSec?: number;
+  /**
+   * Clock (seconds) the fur motion steps by (spec/scene3d.md §4.1, Fur motion); defaults to the page's monotonic
+   * clock. Tools that render frames at fixed times pass their own.
+   */
+  furTimeSec?: number;
+  /** Fur only hangs under gravity: no wind and no swing from motion. */
+  reduceMotion?: boolean;
 }
 
 interface PendingDraw {
@@ -1057,6 +1076,7 @@ export interface Scene3DMaterialUniforms {
   /** Fur pile length (0 unless the material is opaque and furry) and strand density; the shell t is per draw. */
   uFurLength: number;
   uFurDensity: number;
+  uFurClump: number;
   uTransmission: number;
   uIor: number;
   uThickness: number;
@@ -1095,6 +1115,7 @@ export function scene3dMaterialUniforms(mat: Scene3DMaterial | undefined, color:
     uAnisotropyRotation: mat?.anisotropyRotation ?? 0,
     uFurLength: scene3dMaterialHasFur(mat, color) ? mat!.fur : 0,
     uFurDensity: mat?.furDensity ?? 160,
+    uFurClump: mat?.furClump ?? 0.4,
     uTransmission: mat?.transmission ?? 0,
     uIor: mat?.ior ?? 1.5,
     uThickness: mat?.thickness ?? 0.5,
@@ -1171,6 +1192,12 @@ export class Scene3DWebRenderer {
   private program: WebGLProgram | null = null;
   /** Height within the fur pile of the shell being drawn (0 = the surface itself). */
   private furShell = 0;
+  /** True while drawing fur fins (uFur.w). */
+  private furFin = false;
+  /** Motion uniforms of the furry node being drawn (shells and fins). */
+  private furMotion: Scene3DFurMotionUniforms | null = null;
+  /** Per-node fur springs (scene3d-fur.ts). */
+  private furDynamics = new Scene3DFurDynamics();
   private backdropProgram: WebGLProgram | null = null;
   private backdropQuadBuf: WebGLBuffer | null = null;
   private transmissionFbo: WebGLFramebuffer | null = null;
@@ -1483,27 +1510,46 @@ export class Scene3DWebRenderer {
       }
     }
 
-    // Pass 2b: fur shells (spec/scene3d.md §4.1, Fur) over the furry opaque surfaces just drawn, back to front, each
-    // mesh's shells from the skin out. They blend and test depth without writing it, so strands never hide strands.
+    // Pass 2b: fur (spec/scene3d.md §4.1, Fur) over the furry opaque surfaces just drawn, back to front: each mesh's
+    // shells from the skin out, then its silhouette fins. They blend and test depth without writing it, so strands
+    // never hide strands. Each node's strands bend with its fur motion (scene3d-fur.ts), stepped once per frame.
     const furQueue = opaqueQueue.filter((item) => (resolveNodeMat(item.node, item.sub.materialSlot)?.fur ?? 0) > 0);
+    const furSeen = new Set<string>();
     if (furQueue.length > 0 && !this.probeTarget && debugMode !== "wireframe" && debugMode !== "normals") {
+      const furTime = options.furTimeSec ?? (typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.001;
       furQueue.sort((a, b) => b.distSq - a.distSq);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
-      gl.enable(gl.CULL_FACE);
-      gl.cullFace(gl.BACK);
       for (const item of furQueue) {
-        for (let shell = 1; shell <= SCENE3D_FUR_SHELLS; shell++) {
-          this.furShell = shell / SCENE3D_FUR_SHELLS;
+        const mat = resolveNodeMat(item.node, item.sub.materialSlot)!;
+        furSeen.add(item.node.name);
+        this.furMotion = this.furDynamics.motion(item.node.name, item.world, mat, this.scene.wind, furTime, options.reduceMotion);
+        const worldScale = (Math.hypot(item.world[0]!, item.world[1]!, item.world[2]!)
+          + Math.hypot(item.world[4]!, item.world[5]!, item.world[6]!)
+          + Math.hypot(item.world[8]!, item.world[9]!, item.world[10]!)) / 3;
+        const shells = scene3dFurShellCount(mat.fur * worldScale, Math.sqrt(item.distSq), camFov, this.canvas.height);
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(gl.BACK);
+        for (let shell = 1; shell <= shells; shell++) {
+          this.furShell = shell / shells;
           this.drawSubMesh(item.node, item.sub, item.world, false, pose);
         }
+        this.furShell = 0;
+        const fins = this.furFinsFor(item.node, item.sub);
+        if (fins) {
+          gl.disable(gl.CULL_FACE);
+          this.furFin = true;
+          this.drawSubMesh(item.node, fins.mesh, item.world, false, pose, fins.finBuf);
+          this.furFin = false;
+        }
       }
-      this.furShell = 0;
+      this.furMotion = null;
       gl.disable(gl.CULL_FACE);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
+    if (!this.probeTarget) this.furDynamics.endFrame(furSeen);
 
     // Pass 3a: Depth-sorted translucent & decal materials (drawn before glass so glass cleanly refracts them)
     if (translucentQueue.length > 0) {
@@ -1788,6 +1834,10 @@ export class Scene3DWebRenderer {
       gl.deleteBuffer(s.tanBuf);
       gl.deleteBuffer(s.idxBuf);
       if (s.wireBuf) gl.deleteBuffer(s.wireBuf);
+      if (s.fins) {
+        freeSub(s.fins.mesh);
+        gl.deleteBuffer(s.fins.finBuf);
+      }
     };
     for (const subs of this.meshes.values()) subs.forEach(freeSub);
     this.meshes.clear();
@@ -1949,14 +1999,7 @@ export class Scene3DWebRenderer {
   private replaceNodeMeshes(nodeName: string, subs: SubMesh[]): void {
     const prev = this.meshes.get(nodeName);
     if (prev && this.gl) {
-      for (const s of prev) {
-        this.gl.deleteBuffer(s.posBuf);
-        this.gl.deleteBuffer(s.normBuf);
-        this.gl.deleteBuffer(s.uvBuf);
-        this.gl.deleteBuffer(s.tanBuf);
-        this.gl.deleteBuffer(s.idxBuf);
-        if (s.wireBuf) this.gl.deleteBuffer(s.wireBuf);
-      }
+      for (const s of prev) this.freeGLSubMesh(s);
     }
     if (subs.length > 0) {
       this.meshes.set(nodeName, subs.map((s) => this.uploadSubMesh(s)));
@@ -2097,14 +2140,7 @@ export class Scene3DWebRenderer {
     );
     const prev = this.meshes.get(node.name);
     if (prev && this.gl) {
-      for (const s of prev) {
-        this.gl.deleteBuffer(s.posBuf);
-        this.gl.deleteBuffer(s.normBuf);
-        this.gl.deleteBuffer(s.uvBuf);
-        this.gl.deleteBuffer(s.tanBuf);
-        this.gl.deleteBuffer(s.idxBuf);
-        if (s.wireBuf) this.gl.deleteBuffer(s.wireBuf);
-      }
+      for (const s of prev) this.freeGLSubMesh(s);
     }
     const pos = new Float32Array(data.positions);
     const norm = new Float32Array(data.normals);
@@ -2149,11 +2185,14 @@ export class Scene3DWebRenderer {
         ? sub.indices
         : new Uint16Array(sub.indices);
     const indexType = useUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+    const tangents = computeVertexTangents(sub.positions, sub.normals, sub.uvs, sub.indices);
     return {
+      src: sub,
+      tangents,
       posBuf: buf(sub.positions, gl.ARRAY_BUFFER),
       normBuf: buf(sub.normals, gl.ARRAY_BUFFER),
       uvBuf: buf(sub.uvs, gl.ARRAY_BUFFER),
-      tanBuf: buf(computeVertexTangents(sub.positions, sub.normals, sub.uvs, sub.indices), gl.ARRAY_BUFFER),
+      tanBuf: buf(tangents, gl.ARRAY_BUFFER),
       idxBuf: buf(idxData, gl.ELEMENT_ARRAY_BUFFER),
       indexType,
       triIndices: sub.indices,
@@ -2161,6 +2200,70 @@ export class Scene3DWebRenderer {
       count: sub.indices.length,
       materialSlot: sub.materialSlot,
     };
+  }
+
+  /** Deletes a mesh's buffers, its wireframe and its fur fins included. */
+  private freeGLSubMesh(s: GLSubMesh): void {
+    const gl = this.gl;
+    if (!gl) return;
+    for (const b of [s.posBuf, s.normBuf, s.uvBuf, s.tanBuf, s.idxBuf, s.wireBuf]) if (b) gl.deleteBuffer(b);
+    if (s.fins) {
+      this.freeGLSubMesh(s.fins.mesh);
+      gl.deleteBuffer(s.fins.finBuf);
+    }
+  }
+
+  /**
+   * The fur fins of a mesh, built and uploaded on first need. GPU-deformed meshes (wave spheres and meshes conformed
+   * onto them) get none: their vertices are lattice coordinates, not positions, until the vertex stage runs.
+   */
+  private furFinsFor(node: Scene3DNode, sub: GLSubMesh): GLFurFins | null {
+    if (sub.fins !== undefined) return sub.fins;
+    sub.fins = null;
+    const gl = this.gl;
+    if (!gl || !sub.src || this.gpuWaveNodes.has(node.name) || this.gpuConformNodes.has(node.name)) return null;
+    const f = buildScene3DFurFins(sub.src.positions, sub.src.normals, sub.src.uvs, sub.tangents ?? new Float32Array(0), sub.src.indices);
+    if (f.indices.length === 0) return null;
+    const buf = (data: ArrayBufferView, target: number) => {
+      const b = gl.createBuffer()!;
+      gl.bindBuffer(target, b);
+      gl.bufferData(target, data as BufferSource, gl.STATIC_DRAW);
+      return b;
+    };
+    const indexType = f.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+    sub.fins = {
+      mesh: {
+        posBuf: buf(f.positions, gl.ARRAY_BUFFER),
+        normBuf: buf(f.normals, gl.ARRAY_BUFFER),
+        uvBuf: buf(f.uvs, gl.ARRAY_BUFFER),
+        tanBuf: buf(f.tangents, gl.ARRAY_BUFFER),
+        idxBuf: buf(f.indices, gl.ELEMENT_ARRAY_BUFFER),
+        indexType,
+        triIndices: f.indices,
+        count: f.indices.length,
+        materialSlot: sub.materialSlot,
+      },
+      finBuf: buf(f.fin, gl.ARRAY_BUFFER),
+    };
+    return sub.fins;
+  }
+
+  /** Whether fur is still moving (a swing settling or a wind blowing): hosts keep drawing frames while true. */
+  get furAnimating(): boolean {
+    return this.furDynamics.active;
+  }
+
+  /** Forgets the fur's motion, so the next frame starts it at rest. */
+  resetFurMotion(): void {
+    this.furDynamics.reset();
+  }
+
+  /**
+   * Carries the fur's motion over from the renderer this one replaces, so re-preparing a scene (a material edit, new
+   * props or params) lets a swinging coat swing on, and springs it toward its new rest instead of snapping there.
+   */
+  adoptFurMotion(previous: Scene3DWebRenderer): void {
+    this.furDynamics = previous.furDynamics;
   }
 
   private uploadDeformUniforms(node: Scene3DNode, pose?: Scene3DEvaluatedPose): void {
@@ -2207,7 +2310,14 @@ export class Scene3DWebRenderer {
     gl.uniform1f(this.loc("uDither"), this.scene.dither ? 1 : 0);
   }
 
-  private drawSubMesh(node: Scene3DNode, sub: GLSubMesh, world: Mat4, wireframe: boolean, pose?: Scene3DEvaluatedPose): void {
+  private drawSubMesh(
+    node: Scene3DNode,
+    sub: GLSubMesh,
+    world: Mat4,
+    wireframe: boolean,
+    pose?: Scene3DEvaluatedPose,
+    finBuf?: WebGLBuffer,
+  ): void {
     const gl = this.gl!;
     const prog = this.program!;
     this.uploadDeformUniforms(node, pose);
@@ -2241,7 +2351,12 @@ export class Scene3DWebRenderer {
     gl.uniform1f(this.loc("uSheenRoughness"), u.uSheenRoughness);
     gl.uniform1f(this.loc("uAnisotropy"), u.uAnisotropy);
     gl.uniform1f(this.loc("uAnisotropyRotation"), u.uAnisotropyRotation);
-    gl.uniform4f(this.loc("uFur"), u.uFurLength > 0 ? this.furShell : 0, u.uFurLength, u.uFurDensity, 0);
+    gl.uniform4f(this.loc("uFur"), u.uFurLength > 0 ? this.furShell : 0, u.uFurLength, u.uFurDensity, this.furFin ? 1 : 0);
+    gl.uniform4f(this.loc("uFurLook"), u.uFurClump, 0, 0, 0);
+    const motion = this.furMotion;
+    gl.uniform4fv(this.loc("uFurBend"), motion?.bend ?? [0, 0, 0, 0]);
+    gl.uniform4fv(this.loc("uFurSwirl"), motion?.swirl ?? [0, 0, 0, 0]);
+    gl.uniform4fv(this.loc("uFurWind"), motion?.wind ?? [0, 0, 0, 0]);
     gl.uniform1f(this.loc("uTransmission"), u.uTransmission);
     gl.uniform1f(this.loc("uIor"), u.uIor);
     gl.uniform1f(this.loc("uThickness"), u.uThickness);
@@ -2282,10 +2397,19 @@ export class Scene3DWebRenderer {
       gl.vertexAttribPointer(aTangent, 3, gl.FLOAT, false, 0, 0);
     }
 
+    // Fin draws feed aFin; every other draw leaves it the constant (0, 0, 0, 1), which the shader ignores.
+    const aFin = finBuf ? gl.getAttribLocation(prog, "aFin") : -1;
+    if (finBuf && aFin >= 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, finBuf);
+      gl.enableVertexAttribArray(aFin);
+      gl.vertexAttribPointer(aFin, 4, gl.FLOAT, false, 0, 0);
+    }
+
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sub.idxBuf);
     gl.drawElements(gl.TRIANGLES, sub.count, sub.indexType, 0);
     // The shadow and sparkle draws don't bind tangents: leave them the constant zero (no stale buffer reads).
     if (aTangent >= 0) gl.disableVertexAttribArray(aTangent);
+    if (finBuf && aFin >= 0) gl.disableVertexAttribArray(aFin);
 
     if (wireframe && !sub.wireBuf) this.buildWireBuffer(sub);
     if (wireframe && sub.wireBuf && sub.wireCount) {
@@ -2578,6 +2702,8 @@ export class WebScene3DController {
   private readonly slotTextures = new Map<string, TexImageSource>();
   private readonly componentTextures = new Map<string, RegisteredComponentTexture>();
   private idleRaf = 0;
+  /** The fur settle loop (keepFurMoving); 0 when idle. */
+  private furRaf = 0;
   private idleStartMs = 0;
   private lastTickMs = 0;
   private lastBindingsMs = 0;
@@ -2643,7 +2769,7 @@ export class WebScene3DController {
       }
     }
     this.syncComponentTextures();
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.draw();
 
     if (options.interactive ?? true) {
       this.attachPointerGestures();
@@ -2653,6 +2779,36 @@ export class WebScene3DController {
 
   private nowMs(): number {
     return typeof performance !== "undefined" ? performance.now() : Date.now();
+  }
+
+  /** Renders the current pose, then keeps frames coming while its fur still moves (spec/scene3d.md §4.1). */
+  private draw(): void {
+    this.renderer.render(this.currentPose, { timeSec: this.timeSec, reduceMotion: this.reduceMotion });
+    this.keepFurMoving();
+  }
+
+  /**
+   * Fur swings on after the pose that moved it stops, and wind never stops: while the renderer reports moving fur
+   * and nothing else draws frames, a light loop redraws the current pose until the fur settles.
+   */
+  private keepFurMoving(): void {
+    if (this.furRaf || this.idleRaf || this.scrubFrozen || this.reduceMotion) return;
+    if (typeof requestAnimationFrame !== "function" || !this.renderer.furAnimating) return;
+    const tick = () => {
+      this.furRaf = 0;
+      if (this.idleRaf || this.scrubFrozen) return;
+      // A transition or action player draws its own frames; the fur steps with them.
+      if (!this.transitionPlayer && !this.actionPlayer) {
+        this.renderer.render(this.currentPose, { timeSec: this.timeSec, reduceMotion: this.reduceMotion });
+      }
+      if (this.renderer.furAnimating) this.furRaf = requestAnimationFrame(tick);
+    };
+    this.furRaf = requestAnimationFrame(tick);
+  }
+
+  private stopFurLoop(): void {
+    if (this.furRaf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.furRaf);
+    this.furRaf = 0;
   }
 
   private resolveActiveLoopConfig(): { timeline: string; speed: number; blendIn?: number | string } | null {
@@ -2796,7 +2952,7 @@ export class WebScene3DController {
 
       this.currentPose = pose;
       this.syncComponentTextures();
-      this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+      this.draw();
     };
     this.idleRaf = requestAnimationFrame(tick);
   }
@@ -2825,7 +2981,7 @@ export class WebScene3DController {
 
   render(): void {
     this.syncComponentTextures();
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.draw();
   }
 
   /** Registers a BrainblastAnimator 2D `component` document for live `component:<name>` texture sync. */
@@ -2841,7 +2997,7 @@ export class WebScene3DController {
       ...(options.resolveColor ? { resolveColor: options.resolveColor } : {}),
     });
     this.syncComponentTextures();
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.draw();
   }
 
   private syncComponentTextures(): void {
@@ -2915,8 +3071,10 @@ export class WebScene3DController {
     this.currentRestPose = evaluateScene3DState(this.scene, state);
     this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
     this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
+    // A snap teleports the pose: the fur starts over at rest rather than whipping from the jump.
+    this.renderer.resetFurMotion();
     this.syncComponentTextures();
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.draw();
     this.onStateChange?.(state);
     if (!this.idleRaf && this.needsFrameLoop()) this.syncIdleLoop();
   }
@@ -2924,13 +3082,13 @@ export class WebScene3DController {
   setSlotColor(slot: string, rgba: RGBA): void {
     this.colorSlots.set(slot, rgba);
     this.renderer.setSlotColor(slot, rgba);
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.draw();
   }
 
   setSlotTexture(slot: string, source: TexImageSource): void {
     this.slotTextures.set(slot, source);
     this.renderer.setSlotTexture(slot, source);
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.draw();
   }
 
   /** Updates orthogonal `scene3d.props` (applying `variants`) live without losing state or orbit. */
@@ -2961,8 +3119,10 @@ export class WebScene3DController {
       props: this.sceneProps,
       theme: this.theme,
     });
-    this.renderer.dispose();
+    const previous = this.renderer;
+    previous.dispose();
     this.renderer = new Scene3DWebRenderer(this.canvas, this.scene);
+    this.renderer.adoptFurMotion(previous);
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
     for (const [k, v] of this.slotTextures) this.renderer.setSlotTexture(k, v);
     for (const entry of this.componentTextures.values()) entry.lastKey = undefined;
@@ -2972,7 +3132,7 @@ export class WebScene3DController {
       this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
     }
     this.syncComponentTextures();
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.draw();
   }
 
   updateParams(params: Record<string, number>, colorSlots?: Record<string, RGBA>): void {
@@ -2992,8 +3152,10 @@ export class WebScene3DController {
       props: this.sceneProps,
       theme: this.theme,
     });
-    this.renderer.dispose();
+    const previous = this.renderer;
+    previous.dispose();
     this.renderer = new Scene3DWebRenderer(this.canvas, this.scene);
+    this.renderer.adoptFurMotion(previous);
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
     for (const [k, v] of this.slotTextures) this.renderer.setSlotTexture(k, v);
     for (const entry of this.componentTextures.values()) entry.lastKey = undefined;
@@ -3003,7 +3165,7 @@ export class WebScene3DController {
       this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
     }
     this.syncComponentTextures();
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.draw();
   }
 
   /** Programmatically updates hover state & normalized pointer `(x, y)` in `[0, 1]` for reactive bindings & hover state. */
@@ -3031,7 +3193,7 @@ export class WebScene3DController {
       this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
       this.currentPose = this.applyBindingsInstant(this.currentBasePose, 1 / 60);
       this.syncComponentTextures();
-      this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+      this.draw();
     }
   }
 
@@ -3202,7 +3364,7 @@ export class WebScene3DController {
       this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
       this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
       this.syncComponentTextures();
-      this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+      this.draw();
       if (!this.idleRaf && this.needsFrameLoop()) this.syncIdleLoop();
       return;
     }
@@ -3238,7 +3400,7 @@ export class WebScene3DController {
         this.currentBasePose = basePose;
         this.currentPose = this.applyBindingsInstant(basePose, this.stepBindingsDt(now));
         this.syncComponentTextures();
-        this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+        this.draw();
       },
       {
         params: this.timelineParams,
@@ -3252,7 +3414,7 @@ export class WebScene3DController {
       this.transitionBlendingLoops = false;
       this.currentRestPose = evaluateScene3DState(this.scene, toState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
       this.syncComponentTextures();
-      this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+      this.draw();
       if (!this.idleRaf && this.needsFrameLoop()) this.syncIdleLoop();
     });
     this.transitionPlayer = player;
@@ -3311,7 +3473,7 @@ export class WebScene3DController {
         this.currentBasePose = pose;
         this.currentPose = this.applyBindingsInstant(pose, this.stepBindingsDt(now));
         this.syncComponentTextures();
-        this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+        this.draw();
       },
       {
         params: mergedParams,
@@ -3337,7 +3499,7 @@ export class WebScene3DController {
 
       if (action.then === "hold") {
         this.syncComponentTextures();
-        this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+        this.draw();
         onComplete?.();
         return;
       }
@@ -3357,7 +3519,7 @@ export class WebScene3DController {
         this.currentBasePose = liveBase;
         this.currentPose = this.applyBindingsInstant(liveBase, 0);
         this.syncComponentTextures();
-        this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+        this.draw();
         finishAction();
       }
     });
@@ -3437,7 +3599,7 @@ export class WebScene3DController {
     });
     this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
     this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.draw();
   }
 
   handleTap(normalizedX: number, normalizedY = 0.5): void {
@@ -3466,6 +3628,7 @@ export class WebScene3DController {
 
   destroy(): void {
     this.stopIdleLoop();
+    this.stopFurLoop();
     this.stop();
     this.renderer.dispose();
     for (const detach of this.detachListeners.splice(0)) detach();

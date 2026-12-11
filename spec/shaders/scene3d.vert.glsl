@@ -20,8 +20,15 @@ uniform vec4 uWave0;
 uniform vec4 uWave1;
 uniform vec4 uConform;
 uniform vec4 uConform2;
-// Fur shells: (t, pile length, density, 0). A shell pushes the surface out along its normal by t × length.
+// Fur: (shell t, pile length, density, fin pass 1 / else 0). A shell lifts the surface t × length along its bent
+// strands; the fin pass draws silhouette fins (§4.1, Fur fins), whose vertices carry their own height in aFin.w.
 uniform vec4 uFur;
+// Fur motion (scene3d-fur.glsl BbaFurMotion), local space: (bend, flowRotation), (swirl, flow), (gust, phase).
+uniform vec4 uFurBend;
+uniform vec4 uFurSwirl;
+uniform vec4 uFurWind;
+// Fin vertices only: (unit local edge direction, height in the pile 0 or 1).
+in vec4 aFin;
 out vec3 vNorm;
 out vec3 vWorld;
 out vec2 vUv;
@@ -29,6 +36,12 @@ out vec3 vTangent;
 // The unextruded local position: fur strands are columns, so every shell looks up the strand at the base point.
 out vec3 vFurPos;
 out vec3 vFurNormal;
+// Height within the pile (0 = the skin; per vertex on fins), the strand's world direction there, and for fins the
+// local normal of the fin's plane (zero on shells).
+out float vFurT;
+out vec3 vFurDir;
+out vec3 vFinAxis;
+//@include scene3d-fur.glsl
 void main() {
   vec3 lp = aPos;
   vec3 ln = aNorm;
@@ -90,8 +103,27 @@ void main() {
   }
   vFurPos = lp;
   vFurNormal = normalize(ln);
-  if (uFur.x > 0.0) {
-    lp += vFurNormal * (uFur.x * uFur.y);
+  bool fin = uFur.w > 0.5;
+  float furT = fin ? aFin.w : uFur.x;
+  vFurT = furT;
+  vFurDir = vec3(0.0);
+  vFinAxis = vec3(0.0);
+  if (uFur.y > 0.0 && (furT > 0.0 || fin)) {
+    BbaFurMotion motion;
+    motion.bend = uFurBend.xyz;
+    motion.swirl = uFurSwirl.xyz;
+    motion.gust = uFurWind.xyz;
+    motion.phase = uFurWind.w;
+    motion.flow = uFurSwirl.w;
+    motion.flowRotation = uFurBend.w;
+    vec3 bend = bbaFurBendAt(motion, lp, vFurNormal, lt);
+    vFurDir = mat3(uModel) * bbaFurStrandDirection(vFurNormal, bend, furT);
+    if (fin) {
+      vec3 axis = cross(aFin.xyz, vFurNormal);
+      float axisLen = length(axis);
+      vFinAxis = axisLen > 1e-6 ? axis / axisLen : vec3(0.0);
+    }
+    lp = bbaFurStrandPoint(lp, vFurNormal, bend, furT, uFur.y);
   }
   vec4 world = uModel * vec4(lp, 1.0);
   vWorld = world.xyz;

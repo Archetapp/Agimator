@@ -13,6 +13,9 @@ in vec2 vUv;
 in vec3 vTangent;
 in vec3 vFurPos;
 in vec3 vFurNormal;
+in float vFurT;
+in vec3 vFurDir;
+in vec3 vFinAxis;
 uniform vec4 uColor;
 uniform sampler2D uTex;
 uniform float uHasTex;
@@ -30,8 +33,10 @@ uniform vec3 uSheenColor;
 uniform float uSheenRoughness;
 uniform float uAnisotropy;
 uniform float uAnisotropyRotation;
-// Fur: (shell t, pile length, density, 0); t = 0 is the surface itself, under the pile when the length is > 0.
+// Fur: (shell t, pile length, density, fin pass 1 / else 0); t = 0 is the surface itself, under the pile when the
+// length is > 0. Fins take their height from the vertex stage (vFurT). uFurLook = (clump, 0, 0, 0).
 uniform vec4 uFur;
+uniform vec4 uFurLook;
 uniform float uTransmission;
 uniform float uIor;
 uniform float uThickness;
@@ -78,7 +83,8 @@ void main() {
   vec4 base = uHasTex > 0.5
     ? (uTexTint > 0.5 ? vec4(texel.rgb * uColor.rgb, texel.a * uColor.a) : texel)
     : uColor;
-  vec3 N = normalize(gl_FrontFacing ? vNorm : -vNorm);
+  // Fur fins are two-sided slices through the pile: their normal is the skin's whichever side faces the camera.
+  vec3 N = normalize(gl_FrontFacing || uFur.w > 0.5 ? vNorm : -vNorm);
   if (uDebugMode > 1.5) {
     // Alpha stays 1 so the passes' premultiplied blends keep exactly the nearest surface's values.
     if (uDebugMode < 2.5) {
@@ -157,14 +163,24 @@ void main() {
   BbaShaded shaded = bbaShade(mat, surf, lights, bd, uTransmissionTex);
   vec3 color = shaded.color;
   float alpha = shaded.alpha;
+  // Strand cubes per pixel, for bbaFurStrand's fade to the pile's average (taken outside any branch). The smaller
+  // screen axis: where the skin turns away, one axis foreshortens, but strands seen side-on there still read.
+  float footprint = min(length(dFdx(vFurPos)), length(dFdy(vFurPos))) * uFur.z;
   if (uFur.y > 0.0) {
-    color *= bbaFurOcclusion(uFur.x);
-    if (uFur.x > 0.0) {
-      vec2 strand = bbaFurStrand(vFurPos, normalize(vFurNormal), uFur.x, uFur.z);
-      if (strand.x < 0.004) discard;
-      color *= strand.y;
-      alpha *= strand.x;
+    float furT = clamp(vFurT, 0.0, 1.0);
+    bool fin = uFur.w > 0.5;
+    if (furT > 0.0 || fin) {
+      BbaFurSample strand = bbaFurStrand(vFurPos, normalize(vFurNormal), vFinAxis, furT, uFur.z, uFurLook.x, footprint);
+      float coverage = strand.coverage * (fin ? bbaFurFinFade(dot(N, surf.V)) : 1.0);
+      if (coverage < 0.004) discard;
+      color *= strand.brightness;
+      float dirLen2 = dot(vFurDir, vFurDir);
+      if (dirLen2 > 1.0e-12) {
+        color += bbaFurHighlight(mat, vFurDir * inversesqrt(dirLen2), N, surf.V, lights, strand.brightness);
+      }
+      alpha *= coverage;
     }
+    color *= bbaFurOcclusion(furT);
   }
   fragColor = bbaWrite(bbaToneMap(color, uToneMap), alpha);
 }

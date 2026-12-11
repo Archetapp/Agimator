@@ -79,9 +79,6 @@ enum BBAScene3DShading {
     var attenuationDistance: Double = 2.5
   }
 
-  /// Fur shells drawn over a furry surface (spec/scene3d.md §4.1, Fur); every runtime draws the same number.
-  static let furShells = 16
-
   /// Whether a material grows fur: a pile length above zero on an opaque surface (translucent and glass never do).
   static func hasFur(fur: Double, opacity: Double, transmission: Double, alpha: Double) -> Bool {
     fur > 0 && opacity >= 0.99 && transmission <= 0.001 && alpha >= 0.99
@@ -94,11 +91,13 @@ enum BBAScene3DShading {
     var sheenRoughness: Double = 0.5
     var anisotropy: Double = 0
     var anisotropyRotation: Double = 0
-    /// Fur pile length, already zero unless `hasFur`; `furShell` is the height of the shell this material draws.
+    /// Fur pile length, already zero unless `hasFur`.
     var fur: Double = 0
     var furDensity: Double = 160
-    var furShell: Double = 0
-    /// The fur shell's .multiply pass, which writes 1 − alpha (see scene3d.scn-fragment.metal).
+    var furClump: Double = 0.4
+    /// Which fur pass this material draws (`bbaFur.x`); shells and fins take their pile height from the geometry.
+    var furPass: FurPass = .surface
+    /// The fur pass's .multiply half, which writes 1 − alpha (see scene3d.scn-fragment.metal).
     var furMultiply = false
 
     init() {}
@@ -111,7 +110,14 @@ enum BBAScene3DShading {
       anisotropyRotation = m.anisotropyRotation
       fur = BBAScene3DShading.hasFur(fur: m.fur, opacity: m.opacity, transmission: m.transmission, alpha: m.color.alpha) ? m.fur : 0
       furDensity = m.furDensity
+      furClump = m.furClump
     }
+  }
+
+  /// The fur passes of a furry material (spec/scene3d.md §4.1, Fur): the surface itself, the shells lifted over it,
+  /// and the silhouette fins.
+  enum FurPass: Int {
+    case surface = 0, shell = 1, fin = 2
   }
 
   /// Turns `mat` into a canonical-model material. Its diffuse contents (color or texture) stay the base color.
@@ -151,14 +157,31 @@ enum BBAScene3DShading {
     mat.shaderModifiers = [.fragment: BBAScene3DShaderSource.fragmentModifier]
   }
 
-  /// Turns a copy of a furry material into one pass of the shell at pile height `t` (drawn on lifted geometry): it
-  /// keeps only strand cross-sections and draws after the opaque pass without writing depth, as the GL fur pass does.
-  /// The .multiply pass scales what's beneath by 1 − alpha and the .add pass adds the premultiplied color.
-  static func makeFurShell(_ mat: SCNMaterial, t: Double, multiply: Bool, lobes: Lobes) {
-    mat.setValue(NSValue(scnVector4: SCNVector4(Float(t), Float(lobes.fur), Float(lobes.furDensity), multiply ? 1 : 0)), forKey: "bbaFur")
+  /// Turns a copy of a furry material into its fin pass or one half of its shell pass (drawn on geometry the fur
+  /// geometry modifier lifts and bends, which also hands over the pile height): it keeps only strand cross-sections
+  /// and draws after the opaque pass without writing depth, as the GL fur pass does. Shells cull back faces and draw
+  /// twice: the .multiply half scales what's beneath and the .add half adds the premultiplied color. Fins are
+  /// two-sided and draw once with .alpha (premultiplied by the shader's alpha, as their geometry modifier is
+  /// #pragma transparent), since hundreds of them overlap edge-on (see scene3d.scn-fragment.metal).
+  static func makeFurPass(_ mat: SCNMaterial, pass: FurPass, multiply: Bool, lobes: Lobes) {
+    var l = lobes
+    l.furPass = pass
+    l.furMultiply = multiply
+    setFurUniforms(mat, lobes: l)
     mat.transparency = 1
-    mat.blendMode = multiply ? .multiply : .add
+    mat.blendMode = pass == .fin ? .alpha : (multiply ? .multiply : .add)
     mat.writesToDepthBuffer = false
+    mat.isDoubleSided = pass == .fin
+  }
+
+  /// The packed fur arguments: `bbaFur` = (pass, pile length, density, multiply), `bbaFurLook` = (clump, 0, 0, 0).
+  static func setFurUniforms(_ mat: SCNMaterial, lobes: Lobes) {
+    let furry = lobes.fur > 0
+    let pass = furry ? Float(lobes.furPass.rawValue) : 0
+    mat.setValue(
+      NSValue(scnVector4: SCNVector4(pass, Float(lobes.fur), Float(lobes.furDensity), furry && lobes.furMultiply ? 1 : 0)),
+      forKey: "bbaFur")
+    mat.setValue(NSValue(scnVector4: SCNVector4(Float(lobes.furClump), 0, 0, 0)), forKey: "bbaFurLook")
   }
 
   static func setMaterialUniforms(
@@ -191,8 +214,7 @@ enum BBAScene3DShading {
     mat.setValue(v4(roughness, metalness, opacity, clearcoat), forKey: "bbaPbr")
     mat.setValue(v4(iridescence, lobes.sheen, lobes.sheenRoughness, lobes.anisotropy), forKey: "bbaLobes")
     mat.setValue(v4(Double(lin(sc.red)), Double(lin(sc.green)), Double(lin(sc.blue)), lobes.anisotropyRotation), forKey: "bbaSheenColor")
-    let shell = lobes.fur > 0 ? lobes.furShell : 0
-    mat.setValue(v4(shell, lobes.fur, lobes.furDensity, lobes.fur > 0 && lobes.furMultiply ? 1 : 0), forKey: "bbaFur")
+    setFurUniforms(mat, lobes: lobes)
     mat.setValue(v4(glass.transmission, glass.ior, glass.thickness, glass.dispersion), forKey: "bbaGlass")
     mat.setValue(v4(Double(lin(a.red)), Double(lin(a.green)), Double(lin(a.blue)), glass.attenuationDistance), forKey: "bbaAtten")
   }

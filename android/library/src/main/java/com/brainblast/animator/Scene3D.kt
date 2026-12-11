@@ -196,6 +196,16 @@ data class RawScene3DMaterial(
     val fur: Json? = null,
     /** Fur strands per scene unit along the surface (default 160). */
     val furDensity: Json? = null,
+    /** In [0, 1]: gathers fur strands into tufts (default 0.4). */
+    val furClump: Json? = null,
+    /** In [0, 1]: how fur resists bending under gravity, wind and motion (default 0.5). */
+    val furStiffness: Json? = null,
+    /** In [0, 1]: damping of the fur's swing after the object moves (default 0.35). */
+    val furDamping: Json? = null,
+    /** In [0, 1]: combs the fur along the surface (default 0). */
+    val furFlow: Json? = null,
+    /** Comb direction around the normal in radians (0 = along the mesh's UV u axis). */
+    val furFlowRotation: Json? = null,
     /** Specular stretch along the surface tangent in [0, 1] (brushed metal, satin, hair). */
     val anisotropy: Json? = null,
     /** Anisotropy direction rotation around the normal, radians (0 = along UV u). */
@@ -230,6 +240,11 @@ data class RawScene3DMaterial(
         sheenRoughness = sheenRoughness ?: base.sheenRoughness,
         fur = fur ?: base.fur,
         furDensity = furDensity ?: base.furDensity,
+        furClump = furClump ?: base.furClump,
+        furStiffness = furStiffness ?: base.furStiffness,
+        furDamping = furDamping ?: base.furDamping,
+        furFlow = furFlow ?: base.furFlow,
+        furFlowRotation = furFlowRotation ?: base.furFlowRotation,
         anisotropy = anisotropy ?: base.anisotropy,
         anisotropyRotation = anisotropyRotation ?: base.anisotropyRotation,
         transmission = transmission ?: base.transmission,
@@ -267,6 +282,11 @@ data class RawScene3DMaterial(
             sheenRoughness = obj["sheenRoughness"],
             fur = obj["fur"],
             furDensity = obj["furDensity"],
+            furClump = obj["furClump"],
+            furStiffness = obj["furStiffness"],
+            furDamping = obj["furDamping"],
+            furFlow = obj["furFlow"],
+            furFlowRotation = obj["furFlowRotation"],
             anisotropy = obj["anisotropy"],
             anisotropyRotation = obj["anisotropyRotation"],
             transmission = obj["transmission"],
@@ -470,6 +490,8 @@ data class RawScene3D(
     val toneMapping: String? = null,
     val dither: Boolean = true,
     val edrHeadroomMax: Double = 1.0,
+    /** Wind that bends fur and sends gust ripples across it (spec/scene3d.md §4.1, Fur motion); null when unset. */
+    val wind: Scene3DWind? = null,
     val backdrop: String? = null,
     val camera: RawScene3DCamera?,
     val lights: List<RawScene3DLight>,
@@ -494,10 +516,43 @@ data class RawScene3D(
     companion object {
         private val identifier = Regex("^[a-z][A-Za-z0-9]*$")
         private val allowedTop = setOf(
-            "doc", "let", "environment", "toneMapping", "dither", "edrHeadroomMax", "backdrop", "camera", "lights", "materials", "props", "variants", "bindings", "nodes",
+            "doc", "let", "environment", "toneMapping", "dither", "edrHeadroomMax", "wind", "backdrop", "camera", "lights", "materials", "props", "variants", "bindings", "nodes",
             "initialState", "states", "transitions", "constraints", "actions", "idle", "interaction", "flight", "shadow",
         )
         private val allowedEnvironments = setOf("studio", "warmJewelry", "dramaticDark", "softPastel")
+
+        /**
+         * `scene3d.wind` (literal numbers, like web `checkScene3D` / `prepareScene3D`): direction [x, y, z] (default
+         * [1, 0, 0]), strength >= 0 (default 0), gust in [0, 1] (default 0.5). Null when absent or not an object.
+         */
+        private fun parseWind(raw: Json?, issues: MutableList<Issue>): Scene3DWind? {
+            if (raw == null) return null
+            val w = raw.obj ?: run {
+                issues += Issue("scene3d.wind", "Must be an object")
+                return null
+            }
+            for (k in w.keys) if (k != "direction" && k != "strength" && k != "gust") issues += Issue("scene3d.wind.$k", "Unknown field \"$k\"")
+            val dirArr = w["direction"]?.let { d ->
+                val nums = d.arr?.map { it.num }
+                if (nums == null || nums.size != 3 || nums.any { it == null || !it.isFinite() }) {
+                    issues += Issue("scene3d.wind.direction", "Must be [x, y, z] numbers")
+                    null
+                } else Vec3(nums[0]!!, nums[1]!!, nums[2]!!)
+            }
+            val strength = w["strength"]?.let { s ->
+                val n = s.num
+                if (n == null || !(n >= 0.0)) { issues += Issue("scene3d.wind.strength", "Must be a number >= 0"); null } else n
+            }
+            val gust = w["gust"]?.let { g ->
+                val n = g.num
+                if (n == null || !(n >= 0.0 && n <= 1.0)) { issues += Issue("scene3d.wind.gust", "Must be a number from 0 to 1"); null } else n
+            }
+            return Scene3DWind(
+                direction = dirArr ?: Vec3(1.0, 0.0, 0.0),
+                strength = max(0.0, strength ?: 0.0),
+                gust = (gust ?: 0.5).coerceIn(0.0, 1.0),
+            )
+        }
 
         internal fun load(json: Json, timelines: Set<String>, issues: MutableList<Issue>): RawScene3D? {
             val root = json.obj ?: run {
@@ -519,6 +574,7 @@ data class RawScene3D(
             if (edrHeadroomMax != null && (edrHeadroomMax.num == null || !(edrHeadroomMax.num!! >= 1 && edrHeadroomMax.num!! <= 16))) {
                 issues += Issue("scene3d.edrHeadroomMax", "Must be a number from 1 to 16 (times SDR white)")
             }
+            val wind = parseWind(root["wind"], issues)
 
             val lets = mutableListOf<Pair<String, Json>>()
             root["let"]?.let { rawLet ->
@@ -1115,6 +1171,7 @@ data class RawScene3D(
                 toneMapping = toneMapping?.str?.takeIf { ToneMapping.isToneMapping(it) },
                 dither = (dither as? Json.Bool)?.value != false,
                 edrHeadroomMax = edrHeadroomMax?.num?.takeIf { it in 1.0..16.0 } ?: 1.0,
+                wind = wind,
                 backdrop = root["backdrop"]?.str,
                 camera = camera,
                 lights = lights,
@@ -1175,6 +1232,11 @@ data class Scene3DMaterial(
     val sheenRoughness: Double = 0.5,
     val fur: Double = 0.0,
     val furDensity: Double = 160.0,
+    val furClump: Double = 0.4,
+    val furStiffness: Double = 0.5,
+    val furDamping: Double = 0.35,
+    val furFlow: Double = 0.0,
+    val furFlowRotation: Double = 0.0,
     val anisotropy: Double = 0.0,
     val anisotropyRotation: Double = 0.0,
     val transmission: Double = 0.0,
@@ -1416,6 +1478,8 @@ data class Scene3D(
     val dither: Boolean = true,
     /** How far above SDR white highlights may go on an EDR display; Android renders SDR (headroom 1) whatever this says. */
     val edrHeadroomMax: Double = 1.0,
+    /** The scene's wind (spec/scene3d.md §4.1, Fur motion); null when it sets none. */
+    val wind: Scene3DWind? = null,
     val backdropSlot: String? = null,
     val backdropComponent: String? = null,
     val backdropProcedural: String? = null,
@@ -1566,6 +1630,11 @@ object Scene3DEvaluator {
                 sheenRoughness = min(1.0, max(0.0, evalScalar(m.sheenRoughness, scope, 0.5))),
                 fur = max(0.0, evalScalar(m.fur, scope, 0.0)),
                 furDensity = max(1.0, evalScalar(m.furDensity, scope, 160.0)),
+                furClump = evalScalar(m.furClump, scope, 0.4).coerceIn(0.0, 1.0),
+                furStiffness = evalScalar(m.furStiffness, scope, 0.5).coerceIn(0.0, 1.0),
+                furDamping = evalScalar(m.furDamping, scope, 0.35).coerceIn(0.0, 1.0),
+                furFlow = evalScalar(m.furFlow, scope, 0.0).coerceIn(0.0, 1.0),
+                furFlowRotation = evalScalar(m.furFlowRotation, scope, 0.0),
                 anisotropy = min(1.0, max(0.0, evalScalar(m.anisotropy, scope, 0.0))),
                 anisotropyRotation = evalScalar(m.anisotropyRotation, scope, 0.0),
                 transmission = min(1.0, max(0.0, evalScalar(m.transmission, scope, 0.0))),
@@ -1868,6 +1937,7 @@ object Scene3DEvaluator {
             toneMapping = raw.toneMapping,
             dither = raw.dither,
             edrHeadroomMax = raw.edrHeadroomMax,
+            wind = raw.wind,
             backdropSlot = backdropSlot,
             backdropComponent = backdropComp,
             backdropProcedural = backdropProc,
@@ -3374,12 +3444,13 @@ object Scene3DEvaluator {
         val stride = tSegs + 1
         for (i in 0 until segs) {
             for (j in 0 until tSegs) {
+                // Same quad split as web `evaluateTorusMesh` (diagonal a+1 → b): fur fins stand on every edge.
                 val a = i * stride + j
                 val b = (i + 1) * stride + j
-                val c = b + 1
-                val d = a + 1
-                indices += a; indices += d; indices += c
+                val c = a + 1
+                val d = b + 1
                 indices += a; indices += c; indices += b
+                indices += b; indices += c; indices += d
             }
         }
         return Scene3DMeshData(positions.toDoubleArray(), normals.toDoubleArray(), uvs.toDoubleArray(), indices.toIntArray(), 0)

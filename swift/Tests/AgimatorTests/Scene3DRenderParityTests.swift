@@ -120,6 +120,8 @@ final class Scene3DRenderParityTests: XCTestCase {
       let scene = try BBAScene3DEvaluator.prepare(doc, resolveColor: (doc.theme ?? theme).colorResolver(.light))
       let graph = BBAScene3DGraph()
       graph.configure(scene3d: scene)
+      // Fur shells for this viewport (BBAScene3DFur.shellCount), as web uses its canvas height.
+      graph.furViewportHeight = Double(height)
       graph.applyPose(BBAScene3DEvaluator.evaluateState(scene, state: scene.initialState))
       let size = CGSize(width: width, height: height)
       graph.captureTransmissionTexture(device: device, commandQueue: queue, pixelSize: size, waitUntilCompleted: true)

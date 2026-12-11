@@ -34,7 +34,9 @@ const float BBA_SPECULAR_GAIN = 1.5;
 const float BBA_SPECULAR_AA_VARIANCE = 0.15;
 const float BBA_SPECULAR_AA_MAX = 0.2;
 // Light reaching the skin under a fur pile (bbaFurOcclusion at the roots).
-const float BBA_FUR_ROOT = 0.3;
+const float BBA_FUR_ROOT = 0.45;
+// Strength of the strand highlights on fur shells and fins (bbaFurHighlight).
+const float BBA_FUR_SHINE = 0.35;
 // Opaque dielectric reflectance at normal incidence (4%, the common value for plastics, paint and skin).
 const float BBA_DIELECTRIC_F0 = 0.04;
 // Scales the refracted backdrop seen through glass. The backdrop holds displayed (exposed, view-transformed) linear
@@ -484,31 +486,143 @@ float bbaFurOcclusion(float t) {
   return mix(BBA_FUR_ROOT, 1.0, t * (2.0 - t));
 }
 
-// The strand through the point whose unextruded local position is basePos (unit local normal baseN), at pile
-// height t: x = coverage in [0, 1], y = the strand's brightness jitter. Space is cut into cubes 1/density on a side,
-// each holding one strand: a column along the normal through a random point of the cube's middle, with a random
-// height and a radius that tapers toward its tip. Distance is measured across the normal, so the surface finds the
-// strand wherever it crosses the cube, and the strand stays inside its cube, so no neighbor needs a lookup.
-vec2 bbaFurStrand(vec3 basePos, vec3 baseN, float t, float density) {
-  vec3 p = basePos * density;
-  vec3 cell = floor(p);
-  vec3 h = bbaHash33(cell);
-  vec3 h2 = bbaHash33(cell + vec3(19.19, 7.31, 3.77));
-  vec3 center = vec3(0.24) + h * 0.52;
-  float height = 0.55 + 0.45 * h2.x;
-  float radius = 0.28 * (1.0 - 0.8 * clamp(t / height, 0.0, 1.0));
-  // Each strand bends toward a random direction across the normal, more toward its tip, so the pile lies soft
-  // instead of standing straight out.
-  vec3 lean = bbaHash33(cell + vec3(5.17, 11.3, 23.9)) - vec3(0.5);
+// One fur fragment's view of the pile (bbaFurStrand): coverage (its alpha) and brightness.
+struct BbaFurSample {
+  float coverage;
+  float brightness;
+};
+
+// One strand column of the cube cell of strand space p (seed picks which of the cube's strands): x = its coverage
+// of the fragment, y = its brightness jitter. The strand stands along the normal through a random point of the
+// cube's middle, with a random height (times heightScale) and a radius that tapers toward its tip; it leans toward a
+// random direction across the normal (less as clump grows) and toward its tuft (gather, more as clump grows), more
+// toward its tip. Distance is measured across the normal (and across a fin's plane, finAxis), so the surface finds
+// the strand wherever it crosses the cube.
+vec2 bbaFurColumn(vec3 p, vec3 cell, vec3 seed, vec3 baseN, vec3 finAxis, float t, float heightScale, vec3 gather, float k) {
+  vec3 h = bbaHash33(cell + seed);
+  vec3 h2 = bbaHash33(cell + seed + vec3(19.19, 7.31, 3.77));
+  vec3 center = vec3(0.2) + h * 0.6;
+  float height = (0.55 + 0.45 * h2.x) * heightScale;
+  float radius = 0.3 * (1.0 - 0.8 * clamp(t / max(height, 0.01), 0.0, 1.0));
+  vec3 lean = bbaHash33(cell + seed + vec3(5.17, 11.3, 23.9)) - vec3(0.5);
   lean = lean - baseN * dot(lean, baseN);
-  vec3 off = fract(p) - center - lean * (0.5 * t * t);
-  float d = length(off - baseN * dot(off, baseN));
+  vec3 off = fract(p) - center - (lean * (0.8 * (1.0 - k)) + gather * (0.4 * k)) * (t * t);
+  vec3 across = off - baseN * dot(off, baseN);
+  across = across - finAxis * dot(across, finAxis);
+  float d = length(across);
   float body = 1.0 - smoothstep(radius * 0.55, radius, d);
   float tip = 1.0 - smoothstep(height - 0.08, height, t);
   vec2 r;
-  r.x = body * tip;
+  // A fin shows the strands of every cube along its edge side by side; keeping half of them keeps it a fringe of
+  // separate strands instead of a solid sheet.
+  float keep = dot(finAxis, finAxis) > 0.5 ? step(h2.z, 0.5) : 1.0;
+  r.x = body * tip * keep;
   r.y = 0.82 + 0.36 * h2.y;
   return r;
+}
+
+// The pile at the point whose unextruded local position is basePos (unit local normal baseN), at height t. Space is
+// cut into cubes 1/density on a side, each holding two guard strands (bbaFurColumn), over a short undercoat of one
+// strand per cube twice as fine, which fills the pile near the skin as real fur does, so the skin never shows
+// through as a grid of gaps. The strands stay near their cubes, so no neighbor needs a lookup.
+//   - clump in [0, 1] gathers guard strands into tufts: cubes 4 strands wide each pick a tuft center; strands lean
+//     toward it and grow shorter with distance from it, and each tuft gets its own brightness.
+//   - finAxis is the unit local normal of a silhouette fin's plane (zero on shells): a fin is a slice through the
+//     pile, so every strand along it shows, wherever it sits across the slice.
+//   - footprint is strand cubes per pixel (the entry point's screen-space derivative of basePos × density). Where
+//     strands would be thinner than a few pixels they would only flicker as grain, so coverage fades to the pile's
+//     average there, keeping the tufts, the tapering toward the tips and the fuzzy silhouette.
+BbaFurSample bbaFurStrand(vec3 basePos, vec3 baseN, vec3 finAxis, float t, float density, float clump, float footprint) {
+  // Strand space is turned off the local axes (a fixed rotation), so the cubes never line up with the faces people
+  // look at head-on (a sphere's poles, a box's sides) and the strands show no grid there.
+  vec3 q = basePos * density;
+  vec3 p = vec3(dot(q, vec3(0.8536, 0.1464, -0.5)), dot(q, vec3(0.1464, 0.8536, 0.5)), dot(q, vec3(0.5, -0.5, 0.7071)));
+  vec3 baseNr = vec3(dot(baseN, vec3(0.8536, 0.1464, -0.5)), dot(baseN, vec3(0.1464, 0.8536, 0.5)), dot(baseN, vec3(0.5, -0.5, 0.7071)));
+  vec3 finAxisR = vec3(dot(finAxis, vec3(0.8536, 0.1464, -0.5)), dot(finAxis, vec3(0.1464, 0.8536, 0.5)), dot(finAxis, vec3(0.5, -0.5, 0.7071)));
+  baseN = baseNr;
+  finAxis = finAxisR;
+  vec3 cell = floor(p);
+  float k = clamp(clump, 0.0, 1.0);
+
+  // The tuft: its center in a cube 4 strands wide, and how far across the normal this cube roots from it.
+  vec3 cp = p * 0.25;
+  vec3 tuftCell = floor(cp);
+  vec3 th = bbaHash33(tuftCell + vec3(41.7, 3.3, 17.9));
+  vec3 toTuft = (vec3(0.25) + th * 0.5) - ((cell + vec3(0.5)) * 0.25 - tuftCell);
+  toTuft = toTuft - baseN * dot(toTuft, baseN);
+  float tuftDist = length(toTuft);
+  vec3 gather = tuftDist > 1.0e-4 ? toTuft / tuftDist : vec3(0.0);
+  float tuftHeight = 1.0 - k * 0.7 * smoothstep(0.08, 0.6, tuftDist);
+
+  vec2 a = bbaFurColumn(p, cell, vec3(0.0), baseN, finAxis, t, tuftHeight, gather, k);
+  vec2 b = bbaFurColumn(p, cell, vec3(71.3, 29.9, 53.1), baseN, finAxis, t, tuftHeight, gather, k);
+  vec3 pu = p * 2.0;
+  vec2 u = bbaFurColumn(pu, floor(pu), vec3(13.7, 89.1, 37.3), baseN, finAxis, t, 0.4, vec3(0.0), 0.0);
+  float guard = 1.0 - (1.0 - a.x) * (1.0 - b.x);
+  float cover = 1.0 - (1.0 - guard) * (1.0 - u.x);
+  float lit = a.x * a.y + b.x * b.y + u.x * u.y * 0.85;
+  float weight = a.x + b.x + u.x;
+  float jitter = weight > 1.0e-4 ? lit / weight : 1.0;
+
+  // The pile's average at this height and tuft: each strand's share of its cube times the chance it reaches t. A fin
+  // slice sees a strand's width, not its area.
+  bool fin = dot(finAxis, finAxis) > 0.5;
+  float reachGuard = clamp((tuftHeight - t) / (0.45 * tuftHeight) + 0.0, 0.0, 1.0);
+  float reachUnder = clamp((0.4 - t) / 0.18, 0.0, 1.0);
+  float rg = 0.3 * (1.0 - 0.8 * clamp(t / max(tuftHeight, 0.01), 0.0, 1.0));
+  float ru = 0.3 * (1.0 - 0.8 * clamp(t / 0.4, 0.0, 1.0));
+  float shareGuard = fin ? rg * 0.8 : BBA_PI * rg * rg * 0.7;
+  float shareUnder = fin ? ru * 0.4 : BBA_PI * ru * ru * 0.7 * 0.25;
+  float avgGuard = 1.0 - (1.0 - clamp(shareGuard, 0.0, 1.0) * reachGuard) * (1.0 - clamp(shareGuard, 0.0, 1.0) * reachGuard);
+  float avg = 1.0 - (1.0 - avgGuard) * (1.0 - clamp(shareUnder * 4.0, 0.0, 1.0) * reachUnder);
+  float lod = smoothstep(0.3, 0.8, footprint);
+  float tuftShade = 1.0 + k * 0.3 * (th.y - 0.5);
+
+  BbaFurSample r;
+  r.coverage = mix(cover, avg, lod);
+  r.brightness = mix(jitter, 1.0, lod) * tuftShade;
+  return r;
+}
+
+// Sine of the angle between strand direction T and half vector H: Kajiya-Kay's highlight peaks where it is 1.
+float bbaStrandSin(vec3 T, vec3 H) {
+  float c = dot(T, H);
+  return sqrt(max(1.0 - c * c, 0.0));
+}
+
+// Strand highlights from one light (dir = the direction the light travels, col = its color), Scheuermann's two
+// Kajiya-Kay lobes: a white primary shifted toward the tips and a base-tinted secondary shifted toward the roots.
+vec3 bbaFurLightHighlight(vec3 T, vec3 N, vec3 V, vec3 dir, vec3 col, vec3 tint, float e1, float e2) {
+  vec3 L = -dir;
+  float facing = clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
+  if (facing <= 0.0 || dot(col, col) <= 0.0) return vec3(0.0);
+  vec3 H = normalize(L + V);
+  vec3 T1 = normalize(T + N * 0.12);
+  vec3 T2 = normalize(T - N * 0.18);
+  float s1 = pow(bbaStrandSin(T1, H), e1);
+  float s2 = pow(bbaStrandSin(T2, H), e2);
+  return col * facing * facing * (vec3(s1) + tint * (s2 * 0.6));
+}
+
+// Strand highlights on a fur shell or fin (spec/scene3d.md §4.1, Fur): T is the strand's unit world direction, N the
+// skin's normal, sparkle the strand's brightness jitter. Rough fur spreads them wide and dim; sleek fur keeps them
+// tight and bright, and they slide along the coat as it moves. Scaled by BBA_EXPOSURE like bbaShade's result.
+vec3 bbaFurHighlight(BbaMaterial mat, vec3 T, vec3 N, vec3 V, BbaLights lights, float sparkle) {
+  float r = clamp(mat.roughness, 0.05, 1.0);
+  float e1 = mix(96.0, 8.0, r);
+  float e2 = e1 * 0.5;
+  vec3 tint = max(mat.base.rgb, vec3(0.0));
+  vec3 sum = bbaFurLightHighlight(T, N, V, lights.dir0, lights.col0, tint, e1, e2);
+  sum += bbaFurLightHighlight(T, N, V, lights.dir1, lights.col1, tint, e1, e2);
+  sum += bbaFurLightHighlight(T, N, V, lights.dir2, lights.col2, tint, e1, e2);
+  sum += bbaFurLightHighlight(T, N, V, lights.dir3, lights.col3, tint, e1, e2);
+  return sum * (BBA_FUR_SHINE * mix(1.0, 0.25, r) * sparkle * BBA_EXPOSURE);
+}
+
+// How much of a silhouette fin shows: fins fill the gaps between shells where the skin turns away from the camera
+// (n_dot_v near 0) and vanish where shells already read.
+float bbaFurFinFade(float nDotV) {
+  return 1.0 - smoothstep(0.04, 0.18, abs(nDotV));
 }
 
 BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBackdrop bd, sampler2D backdrop) {

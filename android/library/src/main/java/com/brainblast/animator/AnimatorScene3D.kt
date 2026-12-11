@@ -435,7 +435,8 @@ fun AnimatorScene3D(
 ) {
     val scene = controller.scene
     val useGpuGl = remember(scene) {
-        scene.materials.values.any { it.transmission > 0.001 } ||
+        // Glass, fur (shells, fins and their motion) and GPU-deformed meshes only render on the GL path.
+        scene.materials.values.any { it.transmission > 0.001 || it.fur > 0.0 } ||
             scene.nodeMap.values.any { it.type == Scene3DNodeType.Extrude || it.type == Scene3DNodeType.WaveSphere }
     }
 

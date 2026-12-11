@@ -47,6 +47,13 @@ class ThemeMaterialsTest {
             close(m.sheenRoughness, fields["sheenRoughness"], "$name.sheenRoughness")
             close(m.anisotropy, fields["anisotropy"], "$name.anisotropy")
             close(m.anisotropyRotation, fields["anisotropyRotation"], "$name.anisotropyRotation")
+            // Fur fields, where the reference lists them (spec/scene3d.md §4.1, Fur and Fur motion).
+            for ((field, actual) in listOf(
+                "fur" to m.fur, "furDensity" to m.furDensity, "furClump" to m.furClump, "furStiffness" to m.furStiffness,
+                "furDamping" to m.furDamping, "furFlow" to m.furFlow, "furFlowRotation" to m.furFlowRotation,
+            )) {
+                if (fields[field] != null) close(actual, fields[field], "$name.$field")
+            }
             close(m.transmission, fields["transmission"], "$name.transmission")
             close(m.ior, fields["ior"], "$name.ior")
             close(m.thickness, fields["thickness"], "$name.thickness")
