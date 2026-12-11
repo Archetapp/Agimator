@@ -64,9 +64,14 @@ jobs:
         working-directory: android
         run: ./gradlew :library:assembleRelease
       - name: Publish to Maven Central
-        if: ${{ (github.event_name == 'push' || inputs.dry_run == false) && secrets.MAVEN_CENTRAL_USERNAME != '' }}
+        if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
         working-directory: android
-        run: ./gradlew :library:publishReleasePublicationToMavenCentralRepository -PagimatorVersion="${GITHUB_REF_NAME#v}"
+        run: |
+          if [ -z "$MAVEN_CENTRAL_USERNAME" ]; then
+            echo "MAVEN_CENTRAL_USERNAME secret is not set; skipping Maven Central publish."
+            exit 0
+          fi
+          ./gradlew :library:publishReleasePublicationToMavenCentralRepository -PagimatorVersion="${GITHUB_REF_NAME#v}"
         env:
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
