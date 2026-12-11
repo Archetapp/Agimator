@@ -1,0 +1,867 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "studioKeysTab",
+  "doc": "Dogfooded Agimator Studio bottom-rail Keys (Keyboard Shortcuts) button with Light/Dark chrome tokens, crisp keycap geometry, mechanical typing hover animation, and chord-bounce tap trigger.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "label": {
+        "type": "text",
+        "default": "Keys",
+        "doc": "Compact label shown below the icon"
+      },
+      "selected": {
+        "type": "bool",
+        "default": false,
+        "doc": "Whether the Keyboard Shortcuts modal is currently open"
+      }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "surface": {
+        "type": "rect",
+        "width": 64,
+        "height": "hug",
+        "padding": [
+          8,
+          1,
+          8,
+          1
+        ],
+        "stack": "column",
+        "gap": 4,
+        "cornerRadius": 8,
+        "cornerStyle": "continuous",
+        "fill": "token:studio.rail.control alpha(0)",
+        "doc": "Interactive 64pt pill matching Studio's left navigation rail",
+        "children": {
+          "iconBox": {
+            "type": "group",
+            "width": 18,
+            "height": 18,
+            "stack": "overlay",
+            "doc": "18pt icon stage hosting the animated keyboard glyph",
+            "children": {
+              "kbGroup": {
+                "type": "group",
+                "width": "fill",
+                "height": "fill",
+                "stack": "overlay",
+                "doc": "Keyboard chassis and individually animated keycaps",
+                "children": {
+                  "kbFrame": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M4.8 5.8 H19.2 A2.3 2.3 0 0 1 21.5 8.1 V15.9 A2.3 2.3 0 0 1 19.2 18.2 H4.8 A2.3 2.3 0 0 1 2.5 15.9 V8.1 A2.3 2.3 0 0 1 4.8 5.8 Z",
+                    "fill": "token:studio.rail.cardSurface",
+                    "stroke": "token:studio.rail.muted",
+                    "strokeWidth": 1.35
+                  },
+                  "kbKey1": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M6.15 8.9 H7.55 A0.65 0.65 0 0 1 8.2 9.55 A0.65 0.65 0 0 1 7.55 10.2 H6.15 A0.65 0.65 0 0 1 5.5 9.55 A0.65 0.65 0 0 1 6.15 8.9 Z",
+                    "fill": "token:studio.rail.muted",
+                    "anchorX": 0.285,
+                    "anchorY": 0.398
+                  },
+                  "kbKey2": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M9.65 8.9 H11.05 A0.65 0.65 0 0 1 11.7 9.55 A0.65 0.65 0 0 1 11.05 10.2 H9.65 A0.65 0.65 0 0 1 9.0 9.55 A0.65 0.65 0 0 1 9.65 8.9 Z",
+                    "fill": "token:studio.rail.muted",
+                    "anchorX": 0.431,
+                    "anchorY": 0.398
+                  },
+                  "kbKey3": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M13.15 8.9 H14.55 A0.65 0.65 0 0 1 15.2 9.55 A0.65 0.65 0 0 1 14.55 10.2 H13.15 A0.65 0.65 0 0 1 12.5 9.55 A0.65 0.65 0 0 1 13.15 8.9 Z",
+                    "fill": "token:studio.rail.muted",
+                    "anchorX": 0.577,
+                    "anchorY": 0.398
+                  },
+                  "kbKey4": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M16.65 8.9 H17.85 A0.65 0.65 0 0 1 18.5 9.55 A0.65 0.65 0 0 1 17.85 10.2 H16.65 A0.65 0.65 0 0 1 16.0 9.55 A0.65 0.65 0 0 1 16.65 8.9 Z",
+                    "fill": "token:studio.rail.muted",
+                    "anchorX": 0.719,
+                    "anchorY": 0.398
+                  },
+                  "kbKey5": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M7.15 11.6 H8.75 A0.65 0.65 0 0 1 9.4 12.25 A0.65 0.65 0 0 1 8.75 12.9 H7.15 A0.65 0.65 0 0 1 6.5 12.25 A0.65 0.65 0 0 1 7.15 11.6 Z",
+                    "fill": "token:studio.rail.muted",
+                    "anchorX": 0.331,
+                    "anchorY": 0.51
+                  },
+                  "kbKey6": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M11.2 11.6 H12.8 A0.65 0.65 0 0 1 13.45 12.25 A0.65 0.65 0 0 1 12.8 12.9 H11.2 A0.65 0.65 0 0 1 10.55 12.25 A0.65 0.65 0 0 1 11.2 11.6 Z",
+                    "fill": "token:studio.rail.muted",
+                    "anchorX": 0.5,
+                    "anchorY": 0.51
+                  },
+                  "kbKey7": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M15.25 11.6 H16.85 A0.65 0.65 0 0 1 17.5 12.25 A0.65 0.65 0 0 1 16.85 12.9 H15.25 A0.65 0.65 0 0 1 14.6 12.25 A0.65 0.65 0 0 1 15.25 11.6 Z",
+                    "fill": "token:studio.rail.muted",
+                    "anchorX": 0.669,
+                    "anchorY": 0.51
+                  },
+                  "kbSpace": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M8.35 14.4 H15.65 A0.65 0.65 0 0 1 16.3 15.05 A0.65 0.65 0 0 1 15.65 15.7 H8.35 A0.65 0.65 0 0 1 7.7 15.05 A0.65 0.65 0 0 1 8.35 14.4 Z",
+                    "fill": "token:studio.rail.muted",
+                    "anchorX": 0.5,
+                    "anchorY": 0.627
+                  }
+                }
+              }
+            }
+          },
+          "title": {
+            "type": "text",
+            "width": "fill",
+            "text": "=label",
+            "style": "token:type.railLabel",
+            "color": "token:studio.rail.muted",
+            "textAlign": "center",
+            "maxLines": 1,
+            "minScale": 0.85
+          }
+        }
+      }
+    },
+    "states": {
+      "idle": {},
+      "hovered": {
+        "timeline": "typing",
+        "blendIn": 140,
+        "blendOut": 220,
+        "surface.fill": "token:studio.rail.control",
+        "kbGroup.translateY": -0.5,
+        "kbFrame.fill": "token:studio.rail.control",
+        "kbFrame.stroke": "token:studio.rail.ink",
+        "kbKey1.fill": "token:studio.rail.ink",
+        "kbKey2.fill": "token:studio.rail.ink",
+        "kbKey3.fill": "token:studio.rail.ink",
+        "kbKey4.fill": "token:studio.rail.ink",
+        "kbKey5.fill": "token:studio.rail.ink",
+        "kbKey6.fill": "token:studio.rail.ink",
+        "kbKey7.fill": "token:studio.rail.ink",
+        "kbSpace.fill": "token:studio.rail.ink",
+        "title.color": "token:studio.rail.ink"
+      },
+      "pressed": {
+        "surface.fill": "token:studio.rail.control",
+        "surface.scale": 0.955,
+        "kbGroup.translateY": 0.55,
+        "kbFrame.fill": "token:studio.rail.control",
+        "kbFrame.stroke": "token:studio.rail.ink",
+        "kbKey1.fill": "token:studio.rail.ink",
+        "kbKey2.fill": "token:studio.rail.ink",
+        "kbKey3.fill": "token:studio.rail.ink",
+        "kbKey4.fill": "token:studio.rail.ink",
+        "kbKey5.fill": "token:studio.rail.ink",
+        "kbKey6.fill": "token:studio.rail.ink",
+        "kbKey7.fill": "token:studio.rail.ink",
+        "kbSpace.fill": "token:studio.rail.ink",
+        "kbSpace.translateY": 0.5,
+        "title.color": "token:studio.rail.ink"
+      },
+      "selected": {
+        "surface.fill": "token:studio.rail.accentSoft",
+        "kbFrame.fill": "token:studio.rail.cardActiveSurface",
+        "kbFrame.stroke": "token:studio.rail.accent",
+        "kbKey1.fill": "token:studio.rail.accent",
+        "kbKey2.fill": "token:studio.rail.accent",
+        "kbKey3.fill": "token:studio.rail.accent",
+        "kbKey4.fill": "token:studio.rail.accent",
+        "kbKey5.fill": "token:studio.rail.accent",
+        "kbKey6.fill": "token:studio.rail.accent",
+        "kbKey7.fill": "token:studio.rail.accent",
+        "kbSpace.fill": "token:studio.rail.accent",
+        "title.color": "token:studio.rail.accent"
+      },
+      "selectedHovered": {
+        "timeline": "typing",
+        "blendIn": 140,
+        "blendOut": 220,
+        "surface.fill": "token:studio.rail.accentSoft",
+        "kbGroup.translateY": -0.5,
+        "kbFrame.fill": "token:studio.rail.cardActiveSurface",
+        "kbFrame.stroke": "token:studio.rail.accent",
+        "kbKey1.fill": "token:studio.rail.accent",
+        "kbKey2.fill": "token:studio.rail.accent",
+        "kbKey3.fill": "token:studio.rail.accent",
+        "kbKey4.fill": "token:studio.rail.accent",
+        "kbKey5.fill": "token:studio.rail.accent",
+        "kbKey6.fill": "token:studio.rail.accent",
+        "kbKey7.fill": "token:studio.rail.accent",
+        "kbSpace.fill": "token:studio.rail.accent",
+        "title.color": "token:studio.rail.accent"
+      },
+      "selectedPressed": {
+        "surface.fill": "token:studio.rail.accentSoft",
+        "surface.scale": 0.955,
+        "kbGroup.translateY": 0.55,
+        "kbFrame.fill": "token:studio.rail.cardActiveSurface",
+        "kbFrame.stroke": "token:studio.rail.accent",
+        "kbKey1.fill": "token:studio.rail.accent",
+        "kbKey2.fill": "token:studio.rail.accent",
+        "kbKey3.fill": "token:studio.rail.accent",
+        "kbKey4.fill": "token:studio.rail.accent",
+        "kbKey5.fill": "token:studio.rail.accent",
+        "kbKey6.fill": "token:studio.rail.accent",
+        "kbKey7.fill": "token:studio.rail.accent",
+        "kbSpace.fill": "token:studio.rail.accent",
+        "kbSpace.translateY": 0.5,
+        "title.color": "token:studio.rail.accent"
+      }
+    },
+    "machine": [
+      {
+        "when": {
+          "selected": true,
+          "pressed": true
+        },
+        "state": "selectedPressed"
+      },
+      {
+        "when": {
+          "selected": true,
+          "hovered": true
+        },
+        "state": "selectedHovered"
+      },
+      {
+        "when": {
+          "selected": true
+        },
+        "state": "selected"
+      },
+      {
+        "when": {
+          "pressed": true
+        },
+        "state": "pressed"
+      },
+      {
+        "when": {
+          "hovered": true
+        },
+        "state": "hovered"
+      },
+      {
+        "state": "idle"
+      }
+    ],
+    "transitions": [
+      {
+        "to": "pressed",
+        "duration": "0.1 * fps",
+        "easing": "cubic(0.2, 0, 0, 1)"
+      },
+      {
+        "to": "selectedPressed",
+        "duration": "0.1 * fps",
+        "easing": "cubic(0.2, 0, 0, 1)"
+      },
+      {
+        "from": "pressed",
+        "duration": "0.52 * fps",
+        "easing": "springResponse(0.28, 0.84)"
+      },
+      {
+        "from": "selectedPressed",
+        "duration": "0.52 * fps",
+        "easing": "springResponse(0.28, 0.84)"
+      },
+      {
+        "duration": "0.54 * fps",
+        "easing": "springResponse(0.32, 0.86)"
+      }
+    ],
+    "events": {
+      "tap": {}
+    },
+    "triggers": [
+      {
+        "on": "tap",
+        "play": "typeClick",
+        "blendIn": 40,
+        "blendOut": 140
+      }
+    ],
+    "accessibility": {
+      "role": "button",
+      "label": "=label"
+    },
+    "timelines": {
+      "typing": {
+        "doc": "Rhythmic mechanical typing ripple across keycaps and spacebar while hovered.",
+        "duration": 84,
+        "loop": true,
+        "blendIn": 140,
+        "blendOut": 220,
+        "tracks": [
+          {
+            "part": "kbKey1",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0,
+                "easeOut"
+              ],
+              [
+                5,
+                0.85,
+                "easeInOut"
+              ],
+              [
+                13,
+                0
+              ],
+              [
+                84,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "kbKey1",
+            "field": "opacity",
+            "keys": [
+              [
+                0,
+                1,
+                "easeOut"
+              ],
+              [
+                5,
+                0.45,
+                "easeInOut"
+              ],
+              [
+                13,
+                1
+              ],
+              [
+                84,
+                1
+              ]
+            ]
+          },
+          {
+            "part": "kbKey6",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0
+              ],
+              [
+                10,
+                0,
+                "easeOut"
+              ],
+              [
+                15,
+                0.85,
+                "easeInOut"
+              ],
+              [
+                23,
+                0
+              ],
+              [
+                84,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "kbKey6",
+            "field": "opacity",
+            "keys": [
+              [
+                0,
+                1
+              ],
+              [
+                10,
+                1,
+                "easeOut"
+              ],
+              [
+                15,
+                0.45,
+                "easeInOut"
+              ],
+              [
+                23,
+                1
+              ],
+              [
+                84,
+                1
+              ]
+            ]
+          },
+          {
+            "part": "kbKey3",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0
+              ],
+              [
+                20,
+                0,
+                "easeOut"
+              ],
+              [
+                25,
+                0.85,
+                "easeInOut"
+              ],
+              [
+                33,
+                0
+              ],
+              [
+                84,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "kbKey3",
+            "field": "opacity",
+            "keys": [
+              [
+                0,
+                1
+              ],
+              [
+                20,
+                1,
+                "easeOut"
+              ],
+              [
+                25,
+                0.45,
+                "easeInOut"
+              ],
+              [
+                33,
+                1
+              ],
+              [
+                84,
+                1
+              ]
+            ]
+          },
+          {
+            "part": "kbKey5",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0
+              ],
+              [
+                30,
+                0,
+                "easeOut"
+              ],
+              [
+                35,
+                0.85,
+                "easeInOut"
+              ],
+              [
+                43,
+                0
+              ],
+              [
+                84,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "kbKey5",
+            "field": "opacity",
+            "keys": [
+              [
+                0,
+                1
+              ],
+              [
+                30,
+                1,
+                "easeOut"
+              ],
+              [
+                35,
+                0.45,
+                "easeInOut"
+              ],
+              [
+                43,
+                1
+              ],
+              [
+                84,
+                1
+              ]
+            ]
+          },
+          {
+            "part": "kbKey4",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                0,
+                "easeOut"
+              ],
+              [
+                45,
+                0.85,
+                "easeInOut"
+              ],
+              [
+                53,
+                0
+              ],
+              [
+                84,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "kbKey4",
+            "field": "opacity",
+            "keys": [
+              [
+                0,
+                1
+              ],
+              [
+                40,
+                1,
+                "easeOut"
+              ],
+              [
+                45,
+                0.45,
+                "easeInOut"
+              ],
+              [
+                53,
+                1
+              ],
+              [
+                84,
+                1
+              ]
+            ]
+          },
+          {
+            "part": "kbKey7",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0
+              ],
+              [
+                48,
+                0,
+                "easeOut"
+              ],
+              [
+                53,
+                0.85,
+                "easeInOut"
+              ],
+              [
+                61,
+                0
+              ],
+              [
+                84,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "kbKey2",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0
+              ],
+              [
+                56,
+                0,
+                "easeOut"
+              ],
+              [
+                61,
+                0.85,
+                "easeInOut"
+              ],
+              [
+                69,
+                0
+              ],
+              [
+                84,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "kbSpace",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0
+              ],
+              [
+                64,
+                0,
+                "easeOut"
+              ],
+              [
+                70,
+                0.9,
+                "easeInOut"
+              ],
+              [
+                79,
+                0
+              ],
+              [
+                84,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "kbSpace",
+            "field": "scaleX",
+            "keys": [
+              [
+                0,
+                1
+              ],
+              [
+                64,
+                1,
+                "easeOut"
+              ],
+              [
+                70,
+                0.93,
+                "easeInOut"
+              ],
+              [
+                79,
+                1
+              ],
+              [
+                84,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "typeClick": {
+        "doc": "Crisp chord press and spring rebound when clicking Keys.",
+        "duration": 28,
+        "blendIn": 40,
+        "blendOut": 140,
+        "tracks": [
+          {
+            "part": "kbGroup",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0,
+                "easeOut"
+              ],
+              [
+                6,
+                1.1,
+                "springResponse(0.24, 0.72)"
+              ],
+              [
+                28,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "kbSpace",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0,
+                "easeOut"
+              ],
+              [
+                7,
+                0.95,
+                "easeInOut"
+              ],
+              [
+                18,
+                0
+              ],
+              [
+                28,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "kbKey2",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0,
+                "easeOut"
+              ],
+              [
+                5,
+                0.8,
+                "easeInOut"
+              ],
+              [
+                15,
+                0
+              ],
+              [
+                28,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "kbKey3",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0,
+                "easeOut"
+              ],
+              [
+                7,
+                0.8,
+                "easeInOut"
+              ],
+              [
+                17,
+                0
+              ],
+              [
+                28,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

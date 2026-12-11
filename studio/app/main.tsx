@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import "../../web/generated/images.js";
 import { Bottom } from "./Bottom.js";
 import { Canvas } from "./Canvas.js";
-import { ContextMenu, NavRail, ShortcutsModal, Toolbar } from "./Chrome.js";
+import { ContextMenu, NavRail, RoadmapModal, ShortcutsModal, Toolbar } from "./Chrome.js";
 import { Dock } from "./Dock.js";
 import { ExploreView } from "./ExploreView.js";
 import { Inspector } from "./Inspector.js";
@@ -54,6 +54,7 @@ function App(): ReactElement {
       <SourceDrawer />
       <Palette />
       <ShortcutsModal />
+      <RoadmapModal />
       <ContextMenu />
       <datalist id="bba-tokens">
         {theme ? [...Object.keys(theme.colors ?? {}), ...Object.keys(theme.textStyles ?? {})].map((token) => <option key={token} value={`token:${token}`} />) : null}

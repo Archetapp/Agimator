@@ -8,15 +8,25 @@ import {
   checkTheme,
   componentLooks,
   componentState,
+  componentStateTimeline,
   componentTransition,
   layoutComponent,
   prepareComponentTimeline,
+  resolveComponentTrigger,
   resolveProps,
   sampleComponentTimeline,
   themeColorResolver,
 } from "../src/index.js";
 import { AGIMATOR_LOGO_DOC, AGIMATOR_LOGO_RAW, AGIMATOR_LOGO_THEME } from "../../studio/app/agimator-logo-doc.js";
 import { STUDIO_RAIL_TAB_DOC, STUDIO_RAIL_TAB_RAW, STUDIO_RAIL_THEME } from "../../studio/app/studio-rail-tab-doc.js";
+import {
+  STUDIO_KEYS_TAB_DOC,
+  STUDIO_KEYS_TAB_RAW,
+  STUDIO_ROADMAP_TAB_DOC,
+  STUDIO_ROADMAP_TAB_RAW,
+  STUDIO_SUPPORT_TAB_DOC,
+  STUDIO_SUPPORT_TAB_RAW,
+} from "../../studio/app/studio-utility-tabs-doc.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -155,6 +165,102 @@ test("components/studioRailTab.agim stays in sync, validates, and drives all 4 i
     for (const [part, fields] of Object.entries(sample)) {
       for (const [field, val] of Object.entries(fields)) {
         assert.ok(Number.isFinite(val), `playing @ ${frac} ${part}.${field} must be finite`);
+      }
+    }
+  }
+});
+
+test("bottom-rail utility components (studioKeysTab, studioRoadmapTab, studioSupportTab) stay in sync, validate, and animate cleanly", () => {
+  const workspaceTheme = checkTheme(JSON.parse(readFileSync(join(ROOT, "theme/agimator.theme.json"), "utf8"))).theme!;
+  const measure = () => [44, 11] as [number, number];
+
+  const specs = [
+    {
+      file: "components/studioKeysTab.agim",
+      raw: STUDIO_KEYS_TAB_RAW,
+      doc: STUDIO_KEYS_TAB_DOC,
+      label: "Keys",
+      hoverTimeline: "typing",
+      tapTimeline: "typeClick",
+    },
+    {
+      file: "components/studioRoadmapTab.agim",
+      raw: STUDIO_ROADMAP_TAB_RAW,
+      doc: STUDIO_ROADMAP_TAB_DOC,
+      label: "Roadmap",
+      hoverTimeline: "journey",
+      tapTimeline: "trace",
+    },
+    {
+      file: "components/studioSupportTab.agim",
+      raw: STUDIO_SUPPORT_TAB_RAW,
+      doc: STUDIO_SUPPORT_TAB_DOC,
+      label: "Support",
+      hoverTimeline: "float",
+      tapTimeline: "rescueSpin",
+    },
+  ] as const;
+
+  for (const spec of specs) {
+    const fileRaw = JSON.parse(readFileSync(join(ROOT, spec.file), "utf8"));
+    assert.deepEqual(fileRaw, spec.raw, `${spec.file} should match TS source 1:1`);
+
+    const checked = checkDocument(fileRaw);
+    assert.equal(checked.issues.length, 0, `${spec.file} issues: ${checked.issues.map((i) => `${i.path}: ${i.message}`).join("; ")}`);
+
+    const component = spec.doc.component!;
+    const props = resolveProps(component, { label: spec.label, selected: false });
+    const selectedProps = resolveProps(component, { label: spec.label, selected: true });
+
+    for (const appearance of ["light", "dark"] as const) {
+      const resolveStudio = themeColorResolver(STUDIO_RAIL_THEME, appearance);
+      const resolveWorkspace = themeColorResolver(workspaceTheme, appearance);
+
+      const laid = layoutComponent(component, props, [64, 80], measure, STUDIO_RAIL_THEME);
+      assert.equal(laid.size[0], 64);
+      assert.ok(laid.size[1] > 30 && laid.size[1] < 60, `${spec.file} unexpected height ${laid.size[1]}`);
+      assert.equal(laid.frames.iconBox?.[2], 18);
+      assert.equal(laid.frames.iconBox?.[3], 18);
+
+      for (const state of ["idle", "hovered", "pressed", "selected", "selectedHovered", "selectedPressed"] as const) {
+        assert.ok(componentLooks(component, props, state, resolveStudio, STUDIO_RAIL_THEME).surface);
+        assert.ok(componentLooks(component, props, state, resolveWorkspace, workspaceTheme).surface);
+      }
+    }
+
+    assert.equal(componentState(component, props, { pressed: false, hovered: false }), "idle");
+    assert.equal(componentState(component, props, { pressed: false, hovered: true }), "hovered");
+    assert.equal(componentState(component, props, { pressed: true, hovered: true }), "pressed");
+    assert.equal(componentState(component, selectedProps, { pressed: false, hovered: false }), "selected");
+    assert.equal(componentState(component, selectedProps, { pressed: false, hovered: true }), "selectedHovered");
+    assert.equal(componentState(component, selectedProps, { pressed: true, hovered: true }), "selectedPressed");
+
+    const hoverBinding = componentStateTimeline(component, props, "hovered");
+    assert.equal(hoverBinding?.timeline, spec.hoverTimeline);
+
+    const tapTrigger = resolveComponentTrigger(component, "tap", props, "hovered", spec.doc.fps, [64, 49]);
+    assert.equal(tapTrigger?.timeline, spec.tapTimeline);
+
+    for (const [from, to, minFrames] of [
+      ["idle", "hovered", 28],
+      ["idle", "selected", 28],
+      ["idle", "pressed", 5],
+      ["pressed", "hovered", 28],
+    ] as const) {
+      const tr = componentTransition(component, from, to, spec.doc.fps, STUDIO_RAIL_THEME);
+      assert.ok(tr && tr.frames >= minFrames, `${spec.file} ${from}->${to} expected >= ${minFrames} frames, got ${tr?.frames}`);
+    }
+
+    for (const tlName of [spec.hoverTimeline, spec.tapTimeline]) {
+      const tl = prepareComponentTimeline(component, props, tlName, spec.doc.fps, {}, [64, 49]);
+      assert.ok(tl.duration > 0, `${spec.file}.${tlName} should have positive duration`);
+      for (const frac of [0, 0.25, 0.5, 0.75, 1]) {
+        const sample = sampleComponentTimeline(tl, tl.duration * frac);
+        for (const [part, fields] of Object.entries(sample)) {
+          for (const [field, val] of Object.entries(fields)) {
+            assert.ok(Number.isFinite(val), `${spec.file}.${tlName} @ ${frac} ${part}.${field} must be finite`);
+          }
+        }
       }
     }
   }

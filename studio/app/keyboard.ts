@@ -653,13 +653,13 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
   }
   if (command && lower === "k") {
     event.preventDefault();
-    update({ shortcutsOpen: false });
+    update({ shortcutsOpen: false, roadmapOpen: false });
     openPalette();
     return;
   }
   if (command && lower === "e") {
     event.preventDefault();
-    update({ sourceOpen: !st.sourceOpen, shortcutsOpen: false });
+    update({ sourceOpen: !st.sourceOpen, shortcutsOpen: false, roadmapOpen: false });
     return;
   }
   if (command && lower === "s") {
@@ -668,11 +668,18 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
     return;
   }
 
-  // If the shortcuts modal is open, Escape or ? closes it cleanly
+  // If the shortcuts or roadmap modal is open, Escape (or ? for shortcuts) closes it cleanly
   if (st.shortcutsOpen) {
     if (key === "Escape" || key === "?") {
       event.preventDefault();
       update({ shortcutsOpen: false });
+    }
+    return;
+  }
+  if (st.roadmapOpen) {
+    if (key === "Escape") {
+      event.preventDefault();
+      update({ roadmapOpen: false });
     }
     return;
   }
@@ -706,7 +713,7 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
   // Help / Keyboard Shortcuts sheet
   if (key === "?") {
     event.preventDefault();
-    update({ shortcutsOpen: true });
+    update({ shortcutsOpen: true, roadmapOpen: false });
     return;
   }
 

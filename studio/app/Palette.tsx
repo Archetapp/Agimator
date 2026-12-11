@@ -584,7 +584,8 @@ export function Palette(): ReactElement | null {
       ["Go to Animations", "2", "animations", () => switchArea("animations")],
       ["Go to Theme", "3", "theme", () => switchArea("theme")],
       ["Go to Explore", "4", "explore", () => switchArea("explore")],
-      ["Keyboard shortcuts", "?", "keyboard", () => update({ shortcutsOpen: true })],
+      ["Keyboard shortcuts", "?", "keyboard", () => update({ shortcutsOpen: true, roadmapOpen: false })],
+      ["Open Roadmap", "", "roadmap", () => update({ roadmapOpen: true, shortcutsOpen: false })],
       ["Toggle JSON source inspector", "⌘E", "code", () => update((s) => ({ sourceOpen: !s.sourceOpen }))],
       ["Switch Light / Dark appearance", "D", "sun", () => update((s) => ({ appearance: s.appearance === "light" ? "dark" : "light" }))],
     ];

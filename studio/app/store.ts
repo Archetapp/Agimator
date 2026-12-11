@@ -298,6 +298,8 @@ export interface StudioState {
   themeQuery: string;
   /** Whether the Keyboard Shortcuts overlay (`?`) is open. */
   shortcutsOpen: boolean;
+  /** Whether the public Roadmap modal is open. */
+  roadmapOpen: boolean;
 }
 
 const EMPTY_SELECTION: Selection = { doc: null, part: null, node: null, state: null, timeline: null, track: null, key: null, cue: null };
@@ -624,6 +626,7 @@ let state: StudioState = {
   animFilter: "all",
   themeQuery: "",
   shortcutsOpen: false,
+  roadmapOpen: false,
 };
 const listeners = new Set<() => void>();
 let toastTimer = 0;

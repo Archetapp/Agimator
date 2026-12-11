@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import {
+  FALLBACK_ROADMAP,
+  GITHUB_ISSUES_URL,
+  GITHUB_NEW_ISSUE_URL,
+  GITHUB_REPO,
+  fetchGitHubRoadmap,
+  type RoadmapItem,
+  type RoadmapStatus,
+} from "../../site/roadmap.js";
 import { renderShareOgSvg } from "../../tools/bba/og-render.js";
 import { AgimatorLogo } from "./AgimatorLogo.js";
 import { ExplorePublishModal } from "./ExploreView.js";
 import { StudioRailTab } from "./StudioRailTab.js";
+import { StudioUtilityTab } from "./StudioUtilityTab.js";
 import { Icon } from "./icons.js";
 import { STUDIO_SHORTCUT_GROUPS } from "./keyboard.js";
 import { activeDuration, seekFrame, stepFrame, togglePlay } from "./playback.js";
@@ -33,7 +43,7 @@ export function RightTabs(): ReactElement {
 
 /** Compact left navigation rail: workspaces at top, utility toggles at bottom. */
 export function NavRail(): ReactElement {
-  const { area, shortcutsOpen, dock, connection, appearance, playing } = useStudio();
+  const { area, shortcutsOpen, roadmapOpen, dock, connection, appearance, playing } = useStudio();
   const logoMode = dock.busy ? "thinking" : connection.connecting ? "playhead" : "idle";
   return (
     <nav className="rail" aria-label="Studio workspaces">
@@ -56,27 +66,35 @@ export function NavRail(): ReactElement {
       </div>
       <span className="grow" />
       <div className="rail-group">
-        <button
-          type="button"
-          className={`rail-btn${shortcutsOpen ? " on" : ""}`}
+        <StudioUtilityTab
+          kind="keys"
+          label="Keys"
+          selected={shortcutsOpen}
+          appearance={appearance}
           title="Keyboard shortcuts (?)"
-          aria-label="Keyboard shortcuts"
-          onClick={() => update({ shortcutsOpen: !shortcutsOpen })}
-        >
-          <Icon name="keyboard" size={16} />
-          <span className="rail-label">Keys</span>
-        </button>
-        <a
-          className="rail-btn"
-          href="https://github.com/Archetapp/Agimator/issues/new/choose"
-          target="_blank"
-          rel="noreferrer"
+          ariaLabel="Keyboard shortcuts"
+          onSelect={() => update({ shortcutsOpen: !shortcutsOpen, roadmapOpen: false })}
+        />
+        <StudioUtilityTab
+          kind="roadmap"
+          label="Roadmap"
+          selected={roadmapOpen}
+          appearance={appearance}
+          title="Public Roadmap (live from GitHub Issues)"
+          ariaLabel="Roadmap — view public roadmap"
+          onSelect={() => update({ roadmapOpen: !roadmapOpen, shortcutsOpen: false })}
+        />
+        <StudioUtilityTab
+          kind="support"
+          label="Support"
+          selected={false}
+          appearance={appearance}
           title="Report a bug or request a feature on GitHub"
-          aria-label="Support — open GitHub issue"
-        >
-          <Icon name="lifebuoy" size={16} />
-          <span className="rail-label">Support</span>
-        </a>
+          ariaLabel="Support — open GitHub issue"
+          onSelect={() => {
+            window.open("https://github.com/Archetapp/Agimator/issues/new/choose", "_blank", "noopener,noreferrer");
+          }}
+        />
       </div>
     </nav>
   );
@@ -983,6 +1001,146 @@ export function ShortcutsModal(): ReactElement | null {
           <span className="note">Tip: Press <kbd className="kbd">/</kbd> to filter, then <kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> right inside the filter box.</span>
           <span className="spacer" />
           <span className="note">Press <kbd className="kbd">?</kbd> or <kbd className="kbd">Esc</kbd> to close</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const ROADMAP_STATUS_LABELS: Record<RoadmapStatus, string> = {
+  shipped: "Shipped",
+  "in-progress": "In progress",
+  planned: "Up next",
+};
+
+/** Public Roadmap modal synced live with GitHub Issues (`Archetapp/Agimator`). */
+export function RoadmapModal(): ReactElement | null {
+  const { roadmapOpen } = useStudio();
+  const [items, setItems] = useState<RoadmapItem[]>(FALLBACK_ROADMAP);
+  const [source, setSource] = useState<"github" | "fallback">("fallback");
+  const [filter, setFilter] = useState<"all" | RoadmapStatus>("all");
+
+  useEffect(() => {
+    if (!roadmapOpen) return;
+    let active = true;
+    void fetchGitHubRoadmap().then((res) => {
+      if (!active) return;
+      setItems(res.items);
+      setSource(res.source);
+    });
+    return () => {
+      active = false;
+    };
+  }, [roadmapOpen]);
+
+  if (!roadmapOpen) return null;
+  const close = () => update({ roadmapOpen: false });
+  const visible = filter === "all" ? items : items.filter((item) => item.status === filter);
+  const counts = {
+    all: items.length,
+    "in-progress": items.filter((i) => i.status === "in-progress").length,
+    planned: items.filter((i) => i.status === "planned").length,
+    shipped: items.filter((i) => i.status === "shipped").length,
+  };
+
+  return (
+    <div
+      className="palette-scrim"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Agimator Roadmap"
+      onPointerDown={(event) => event.target === event.currentTarget && close()}
+    >
+      <div className="shortcuts-modal roadmap-modal">
+        <div className="shortcuts-head">
+          <span className="title-icon">
+            <Icon name="roadmap" size={15} />
+          </span>
+          <div>
+            <b>Roadmap</b>
+            <div className="note">
+              {source === "github" ? `Live from github.com/${GITHUB_REPO}` : `Tracked openly via github.com/${GITHUB_REPO}`}
+            </div>
+          </div>
+          <span className="spacer" />
+          <a href={GITHUB_ISSUES_URL} target="_blank" rel="noreferrer" className="roadmap-head-link">
+            GitHub Issues ↗
+          </a>
+          <a href={GITHUB_NEW_ISSUE_URL} target="_blank" rel="noreferrer" className="roadmap-head-link primary">
+            Request feature ↗
+          </a>
+          <button type="button" className="icon-button" onClick={close} title="Close (Esc)">
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+
+        <div className="roadmap-modal-bar">
+          <div
+            className="roadmap-filter-group"
+            role="group"
+            aria-label="Filter roadmap"
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              event.preventDefault();
+              const order = ["all", "in-progress", "planned", "shipped"] as const;
+              const idx = order.indexOf(filter);
+              const nextIdx = (idx + (event.key === "ArrowRight" ? 1 : -1) + order.length) % order.length;
+              setFilter(order[nextIdx]!);
+              event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[nextIdx]?.focus();
+            }}
+          >
+            {(["all", "in-progress", "planned", "shipped"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filter === key}
+                className={`roadmap-filter-btn${filter === key ? " on" : ""}`}
+                onClick={() => setFilter(key)}
+              >
+                {key === "all" ? "All" : ROADMAP_STATUS_LABELS[key]} <span className="roadmap-filter-count">{counts[key]}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <ul className="roadmap-modal-list">
+          {visible.map((item) => (
+            <li key={item.id} className="roadmap-modal-row">
+              <span className={`roadmap-modal-status ${item.status}`}>
+                <span className="roadmap-modal-dot" />
+                {ROADMAP_STATUS_LABELS[item.status]}
+              </span>
+              <div className="roadmap-modal-body">
+                <div className="roadmap-modal-title">
+                  {item.url ? (
+                    <a href={item.url} target="_blank" rel="noreferrer">
+                      {item.title}
+                    </a>
+                  ) : (
+                    item.title
+                  )}
+                </div>
+                {item.detail ? <p className="roadmap-modal-detail">{item.detail}</p> : null}
+              </div>
+              <div className="roadmap-modal-right">
+                <span className="roadmap-modal-area">{item.area}</span>
+                {item.issueNumber ? (
+                  <a href={item.url} target="_blank" rel="noreferrer" className="roadmap-modal-issue">
+                    #{item.issueNumber}
+                    {item.votes ? ` · 👍 ${item.votes}` : ""}
+                  </a>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <div className="shortcuts-foot">
+          <a href="https://agimator.com/#roadmap" target="_blank" rel="noreferrer" className="roadmap-foot-link">
+            Open public roadmap on agimator.com ↗
+          </a>
+          <span className="spacer" />
+          <span className="note">Press <kbd className="kbd">Esc</kbd> to close</span>
         </div>
       </div>
     </div>

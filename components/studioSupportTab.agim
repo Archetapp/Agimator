@@ -1,0 +1,464 @@
+{
+  "$schema": "../spec/bba.schema.json",
+  "bba": 0,
+  "name": "studioSupportTab",
+  "doc": "Dogfooded Agimator Studio bottom-rail Support lifebuoy button with Light/Dark chrome tokens, buoyant bobbing & water ripple hover animation, and quarter-turn rescue spin on tap.",
+  "fps": 60,
+  "component": {
+    "props": {
+      "label": {
+        "type": "text",
+        "default": "Support",
+        "doc": "Compact label shown below the icon"
+      },
+      "selected": {
+        "type": "bool",
+        "default": false,
+        "doc": "Whether Support is currently highlighted"
+      }
+    },
+    "width": "hug",
+    "height": "hug",
+    "parts": {
+      "surface": {
+        "type": "rect",
+        "width": 64,
+        "height": "hug",
+        "padding": [
+          8,
+          1,
+          8,
+          1
+        ],
+        "stack": "column",
+        "gap": 4,
+        "cornerRadius": 8,
+        "cornerStyle": "continuous",
+        "fill": "token:studio.rail.control alpha(0)",
+        "doc": "Interactive 64pt pill matching Studio's left navigation rail",
+        "children": {
+          "iconBox": {
+            "type": "group",
+            "width": 18,
+            "height": 18,
+            "stack": "overlay",
+            "doc": "18pt icon stage hosting the animated lifebuoy glyph",
+            "children": {
+              "buoyWave": {
+                "type": "path",
+                "width": "fill",
+                "height": "fill",
+                "viewBox": [
+                  0,
+                  0,
+                  24,
+                  24
+                ],
+                "d": "M12 2.4 A9.6 9.6 0 1 0 12 21.6 A9.6 9.6 0 1 0 12 2.4 Z",
+                "stroke": "token:studio.rail.muted",
+                "strokeWidth": 1.1,
+                "opacity": 0
+              },
+              "buoyGroup": {
+                "type": "group",
+                "width": "fill",
+                "height": "fill",
+                "stack": "overlay",
+                "doc": "Lifebuoy outer ring, inner ring, and 4 diagonal rescue straps",
+                "children": {
+                  "buoyOuter": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M12 3.8 A8.2 8.2 0 1 0 12 20.2 A8.2 8.2 0 1 0 12 3.8 Z",
+                    "stroke": "token:studio.rail.muted",
+                    "strokeWidth": 1.35
+                  },
+                  "buoySpokes": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M6.2 6.2 L9.38 9.38 M17.8 6.2 L14.62 9.38 M17.8 17.8 L14.62 14.62 M6.2 17.8 L9.38 14.62",
+                    "stroke": "token:studio.rail.muted",
+                    "strokeWidth": 1.35
+                  },
+                  "buoyInner": {
+                    "type": "path",
+                    "width": "fill",
+                    "height": "fill",
+                    "viewBox": [
+                      0,
+                      0,
+                      24,
+                      24
+                    ],
+                    "d": "M12 8.3 A3.7 3.7 0 1 0 12 15.7 A3.7 3.7 0 1 0 12 8.3 Z",
+                    "fill": "token:studio.rail.cardSurface",
+                    "stroke": "token:studio.rail.muted",
+                    "strokeWidth": 1.35
+                  }
+                }
+              }
+            }
+          },
+          "title": {
+            "type": "text",
+            "width": "fill",
+            "text": "=label",
+            "style": "token:type.railLabel",
+            "color": "token:studio.rail.muted",
+            "textAlign": "center",
+            "maxLines": 1,
+            "minScale": 0.85
+          }
+        }
+      }
+    },
+    "states": {
+      "idle": {},
+      "hovered": {
+        "timeline": "float",
+        "blendIn": 160,
+        "blendOut": 240,
+        "surface.fill": "token:studio.rail.control",
+        "buoyWave.stroke": "token:studio.rail.ink",
+        "buoyGroup.rotate": 0.36,
+        "buoyOuter.stroke": "token:studio.rail.ink",
+        "buoySpokes.stroke": "token:studio.rail.ink",
+        "buoyInner.fill": "token:studio.rail.control",
+        "buoyInner.stroke": "token:studio.rail.ink",
+        "title.color": "token:studio.rail.ink"
+      },
+      "pressed": {
+        "surface.fill": "token:studio.rail.control",
+        "surface.scale": 0.955,
+        "buoyGroup.rotate": -0.22,
+        "buoyGroup.translateY": 0.5,
+        "buoyOuter.stroke": "token:studio.rail.ink",
+        "buoySpokes.stroke": "token:studio.rail.ink",
+        "buoyInner.fill": "token:studio.rail.control",
+        "buoyInner.stroke": "token:studio.rail.ink",
+        "title.color": "token:studio.rail.ink"
+      },
+      "selected": {
+        "surface.fill": "token:studio.rail.accentSoft",
+        "buoyWave.stroke": "token:studio.rail.accent",
+        "buoyGroup.rotate": 0.7854,
+        "buoyOuter.stroke": "token:studio.rail.accent",
+        "buoySpokes.stroke": "token:studio.rail.accent",
+        "buoyInner.fill": "token:studio.rail.cardActiveSurface",
+        "buoyInner.stroke": "token:studio.rail.accent",
+        "title.color": "token:studio.rail.accent"
+      },
+      "selectedHovered": {
+        "timeline": "float",
+        "blendIn": 160,
+        "blendOut": 240,
+        "surface.fill": "token:studio.rail.accentSoft",
+        "buoyWave.stroke": "token:studio.rail.accent",
+        "buoyGroup.rotate": 0.36,
+        "buoyOuter.stroke": "token:studio.rail.accent",
+        "buoySpokes.stroke": "token:studio.rail.accent",
+        "buoyInner.fill": "token:studio.rail.cardActiveSurface",
+        "buoyInner.stroke": "token:studio.rail.accent",
+        "title.color": "token:studio.rail.accent"
+      },
+      "selectedPressed": {
+        "surface.fill": "token:studio.rail.accentSoft",
+        "surface.scale": 0.955,
+        "buoyGroup.rotate": 0.56,
+        "buoyGroup.translateY": 0.5,
+        "buoyOuter.stroke": "token:studio.rail.accent",
+        "buoySpokes.stroke": "token:studio.rail.accent",
+        "buoyInner.fill": "token:studio.rail.cardActiveSurface",
+        "buoyInner.stroke": "token:studio.rail.accent",
+        "title.color": "token:studio.rail.accent"
+      }
+    },
+    "machine": [
+      {
+        "when": {
+          "selected": true,
+          "pressed": true
+        },
+        "state": "selectedPressed"
+      },
+      {
+        "when": {
+          "selected": true,
+          "hovered": true
+        },
+        "state": "selectedHovered"
+      },
+      {
+        "when": {
+          "selected": true
+        },
+        "state": "selected"
+      },
+      {
+        "when": {
+          "pressed": true
+        },
+        "state": "pressed"
+      },
+      {
+        "when": {
+          "hovered": true
+        },
+        "state": "hovered"
+      },
+      {
+        "state": "idle"
+      }
+    ],
+    "transitions": [
+      {
+        "to": "pressed",
+        "duration": "0.1 * fps",
+        "easing": "cubic(0.2, 0, 0, 1)"
+      },
+      {
+        "to": "selectedPressed",
+        "duration": "0.1 * fps",
+        "easing": "cubic(0.2, 0, 0, 1)"
+      },
+      {
+        "from": "pressed",
+        "duration": "0.52 * fps",
+        "easing": "springResponse(0.28, 0.84)"
+      },
+      {
+        "from": "selectedPressed",
+        "duration": "0.52 * fps",
+        "easing": "springResponse(0.28, 0.84)"
+      },
+      {
+        "duration": "0.56 * fps",
+        "easing": "springResponse(0.32, 0.84)"
+      }
+    ],
+    "events": {
+      "tap": {}
+    },
+    "triggers": [
+      {
+        "on": "tap",
+        "play": "rescueSpin",
+        "blendIn": 40,
+        "blendOut": 160
+      }
+    ],
+    "accessibility": {
+      "role": "button",
+      "label": "=label"
+    },
+    "timelines": {
+      "float": {
+        "doc": "Buoyant water bob, gentle rocking sway, and expanding rescue ripple while hovered.",
+        "duration": 96,
+        "loop": true,
+        "blendIn": 160,
+        "blendOut": 240,
+        "tracks": [
+          {
+            "part": "buoyGroup",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0,
+                "easeInOut"
+              ],
+              [
+                24,
+                -0.85,
+                "easeInOut"
+              ],
+              [
+                72,
+                0.65,
+                "easeInOut"
+              ],
+              [
+                96,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "buoyGroup",
+            "field": "rotate",
+            "keys": [
+              [
+                0,
+                0.36,
+                "easeInOut"
+              ],
+              [
+                32,
+                0.56,
+                "easeInOut"
+              ],
+              [
+                68,
+                0.18,
+                "easeInOut"
+              ],
+              [
+                96,
+                0.36
+              ]
+            ]
+          },
+          {
+            "part": "buoyWave",
+            "field": "scale",
+            "keys": [
+              [
+                0,
+                0.84,
+                "easeOut"
+              ],
+              [
+                58,
+                1.18,
+                "linear"
+              ],
+              [
+                96,
+                1.18
+              ]
+            ]
+          },
+          {
+            "part": "buoyWave",
+            "field": "opacity",
+            "keys": [
+              [
+                0,
+                0,
+                "easeOut"
+              ],
+              [
+                14,
+                0.34,
+                "easeOut"
+              ],
+              [
+                58,
+                0
+              ],
+              [
+                96,
+                0
+              ]
+            ]
+          }
+        ]
+      },
+      "rescueSpin": {
+        "doc": "Buoyant quarter-turn spin and ripple wave triggered on tap.",
+        "duration": 36,
+        "blendIn": 40,
+        "blendOut": 160,
+        "tracks": [
+          {
+            "part": "buoyGroup",
+            "field": "rotate",
+            "keys": [
+              [
+                0,
+                0.36,
+                "springResponse(0.36, 0.76)"
+              ],
+              [
+                36,
+                1.9308
+              ]
+            ]
+          },
+          {
+            "part": "buoyGroup",
+            "field": "translateY",
+            "keys": [
+              [
+                0,
+                0,
+                "easeOut"
+              ],
+              [
+                10,
+                -1.1,
+                "easeInOut"
+              ],
+              [
+                26,
+                0
+              ],
+              [
+                36,
+                0
+              ]
+            ]
+          },
+          {
+            "part": "buoyWave",
+            "field": "scale",
+            "keys": [
+              [
+                0,
+                0.84,
+                "easeOut"
+              ],
+              [
+                32,
+                1.24
+              ],
+              [
+                36,
+                1.24
+              ]
+            ]
+          },
+          {
+            "part": "buoyWave",
+            "field": "opacity",
+            "keys": [
+              [
+                0,
+                0,
+                "easeOut"
+              ],
+              [
+                8,
+                0.44,
+                "easeOut"
+              ],
+              [
+                32,
+                0
+              ],
+              [
+                36,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

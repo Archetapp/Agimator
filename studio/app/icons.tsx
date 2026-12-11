@@ -275,6 +275,14 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M6.5 9.5h.01M10 9.5h.01M14 9.5h.01M17.5 9.5h.01M7.5 13h.01M11 13h.01M14.5 13h.01M8 15.5h8" />
     </>
   ),
+  roadmap: (
+    <>
+      <circle cx="5.5" cy="18.5" r="2" />
+      <circle cx="17.5" cy="12" r="2" />
+      <circle cx="9.5" cy="5.5" r="2.2" />
+      <path d="M7.5 18.5h4.5a3.25 3.25 0 0 0 0-6.5h3.5M15.5 12h-4a3.25 3.25 0 0 1 0-6.5h.2" />
+    </>
+  ),
 };
 
 const ALIASES: Record<string, string> = {
