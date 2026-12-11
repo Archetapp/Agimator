@@ -164,20 +164,13 @@ Pass `--root <dir>` (or set `AGIMATOR_ROOT`) to target a specific workspace from
 
 ### Scene3D performance
 
-From an Agimator source checkout with npm dependencies installed:
+Run the pinned teddy bear benchmark from an Agimator source checkout with npm dependencies installed.
 
 ```bash
 npm run bba -- perf fixtures/perf/teddyBear.agim --state dancing --platform all
-npm run bba -- perf fixtures/perf/teddyBear.agim --state dancing --platform web --against origin/main
 ```
 
-The harness simulates at 60 Hz, warms up for five frames, then measures 60 frames at 1200×1000 by default. Use `--frames` and `--size` to change the sample count and viewport. It plays the state's loop or the applicable idle loop. For static poses it applies a small deterministic rotation to the skin joints or first node. The pinned bear includes its material theme. `furShells.agim` and `gltfSkin.agim` exercise fur and skinning separately.
-
-Web uses headless Chrome with WebGL readback. Set `BBA_CHROME` if Chrome lives outside its default location. `ios` runs release XCTest with an offscreen SceneKit Metal renderer on macOS. Android runs an EGL pbuffer on a connected emulator or device. Set `ANDROID_HOME` and, with multiple devices, `ANDROID_SERIAL`. The runner uses Android Studio's JDK on macOS if `JAVA_HOME` is unset. The table includes the renderer so software emulator results are visible.
-
-The median describes a typical frame and p95 exposes the slow tail. Phase times exclude nested phases. Web and Android report CPU render submission and a separate GPU completion wait. SceneKit's render row includes the synchronous snapshot. Total covers the renderer through completion and excludes input timeline sampling. Counters sum the work across measured frames. On Web and Android, the fur part counters refer to strand meshes, while SceneKit also counts shell geometries.
-
-`--against` runs the same fixture and harness in a temporary Git worktree. Older revisions with compatible renderer APIs provide total and completion measurements. A positive delta is slower. The MCP `perf` tool accepts a workspace document name and returns the same measurements as structured data.
+See [Benchmarks](docs/BENCHMARKS.md) for the measured results, platform setup, and harness links.
 
 ## Repository Layout & Contributor Commands
 

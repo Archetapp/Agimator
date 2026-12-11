@@ -60,6 +60,7 @@ const SOURCE_SLUGS: Record<string, string> = {
   "docs/INTRODUCTION.md": "",
   "docs/ONBOARDING.md": "quickstart",
   "docs/CAPABILITIES.md": "capabilities",
+  "docs/BENCHMARKS.md": "benchmarks",
   "spec/format.md": "format",
   "spec/components.md": "components",
   "spec/scene3d.md": "scene3d",
@@ -84,7 +85,7 @@ const escapeCell = (text: string) => text.replace(/\|/g, "\\|").replace(/\s*\n\s
 const TOOL_GROUPS: Array<[string, string, string[]]> = [
   ["Discover", "Read the workspace, the spec and the theme before changing anything.", ["list_documents", "describe", "read_document", "list_commands", "get_spec", "list_theme", "staged_changes"]],
   ["Edit", "Change documents and theme tokens. Every edit is validated; while Studio is open it waits for a person to apply it.", ["run_command", "run_batch", "apply_patch", "set_theme_token", "edit_material"]],
-  ["Verify", "Look at what a document renders, with the real web runtime.", ["render_frame", "preview_material", "inspect_scene3d"]],
+  ["Verify", "Look at what a document renders, with the real web runtime.", ["render_frame", "preview_material", "inspect_scene3d", "perf"]],
   ["Check", "Validate documents and run the conformance suite.", ["validate", "workspace_health", "run_fixtures"]],
   ["Integrate", "Generate host code and plan a migration.", ["codegen_preview", "audit_components"]],
   ["Import and export", "Bring artwork and models in, and send scenes out.", ["import_svg", "import_figma", "import_gltf", "export_gltf", "retarget_animation"]],
@@ -112,6 +113,7 @@ const EXAMPLE_ARGS: Record<string, Record<string, unknown>> = {
     ],
   },
   apply_patch: { doc: "depthButton", patch: [{ op: "replace", path: "/component/parts/face/cornerRadius", value: 14 }] },
+  perf: { doc: "teddyBear", state: "dancing", platform: "web" },
   render_frame: { doc: "depthButton", cases: [{ state: "idle" }, { state: "pressed" }] },
   play_on_device: { doc: "depthButton" },
   set_theme_token: { section: "colors", token: "shared.brand.accent", value: { light: "#2A6BFF", dark: "#5B8CFF" } },
@@ -326,6 +328,8 @@ function cliPage(): DocsPage {
     "npx agimator --help",
     "```",
     "",
+    "See [Benchmarks](BENCHMARKS.md) for measured results and the setup for running `perf` from a source checkout.",
+    "",
   ];
   const used = new Set<CliEntry>();
   for (const [group, firsts] of CLI_GROUPS) {
@@ -359,6 +363,7 @@ export function docsPages(root: string): DocsPage[] {
     mcpPage(),
     commandsPage(),
     cliPage(),
+    sourcePage(root, "docs/BENCHMARKS.md", "Benchmarks", "Resources", "Scene3D frame timings and reproducible benchmarks for WebGL, SceneKit, and Android GLES."),
     sourcePage(root, "spec/CHANGELOG.md", "Changelog", "Resources", "Changes to the .agim format."),
   ];
 }
