@@ -67,8 +67,10 @@ A map of `name -> material`:
 | `sheen` | scalar/expr | `0.0` | Grazing-angle fuzz layer in `[0, 1]` for velvet, felt, peach skin and plush (glTF `KHR_materials_sheen`, OpenPBR fuzz). Adds a Charlie-distribution retro-reflective lobe on top of the base and dims the base by the sheen's directional albedo |
 | `sheenColor` | color ref | `#FFFFFF` | Sheen highlight color; the lobe's strength is `sheen × sheenColor` |
 | `sheenRoughness` | scalar/expr | `0.5` | Sheen spread in `[0, 1]`: low gives a tight silk/satin rim, high a broad velvet glow |
+| `fur` | scalar/expr | `0.0` | Pile length in scene units (`≥ 0`): grows a coat of strands over the surface (plush, teddy fur, felt, velvet pile), with depth, dark roots and a fuzzy silhouette (§4.1, Fur). Opaque materials only; ignored when `opacity < 1`, on glass, or on a translucent color |
+| `furDensity` | scalar/expr | `160` | Fur strands per scene unit along the surface (`≥ 1`). Pick it for the on-screen size: strands narrower than a pixel read as grain |
 | `anisotropy` | scalar/expr | `0.0` | Stretches specular highlights along the surface tangent, in `[0, 1]` (brushed metal, satin, hair, vinyl). Tangent roughness is `mix(roughness², 1, anisotropy²)` and bitangent roughness stays `roughness²`, as in glTF `KHR_materials_anisotropy` |
-| `anisotropyRotation` | scalar/expr | `0.0` | Rotation of the anisotropy direction around the normal, in radians. `0` runs along the mesh's UV `u` axis; meshes without usable UVs fall back to the tangent of the world up axis around the normal |
+| `anisotropyRotation` | scalar/expr | `0.0` | Rotation of the anisotropy direction around the normal, in radians. `0` runs along the mesh's UV `u` axis (§4.1 Tangents); meshes without usable UVs fall back to the world up axis crossed with the normal |
 | `transmission` | scalar/expr | `0.0` | Physically-based optical transmission in `[0, 1]` (`> 0` refracts opaque scene nodes and any `scene3d.backdrop` through the mesh) |
 | `ior` | scalar/expr | `1.5` | Index of refraction in `[1.0, 2.5]` (`1.5` glass, `2.0` crystal/flint glass, `2.4` diamond) |
 | `thickness` | scalar/expr | `0.5` | Optical volume thickness (scene units) controlling refraction displacement and Beer–Lambert absorption |
@@ -123,13 +125,20 @@ The model's single source is `spec/shaders/`:
   - a procedural studio IBL reflection selected by `environment`, weighted by Schlick Fresnel with `F0 = mix(BBA_DIELECTRIC_F0, base, metalness)`; glass uses `((ior − 1) / (ior + 1))²` instead;
   - an optional clearcoat reflection;
   - an optional iridescent sheen;
-  - per light, a wrapped Lambert diffuse term plus a GGX specular term (and a clearcoat GGX term when set);
+  - per light, a wrapped Lambert diffuse term plus a GGX specular term (and a clearcoat GGX term when set). With `anisotropy` the GGX term is anisotropic (Filament's form) and the environment reflection uses the glTF bent reflection normal;
+  - an optional `sheen` layer: the Charlie distribution (Estevez & Kulla) with Neubelt visibility per light, plus the ambient and environment light it scatters. The base under it is dimmed by `1 − max(sheenColor) · E`, where `E` is a fitted directional albedo. `sheenRoughness` is clamped to at least `0.2`;
   - emissive;
   - for `transmission`, the refracted backdrop with dispersion and Beer–Lambert absorption (below).
 - **Specular antialiasing.** Roughness is widened by the screen-space variance of the normal (Kaplanyan/Tokuyoshi as used by Filament). Thin highlights on curved, distant or minified surfaces then stay stable instead of sparkling.
 - **Transmission backdrop.** Glass refracts an offscreen, mipmapped, half-resolution render of the opaque and translucent draws plus `scene3d.backdrop`.
   - That pass writes linear premultiplied color into an RGBA16F target where float color buffers render (WebGL2 `EXT_color_buffer_float`; Android `GL_EXT_color_buffer_(half_)float`; always on iOS). Elsewhere it falls back to `SRGB8_ALPHA8`.
   - The entry points' output mode selects this write (`uOutputMode`/`bbaOutputMode` `1`) or the display write (`0`).
+- **Tangents.** Anisotropy follows a per-vertex tangent, the direction in which texture `u` grows. Web and Android compute it from each mesh's positions, normals and UVs (area-weighted `dP/du`, welded across UV seams where position and normal agree, orthogonalized against the normal) and send it as `aTangent`. iOS reads SceneKit's tangents, which SceneKit derives from the same UVs. Deformed wave spheres use the analytic `dP/dφ`. The plain `sphere` primitive has the same UV layout on every runtime: poles on local Y, `u` growing around Y from +X toward +Z, `v` from the top pole down.
+- **Fur.** A material with `fur > 0` (and opaque, as above) draws its surface, then **16** shells after the opaque pass. Shell `k` (1…16) is the surface pushed out along its normal by `t · fur`, with `t = k / 16`.
+  - Shells draw back to front by node, each mesh's shells from the skin out. They blend `(ONE, ONE_MINUS_SRC_ALPHA)`, test depth without writing it, and cull back faces.
+  - `bbaFurStrand` in the shading library sets each shell fragment's coverage (its alpha) and brightness. It looks up the strand under the fragment's unextruded local position and normal. Space is cut into cubes `1 / furDensity` on a side, each holding one strand: a column along the normal with a random position, height and lean that tapers toward its tip. The surface itself and every shell are darkened by `bbaFurOcclusion(t)`, from `BBA_FUR_ROOT` at the skin to 1 at the tips.
+  - Hit testing and `conformTo` use the surface, never the shells.
+  - SceneKit can't blend by a shader's alpha. iOS therefore draws each shell as a `.multiply` pass (keeping `1 − alpha`) and an `.add` pass (the color premultiplied in linear light), on geometry lifted on the CPU. SceneKit primitives keep a unit template in their sources, so for them the shells use the web's sphere, torus or evaluator mesh. GPU-deformed wave spheres get no shells on iOS yet.
 - **Geometry.** Triangles wind counter-clockwise around the outward normal. The shader flips the normal on back faces, so a clockwise primitive renders inside-out.
 - **Culling.** Back faces are culled for translucent and transmissive materials unless `doubleSided` is set.
 - **Alpha.** Every pass writes premultiplied color and blends with `(ONE, ONE_MINUS_SRC_ALPHA)`, so canvas alpha accumulates as `a + dst·(1 − a)`. Blending happens on the sRGB-encoded values on every runtime, as a browser canvas does. SceneKit writes `decode(encoded · alpha)` into its linear target to reproduce this.

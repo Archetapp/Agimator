@@ -90,6 +90,13 @@ public enum BBAScene3DShapeFactory {
     opacity: CGFloat = 1.0,
     clearcoat: CGFloat = 0.0,
     iridescence: CGFloat = 0.0,
+    sheen: CGFloat = 0.0,
+    sheenColor: BBARGBA = (1, 1, 1, 1),
+    sheenRoughness: CGFloat = 0.5,
+    anisotropy: CGFloat = 0.0,
+    anisotropyRotation: CGFloat = 0.0,
+    fur: CGFloat = 0.0,
+    furDensity: CGFloat = 160,
     transmission: CGFloat = 0.0,
     ior: CGFloat = 1.5,
     thickness: CGFloat = 0.5,
@@ -125,6 +132,20 @@ public enum BBAScene3DShapeFactory {
       opacity: Double(opacity),
       clearcoat: Double(clearcoat),
       iridescence: Double(iridescence),
+      lobes: {
+        var l = BBAScene3DShading.Lobes()
+        l.sheen = Double(sheen)
+        l.sheenColor = sheenColor
+        l.sheenRoughness = Double(sheenRoughness)
+        l.anisotropy = Double(anisotropy)
+        l.anisotropyRotation = Double(anisotropyRotation)
+        let alpha = (image == nil || tintWithColor) ? (rgba?.alpha ?? 1) : 1
+        if BBAScene3DShading.hasFur(fur: Double(fur), opacity: Double(opacity), transmission: Double(transmission), alpha: alpha) {
+          l.fur = Double(fur)
+        }
+        l.furDensity = Double(furDensity)
+        return l
+      }(),
       glass: BBAScene3DShading.Glass(
         transmission: Double(transmission),
         ior: Double(ior),
@@ -736,6 +757,15 @@ final class BBAScene3DGraph {
   private var tintedMaterialNames: Set<String> = []
   /// Signature of the `pose.materials` overrides applied last frame, so unchanged frames cost nothing.
   private var appliedPoseMaterialKeys: [String: String] = [:]
+  /// Each furry material's shell materials, innermost first (spec/scene3d.md §4.1, Fur), by material name: for
+  /// each shell its .multiply pass, then its .add pass.
+  private var furShellMaterials: [String: [SCNMaterial]] = [:]
+  /// The same shells keyed by the base material, to dress any geometry that uses it.
+  private var furShellsByBase: [ObjectIdentifier: [SCNMaterial]] = [:]
+  /// Shell nodes added under a furry node, with the geometry they were built from.
+  private var furShellNodes: [ObjectIdentifier: (geometry: ObjectIdentifier, length: Double, shells: [SCNNode])] = [:]
+  /// Current pile length of each furry base material (animated by `pose.materials`), which sets its shells' lift.
+  private var furLengthsByBase: [ObjectIdentifier: Double] = [:]
 
   init() {
     scnScene.background.contents = BBAPlatformColor.clear
@@ -756,6 +786,10 @@ final class BBAScene3DGraph {
     canonicalMaterials.removeAll()
     tintedMaterialNames.removeAll()
     appliedPoseMaterialKeys.removeAll()
+    furShellMaterials.removeAll()
+    furShellsByBase.removeAll()
+    furShellNodes.removeAll()
+    furLengthsByBase.removeAll()
     conformLocalBounds.removeAll()
     lastDeformBounds.removeAll()
     for child in scnScene.rootNode.childNodes { child.removeFromParentNode() }
@@ -800,7 +834,7 @@ final class BBAScene3DGraph {
     for (name, matSpec) in scene3d.materials {
       let proceduralImg = matSpec.proceduralTexture.flatMap { BBAScene3DShapeFactory.proceduralTexture(named: $0) }
       let shouldTint = matSpec.proceduralTexture.map { tintableProcedurals.contains($0) } ?? false
-      let mat = BBAScene3DShapeFactory.pbrMaterial(
+      let makeMaterial = { BBAScene3DShapeFactory.pbrMaterial(
         rgba: matSpec.color,
         image: proceduralImg,
         tintWithColor: shouldTint,
@@ -811,6 +845,13 @@ final class BBAScene3DGraph {
         opacity: CGFloat(matSpec.opacity),
         clearcoat: CGFloat(matSpec.clearcoat),
         iridescence: CGFloat(matSpec.iridescence),
+        sheen: CGFloat(matSpec.sheen),
+        sheenColor: matSpec.sheenColor,
+        sheenRoughness: CGFloat(matSpec.sheenRoughness),
+        anisotropy: CGFloat(matSpec.anisotropy),
+        anisotropyRotation: CGFloat(matSpec.anisotropyRotation),
+        fur: CGFloat(matSpec.fur),
+        furDensity: CGFloat(matSpec.furDensity),
         transmission: CGFloat(matSpec.transmission),
         ior: CGFloat(matSpec.ior),
         thickness: CGFloat(matSpec.thickness),
@@ -820,7 +861,22 @@ final class BBAScene3DGraph {
         backdropImage: backdropImg,
         wrap: matSpec.wrap,
         doubleSided: matSpec.doubleSided
-      )
+      ) }
+      let mat = makeMaterial()
+      var variants = [mat]
+      let lobes = BBAScene3DShading.Lobes(matSpec)
+      if lobes.fur > 0 {
+        let shells = (0..<(2 * BBAScene3DShading.furShells)).map { k -> SCNMaterial in
+          let shell = makeMaterial()
+          let t = Double(k / 2 + 1) / Double(BBAScene3DShading.furShells)
+          BBAScene3DShading.makeFurShell(shell, t: t, multiply: k % 2 == 0, lobes: lobes)
+          return shell
+        }
+        furShellMaterials[name] = shells
+        furShellsByBase[ObjectIdentifier(mat)] = shells
+        furLengthsByBase[ObjectIdentifier(mat)] = lobes.fur
+        variants += shells
+      }
       scnMaterials[name] = mat
       if matSpec.transmission > 0.001 {
         transmissiveMaterials.append(mat)
@@ -828,19 +884,20 @@ final class BBAScene3DGraph {
         canonicalMaterials[name] = mat
         if proceduralImg != nil && shouldTint { tintedMaterialNames.insert(name) }
       }
-      if let cSlot = matSpec.colorSlot { colorSlotMaterials[cSlot, default: []].append(mat) }
-      if let tSlot = matSpec.textureSlot { textureSlotMaterials[tSlot, default: []].append(mat) }
-      if let compSlot = matSpec.componentTexture { componentTextureMaterials[compSlot, default: []].append(mat) }
+      if let cSlot = matSpec.colorSlot { colorSlotMaterials[cSlot, default: []].append(contentsOf: variants) }
+      if let tSlot = matSpec.textureSlot { textureSlotMaterials[tSlot, default: []].append(contentsOf: variants) }
+      if let compSlot = matSpec.componentTexture { componentTextureMaterials[compSlot, default: []].append(contentsOf: variants) }
     }
 
     let lightUniforms = BBAScene3DLightUniforms.pack(scene3d.lights)
-    for mat in Array(canonicalMaterials.values) + transmissiveMaterials {
+    for mat in Array(canonicalMaterials.values) + transmissiveMaterials + furShellMaterials.values.flatMap({ $0 }) {
       BBAScene3DShading.bindScene(mat, lights: lightUniforms, environment: scene3d.environment)
     }
 
     for root in scene3d.nodes {
       scnScene.rootNode.addChildNode(buildNode(root))
     }
+    syncFurShells(pose: nil)
 
     shadowNode = nil
     if let sh = scene3d.shadow, sh.enabled {
@@ -1020,6 +1077,7 @@ final class BBAScene3DGraph {
       shNode.scale = SCNVector3(scale, scale, 1.0)
       shNode.opacity = CGFloat(max(0.04, sh.opacity / (1.0 + lift * 0.8)))
     }
+    syncFurShells(pose: pose)
 
     SCNTransaction.commit()
   }
@@ -1053,15 +1111,192 @@ final class BBAScene3DGraph {
         emissiveIntensity: spec.emissiveIntensity,
         opacity: spec.opacity,
         clearcoat: spec.clearcoat,
-        iridescence: spec.iridescence
+        iridescence: spec.iridescence,
+        lobes: BBAScene3DShading.Lobes(spec)
       )
+      if furShellMaterials[name] != nil { furLengthsByBase[ObjectIdentifier(mat)] = BBAScene3DShading.Lobes(spec).fur }
+      for (i, shell) in (furShellMaterials[name] ?? []).enumerated() {
+        if !(shell.diffuse.contents is BBAPlatformImage) && (spec.colorSlot == nil || overrides[name] != nil) {
+          shell.diffuse.contents = BBAScene3DShapeFactory.platformColor(spec.color)
+        }
+        var lobes = BBAScene3DShading.Lobes(spec)
+        lobes.furShell = Double(i / 2 + 1) / Double(BBAScene3DShading.furShells)
+        lobes.furMultiply = i % 2 == 0
+        BBAScene3DShading.setMaterialUniforms(
+          shell,
+          tint: tintedMaterialNames.contains(name) ? spec.color : nil,
+          roughness: spec.roughness,
+          metalness: spec.metalness,
+          emissive: spec.emissive,
+          emissiveIntensity: spec.emissiveIntensity,
+          opacity: spec.opacity,
+          clearcoat: spec.clearcoat,
+          iridescence: spec.iridescence,
+          lobes: lobes
+        )
+      }
     }
   }
+
+  /// Keeps every furry node dressed in fur shells (spec/scene3d.md §4.1, Fur): child nodes whose geometry is the
+  /// node's surface lifted along its normals (sharing its normals, UVs and indices), each drawing one shell material
+  /// per furry slot and nothing for the others, innermost first after the opaque pass. The lift is baked into each
+  /// shell's positions: SceneKit binds geometry-stage shader arguments per shader, not per object, so a lift uniform
+  /// can't differ between furry objects. Rebuilt when the node's geometry or pile length changes. GPU-deformed
+  /// geometry (whose positions are lattice coordinates) gets no shells. Hit testing never sees them.
+  ///
+  /// SceneKit's primitives (SCNSphere, SCNBox, SCNTorus…) keep a unit template in their sources and shape it from
+  /// their parameters at draw time, so for them the shells start from the evaluator's mesh of the node instead,
+  /// which needs a pose: `configure` passes none and the first `applyPose` builds them.
+  private func syncFurShells(pose: BBAScene3DEvaluatedPose?) {
+    guard !furShellsByBase.isEmpty || !furShellNodes.isEmpty else { return }
+    var seen = Set<ObjectIdentifier>()
+    scnScene.rootNode.enumerateHierarchy { node, _ in
+      guard node.name != Self.furShellNodeName, let geometry = node.geometry, geometry.shaderModifiers == nil else { return }
+      let shellSets = geometry.materials.map { furShellsByBase[ObjectIdentifier($0)] }
+      guard shellSets.contains(where: { $0 != nil }) else { return }
+      let length = geometry.materials.compactMap { furLengthsByBase[ObjectIdentifier($0)] }.max() ?? 0
+      let key = ObjectIdentifier(node)
+      seen.insert(key)
+      if let existing = furShellNodes[key], existing.geometry == ObjectIdentifier(geometry), existing.length == length { return }
+      furShellNodes[key]?.shells.forEach { $0.removeFromParentNode() }
+      furShellNodes[key] = nil
+      guard length > 0 else { return }
+      var base = geometry
+      if Self.isParametric(geometry) {
+        guard let pose, let model = sceneModel, let name = node.name, let spec = model.nodeMap[name] else {
+          seen.remove(key)
+          return
+        }
+        // The evaluator's sphere and torus are hit-testing stand-ins, so shells take the web's tessellation of them
+        // (strands are looked up from the interpolated surface point, so the facets must match web and Android).
+        let meshes: [BBAScene3DEvaluator.IndexedMesh]
+        switch spec.type {
+        case .torus:
+          meshes = [Self.torusMesh(radius: spec.radius, tubeRadius: spec.tubeRadius, segments: max(3, spec.segments), tubeSegments: max(3, spec.tubeSegments))]
+        case .sphere:
+          let lon = max(8, spec.segments)
+          meshes = [Self.uvSphereMesh(radius: spec.radius, lon: lon, lat: max(6, Int((Double(lon) * 0.67).rounded())))]
+        default:
+          meshes = BBAScene3DEvaluator.evaluateNodeMeshes(model, node: spec, pose: pose)
+        }
+        guard !meshes.isEmpty else { return }
+        base = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: meshes, materials: geometry.materials)
+      }
+      guard let positions = Self.vectors(base.sources(for: .vertex).first),
+            let normals = Self.vectors(base.sources(for: .normal).first),
+            positions.count == normals.count else { return }
+      let others = base.sources.filter { $0.semantic != .vertex }
+      var shells: [SCNNode] = []
+      for k in 0..<(2 * BBAScene3DShading.furShells) {
+        let i = k / 2
+        let lift = Float(length * Double(i + 1) / Double(BBAScene3DShading.furShells))
+        let lifted = zip(positions, normals).map { p, n -> SCNVector3 in
+          let len = max(simd_length(n), 1e-6)
+          let q = p + n * (lift / len)
+          return SCNVector3(q.x, q.y, q.z)
+        }
+        let shellGeometry = SCNGeometry(sources: [SCNGeometrySource(vertices: lifted)] + others, elements: base.elements)
+        shellGeometry.materials = base.materials.map { furShellsByBase[ObjectIdentifier($0)]?[k] ?? Self.furHiddenMaterial }
+        let shell = SCNNode(geometry: shellGeometry)
+        shell.name = Self.furShellNodeName
+        shell.renderingOrder = 1 + k
+        shell.categoryBitMask = node.categoryBitMask
+        node.addChildNode(shell)
+        shells.append(shell)
+      }
+      furShellNodes[key] = (ObjectIdentifier(geometry), length, shells)
+    }
+    for (key, entry) in furShellNodes where !seen.contains(key) {
+      entry.shells.forEach { $0.removeFromParentNode() }
+      furShellNodes[key] = nil
+    }
+  }
+
+  /// The sphere as web and Android tessellate it: poles on Y, `u` around Y from +X toward +Z.
+  private static func uvSphereMesh(radius: Double, lon: Int, lat: Int) -> BBAScene3DEvaluator.IndexedMesh {
+    var pos: [Double] = [], norm: [Double] = [], uv: [Double] = [], idx: [Int32] = []
+    for j in 0...lat {
+      let v = Double(j) / Double(lat)
+      let st = sin(v * .pi), ct = cos(v * .pi)
+      for i in 0...lon {
+        let u = Double(i) / Double(lon)
+        let n = [st * cos(u * 2 * .pi), ct, st * sin(u * 2 * .pi)]
+        pos += n.map { $0 * radius }
+        norm += n
+        uv += [u, v]
+      }
+    }
+    let stride = lon + 1
+    for j in 0..<lat {
+      for i in 0..<lon {
+        let a = Int32(j * stride + i), c = a + Int32(stride)
+        idx += [a, a + 1, c, a + 1, c + 1, c]
+      }
+    }
+    return BBAScene3DEvaluator.IndexedMesh(positions: pos, normals: norm, uvs: uv, indices: idx, materialSlot: 0)
+  }
+
+  /// The torus as web, Android and SCNTorus draw it: the ring in the XZ plane around Y.
+  private static func torusMesh(radius: Double, tubeRadius: Double, segments: Int, tubeSegments: Int) -> BBAScene3DEvaluator.IndexedMesh {
+    var pos: [Double] = [], norm: [Double] = [], uv: [Double] = [], idx: [Int32] = []
+    for i in 0...segments {
+      let u = Double(i) / Double(segments)
+      let cp = cos(u * 2 * .pi), sp = sin(u * 2 * .pi)
+      for j in 0...tubeSegments {
+        let v = Double(j) / Double(tubeSegments)
+        let ct = cos(v * 2 * .pi), st = sin(v * 2 * .pi)
+        let rr = radius + tubeRadius * ct
+        pos += [rr * cp, tubeRadius * st, rr * sp]
+        norm += [ct * cp, st, ct * sp]
+        uv += [u, v]
+      }
+    }
+    let stride = tubeSegments + 1
+    for i in 0..<segments {
+      for j in 0..<tubeSegments {
+        let a = Int32(i * stride + j), b = Int32((i + 1) * stride + j)
+        idx += [a, a + 1, b + 1, a, b + 1, b]
+      }
+    }
+    return BBAScene3DEvaluator.IndexedMesh(positions: pos, normals: norm, uvs: uv, indices: idx, materialSlot: 0)
+  }
+
+  private static func isParametric(_ g: SCNGeometry) -> Bool {
+    g is SCNSphere || g is SCNBox || g is SCNTorus || g is SCNCylinder || g is SCNPlane || g is SCNCone
+      || g is SCNCapsule || g is SCNTube || g is SCNPyramid || g is SCNShape || g is SCNText || g is SCNFloor
+  }
+
+  /// A float vector source's first three components per vertex, or nil for any other layout.
+  private static func vectors(_ source: SCNGeometrySource?) -> [SIMD3<Float>]? {
+    guard let source, source.usesFloatComponents, source.bytesPerComponent == 4, source.componentsPerVector >= 3 else { return nil }
+    return source.data.withUnsafeBytes { raw -> [SIMD3<Float>] in
+      (0..<source.vectorCount).map { v in
+        let base = source.dataOffset + v * source.dataStride
+        return SIMD3<Float>(
+          raw.loadUnaligned(fromByteOffset: base, as: Float.self),
+          raw.loadUnaligned(fromByteOffset: base + 4, as: Float.self),
+          raw.loadUnaligned(fromByteOffset: base + 8, as: Float.self)
+        )
+      }
+    }
+  }
+
+  private static let furShellNodeName = "bbaFurShell"
+
+  /// Draws nothing: the non-furry slots of a fur shell.
+  private static let furHiddenMaterial: SCNMaterial = {
+    let m = SCNMaterial()
+    m.colorBufferWriteMask = []
+    m.writesToDepthBuffer = false
+    return m
+  }()
 
   private static func materialKey(_ m: BBAScene3DMaterial) -> String {
     let e = m.emissive
     return [m.color.red, m.color.green, m.color.blue, m.color.alpha, m.roughness, m.metalness, m.opacity, m.clearcoat,
-            m.iridescence, m.emissiveIntensity, e.red, e.green, e.blue]
+            m.iridescence, m.emissiveIntensity, e.red, e.green, e.blue, m.sheen, m.sheenColor.red, m.sheenColor.green,
+            m.sheenColor.blue, m.sheenRoughness, m.anisotropy, m.anisotropyRotation, m.fur, m.furDensity]
       .map { String(Int(($0 * 10000).rounded())) }.joined(separator: ",")
   }
 

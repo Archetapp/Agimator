@@ -98,6 +98,8 @@ data class RawScene3DMaterialOverride(
     val sheen: Json? = null,
     val sheenColor: String? = null,
     val sheenRoughness: Json? = null,
+    val fur: Json? = null,
+    val furDensity: Json? = null,
     val anisotropy: Json? = null,
     val anisotropyRotation: Json? = null,
 )
@@ -190,6 +192,10 @@ data class RawScene3DMaterial(
     val sheen: Json? = null,
     val sheenColor: String? = null,
     val sheenRoughness: Json? = null,
+    /** Fur pile length in scene units (0 = none); the renderer grows shells of strands over the surface. */
+    val fur: Json? = null,
+    /** Fur strands per scene unit along the surface (default 160). */
+    val furDensity: Json? = null,
     /** Specular stretch along the surface tangent in [0, 1] (brushed metal, satin, hair). */
     val anisotropy: Json? = null,
     /** Anisotropy direction rotation around the normal, radians (0 = along UV u). */
@@ -222,6 +228,8 @@ data class RawScene3DMaterial(
         sheen = sheen ?: base.sheen,
         sheenColor = sheenColor ?: base.sheenColor,
         sheenRoughness = sheenRoughness ?: base.sheenRoughness,
+        fur = fur ?: base.fur,
+        furDensity = furDensity ?: base.furDensity,
         anisotropy = anisotropy ?: base.anisotropy,
         anisotropyRotation = anisotropyRotation ?: base.anisotropyRotation,
         transmission = transmission ?: base.transmission,
@@ -257,6 +265,8 @@ data class RawScene3DMaterial(
             sheen = obj["sheen"],
             sheenColor = obj["sheenColor"]?.str,
             sheenRoughness = obj["sheenRoughness"],
+            fur = obj["fur"],
+            furDensity = obj["furDensity"],
             anisotropy = obj["anisotropy"],
             anisotropyRotation = obj["anisotropyRotation"],
             transmission = obj["transmission"],
@@ -753,6 +763,8 @@ data class RawScene3D(
                 sheen = obj["sheen"],
                 sheenColor = obj["sheenColor"]?.str,
                 sheenRoughness = obj["sheenRoughness"],
+                fur = obj["fur"],
+                furDensity = obj["furDensity"],
                 anisotropy = obj["anisotropy"],
                 anisotropyRotation = obj["anisotropyRotation"],
             )
@@ -1144,6 +1156,8 @@ data class Scene3DMaterial(
     val sheen: Double = 0.0,
     val sheenColor: List<Double> = listOf(1.0, 1.0, 1.0, 1.0),
     val sheenRoughness: Double = 0.5,
+    val fur: Double = 0.0,
+    val furDensity: Double = 160.0,
     val anisotropy: Double = 0.0,
     val anisotropyRotation: Double = 0.0,
     val transmission: Double = 0.0,
@@ -1452,6 +1466,8 @@ object Scene3DEvaluator {
             sheen = ov.sheen?.let { evalScalar(it, scope, base.sheen).coerceIn(0.0, 1.0) } ?: base.sheen,
             sheenColor = ov.sheenColor?.let { resolveColorSpec(it, resolveColor, colorSlots).first } ?: base.sheenColor,
             sheenRoughness = ov.sheenRoughness?.let { evalScalar(it, scope, base.sheenRoughness).coerceIn(0.0, 1.0) } ?: base.sheenRoughness,
+            fur = ov.fur?.let { max(0.0, evalScalar(it, scope, base.fur)) } ?: base.fur,
+            furDensity = ov.furDensity?.let { max(1.0, evalScalar(it, scope, base.furDensity)) } ?: base.furDensity,
             anisotropy = ov.anisotropy?.let { evalScalar(it, scope, base.anisotropy).coerceIn(0.0, 1.0) } ?: base.anisotropy,
             anisotropyRotation = ov.anisotropyRotation?.let { evalScalar(it, scope, base.anisotropyRotation) } ?: base.anisotropyRotation,
         )
@@ -1526,6 +1542,8 @@ object Scene3DEvaluator {
                 sheen = min(1.0, max(0.0, evalScalar(m.sheen, scope, 0.0))),
                 sheenColor = sheenRgba,
                 sheenRoughness = min(1.0, max(0.0, evalScalar(m.sheenRoughness, scope, 0.5))),
+                fur = max(0.0, evalScalar(m.fur, scope, 0.0)),
+                furDensity = max(1.0, evalScalar(m.furDensity, scope, 160.0)),
                 anisotropy = min(1.0, max(0.0, evalScalar(m.anisotropy, scope, 0.0))),
                 anisotropyRotation = evalScalar(m.anisotropyRotation, scope, 0.0),
                 transmission = min(1.0, max(0.0, evalScalar(m.transmission, scope, 0.0))),
@@ -2814,6 +2832,44 @@ object Scene3DEvaluator {
                 val d = c + 1
                 indices[k++] = a; indices[k++] = c; indices[k++] = b
                 indices[k++] = b; indices[k++] = c; indices[k++] = d
+            }
+        }
+        return Scene3DMeshData(positions, normals, uvs, indices, 0)
+    }
+
+    /**
+     * The plain `sphere` primitive as web (buildSphereSubMeshes) and SceneKit (SCNSphere) build it: poles on local Y,
+     * texture u growing around Y from +X toward +Z, v from the top pole down. Its UVs drive texture lookups and the
+     * per-vertex tangents the anisotropy lobe follows, so the layout must match the other runtimes exactly.
+     */
+    fun evaluateUvSphereMesh(radius: Double, lon: Int, lat: Int): Scene3DMeshData {
+        val stride = lon + 1
+        val vCount = (lat + 1) * stride
+        val positions = DoubleArray(vCount * 3)
+        val normals = DoubleArray(vCount * 3)
+        val uvs = DoubleArray(vCount * 2)
+        for (j in 0..lat) {
+            val v = j.toDouble() / lat
+            val theta = v * PI
+            val st = sin(theta); val ct = cos(theta)
+            for (i in 0..lon) {
+                val u = i.toDouble() / lon
+                val phi = u * PI * 2.0
+                val nx = st * cos(phi); val ny = ct; val nz = st * sin(phi)
+                val idx = j * stride + i
+                positions[idx * 3] = nx * radius; positions[idx * 3 + 1] = ny * radius; positions[idx * 3 + 2] = nz * radius
+                normals[idx * 3] = nx; normals[idx * 3 + 1] = ny; normals[idx * 3 + 2] = nz
+                uvs[idx * 2] = u; uvs[idx * 2 + 1] = v
+            }
+        }
+        val indices = IntArray(lat * lon * 6)
+        var k = 0
+        for (j in 0 until lat) {
+            for (i in 0 until lon) {
+                val a = j * stride + i; val b = a + 1; val c = a + stride; val d = c + 1
+                // Counter-clockwise around the outward normal, as on web.
+                indices[k++] = a; indices[k++] = b; indices[k++] = c
+                indices[k++] = b; indices[k++] = d; indices[k++] = c
             }
         }
         return Scene3DMeshData(positions, normals, uvs, indices, 0)

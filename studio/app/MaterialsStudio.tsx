@@ -29,6 +29,7 @@ const GROUP_LABELS: Record<MaterialFieldGroup, string> = {
   base: "Base",
   specular: "Anisotropy",
   sheen: "Sheen (Fuzz)",
+  fur: "Fur",
   emission: "Emission",
   opacity: "Opacity",
   coat: "Clearcoat",
@@ -36,7 +37,7 @@ const GROUP_LABELS: Record<MaterialFieldGroup, string> = {
   transmission: "Transmission & Volume",
   texture: "Texture",
 };
-const GROUP_ORDER: MaterialFieldGroup[] = ["base", "specular", "coat", "sheen", "transmission", "thinFilm", "emission", "opacity", "texture"];
+const GROUP_ORDER: MaterialFieldGroup[] = ["base", "specular", "coat", "sheen", "fur", "transmission", "thinFilm", "emission", "opacity", "texture"];
 
 /* ---------- Progressive preview rendering (one WebGL draw per frame) ---------- */
 

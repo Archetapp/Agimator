@@ -10,6 +10,9 @@ precision highp float;
 in vec3 vNorm;
 in vec3 vWorld;
 in vec2 vUv;
+in vec3 vTangent;
+in vec3 vFurPos;
+in vec3 vFurNormal;
 uniform vec4 uColor;
 uniform sampler2D uTex;
 uniform float uHasTex;
@@ -22,6 +25,13 @@ uniform vec3 uEmissive;
 uniform float uOpacity;
 uniform float uClearcoat;
 uniform float uIridescence;
+uniform float uSheen;
+uniform vec3 uSheenColor;
+uniform float uSheenRoughness;
+uniform float uAnisotropy;
+uniform float uAnisotropyRotation;
+// Fur: (shell t, pile length, density, 0); t = 0 is the surface itself, under the pile when the length is > 0.
+uniform vec4 uFur;
 uniform float uTransmission;
 uniform float uIor;
 uniform float uThickness;
@@ -100,6 +110,11 @@ void main() {
   mat.opacity = uOpacity;
   mat.clearcoat = uClearcoat;
   mat.iridescence = uIridescence;
+  mat.sheen = uSheen;
+  mat.sheenColor = uSheenColor;
+  mat.sheenRoughness = uSheenRoughness;
+  mat.anisotropy = uAnisotropy;
+  mat.anisotropyRotation = uAnisotropyRotation;
   mat.transmission = uTransmission;
   mat.ior = uIor;
   mat.thickness = uThickness;
@@ -113,6 +128,9 @@ void main() {
   surf.worldPos = vWorld;
   surf.dNdx = dFdx(N);
   surf.dNdy = dFdy(N);
+  // The interpolated per-vertex tangent (zero without usable UVs).
+  float tanLen2 = dot(vTangent, vTangent);
+  surf.T = tanLen2 > 1.0e-20 ? vTangent * inversesqrt(tanLen2) : vec3(0.0);
 
   BbaLights lights;
   lights.ambient = uAmbient;
@@ -134,5 +152,16 @@ void main() {
   bd.available = uHasTransmissionTex;
 
   BbaShaded shaded = bbaShade(mat, surf, lights, bd, uTransmissionTex);
-  fragColor = bbaWrite(bbaToneMap(shaded.color), shaded.alpha);
+  vec3 color = shaded.color;
+  float alpha = shaded.alpha;
+  if (uFur.y > 0.0) {
+    color *= bbaFurOcclusion(uFur.x);
+    if (uFur.x > 0.0) {
+      vec2 strand = bbaFurStrand(vFurPos, normalize(vFurNormal), uFur.x, uFur.z);
+      if (strand.x < 0.004) discard;
+      color *= strand.y;
+      alpha *= strand.x;
+    }
+  }
+  fragColor = bbaWrite(bbaToneMap(color), alpha);
 }

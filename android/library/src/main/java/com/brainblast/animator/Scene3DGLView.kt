@@ -22,7 +22,9 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sign
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
@@ -125,6 +127,7 @@ internal class Scene3DGLSurfaceView(
         val posBuf: Int,
         val normBuf: Int,
         val uvBuf: Int,
+        val tanBuf: Int,
         val idxBuf: Int,
         val vertCount: Int,
         val count: Int,
@@ -158,7 +161,7 @@ internal class Scene3DGLSurfaceView(
         // Canonical program (Scene3DShaders, shared verbatim with the web renderer) for every lit draw:
         // opaque, translucent and transmissive glass.
         private var litProg = 0
-        private var aPos = -1; private var aNorm = -1; private var aUv = -1
+        private var aPos = -1; private var aNorm = -1; private var aUv = -1; private var aTangent = -1
         private var uModel = -1; private var uNormalMat = -1; private var uViewProj = -1
         private var uDeformMode = -1; private var uWave0 = -1; private var uWave1 = -1
         private var uConform = -1; private var uConform2 = -1
@@ -166,6 +169,12 @@ internal class Scene3DGLSurfaceView(
         private var uHasTex = -1; private var uTexTint = -1; private var uUnlit = -1; private var uDebugMode = -1
         private var uRoughness = -1; private var uMetalness = -1; private var uEmissive = -1
         private var uOpacity = -1; private var uClearcoat = -1; private var uIridescence = -1
+        private var uSheen = -1; private var uSheenColor = -1; private var uSheenRoughness = -1
+        private var uAnisotropy = -1; private var uAnisotropyRotation = -1
+        private var uFur = -1
+        /** Height within the fur pile of the shell being drawn (0 = the surface itself). */
+        private var furShell = 0f
+        private val furQueue = ArrayList<PendingDraw>(8)
         private var uTransmission = -1; private var uIor = -1; private var uThickness = -1
         private var uDispersion = -1; private var uAttenColor = -1; private var uAttenDist = -1
         private var uTransTex = -1; private var uHasTransTex = -1; private var uResolution = -1
@@ -234,6 +243,7 @@ internal class Scene3DGLSurfaceView(
             aPos = GLES20.glGetAttribLocation(litProg, "aPos")
             aNorm = GLES20.glGetAttribLocation(litProg, "aNorm")
             aUv = GLES20.glGetAttribLocation(litProg, "aUv")
+            aTangent = GLES20.glGetAttribLocation(litProg, "aTangent")
             uModel = u("uModel"); uNormalMat = u("uNormalMat"); uViewProj = u("uViewProj")
             uDeformMode = u("uDeformMode"); uWave0 = u("uWave0"); uWave1 = u("uWave1")
             uConform = u("uConform"); uConform2 = u("uConform2")
@@ -241,6 +251,9 @@ internal class Scene3DGLSurfaceView(
             uHasTex = u("uHasTex"); uTexTint = u("uTexTint"); uUnlit = u("uUnlit"); uDebugMode = u("uDebugMode")
             uRoughness = u("uRoughness"); uMetalness = u("uMetalness"); uEmissive = u("uEmissive")
             uOpacity = u("uOpacity"); uClearcoat = u("uClearcoat"); uIridescence = u("uIridescence")
+            uSheen = u("uSheen"); uSheenColor = u("uSheenColor"); uSheenRoughness = u("uSheenRoughness")
+            uAnisotropy = u("uAnisotropy"); uAnisotropyRotation = u("uAnisotropyRotation")
+            uFur = u("uFur")
             uTransmission = u("uTransmission"); uIor = u("uIor"); uThickness = u("uThickness")
             uDispersion = u("uDispersion"); uAttenColor = u("uAttenuationColor"); uAttenDist = u("uAttenuationDistance")
             uTransTex = u("uTransmissionTex"); uHasTransTex = u("uHasTransmissionTex"); uResolution = u("uResolution")
@@ -320,7 +333,7 @@ internal class Scene3DGLSurfaceView(
         private fun deleteSubMeshes(list: List<GLSubMesh>?) {
             if (list == null) return
             for (s in list) {
-                GLES20.glDeleteBuffers(4, intArrayOf(s.posBuf, s.normBuf, s.uvBuf, s.idxBuf), 0)
+                GLES20.glDeleteBuffers(5, intArrayOf(s.posBuf, s.normBuf, s.uvBuf, s.tanBuf, s.idxBuf), 0)
             }
         }
 
@@ -418,7 +431,7 @@ internal class Scene3DGLSurfaceView(
                                 else -> max(8, node.segments)
                             }
                             val lat = if (node.radius < 0.05) 6 else max(6, (lon * 0.67).roundToInt())
-                            listOf(Scene3DEvaluator.evaluateWaveSphereMesh(node.radius, node.radius, Scene3DWave(), lon, lat))
+                            listOf(Scene3DEvaluator.evaluateUvSphereMesh(node.radius, lon, lat))
                         }
                         node.type == Scene3DNodeType.Torus -> {
                             val segs = if (isSoftwareRenderer) min(node.segments, 64) else node.segments
@@ -537,8 +550,8 @@ internal class Scene3DGLSurfaceView(
         }
 
         private fun uploadSubMesh(mesh: Scene3DMeshData, dynamic: Boolean = false): GLSubMesh {
-            val bufs = IntArray(4)
-            GLES20.glGenBuffers(4, bufs, 0)
+            val bufs = IntArray(5)
+            GLES20.glGenBuffers(5, bufs, 0)
             val usage = if (dynamic) GLES20.GL_DYNAMIC_DRAW else GLES20.GL_STATIC_DRAW
 
             val posF = FloatArray(mesh.positions.size) { mesh.positions[it].toFloat() }
@@ -548,6 +561,7 @@ internal class Scene3DGLSurfaceView(
             uploadFloatBuf(bufs[0], posF, usage)
             uploadFloatBuf(bufs[1], normF, usage)
             uploadFloatBuf(bufs[2], uvF, GLES20.GL_STATIC_DRAW)
+            uploadFloatBuf(bufs[4], computeVertexTangents(posF, normF, uvF, mesh.indices), usage)
 
             val maxIdx = mesh.indices.maxOrNull() ?: 0
             val useInt = maxIdx > 65535 && hasUint32Indices
@@ -571,6 +585,7 @@ internal class Scene3DGLSurfaceView(
                 posBuf = bufs[0],
                 normBuf = bufs[1],
                 uvBuf = bufs[2],
+                tanBuf = bufs[4],
                 idxBuf = bufs[3],
                 vertCount = mesh.positions.size / 3,
                 count = mesh.indices.size,
@@ -743,6 +758,31 @@ internal class Scene3DGLSurfaceView(
             useLitProgram(outputMode = 0f, resW = width, resH = height, hasTransTex = hasTransmissive)
             for (i in opaqueQueue.indices) drawLitSubMesh(currentScene, opaqueQueue[i], pose)
 
+            // Fur shells (spec/scene3d.md §4.1, Fur) over the furry opaque surfaces, back to front, each mesh's shells
+            // from the skin out; as on web they blend and test depth without writing it.
+            furQueue.clear()
+            for (i in opaqueQueue.indices) {
+                val item = opaqueQueue[i]
+                val node = item.node ?: continue
+                val sub = item.sub ?: continue
+                if ((resolveNodeMaterial(currentScene, node, sub.materialSlot, pose)?.fur ?: 0.0) > 0.0) furQueue += item
+            }
+            if (furQueue.isNotEmpty()) {
+                furQueue.sortWith(depthDescComparator)
+                GLES20.glEnable(GLES20.GL_BLEND)
+                GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                GLES20.glDepthMask(false)
+                for (i in furQueue.indices) {
+                    for (shell in 1..SCENE3D_FUR_SHELLS) {
+                        furShell = shell.toFloat() / SCENE3D_FUR_SHELLS
+                        drawLitSubMesh(currentScene, furQueue[i], pose)
+                    }
+                }
+                furShell = 0f
+                GLES20.glDepthMask(true)
+                GLES20.glDisable(GLES20.GL_BLEND)
+            }
+
             if (translucentQueue.isNotEmpty()) {
                 translucentQueue.sortWith(depthDescComparator)
                 GLES20.glEnable(GLES20.GL_BLEND)
@@ -889,6 +929,12 @@ internal class Scene3DGLSurfaceView(
             GLES20.glUniform1f(uOpacity, u.opacity)
             GLES20.glUniform1f(uClearcoat, u.clearcoat)
             GLES20.glUniform1f(uIridescence, u.iridescence)
+            GLES20.glUniform1f(uSheen, u.sheen)
+            GLES20.glUniform3fv(uSheenColor, 1, u.sheenColor, 0)
+            GLES20.glUniform1f(uSheenRoughness, u.sheenRoughness)
+            GLES20.glUniform1f(uAnisotropy, u.anisotropy)
+            GLES20.glUniform1f(uAnisotropyRotation, u.anisotropyRotation)
+            GLES20.glUniform4f(uFur, if (u.furLength > 0f) furShell else 0f, u.furLength, u.furDensity, 0f)
             GLES20.glUniform1f(uTransmission, u.transmission)
             GLES20.glUniform1f(uIor, u.ior)
             GLES20.glUniform1f(uThickness, u.thickness)
@@ -909,15 +955,21 @@ internal class Scene3DGLSurfaceView(
                 GLES20.glEnableVertexAttribArray(aUv)
                 GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 0, 0)
             }
+            if (aTangent >= 0) {
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, sub.tanBuf)
+                GLES20.glEnableVertexAttribArray(aTangent)
+                GLES20.glVertexAttribPointer(aTangent, 3, GLES20.GL_FLOAT, false, 0, 0)
+            }
 
             GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, sub.idxBuf)
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, sub.count, sub.indexType, 0)
+            if (aTangent >= 0) GLES20.glDisableVertexAttribArray(aTangent)
         }
 
         fun dispose() {
             for (list in meshes.values) {
                 for (s in list) {
-                    GLES20.glDeleteBuffers(4, intArrayOf(s.posBuf, s.normBuf, s.uvBuf, s.idxBuf), 0)
+                    GLES20.glDeleteBuffers(5, intArrayOf(s.posBuf, s.normBuf, s.uvBuf, s.tanBuf, s.idxBuf), 0)
                 }
             }
             meshes.clear()
@@ -1102,6 +1154,67 @@ internal fun srgbToLinear(c: Double): Double {
 }
 
 /**
+ * Per-vertex tangents for the canonical shader's `aTangent`, identically to the web `computeVertexTangents`: the
+ * direction texture u grows, from each triangle's dP/du weighted by its UV area, summed across vertices that share a
+ * position and normal (UV seams), made perpendicular to the vertex normal and normalized; zero without usable UVs.
+ */
+internal fun computeVertexTangents(positions: FloatArray, normals: FloatArray, uvs: FloatArray, indices: IntArray): FloatArray {
+    val n = positions.size / 3
+    val acc = DoubleArray(n * 3)
+    fun uv(i: Int, c: Int): Double = uvs.getOrElse(i * 2 + c) { 0f }.toDouble()
+    var t = 0
+    while (t + 2 < indices.size) {
+        val i0 = indices[t]; val i1 = indices[t + 1]; val i2 = indices[t + 2]
+        t += 3
+        val e1x = (positions[i1 * 3] - positions[i0 * 3]).toDouble()
+        val e1y = (positions[i1 * 3 + 1] - positions[i0 * 3 + 1]).toDouble()
+        val e1z = (positions[i1 * 3 + 2] - positions[i0 * 3 + 2]).toDouble()
+        val e2x = (positions[i2 * 3] - positions[i0 * 3]).toDouble()
+        val e2y = (positions[i2 * 3 + 1] - positions[i0 * 3 + 1]).toDouble()
+        val e2z = (positions[i2 * 3 + 2] - positions[i0 * 3 + 2]).toDouble()
+        val du1 = uv(i1, 0) - uv(i0, 0); val dv1 = uv(i1, 1) - uv(i0, 1)
+        val du2 = uv(i2, 0) - uv(i0, 0); val dv2 = uv(i2, 1) - uv(i0, 1)
+        val det = du1 * dv2 - du2 * dv1
+        if (abs(det) < 1e-12) continue
+        val sgn = sign(det)
+        val tx = (e1x * dv2 - e2x * dv1) * sgn
+        val ty = (e1y * dv2 - e2y * dv1) * sgn
+        val tz = (e1z * dv2 - e2z * dv1) * sgn
+        for (i in intArrayOf(i0, i1, i2)) {
+            acc[i * 3] += tx; acc[i * 3 + 1] += ty; acc[i * 3 + 2] += tz
+        }
+    }
+    fun q(x: Float): Long = Math.round(x * 1e4)
+    val groups = HashMap<List<Long>, MutableList<Int>>()
+    for (i in 0 until n) {
+        val key = listOf(
+            q(positions[i * 3]), q(positions[i * 3 + 1]), q(positions[i * 3 + 2]),
+            q(normals.getOrElse(i * 3) { 0f }), q(normals.getOrElse(i * 3 + 1) { 0f }), q(normals.getOrElse(i * 3 + 2) { 0f }),
+        )
+        groups.getOrPut(key) { ArrayList(1) }.add(i)
+    }
+    for (list in groups.values) {
+        if (list.size < 2) continue
+        var sx = 0.0; var sy = 0.0; var sz = 0.0
+        for (i in list) { sx += acc[i * 3]; sy += acc[i * 3 + 1]; sz += acc[i * 3 + 2] }
+        for (i in list) { acc[i * 3] = sx; acc[i * 3 + 1] = sy; acc[i * 3 + 2] = sz }
+    }
+    val out = FloatArray(n * 3)
+    for (i in 0 until n) {
+        val nx = normals.getOrElse(i * 3) { 0f }.toDouble()
+        val ny = normals.getOrElse(i * 3 + 1) { 0f }.toDouble()
+        val nz = normals.getOrElse(i * 3 + 2) { 0f }.toDouble()
+        val d = acc[i * 3] * nx + acc[i * 3 + 1] * ny + acc[i * 3 + 2] * nz
+        val x = acc[i * 3] - nx * d; val y = acc[i * 3 + 1] - ny * d; val z = acc[i * 3 + 2] - nz * d
+        val len = sqrt(x * x + y * y + z * z)
+        if (len > 1e-9) {
+            out[i * 3] = (x / len).toFloat(); out[i * 3 + 1] = (y / len).toFloat(); out[i * 3 + 2] = (z / len).toFloat()
+        }
+    }
+    return out
+}
+
+/**
  * The canonical shader's per-draw material uniforms, every color linear (spec/scene3d.md §4.1). Mutable so the
  * renderer refills one instance per draw without allocating.
  */
@@ -1113,6 +1226,14 @@ internal class Scene3DMaterialUniforms {
     var opacity = 1f
     var clearcoat = 0f
     var iridescence = 0f
+    var sheen = 0f
+    val sheenColor = FloatArray(3)
+    var sheenRoughness = 0.5f
+    var anisotropy = 0f
+    var anisotropyRotation = 0f
+    /** Fur pile length (0 unless the material is opaque and furry) and strand density; the shell t is per draw. */
+    var furLength = 0f
+    var furDensity = 160f
     var transmission = 0f
     var ior = 1.5f
     var thickness = 0.5f
@@ -1135,6 +1256,13 @@ internal class Scene3DMaterialUniforms {
         opacity = (mat?.opacity ?: 1.0).toFloat()
         clearcoat = (mat?.clearcoat ?: 0.0).toFloat()
         iridescence = (mat?.iridescence ?: 0.0).toFloat()
+        sheen = (mat?.sheen ?: 0.0).toFloat()
+        for (i in 0 until 3) sheenColor[i] = lin(mat?.sheenColor?.getOrNull(i) ?: 1.0)
+        sheenRoughness = (mat?.sheenRoughness ?: 0.5).toFloat()
+        anisotropy = (mat?.anisotropy ?: 0.0).toFloat()
+        anisotropyRotation = (mat?.anisotropyRotation ?: 0.0).toFloat()
+        furLength = if (scene3dMaterialHasFur(mat)) mat!!.fur.toFloat() else 0f
+        furDensity = (mat?.furDensity ?: 160.0).toFloat()
         transmission = (mat?.transmission ?: 0.0).toFloat()
         ior = (mat?.ior ?: 1.5).toFloat()
         thickness = (mat?.thickness ?: 0.5).toFloat()
@@ -1144,6 +1272,13 @@ internal class Scene3DMaterialUniforms {
         return this
     }
 }
+
+/** Fur shells drawn over a furry surface (spec/scene3d.md §4.1, Fur); every runtime draws the same number. */
+internal const val SCENE3D_FUR_SHELLS = 16
+
+/** Whether a material grows fur: a pile length above zero on an opaque surface (translucent and glass never do). */
+internal fun scene3dMaterialHasFur(mat: Scene3DMaterial?): Boolean =
+    mat != null && mat.fur > 0.0 && mat.opacity >= 0.99 && mat.transmission <= 0.001 && (mat.color.getOrElse(3) { 1.0 }) >= 0.99
 
 /** Builds a material's uniforms (a new instance; the renderer reuses one via [Scene3DMaterialUniforms.set]). */
 internal fun scene3dMaterialUniforms(mat: Scene3DMaterial?): Scene3DMaterialUniforms = Scene3DMaterialUniforms().set(mat)

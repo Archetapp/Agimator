@@ -1557,6 +1557,12 @@
               "sheenRoughness": {
                 "$ref": "#/$defs/scalar"
               },
+              "fur": {
+                "$ref": "#/$defs/scalar"
+              },
+              "furDensity": {
+                "$ref": "#/$defs/scalar"
+              },
               "anisotropy": {
                 "$ref": "#/$defs/scalar"
               },

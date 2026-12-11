@@ -196,8 +196,10 @@ ${decl}
 fragment float4 bbaCheck(texture2d<float> backdrop [[texture(0)]], float4 pos [[position]]) {
   BbaMaterial m; m.base = float4(1.0); m.emissive = float3(0.0); m.roughness = 0.5; m.metalness = 0.0; m.opacity = 1.0;
   m.clearcoat = 0.0; m.iridescence = 0.0; m.transmission = 1.0; m.ior = 1.5; m.thickness = 0.5; m.dispersion = 1.0;
-  m.attenuationColor = float3(1.0); m.attenuationDistance = 1.0;
+  m.attenuationColor = float3(1.0); m.attenuationDistance = 1.0; m.sheen = 1.0; m.sheenColor = float3(1.0);
+  m.sheenRoughness = 0.5; m.anisotropy = 0.5; m.anisotropyRotation = 0.3;
   BbaSurface s; s.N = float3(0, 0, 1); s.V = float3(0, 0, 1); s.worldPos = float3(0.0); s.dNdx = dfdx(s.N); s.dNdy = dfdy(s.N);
+  s.T = float3(1, 0, 0);
   BbaLights l; l.ambient = float3(0.1); l.dir0 = float3(0, 0, -1); l.col0 = float3(1.0); l.dir1 = l.dir0; l.col1 = l.col0;
   l.dir2 = l.dir0; l.col2 = l.col0; l.dir3 = l.dir0; l.col3 = l.col0; l.envMode = 0.0;
   BbaBackdrop b; b.viewProj = float4x4(1.0); b.screenUv = pos.xy; b.invResolution = float2(0.001); b.clipFlipY = -1.0; b.available = 1.0;

@@ -9,6 +9,9 @@
 in vec3 aPos;
 in vec3 aNorm;
 in vec2 aUv;
+// Per-vertex direction of growing texture u (zero where a mesh has no usable UVs). Not read in deform mode 1,
+// whose aPos are lattice angles: there the tangent is the deformed surface's dP/dphi.
+in vec3 aTangent;
 uniform mat4 uModel;
 uniform mat3 uNormalMat;
 uniform mat4 uViewProj;
@@ -17,12 +20,19 @@ uniform vec4 uWave0;
 uniform vec4 uWave1;
 uniform vec4 uConform;
 uniform vec4 uConform2;
+// Fur shells: (t, pile length, density, 0). A shell pushes the surface out along its normal by t × length.
+uniform vec4 uFur;
 out vec3 vNorm;
 out vec3 vWorld;
 out vec2 vUv;
+out vec3 vTangent;
+// The unextruded local position: fur strands are columns, so every shell looks up the strand at the base point.
+out vec3 vFurPos;
+out vec3 vFurNormal;
 void main() {
   vec3 lp = aPos;
   vec3 ln = aNorm;
+  vec3 lt = aTangent;
   if (uDeformMode > 0.5) {
     float rxyBase = max(0.001, uWave0.x);
     float rzBase = max(0.001, uWave0.y);
@@ -39,6 +49,7 @@ void main() {
       float dw = -a1 * k1 * sin(arg1) - a2 * k2 * sin(arg2);
       float r = max(0.001, rxyBase + w * st) * st;
       lp = vec3(r * cp, r * sp, rzBase * ct);
+      lt = vec3(dw * st * st * cp - r * sp, dw * st * st * sp + r * cp, 0.0);
       if (aPos.z > 0.5) {
         ln = vec3(0.0, 0.0, 1.0);
       } else if (aPos.z < -0.5) {
@@ -77,9 +88,15 @@ void main() {
       ln = abs(aNorm.z) > 0.85 ? surfN * (aNorm.z >= 0.0 ? 1.0 : -1.0) : normalize(aNorm + surfN * 0.25);
     }
   }
+  vFurPos = lp;
+  vFurNormal = normalize(ln);
+  if (uFur.x > 0.0) {
+    lp += vFurNormal * (uFur.x * uFur.y);
+  }
   vec4 world = uModel * vec4(lp, 1.0);
   vWorld = world.xyz;
   vNorm = normalize(uNormalMat * ln);
   vUv = aUv;
+  vTangent = mat3(uModel) * lt;
   gl_Position = uViewProj * world;
 }

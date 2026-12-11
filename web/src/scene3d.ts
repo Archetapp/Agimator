@@ -110,6 +110,10 @@ export interface RawScene3DMaterial {
   sheenColor?: string;
   /** Sheen spread in [0, 1]: low = tight silk rim, high = broad velvet glow (default 0.5). */
   sheenRoughness?: ScalarExpr;
+  /** Fur pile length in scene units (0 = none): the renderer grows shells of strands over the surface. */
+  fur?: ScalarExpr;
+  /** Fur strands per scene unit along the surface (default 160). */
+  furDensity?: ScalarExpr;
   /** Specular stretch along the surface tangent in [0, 1] (brushed metal, satin, hair; KHR_materials_anisotropy). */
   anisotropy?: ScalarExpr;
   /** Anisotropy direction rotation around the normal in radians (0 = along the mesh's UV u axis). */
@@ -526,6 +530,8 @@ export interface Scene3DMaterial {
   sheen: number;
   sheenColor: RGBA;
   sheenRoughness: number;
+  fur: number;
+  furDensity: number;
   anisotropy: number;
   anisotropyRotation: number;
   transmission: number;
@@ -901,6 +907,8 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
           "iridescence",
           "sheen",
           "sheenRoughness",
+          "fur",
+          "furDensity",
           "anisotropy",
           "anisotropyRotation",
           "transmission",
@@ -1391,6 +1399,8 @@ function resolveMaterialSpec(
     sheen: Math.max(0, Math.min(1, evalScalar(m.sheen, scope, base?.sheen ?? 0))),
     sheenColor,
     sheenRoughness: Math.max(0, Math.min(1, evalScalar(m.sheenRoughness, scope, base?.sheenRoughness ?? 0.5))),
+    fur: Math.max(0, evalScalar(m.fur, scope, base?.fur ?? 0)),
+    furDensity: Math.max(1, evalScalar(m.furDensity, scope, base?.furDensity ?? 160)),
     anisotropy: Math.max(0, Math.min(1, evalScalar(m.anisotropy, scope, base?.anisotropy ?? 0))),
     anisotropyRotation: evalScalar(m.anisotropyRotation, scope, base?.anisotropyRotation ?? 0),
     transmission: Math.max(0, Math.min(1, evalScalar(m.transmission, scope, base?.transmission ?? 0))),

@@ -1,0 +1,235 @@
+{
+  "$schema": "../../spec/bba.schema.json",
+  "bba": 0,
+  "name": "materialLobes",
+  "doc": "Cross-platform parity for the sheen and anisotropy lobes (spec/scene3d.md \u00a74): sheen fabrics on the top row; anisotropic brushed metal on spheres and tori, along and across the UV u direction, on the bottom row. Rendered by web, iOS and Android and compared pixel-for-pixel.",
+  "fps": 60,
+  "params": {},
+  "timelines": {},
+  "scene3d": {
+    "camera": {
+      "fov": 30,
+      "near": 0.1,
+      "far": 50,
+      "position": [
+        0,
+        0.3,
+        5.2
+      ],
+      "lookAt": [
+        0,
+        0,
+        0
+      ]
+    },
+    "environment": "studio",
+    "lights": [
+      {
+        "type": "ambient",
+        "color": "#e8f0ff",
+        "intensity": 420
+      },
+      {
+        "type": "directional",
+        "color": "#fffaf2",
+        "intensity": 1100,
+        "rotation": [
+          -0.6,
+          -0.55,
+          0
+        ]
+      },
+      {
+        "type": "directional",
+        "color": "#cfe0ff",
+        "intensity": 420,
+        "rotation": [
+          -0.15,
+          2.45,
+          0
+        ]
+      }
+    ],
+    "materials": {
+      "velvet": {
+        "color": "#5B1A3A",
+        "roughness": 0.95,
+        "sheen": 1,
+        "sheenColor": "#E8A6C4",
+        "sheenRoughness": 0.4
+      },
+      "felt": {
+        "color": "#3E6B8C",
+        "roughness": 0.98,
+        "sheen": 0.7,
+        "sheenColor": "#BFD6E6",
+        "sheenRoughness": 0.95
+      },
+      "satin": {
+        "color": "#E8DCF5",
+        "roughness": 0.28,
+        "sheen": 0.6,
+        "sheenColor": "#FFFFFF",
+        "sheenRoughness": 0.25,
+        "anisotropy": 0.55
+      },
+      "plush": {
+        "color": "#F2C9A0",
+        "roughness": 0.95,
+        "sheen": 0.9,
+        "sheenColor": "#FFF4E6",
+        "sheenRoughness": 0.85
+      },
+      "brushed": {
+        "color": "#C5C7C8",
+        "roughness": 0.36,
+        "metalness": 1,
+        "anisotropy": 0.85
+      },
+      "brushedTurned": {
+        "color": "#C5C7C8",
+        "roughness": 0.36,
+        "metalness": 1,
+        "anisotropy": 0.85,
+        "anisotropyRotation": 1.5708
+      },
+      "gold": {
+        "color": "#FFE39D",
+        "roughness": 0.3,
+        "metalness": 1,
+        "anisotropy": 0.7,
+        "anisotropyRotation": 0.7854
+      }
+    },
+    "nodes": [
+      {
+        "name": "root",
+        "type": "group",
+        "children": [
+          {
+            "name": "velvetBall",
+            "type": "sphere",
+            "radius": 0.34,
+            "segments": 48,
+            "position": [
+              -1.2,
+              0.42,
+              0
+            ],
+            "materials": [
+              "velvet"
+            ]
+          },
+          {
+            "name": "feltBall",
+            "type": "sphere",
+            "radius": 0.34,
+            "segments": 48,
+            "position": [
+              -0.4,
+              0.42,
+              0
+            ],
+            "materials": [
+              "felt"
+            ]
+          },
+          {
+            "name": "satinBall",
+            "type": "sphere",
+            "radius": 0.34,
+            "segments": 48,
+            "position": [
+              0.4,
+              0.42,
+              0
+            ],
+            "materials": [
+              "satin"
+            ]
+          },
+          {
+            "name": "plushBall",
+            "type": "sphere",
+            "radius": 0.34,
+            "segments": 48,
+            "position": [
+              1.2,
+              0.42,
+              0
+            ],
+            "materials": [
+              "plush"
+            ]
+          },
+          {
+            "name": "brushedBall",
+            "type": "sphere",
+            "radius": 0.34,
+            "segments": 48,
+            "position": [
+              -1.2,
+              -0.42,
+              0
+            ],
+            "materials": [
+              "brushed"
+            ]
+          },
+          {
+            "name": "brushedTurnedBall",
+            "type": "sphere",
+            "radius": 0.34,
+            "segments": 48,
+            "position": [
+              -0.4,
+              -0.42,
+              0
+            ],
+            "materials": [
+              "brushedTurned"
+            ]
+          },
+          {
+            "name": "brushedRing",
+            "type": "torus",
+            "radius": 0.26,
+            "tubeRadius": 0.1,
+            "position": [
+              0.4,
+              -0.42,
+              0
+            ],
+            "rotation": [
+              1.0,
+              0,
+              0
+            ],
+            "materials": [
+              "brushedTurned"
+            ]
+          },
+          {
+            "name": "goldRing",
+            "type": "torus",
+            "radius": 0.26,
+            "tubeRadius": 0.1,
+            "position": [
+              1.2,
+              -0.42,
+              0
+            ],
+            "rotation": [
+              1.0,
+              0,
+              0
+            ],
+            "materials": [
+              "gold"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

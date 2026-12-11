@@ -5,6 +5,8 @@
   "scenes": {
     "orbi": "animations/orbi3d.agim",
     "shadingMatrix": "fixtures/scene3d/shadingMatrix.bba.json",
-    "prismGlass": "fixtures/scene3d/prismGlass.bba.json"
+    "prismGlass": "fixtures/scene3d/prismGlass.bba.json",
+    "materialLobes": "fixtures/scene3d/materialLobes.bba.json",
+    "furShells": "fixtures/scene3d/furShells.bba.json"
   }
 }

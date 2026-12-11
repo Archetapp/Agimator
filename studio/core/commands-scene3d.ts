@@ -595,6 +595,8 @@ export const scene3dCommands: Command[] = [
       sheen: { type: "number", doc: "Soft grazing-angle fuzz layer 0..1 (velvet, felt, plush)", optional: true },
       sheenColor: { type: "json", doc: "Sheen fuzz color (#rrggbb, token:, slot:) or null to clear", optional: true },
       sheenRoughness: { type: "number", doc: "Sheen spread 0..1 (low = tight silk rim, high = broad velvet glow)", optional: true },
+      fur: { type: "number", doc: "Fur pile length in scene units (0 = none): a fuzzy coat of strands for plush, fur, felt, moss", optional: true },
+      furDensity: { type: "number", doc: "Fur strands per scene unit along the surface (default 160; higher = finer pile)", optional: true },
       anisotropy: { type: "number", doc: "Stretched highlights along the surface tangent 0..1 (brushed metal, satin, hair)", optional: true },
       anisotropyRotation: { type: "number", doc: "Anisotropy direction rotation in radians (0 = along UV u)", optional: true },
       transmission: { type: "number", doc: "Optical glass transmission 0..1 (refracts background/scene behind mesh)", optional: true },
@@ -625,7 +627,7 @@ export const scene3dCommands: Command[] = [
         }
         for (const key of [
           "color", "roughness", "metalness", "emissiveIntensity", "opacity", "clearcoat", "iridescence",
-          "sheen", "sheenRoughness", "anisotropy", "anisotropyRotation",
+          "sheen", "sheenRoughness", "fur", "furDensity", "anisotropy", "anisotropyRotation",
           "transmission", "ior", "thickness", "dispersion", "attenuationDistance", "doubleSided",
         ] as const) {
           if (args[key] !== undefined) mat[key] = args[key]!;

@@ -193,6 +193,10 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
   public let sheen: BBANumberOrString?
   public let sheenColor: String?
   public let sheenRoughness: BBANumberOrString?
+  /// Fur pile length in scene units (0 = none); the renderer grows shells of strands over the surface.
+  public let fur: BBANumberOrString?
+  /// Fur strands per scene unit along the surface (default 160).
+  public let furDensity: BBANumberOrString?
   /// Specular stretch along the surface tangent in [0, 1] (brushed metal, satin, hair).
   public let anisotropy: BBANumberOrString?
   /// Anisotropy direction rotation around the normal, radians (0 = along UV u).
@@ -225,6 +229,8 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
       sheen: obj["sheen"]?.numberOrString,
       sheenColor: obj["sheenColor"]?.string,
       sheenRoughness: obj["sheenRoughness"]?.numberOrString,
+      fur: obj["fur"]?.numberOrString,
+      furDensity: obj["furDensity"]?.numberOrString,
       anisotropy: obj["anisotropy"]?.numberOrString,
       anisotropyRotation: obj["anisotropyRotation"]?.numberOrString,
       transmission: obj["transmission"]?.numberOrString,
@@ -255,6 +261,8 @@ public struct BBARawScene3DMaterial: Sendable, Equatable {
       sheen: sheen ?? base.sheen,
       sheenColor: sheenColor ?? base.sheenColor,
       sheenRoughness: sheenRoughness ?? base.sheenRoughness,
+      fur: fur ?? base.fur,
+      furDensity: furDensity ?? base.furDensity,
       anisotropy: anisotropy ?? base.anisotropy,
       anisotropyRotation: anisotropyRotation ?? base.anisotropyRotation,
       transmission: transmission ?? base.transmission,
@@ -513,6 +521,8 @@ public struct BBAScene3DMaterial: Sendable {
   public let sheen: Double
   public let sheenColor: BBARGBA
   public let sheenRoughness: Double
+  public let fur: Double
+  public let furDensity: Double
   public let anisotropy: Double
   public let anisotropyRotation: Double
   public let transmission: Double
@@ -1671,6 +1681,8 @@ public enum BBAScene3DEvaluator {
       sheen: min(1.0, max(0.0, try evalScalar(m.sheen, scope: scope, fallback: base?.sheen ?? 0.0))),
       sheenColor: sheenColorRes,
       sheenRoughness: min(1.0, max(0.0, try evalScalar(m.sheenRoughness, scope: scope, fallback: base?.sheenRoughness ?? 0.5))),
+      fur: max(0.0, try evalScalar(m.fur, scope: scope, fallback: base?.fur ?? 0.0)),
+      furDensity: max(1.0, try evalScalar(m.furDensity, scope: scope, fallback: base?.furDensity ?? 160.0)),
       anisotropy: min(1.0, max(0.0, try evalScalar(m.anisotropy, scope: scope, fallback: base?.anisotropy ?? 0.0))),
       anisotropyRotation: try evalScalar(m.anisotropyRotation, scope: scope, fallback: base?.anisotropyRotation ?? 0.0),
       transmission: min(1.0, max(0.0, try evalScalar(m.transmission, scope: scope, fallback: base?.transmission ?? 0.0))),

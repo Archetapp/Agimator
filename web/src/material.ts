@@ -10,6 +10,7 @@ export type MaterialFieldGroup =
   | "base"
   | "specular"
   | "sheen"
+  | "fur"
   | "emission"
   | "opacity"
   | "coat"
@@ -45,6 +46,8 @@ export const MATERIAL_FIELDS: readonly MaterialFieldInfo[] = [
   { name: "sheen", kind: "scalar", group: "sheen", default: 0, min: 0, max: 1, doc: "Soft grazing-angle fuzz layer (velvet, felt, peach skin, plush toys)" },
   { name: "sheenColor", kind: "color", group: "sheen", default: "#FFFFFF", doc: "Color of the sheen fuzz highlight" },
   { name: "sheenRoughness", kind: "scalar", group: "sheen", default: 0.5, min: 0, max: 1, doc: "Sheen spread: low = tight rim on silk/satin, high = broad velvet glow" },
+  { name: "fur", kind: "scalar", group: "fur", default: 0, min: 0, uiMax: 0.2, doc: "Pile length in scene units: grows a fuzzy coat of strands (plush, fur, felt, moss); 0 = none" },
+  { name: "furDensity", kind: "scalar", group: "fur", default: 160, min: 1, uiMax: 600, doc: "Fur strands per scene unit along the surface: higher = finer, denser pile" },
   { name: "emissive", kind: "color", group: "emission", default: "#000000", doc: "Self-illumination color" },
   { name: "emissiveIntensity", kind: "scalar", group: "emission", default: 0, min: 0, uiMax: 10, doc: "Emissive strength (1 when emissive is set and this is not)" },
   { name: "opacity", kind: "scalar", group: "opacity", default: 1, min: 0, max: 1, doc: "Alpha coverage; below 1 renders in the translucent pass" },
@@ -90,6 +93,8 @@ export interface ThemeMaterialToken {
   sheen?: number;
   sheenColor?: string;
   sheenRoughness?: number;
+  fur?: number;
+  furDensity?: number;
   anisotropy?: number;
   anisotropyRotation?: number;
   transmission?: number;
@@ -269,7 +274,7 @@ export const STARTER_MATERIALS: Record<string, ThemeMaterialToken> = {
   "material.metal.chrome": {"color": "#C4C5C4", "roughness": 0.06, "metalness": 1, "doc": "Polished chrome: mirror conductor"},
   "material.metal.gold": {"color": "#FFE39D", "roughness": 0.16, "metalness": 1, "doc": "Polished gold"},
   "material.metal.brushedSteel": {"color": "#C5C7C8", "texture": "procedural:brushedMetal", "roughness": 0.36, "metalness": 1, "anisotropy": 0.85, "wrap": "repeat", "doc": "Brushed stainless steel: streaks with highlights stretched along the grain"},
-  "material.fabric.velvet": {"color": "#5B1A3A", "roughness": 0.95, "metalness": 0, "sheen": 1, "sheenColor": "#E8A6C4", "sheenRoughness": 0.65, "doc": "Velvet: dark body with a bright grazing-angle pile glow"},
+  "material.fabric.velvet": {"color": "#5B1A3A", "roughness": 0.95, "metalness": 0, "sheen": 1, "sheenColor": "#E8A6C4", "sheenRoughness": 0.4, "fur": 0.012, "furDensity": 220, "doc": "Velvet: dark body under a short, dense pile with a bright grazing-angle glow"},
   "material.paint.car": {"color": "#B3122E", "roughness": 0.38, "metalness": 0.55, "clearcoat": 1, "doc": "Car paint: metallic base under a mirror clearcoat"},
   "material.glass.clear": {"color": "#FFFFFF", "roughness": 0.02, "metalness": 0, "transmission": 1, "ior": 1.5, "thickness": 0.5, "attenuationColor": "#FFFFFF", "attenuationDistance": 2.5, "doc": "Clear window glass"},
   "material.glass.frosted": {"use": "token:material.glass.clear", "roughness": 0.42, "doc": "Frosted / sandblasted glass"},

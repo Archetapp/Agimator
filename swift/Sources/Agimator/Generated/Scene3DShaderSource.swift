@@ -14,20 +14,23 @@ enum BBAScene3DShaderSource {
 //      re-encodes it to exactly what the web canvas holds (so translucent edges blend as on the web);
 //   1, the optical transmission backdrop (BBAScene3DGraph.captureTransmissionTexture, a half-float texture SceneKit
 //      doesn't encode): tone-mapped linear color, premultiplied.
+//
+// SceneKit gives every argument its own Metal buffer and Metal allows 31, so the material scalars travel packed:
+//   bbaPbr = (roughness, metalness, opacity, clearcoat); bbaLobes = (iridescence, sheen, sheenRoughness, anisotropy);
+//   bbaSheenColor = (linear sheen color, anisotropyRotation); bbaGlass = (transmission, ior, thickness, dispersion);
+//   bbaAtten = (linear attenuation color, attenuation distance); bbaFur = (shell t, pile length, density, multiply) as
+//   the GL entry point's uFur. SceneKit can't blend by the shader's alpha (it scales the destination by 1 −
+//   transparency), so each fur shell draws twice: a .multiply pass (bbaFur.w = 1) that writes 1 − alpha, then an .add
+//   pass of the premultiplied color, which together give the GL passes' (ONE, ONE_MINUS_SRC_ALPHA) blend.
 #pragma arguments
 float4 bbaTint;
 float3 bbaEmissive;
-float bbaRoughness;
-float bbaMetalness;
-float bbaOpacity;
-float bbaClearcoat;
-float bbaIridescence;
-float bbaTransmission;
-float bbaIor;
-float bbaThickness;
-float bbaDispersion;
-float3 bbaAttenColor;
-float bbaAttenDist;
+float4 bbaPbr;
+float4 bbaLobes;
+float4 bbaSheenColor;
+float4 bbaGlass;
+float4 bbaAtten;
+float4 bbaFur;
 float bbaHasBackdrop;
 float bbaOutputMode;
 texture2d<float> bbaBackdrop;
@@ -80,6 +83,8 @@ constant float BBA_SPECULAR_GAIN = 1.5;
 // Specular antialiasing: screen-space variance scale and the most roughness² it may add (Filament: 0.15, 0.2).
 constant float BBA_SPECULAR_AA_VARIANCE = 0.15;
 constant float BBA_SPECULAR_AA_MAX = 0.2;
+// Light reaching the skin under a fur pile (bbaFurOcclusion at the roots).
+constant float BBA_FUR_ROOT = 0.3;
 // Opaque dielectric reflectance at normal incidence (4%, the common value for plastics, paint and skin).
 constant float BBA_DIELECTRIC_F0 = 0.04;
 // Brightens the refracted backdrop seen through glass.
@@ -93,6 +98,13 @@ struct BbaMaterial {
   float opacity;
   float clearcoat;
   float iridescence;
+  // Sheen (glTF KHR_materials_sheen): weight, linear color and perceptual roughness of the grazing fuzz layer.
+  float sheen;
+  float3 sheenColor;
+  float sheenRoughness;
+  // Anisotropy (glTF KHR_materials_anisotropy): strength and rotation (radians) from the surface tangent.
+  float anisotropy;
+  float anisotropyRotation;
   float transmission;
   float ior;
   float thickness;
@@ -117,14 +129,16 @@ struct BbaLights {
   float envMode;
 };
 
-// One fragment: front-facing world normal, direction to the camera, world position, and the screen-space
-// derivatives of the normal (for specular antialiasing).
+// One fragment: front-facing world normal, direction to the camera, world position, the screen-space derivatives
+// of the normal (for specular antialiasing), and T, the unit world direction in which texture u grows (from the
+// per-vertex tangents), or zero where the mesh has no usable UVs.
 struct BbaSurface {
   float3 N;
   float3 V;
   float3 worldPos;
   float3 dNdx;
   float3 dNdy;
+  float3 T;
 };
 
 // The optical transmission backdrop: the scene without transmissive meshes, rendered at half resolution into a
@@ -213,6 +227,59 @@ static float3 bbaFresnelSchlick(float cosTheta, float3 F0) {
   return F0 + (float3(1.0) - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
 }
 
+// Anisotropic GGX (Burley 2012), in the form Filament uses: tdh and bdh are H along the tangent and bitangent.
+static float bbaD_GGXAniso(float ndh, float tdh, float bdh, float at, float ab) {
+  float a2 = at * ab;
+  float3 f = float3(ab * tdh, at * bdh, a2 * ndh);
+  float w2 = a2 / max(dot(f, f), 0.0000001);
+  return a2 * w2 * w2 / BBA_PI;
+}
+
+// The anisotropy direction: the surface tangent (t, made perpendicular to N; around the world up axis where the
+// mesh has no UVs) turned by rotation radians toward the bitangent.
+static float3 bbaAnisotropyDirection(float3 N, float3 t, float rotation) {
+  float3 tp = t - N * dot(N, t);
+  if (dot(tp, tp) < 0.0001) {
+    float3 up = abs(N.y) < 0.999 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    tp = cross(up, N);
+  }
+  tp = normalize(tp);
+  float3 bp = cross(N, tp);
+  return normalize(tp * cos(rotation) + bp * sin(rotation));
+}
+
+// Charlie sheen distribution (Estevez & Kulla 2017) for alpha = sheenRoughness².
+static float bbaD_Charlie(float ndh, float alpha) {
+  float invA = 1.0 / alpha;
+  float sin2h = max(1.0 - ndh * ndh, 0.0078125);
+  return (2.0 + invA) * pow(sin2h, invA * 0.5) / (2.0 * BBA_PI);
+}
+
+// Sheen visibility (Neubelt & Pettineo 2013).
+static float bbaV_Neubelt(float ndv, float ndl) {
+  return clamp(1.0 / (4.0 * (ndl + ndv - ndl * ndv)), 0.0, 1.0);
+}
+
+// Directional albedo of the Charlie + Neubelt sheen lobe: a closed-form fit, within 0.04 of the numerical
+// integral for sheen roughness 0.2–1. Lights the sheen from the environment and dims the layers under it.
+static float bbaSheenAlbedo(float ndv, float sheenRough) {
+  float k = max(1.5, 0.95 / sheenRough);
+  return clamp(0.16 * pow(sheenRough, 1.8) + 0.387 * pow(sheenRough, -0.8) * pow(1.0 - ndv, k), 0.0, 1.0);
+}
+
+// One directional light's sheen: the Charlie lobe, unwrapped, weighted by the linear sheen color.
+static float3 bbaSheenLight(float3 N, float3 V, float3 travel, float3 lightCol, float3 sheenCol, float sheenRough) {
+  if (dot(lightCol, lightCol) < 0.000001 || dot(travel, travel) < 0.000001) {
+    return float3(0.0);
+  }
+  float3 L = normalize(-travel);
+  float ndl = max(dot(N, L), 0.0);
+  float ndv = max(dot(N, V), 0.001);
+  float ndh = max(dot(N, normalize(L + V)), 0.0);
+  float lobe = bbaD_Charlie(ndh, sheenRough * sheenRough) * bbaV_Neubelt(ndv, ndl) * ndl;
+  return sheenCol * lightCol * (lobe * BBA_SPECULAR_GAIN);
+}
+
 // Geometric specular antialiasing (Kaplanyan 2016, Tokuyoshi & Kaplanyan 2019, as in Filament): widens the
 // roughness where the normal varies quickly across a pixel, so thin glints and sharp reflections stop sparkling
 // and crawling under motion. Takes and returns perceptual roughness.
@@ -287,7 +354,9 @@ static float3 bbaStudioEnv(float3 R, float rough, float envMode) {
   return env * (1.0 - horizonDip * mix(0.20, 0.03, rough));
 }
 
-static float3 bbaDirLight(float3 N, float3 V, float3 travel, float3 lightCol, float3 baseRgb, float3 F0, float r, float m, float coat) {
+// aniso > 0 stretches the base highlight along aDir (glTF: alpha along it is mix(alpha, 1, aniso²)).
+static float3 bbaDirLight(float3 N, float3 V, float3 travel, float3 lightCol, float3 baseRgb, float3 F0, float r, float m, float coat,
+                 float3 aDir, float aniso) {
   // Unused slots have zero color and direction; normalize(float3(0.0)) is undefined, so skip them outright.
   if (dot(lightCol, lightCol) < 0.000001 || dot(travel, travel) < 0.000001) {
     return float3(0.0);
@@ -303,6 +372,10 @@ static float3 bbaDirLight(float3 N, float3 V, float3 travel, float3 lightCol, fl
 
   float a = max(0.055, r * r);
   float D = bbaD_GGX(ndh, a);
+  if (aniso > 0.001) {
+    float3 aBit = cross(N, aDir);
+    D = bbaD_GGXAniso(ndh, dot(aDir, H), dot(aBit, H), mix(a, 1.0, aniso * aniso), a);
+  }
   float3 F = bbaFresnelSchlick(vdh, F0);
   float vis = 0.25 / max(ndv * max(ndl, 0.05) + 0.12, 0.12);
   float3 spec = min(F * (D * vis), float3(3.4)) * ndl;
@@ -363,6 +436,49 @@ static float4 bbaSampleRefracted(float3 V, float3 N, float3 worldPos, float ior,
 
 // MARK: - Surface
 
+// ---- Fur shells (spec/scene3d.md §4.1, Fur) ----
+// A furry material is drawn as its surface plus shells pushed out along the normal; shell t in (0, 1] is the height
+// within the pile. These functions are the whole fur look, so every runtime's shells match.
+
+// Hash without sine (Dave Hoskins' hash33): GPUs agree on it to float precision, unlike fract(sin(x)).
+static float3 bbaHash33(float3 p) {
+  float3 q = fract(p * float3(0.1031, 0.1030, 0.0973));
+  q = q + float3(dot(q, q.yxz + float3(33.33)));
+  return fract((q.xxy + q.yxx) * q.zyx);
+}
+
+// Light reaching height t of the pile (0 = the skin, 1 = the tips): strands shade one another toward the roots.
+static float bbaFurOcclusion(float t) {
+  return mix(BBA_FUR_ROOT, 1.0, t * (2.0 - t));
+}
+
+// The strand through the point whose unextruded local position is basePos (unit local normal baseN), at pile
+// height t: x = coverage in [0, 1], y = the strand's brightness jitter. Space is cut into cubes 1/density on a side,
+// each holding one strand: a column along the normal through a random point of the cube's middle, with a random
+// height and a radius that tapers toward its tip. Distance is measured across the normal, so the surface finds the
+// strand wherever it crosses the cube, and the strand stays inside its cube, so no neighbor needs a lookup.
+static float2 bbaFurStrand(float3 basePos, float3 baseN, float t, float density) {
+  float3 p = basePos * density;
+  float3 cell = floor(p);
+  float3 h = bbaHash33(cell);
+  float3 h2 = bbaHash33(cell + float3(19.19, 7.31, 3.77));
+  float3 center = float3(0.24) + h * 0.52;
+  float height = 0.55 + 0.45 * h2.x;
+  float radius = 0.28 * (1.0 - 0.8 * clamp(t / height, 0.0, 1.0));
+  // Each strand bends toward a random direction across the normal, more toward its tip, so the pile lies soft
+  // instead of standing straight out.
+  float3 lean = bbaHash33(cell + float3(5.17, 11.3, 23.9)) - float3(0.5);
+  lean = lean - baseN * dot(lean, baseN);
+  float3 off = fract(p) - center - lean * (0.5 * t * t);
+  float d = length(off - baseN * dot(off, baseN));
+  float body = 1.0 - smoothstep(radius * 0.55, radius, d);
+  float tip = 1.0 - smoothstep(height - 0.08, height, t);
+  float2 r;
+  r.x = body * tip;
+  r.y = 0.82 + 0.36 * h2.y;
+  return r;
+}
+
 static BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBackdrop bd, texture2d<float> backdrop) {
   float3 N = s.N;
   float3 V = s.V;
@@ -375,6 +491,14 @@ static BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBa
   float trans = clamp(mat.transmission, 0.0, 1.0);
   float ior = clamp(mat.ior, 1.0, 2.5);
   float ndv = max(dot(N, V), 0.0);
+  float sheenW = clamp(mat.sheen, 0.0, 1.0);
+  float3 sheenCol = max(mat.sheenColor, float3(0.0)) * sheenW;
+  float sheenRough = clamp(mat.sheenRoughness, 0.2, 1.0);
+  float aniso = clamp(mat.anisotropy, 0.0, 1.0);
+  float3 aDir = float3(0.0);
+  if (aniso > 0.001) {
+    aDir = bbaAnisotropyDirection(N, s.T, mat.anisotropyRotation);
+  }
 
   float dielF0 = trans > 0.001 ? pow((ior - 1.0) / (ior + 1.0), 2.0) : BBA_DIELECTRIC_F0;
   float3 F0 = mix(float3(dielF0), base.rgb, m);
@@ -429,10 +553,21 @@ static BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBa
     lit += transmitted * atten * base.rgb * (float3(1.0) - Fenv) * trans;
   }
 
-  // Studio IBL specular reflection along R = reflect(-V, N)
+  // Studio IBL specular reflection along R = reflect(-V, N). Anisotropy bends the normal toward the plane across
+  // the anisotropy direction (as the glTF sample viewer does), so reflections streak along it.
   float3 R = reflect(-V, N);
+  float3 Rbase = R;
+  if (aniso > 0.001) {
+    float3 aNormal = cross(cross(aDir, V), aDir);
+    float bend = 1.0 - aniso * (1.0 - r);
+    float bend4 = bend * bend * bend * bend;
+    float3 bent = mix(aNormal, N, bend4);
+    if (dot(bent, bent) > 0.000001) {
+      Rbase = reflect(-V, normalize(bent));
+    }
+  }
   float envStrength = mix(1.0, 0.14, r * r) * mix(trans > 0.001 ? 1.25 : 0.72, 1.18, m);
-  lit += bbaStudioEnv(R, r, lights.envMode) * Fenv * (envStrength * BBA_ENV_STRENGTH);
+  lit += bbaStudioEnv(Rbase, r, lights.envMode) * Fenv * (envStrength * BBA_ENV_STRENGTH);
 
   // Clearcoat studio reflection and iridescent Fresnel sheen
   if (coat > 0.01) {
@@ -446,10 +581,10 @@ static BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBa
 
   // Directional PBR lights (specular only on fully transmissive glass)
   float3 dirBase = base.rgb * (1.0 - trans);
-  lit += bbaDirLight(N, V, lights.dir0, lights.col0, dirBase, F0, r, m, coat);
-  lit += bbaDirLight(N, V, lights.dir1, lights.col1, dirBase, F0, r, m, coat);
-  lit += bbaDirLight(N, V, lights.dir2, lights.col2, dirBase, F0, r, m, coat);
-  lit += bbaDirLight(N, V, lights.dir3, lights.col3, dirBase, F0, r, m, coat);
+  lit += bbaDirLight(N, V, lights.dir0, lights.col0, dirBase, F0, r, m, coat, aDir, aniso);
+  lit += bbaDirLight(N, V, lights.dir1, lights.col1, dirBase, F0, r, m, coat, aDir, aniso);
+  lit += bbaDirLight(N, V, lights.dir2, lights.col2, dirBase, F0, r, m, coat, aDir, aniso);
+  lit += bbaDirLight(N, V, lights.dir3, lights.col3, dirBase, F0, r, m, coat, aDir, aniso);
 
   // Translucent crystal and gem rim luminescence, and the Fresnel alpha boost
   float outAlpha = clamp(base.a * mat.opacity, 0.0, 1.0);
@@ -466,6 +601,19 @@ static BbaShaded bbaShade(BbaMaterial mat, BbaSurface s, BbaLights lights, BbaBa
     float rimT = pow(1.0 - ndv, 2.5);
     lit += base.rgb * ((0.28 + 0.45 * (1.0 - r)) * (0.4 + 0.6 * ndv));
     outAlpha = clamp(outAlpha + rimT * 0.35 + coat * 0.12, 0.08, 1.0);
+  }
+
+  // Sheen: a fuzz layer over everything above (lit by the ambient, the environment and each light) that takes
+  // its directional albedo's share of the light from the layers under it.
+  if (sheenW > 0.001) {
+    float sheenE = bbaSheenAlbedo(ndv, sheenRough);
+    lit *= 1.0 - max(sheenCol.r, max(sheenCol.g, sheenCol.b)) * sheenE;
+    float3 sheenEnv = lights.ambient * hemi + bbaStudioEnv(N, 1.0, lights.envMode) * BBA_ENV_STRENGTH;
+    lit += sheenCol * sheenEnv * sheenE;
+    lit += bbaSheenLight(N, V, lights.dir0, lights.col0, sheenCol, sheenRough);
+    lit += bbaSheenLight(N, V, lights.dir1, lights.col1, sheenCol, sheenRough);
+    lit += bbaSheenLight(N, V, lights.dir2, lights.col2, sheenCol, sheenRough);
+    lit += bbaSheenLight(N, V, lights.dir3, lights.col3, sheenCol, sheenRough);
   }
 
   // Self-illumination
@@ -485,17 +633,22 @@ float3 bbaN = normalize((bbaInvView * float4(_surface.normal, 0.0)).xyz);
 BbaMaterial bbaMat;
 bbaMat.base = float4(_surface.diffuse.rgb * bbaTint.rgb, _surface.diffuse.a * bbaTint.a);
 bbaMat.emissive = bbaEmissive;
-bbaMat.roughness = bbaRoughness;
-bbaMat.metalness = bbaMetalness;
-bbaMat.opacity = bbaOpacity;
-bbaMat.clearcoat = bbaClearcoat;
-bbaMat.iridescence = bbaIridescence;
-bbaMat.transmission = bbaTransmission;
-bbaMat.ior = bbaIor;
-bbaMat.thickness = bbaThickness;
-bbaMat.dispersion = bbaDispersion;
-bbaMat.attenuationColor = bbaAttenColor;
-bbaMat.attenuationDistance = bbaAttenDist;
+bbaMat.roughness = bbaPbr.x;
+bbaMat.metalness = bbaPbr.y;
+bbaMat.opacity = bbaPbr.z;
+bbaMat.clearcoat = bbaPbr.w;
+bbaMat.iridescence = bbaLobes.x;
+bbaMat.sheen = bbaLobes.y;
+bbaMat.sheenColor = bbaSheenColor.xyz;
+bbaMat.sheenRoughness = bbaLobes.z;
+bbaMat.anisotropy = bbaLobes.w;
+bbaMat.anisotropyRotation = bbaSheenColor.w;
+bbaMat.transmission = bbaGlass.x;
+bbaMat.ior = bbaGlass.y;
+bbaMat.thickness = bbaGlass.z;
+bbaMat.dispersion = bbaGlass.w;
+bbaMat.attenuationColor = bbaAtten.xyz;
+bbaMat.attenuationDistance = bbaAtten.w;
 
 BbaSurface bbaSurf;
 bbaSurf.N = bbaN;
@@ -503,6 +656,10 @@ bbaSurf.V = normalize(bbaInvView[3].xyz - bbaWorld);
 bbaSurf.worldPos = bbaWorld;
 bbaSurf.dNdx = dfdx(bbaN);
 bbaSurf.dNdy = dfdy(bbaN);
+// SceneKit's per-vertex tangent (from the geometry's tangent source, or generated from its UVs), in world space.
+float3 bbaTan = (bbaInvView * float4(_surface.tangent, 0.0)).xyz;
+float bbaTanLen2 = dot(bbaTan, bbaTan);
+bbaSurf.T = bbaTanLen2 > 1.0e-20 ? bbaTan * rsqrt(bbaTanLen2) : float3(0.0);
 
 BbaLights bbaLights;
 bbaLights.ambient = bbaAmbient;
@@ -526,13 +683,32 @@ bbaBd.clipFlipY = -1.0;
 bbaBd.available = bbaHasBackdrop;
 
 BbaShaded bbaOut = bbaShade(bbaMat, bbaSurf, bbaLights, bbaBd, bbaBackdrop);
+if (bbaFur.y > 0.0) {
+  bbaOut.color *= bbaFurOcclusion(bbaFur.x);
+  if (bbaFur.x > 0.0) {
+    // The strand lookup wants the unextruded local point and normal, as the GL vertex stage passes them.
+    float4x4 bbaInvModelView = scn_node.inverseModelViewTransform;
+    float3 bbaLocalN = normalize((bbaInvModelView * float4(_surface.normal, 0.0)).xyz);
+    float3 bbaLocalPos = (bbaInvModelView * float4(_surface.position, 1.0)).xyz - bbaLocalN * (bbaFur.x * bbaFur.y);
+    float2 bbaStrand = bbaFurStrand(bbaLocalPos, bbaLocalN, bbaFur.x, bbaFur.z);
+    if (bbaStrand.x < 0.004) discard_fragment();
+    bbaOut.color *= bbaStrand.y;
+    bbaOut.alpha *= bbaStrand.x;
+  }
+}
 float3 bbaDisplay = bbaToneMap(bbaOut.color);
 float2 bbaFrag = bbaBd.screenUv / max(scn_frame.inverseResolution, float2(1e-6));
+float3 bbaEncodedFur = clamp(bbaLinearToSrgb(bbaDisplay) + float3(bbaDither8(bbaFrag)), float3(0.0), float3(1.0));
 if (bbaOutputMode > 0.5) {
   _output.color = float4(bbaDisplay * bbaOut.alpha, bbaOut.alpha);
 } else {
   float3 bbaEncoded = clamp(bbaLinearToSrgb(bbaDisplay) + float3(bbaDither8(bbaFrag)), float3(0.0), float3(1.0));
   _output.color = float4(bbaSrgbToLinear(bbaEncoded * bbaOut.alpha), bbaOut.alpha);
+}
+if (bbaFur.x > 0.0 && bbaOutputMode < 0.5) {
+  // Fur shell passes: the .multiply pass keeps 1 − alpha of what's beneath and the .add pass adds the color
+  // premultiplied in linear light, which tracks the GL passes' blend of encoded values to well under 1 ΔE.
+  _output.color = bbaFur.w > 0.5 ? float4(1.0 - bbaOut.alpha) : float4(bbaSrgbToLinear(bbaEncodedFur) * bbaOut.alpha, bbaOut.alpha);
 }
 """#
 }

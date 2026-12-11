@@ -180,6 +180,68 @@ export interface SubMesh {
   materialSlot: number;
 }
 
+/**
+ * Per-vertex tangents for the canonical shader's `aTangent` (spec/scene3d.md §4.1): the direction in which texture u
+ * grows, from each triangle's dP/du weighted by its area, summed across vertices that share a position and normal
+ * (UV seams), made perpendicular to the vertex normal and normalized. Vertices whose triangles have no usable UVs get zero, which the shader replaces with a tangent around world up.
+ * Android `computeVertexTangents` is the same algorithm.
+ */
+export function computeVertexTangents(
+  positions: ArrayLike<number>,
+  normals: ArrayLike<number>,
+  uvs: ArrayLike<number>,
+  indices: ArrayLike<number>,
+): Float32Array {
+  const n = Math.floor(positions.length / 3);
+  const acc = new Float64Array(n * 3);
+  for (let t = 0; t + 2 < indices.length; t += 3) {
+    const i0 = indices[t]!, i1 = indices[t + 1]!, i2 = indices[t + 2]!;
+    const e1x = positions[i1 * 3]! - positions[i0 * 3]!, e1y = positions[i1 * 3 + 1]! - positions[i0 * 3 + 1]!, e1z = positions[i1 * 3 + 2]! - positions[i0 * 3 + 2]!;
+    const e2x = positions[i2 * 3]! - positions[i0 * 3]!, e2y = positions[i2 * 3 + 1]! - positions[i0 * 3 + 1]!, e2z = positions[i2 * 3 + 2]! - positions[i0 * 3 + 2]!;
+    const du1 = (uvs[i1 * 2] ?? 0) - (uvs[i0 * 2] ?? 0), dv1 = (uvs[i1 * 2 + 1] ?? 0) - (uvs[i0 * 2 + 1] ?? 0);
+    const du2 = (uvs[i2 * 2] ?? 0) - (uvs[i0 * 2] ?? 0), dv2 = (uvs[i2 * 2 + 1] ?? 0) - (uvs[i0 * 2 + 1] ?? 0);
+    const det = du1 * dv2 - du2 * dv1;
+    if (Math.abs(det) < 1e-12) continue;
+    // dP/du = (e1·dv2 − e2·dv1) / det; scaling by |det| instead weights each triangle by its UV area's share.
+    const s = Math.sign(det);
+    const tx = (e1x * dv2 - e2x * dv1) * s, ty = (e1y * dv2 - e2y * dv1) * s, tz = (e1z * dv2 - e2z * dv1) * s;
+    for (const i of [i0, i1, i2]) {
+      acc[i * 3] = acc[i * 3]! + tx;
+      acc[i * 3 + 1] = acc[i * 3 + 1]! + ty;
+      acc[i * 3 + 2] = acc[i * 3 + 2]! + tz;
+    }
+  }
+  // Weld: vertices split only by a UV seam (same position and normal) share one tangent, so the seam's two copies,
+  // each seeing only its own side's triangles, don't disagree by half a segment.
+  const groups = new Map<string, number[]>();
+  const q = (x: number) => Math.round(x * 1e4);
+  for (let i = 0; i < n; i++) {
+    const key = `${q(positions[i * 3]!)},${q(positions[i * 3 + 1]!)},${q(positions[i * 3 + 2]!)},${q(normals[i * 3] ?? 0)},${q(normals[i * 3 + 1] ?? 0)},${q(normals[i * 3 + 2] ?? 0)}`;
+    const list = groups.get(key);
+    if (list) list.push(i);
+    else groups.set(key, [i]);
+  }
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    let sx = 0, sy = 0, sz = 0;
+    for (const i of list) { sx += acc[i * 3]!; sy += acc[i * 3 + 1]!; sz += acc[i * 3 + 2]!; }
+    for (const i of list) { acc[i * 3] = sx; acc[i * 3 + 1] = sy; acc[i * 3 + 2] = sz; }
+  }
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const nx = normals[i * 3] ?? 0, ny = normals[i * 3 + 1] ?? 0, nz = normals[i * 3 + 2] ?? 0;
+    const d = acc[i * 3]! * nx + acc[i * 3 + 1]! * ny + acc[i * 3 + 2]! * nz;
+    const x = acc[i * 3]! - nx * d, y = acc[i * 3 + 1]! - ny * d, z = acc[i * 3 + 2]! - nz * d;
+    const len = Math.hypot(x, y, z);
+    if (len > 1e-9) {
+      out[i * 3] = x / len;
+      out[i * 3 + 1] = y / len;
+      out[i * 3 + 2] = z / len;
+    }
+  }
+  return out;
+}
+
 function indexedToSubMesh(mesh: Scene3DIndexedMesh): SubMesh {
   const maxIdx = mesh.positions.length / 3;
   return {
@@ -931,6 +993,8 @@ interface GLSubMesh {
   posBuf: WebGLBuffer;
   normBuf: WebGLBuffer;
   uvBuf: WebGLBuffer;
+  /** Per-vertex tangents (computeVertexTangents). */
+  tanBuf: WebGLBuffer;
   idxBuf: WebGLBuffer;
   indexType: number;
   /** CPU copy of the triangle indices; the wireframe edge buffer is built from it on first wireframe draw. */
@@ -976,6 +1040,14 @@ export interface Scene3DMaterialUniforms {
   uOpacity: number;
   uClearcoat: number;
   uIridescence: number;
+  uSheen: number;
+  uSheenColor: [number, number, number];
+  uSheenRoughness: number;
+  uAnisotropy: number;
+  uAnisotropyRotation: number;
+  /** Fur pile length (0 unless the material is opaque and furry) and strand density; the shell t is per draw. */
+  uFurLength: number;
+  uFurDensity: number;
   uTransmission: number;
   uIor: number;
   uThickness: number;
@@ -984,11 +1056,20 @@ export interface Scene3DMaterialUniforms {
   uAttenuationDistance: number;
 }
 
+/** Fur shells drawn over a furry surface (spec/scene3d.md §4.1, Fur); every runtime draws the same number. */
+export const SCENE3D_FUR_SHELLS = 16;
+
+/** Whether a material grows fur: a pile length above zero on an opaque surface (translucent and glass never do). */
+export function scene3dMaterialHasFur(mat: Scene3DMaterial | undefined, color: RGBA): boolean {
+  return Boolean(mat && mat.fur > 0 && mat.opacity >= 0.99 && mat.transmission <= 0.001 && color[3] >= 0.99);
+}
+
 /** Builds a material's uniforms from its (sRGB) document values and the resolved base color. */
 export function scene3dMaterialUniforms(mat: Scene3DMaterial | undefined, color: RGBA): Scene3DMaterialUniforms {
   const em = mat?.emissive ?? [0, 0, 0, 1];
   const emInt = mat?.emissiveIntensity ?? 0;
   const atten = mat?.attenuationColor ?? [1, 1, 1, 1];
+  const sheenColor = mat?.sheenColor ?? [1, 1, 1, 1];
   const [r, g, b, a] = srgbToLinearRGBA(color);
   return {
     uColor: [r!, g!, b!, a!],
@@ -998,6 +1079,13 @@ export function scene3dMaterialUniforms(mat: Scene3DMaterial | undefined, color:
     uOpacity: mat?.opacity ?? 1,
     uClearcoat: mat?.clearcoat ?? 0,
     uIridescence: mat?.iridescence ?? 0,
+    uSheen: mat?.sheen ?? 0,
+    uSheenColor: [srgbToLinear(sheenColor[0]), srgbToLinear(sheenColor[1]), srgbToLinear(sheenColor[2])],
+    uSheenRoughness: mat?.sheenRoughness ?? 0.5,
+    uAnisotropy: mat?.anisotropy ?? 0,
+    uAnisotropyRotation: mat?.anisotropyRotation ?? 0,
+    uFurLength: scene3dMaterialHasFur(mat, color) ? mat!.fur : 0,
+    uFurDensity: mat?.furDensity ?? 160,
     uTransmission: mat?.transmission ?? 0,
     uIor: mat?.ior ?? 1.5,
     uThickness: mat?.thickness ?? 0.5,
@@ -1063,6 +1151,8 @@ export class Scene3DWebRenderer {
   /** Backdrop render target format: half-float when EXT_color_buffer_float is available, else sRGB8_ALPHA8. */
   private transmissionHalfFloat = false;
   private program: WebGLProgram | null = null;
+  /** Height within the fur pile of the shell being drawn (0 = the surface itself). */
+  private furShell = 0;
   private backdropProgram: WebGLProgram | null = null;
   private backdropQuadBuf: WebGLBuffer | null = null;
   private transmissionFbo: WebGLFramebuffer | null = null;
@@ -1375,6 +1465,28 @@ export class Scene3DWebRenderer {
       }
     }
 
+    // Pass 2b: fur shells (spec/scene3d.md §4.1, Fur) over the furry opaque surfaces just drawn, back to front, each
+    // mesh's shells from the skin out. They blend and test depth without writing it, so strands never hide strands.
+    const furQueue = opaqueQueue.filter((item) => (resolveNodeMat(item.node, item.sub.materialSlot)?.fur ?? 0) > 0);
+    if (furQueue.length > 0 && !this.probeTarget && debugMode !== "wireframe" && debugMode !== "normals") {
+      furQueue.sort((a, b) => b.distSq - a.distSq);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+      for (const item of furQueue) {
+        for (let shell = 1; shell <= SCENE3D_FUR_SHELLS; shell++) {
+          this.furShell = shell / SCENE3D_FUR_SHELLS;
+          this.drawSubMesh(item.node, item.sub, item.world, false, pose);
+        }
+      }
+      this.furShell = 0;
+      gl.disable(gl.CULL_FACE);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
     // Pass 3a: Depth-sorted translucent & decal materials (drawn before glass so glass cleanly refracts them)
     if (translucentQueue.length > 0) {
       translucentQueue.sort((a, b) => b.distSq - a.distSq);
@@ -1651,6 +1763,7 @@ export class Scene3DWebRenderer {
       gl.deleteBuffer(s.posBuf);
       gl.deleteBuffer(s.normBuf);
       gl.deleteBuffer(s.uvBuf);
+      gl.deleteBuffer(s.tanBuf);
       gl.deleteBuffer(s.idxBuf);
       if (s.wireBuf) gl.deleteBuffer(s.wireBuf);
     };
@@ -1814,6 +1927,7 @@ export class Scene3DWebRenderer {
         this.gl.deleteBuffer(s.posBuf);
         this.gl.deleteBuffer(s.normBuf);
         this.gl.deleteBuffer(s.uvBuf);
+        this.gl.deleteBuffer(s.tanBuf);
         this.gl.deleteBuffer(s.idxBuf);
         if (s.wireBuf) this.gl.deleteBuffer(s.wireBuf);
       }
@@ -1961,6 +2075,7 @@ export class Scene3DWebRenderer {
         this.gl.deleteBuffer(s.posBuf);
         this.gl.deleteBuffer(s.normBuf);
         this.gl.deleteBuffer(s.uvBuf);
+        this.gl.deleteBuffer(s.tanBuf);
         this.gl.deleteBuffer(s.idxBuf);
         if (s.wireBuf) this.gl.deleteBuffer(s.wireBuf);
       }
@@ -2012,6 +2127,7 @@ export class Scene3DWebRenderer {
       posBuf: buf(sub.positions, gl.ARRAY_BUFFER),
       normBuf: buf(sub.normals, gl.ARRAY_BUFFER),
       uvBuf: buf(sub.uvs, gl.ARRAY_BUFFER),
+      tanBuf: buf(computeVertexTangents(sub.positions, sub.normals, sub.uvs, sub.indices), gl.ARRAY_BUFFER),
       idxBuf: buf(idxData, gl.ELEMENT_ARRAY_BUFFER),
       indexType,
       triIndices: sub.indices,
@@ -2072,6 +2188,7 @@ export class Scene3DWebRenderer {
     const aPos = gl.getAttribLocation(prog, "aPos");
     const aNorm = gl.getAttribLocation(prog, "aNorm");
     const aUv = gl.getAttribLocation(prog, "aUv");
+    const aTangent = gl.getAttribLocation(prog, "aTangent");
 
     const t = pose?.nodes[node.name] ?? node.base;
     const mats = t.materials && t.materials.length > 0 ? t.materials : node.materials;
@@ -2091,6 +2208,12 @@ export class Scene3DWebRenderer {
     gl.uniform1f(this.loc("uOpacity"), u.uOpacity);
     gl.uniform1f(this.loc("uClearcoat"), u.uClearcoat);
     gl.uniform1f(this.loc("uIridescence"), u.uIridescence);
+    gl.uniform1f(this.loc("uSheen"), u.uSheen);
+    gl.uniform3fv(this.loc("uSheenColor"), u.uSheenColor);
+    gl.uniform1f(this.loc("uSheenRoughness"), u.uSheenRoughness);
+    gl.uniform1f(this.loc("uAnisotropy"), u.uAnisotropy);
+    gl.uniform1f(this.loc("uAnisotropyRotation"), u.uAnisotropyRotation);
+    gl.uniform4f(this.loc("uFur"), u.uFurLength > 0 ? this.furShell : 0, u.uFurLength, u.uFurDensity, 0);
     gl.uniform1f(this.loc("uTransmission"), u.uTransmission);
     gl.uniform1f(this.loc("uIor"), u.uIor);
     gl.uniform1f(this.loc("uThickness"), u.uThickness);
@@ -2125,8 +2248,16 @@ export class Scene3DWebRenderer {
     gl.enableVertexAttribArray(aUv);
     gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
 
+    if (aTangent >= 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, sub.tanBuf);
+      gl.enableVertexAttribArray(aTangent);
+      gl.vertexAttribPointer(aTangent, 3, gl.FLOAT, false, 0, 0);
+    }
+
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sub.idxBuf);
     gl.drawElements(gl.TRIANGLES, sub.count, sub.indexType, 0);
+    // The shadow and sparkle draws don't bind tangents: leave them the constant zero (no stale buffer reads).
+    if (aTangent >= 0) gl.disableVertexAttribArray(aTangent);
 
     if (wireframe && !sub.wireBuf) this.buildWireBuffer(sub);
     if (wireframe && sub.wireBuf && sub.wireCount) {

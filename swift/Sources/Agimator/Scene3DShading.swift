@@ -79,6 +79,41 @@ enum BBAScene3DShading {
     var attenuationDistance: Double = 2.5
   }
 
+  /// Fur shells drawn over a furry surface (spec/scene3d.md §4.1, Fur); every runtime draws the same number.
+  static let furShells = 16
+
+  /// Whether a material grows fur: a pile length above zero on an opaque surface (translucent and glass never do).
+  static func hasFur(fur: Double, opacity: Double, transmission: Double, alpha: Double) -> Bool {
+    fur > 0 && opacity >= 0.99 && transmission <= 0.001 && alpha >= 0.99
+  }
+
+  /// Sheen, anisotropy and fur (zero sheen, anisotropy and fur = none of them).
+  struct Lobes {
+    var sheen: Double = 0
+    var sheenColor: BBARGBA = (1, 1, 1, 1)
+    var sheenRoughness: Double = 0.5
+    var anisotropy: Double = 0
+    var anisotropyRotation: Double = 0
+    /// Fur pile length, already zero unless `hasFur`; `furShell` is the height of the shell this material draws.
+    var fur: Double = 0
+    var furDensity: Double = 160
+    var furShell: Double = 0
+    /// The fur shell's .multiply pass, which writes 1 − alpha (see scene3d.scn-fragment.metal).
+    var furMultiply = false
+
+    init() {}
+
+    init(_ m: BBAScene3DMaterial) {
+      sheen = m.sheen
+      sheenColor = m.sheenColor
+      sheenRoughness = m.sheenRoughness
+      anisotropy = m.anisotropy
+      anisotropyRotation = m.anisotropyRotation
+      fur = BBAScene3DShading.hasFur(fur: m.fur, opacity: m.opacity, transmission: m.transmission, alpha: m.color.alpha) ? m.fur : 0
+      furDensity = m.furDensity
+    }
+  }
+
   /// Turns `mat` into a canonical-model material. Its diffuse contents (color or texture) stay the base color.
   static func configure(
     _ mat: SCNMaterial,
@@ -90,6 +125,7 @@ enum BBAScene3DShading {
     opacity: Double,
     clearcoat: Double,
     iridescence: Double,
+    lobes: Lobes = Lobes(),
     glass: Glass = Glass()
   ) {
     mat.lightingModel = .constant
@@ -105,13 +141,23 @@ enum BBAScene3DShading {
     setMaterialUniforms(
       mat, tint: tint, roughness: roughness, metalness: metalness, emissive: emissive,
       emissiveIntensity: emissiveIntensity, opacity: opacity, clearcoat: clearcoat, iridescence: iridescence,
-      glass: glass
+      lobes: lobes, glass: glass
     )
     // Every texture argument must be bound; glass gets the real backdrop from captureTransmissionTexture.
     mat.setValue(SCNMaterialProperty(contents: emptyBackdrop), forKey: "bbaBackdrop")
     mat.setValue(Float(0), forKey: "bbaHasBackdrop")
     mat.setValue(Float(0), forKey: "bbaOutputMode")
     mat.shaderModifiers = [.fragment: BBAScene3DShaderSource.fragmentModifier]
+  }
+
+  /// Turns a copy of a furry material into one pass of the shell at pile height `t` (drawn on lifted geometry): it
+  /// keeps only strand cross-sections and draws after the opaque pass without writing depth, as the GL fur pass does.
+  /// The .multiply pass scales what's beneath by 1 − alpha and the .add pass adds the premultiplied color.
+  static func makeFurShell(_ mat: SCNMaterial, t: Double, multiply: Bool, lobes: Lobes) {
+    mat.setValue(NSValue(scnVector4: SCNVector4(Float(t), Float(lobes.fur), Float(lobes.furDensity), multiply ? 1 : 0)), forKey: "bbaFur")
+    mat.transparency = 1
+    mat.blendMode = multiply ? .multiply : .add
+    mat.writesToDepthBuffer = false
   }
 
   static func setMaterialUniforms(
@@ -124,6 +170,7 @@ enum BBAScene3DShading {
     opacity: Double,
     clearcoat: Double,
     iridescence: Double,
+    lobes: Lobes = Lobes(),
     glass: Glass = Glass()
   ) {
     let t = tint ?? (1, 1, 1, 1)
@@ -135,17 +182,18 @@ enum BBAScene3DShading {
       NSValue(scnVector3: SCNVector3(lin(e.red * emissiveIntensity), lin(e.green * emissiveIntensity), lin(e.blue * emissiveIntensity))),
       forKey: "bbaEmissive"
     )
-    mat.setValue(Float(roughness), forKey: "bbaRoughness")
-    mat.setValue(Float(metalness), forKey: "bbaMetalness")
-    mat.setValue(Float(opacity), forKey: "bbaOpacity")
-    mat.setValue(Float(clearcoat), forKey: "bbaClearcoat")
-    mat.setValue(Float(iridescence), forKey: "bbaIridescence")
-    mat.setValue(Float(glass.transmission), forKey: "bbaTransmission")
-    mat.setValue(Float(glass.ior), forKey: "bbaIor")
-    mat.setValue(Float(glass.thickness), forKey: "bbaThickness")
-    mat.setValue(Float(glass.dispersion), forKey: "bbaDispersion")
-    mat.setValue(NSValue(scnVector3: SCNVector3(lin(a.red), lin(a.green), lin(a.blue))), forKey: "bbaAttenColor")
-    mat.setValue(Float(glass.attenuationDistance), forKey: "bbaAttenDist")
+    // Packed four to an argument: SceneKit spends one Metal buffer per argument (see scene3d.scn-fragment.metal).
+    func v4(_ x: Double, _ y: Double, _ z: Double, _ w: Double) -> NSValue {
+      NSValue(scnVector4: SCNVector4(Float(x), Float(y), Float(z), Float(w)))
+    }
+    let sc = lobes.sheenColor
+    mat.setValue(v4(roughness, metalness, opacity, clearcoat), forKey: "bbaPbr")
+    mat.setValue(v4(iridescence, lobes.sheen, lobes.sheenRoughness, lobes.anisotropy), forKey: "bbaLobes")
+    mat.setValue(v4(Double(lin(sc.red)), Double(lin(sc.green)), Double(lin(sc.blue)), lobes.anisotropyRotation), forKey: "bbaSheenColor")
+    let shell = lobes.fur > 0 ? lobes.furShell : 0
+    mat.setValue(v4(shell, lobes.fur, lobes.furDensity, lobes.fur > 0 && lobes.furMultiply ? 1 : 0), forKey: "bbaFur")
+    mat.setValue(v4(glass.transmission, glass.ior, glass.thickness, glass.dispersion), forKey: "bbaGlass")
+    mat.setValue(v4(Double(lin(a.red)), Double(lin(a.green)), Double(lin(a.blue)), glass.attenuationDistance), forKey: "bbaAtten")
   }
 
   /// Binds the scene-wide light and environment uniforms (identical for every canonical material).
