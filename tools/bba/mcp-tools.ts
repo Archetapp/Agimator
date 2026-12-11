@@ -159,6 +159,7 @@ import { importFigmaToAgim } from "./import-figma.js";
 import { gltfIdentifier } from "./gltf.js";
 import { createDocumentSteps, exportWorkspaceDocument, importGltfFile, importSummary, readGltfAssetFile, retargetIntoDocument, retargetSummary } from "./gltf-workspace.js";
 import { formatDocumentText } from "./format.js";
+import { readSpecTopic, SPEC_TOPIC_FILES, type SpecTopic } from "./agent-reference.js";
 import { formatLiveAppsList } from "./live-app.js";
 import type { AgentBackend } from "./mcp-backend.js";
 import { renderFrame } from "./render-frame.js";
@@ -190,87 +191,6 @@ function rgbaHex(rgba: readonly [number, number, number, number]): string {
   return rgba[3] < 0.999 ? `${base}${byte(rgba[3])}` : base;
 }
 
-const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Reference)
-
-1. Document Kinds & 2D Component Features
-- component: Interactive 2D/2.5D UI parts (group, rect, ellipse, path, text, image), state machine, orthogonal props/variants, extrude/tiltX/tiltY solids, and component timelines.
-  - Path parts support SVG path data (\`d\` + \`viewBox\`) with automatic cubic Bézier morphing across states, transitions, and timelines, plus procedural harmonic \`wave\` contours (\`wave.lobes/amplitude/phase/secondaryLobes/secondaryAmplitude/secondaryPhase\`).
-  - Interactive features: per-state looping \`states.<name>.timeline\` (\`blendIn\`/\`blendOut\`), declarative \`triggers\` (\`on\`, \`play\`, \`params\`, \`blendIn\`/\`blendOut\`, \`then: "resumeStateTimeline" | "stop"\`), continuous \`bindings\` over \`pointerX\`/\`pointerY\`/\`hovered\`/\`pressed\`/props with closed-form \`spring\`, and O(1) inertial transition blending (\`blendMode: "inertial"\`).
-- animation: Keyframe/spring timelines targeting host views or 2D nodes (with optional timeline-local \`params\`).
-- scene3d: Declarative 3D scene graph inside an .agim document (\`scene3d\` key), rendered identically in WebGL, Apple SceneKit (\`import Agimator\`), and Android Compose Canvas.
-
-2. Scene3D Geometry, Sculpted Shapes & Deformers (scene3d.nodes[].type)
-- group: transform container with children
-- joint: a bone (draws nothing) for character rigs — place it at the anatomical pivot (hip, knee, neck); \`length?\` gives a bone with no child joint its extent along +Y. Animate it with ordinary transform channels.
-- Any node: \`pivot: [x, y, z]\` is the local point it rotates/scales about (a head turning at the neck, not its middle); \`skin: { joints, weights?: "auto" | rows, influences?: 1–4, falloff? }\` (a \`mesh\` may list one row per vertex, dense or sparse \`[jointIndex, weight]\` pairs) bends a \`sphere\`/\`waveSphere\`/\`lathe\`/\`tube\`/\`mesh\`/\`torus\`/\`extrude\` with its joints (linear-blend skinning, auto bone-proximity weights; fur follows). Not on \`box\`/\`cylinder\`/\`plane\` — no rings to bend.
-- box: width, height, depth, chamferRadius? (renders smooth rounded bevel edges); materials [front, right, back, left, top, bottom] (or 1 material for all faces)
-- roundedBoard: width, height, depth, spineRadius, outerRadius, chamferRadius?; materials [front, back, side]
-- plane: width, height, cols?, rows? (subdivided grid for curved \`conformTo\` decals); materials [front] (NEVER chain rigid flat planes/boxes to approximate a curved page — use \`peelingSheet\`!)
-- cylinder: radius, height, chamferRadius? (beveled top/bottom rims), segments? (default 72), flatShading?; materials [side, top, bottom] or [all]
-- sphere: radius, segments? (default 48), flatShading?; materials [surface]
-- waveSphere: Z-axis-aligned organic/plush wavy spheroid — \`radiusXY\`, \`radiusZ\`, \`segments?\` (default 128), \`latSegments?\` (default 56), \`wave: { lobes, amplitude, phase, secondaryLobes?, secondaryAmplitude?, secondaryPhase? }\`; all \`wave.*\` channels are animatable in states, transitions, timelines, and bindings! Ideal for 3D mascot/blob bodies with 1:1 silhouette parity to 2D \`wave\` parts. Use \`segments: 128–160, latSegments: 48–64\` for multi-lobe (5–7 lobe) characters so silhouettes stay vector-smooth (never low 48–70 / 28).
-- torus: radius (major ring radius in XZ around Y), tubeRadius, segments? (default 64), tubeSegments? (default 28), flatShading?; materials [surface] — great for raised bezels, coin rims, halos, rings
-- lathe: profile (2D [[radius, y], ...] revolved around Y), segments? (default 64), flatShading? (default false), \`morphTargets?\` (\`Record<string, Vec2[]>\`), \`morphWeights?\`; materials [surface].
-  - High segments (64–72) + smooth shading: sculpted coins with raised beveled lips & recessed dishes, trophies, goblets, domes.
-  - Low segments (6–12) + flatShading: true: sparkling brilliant-cut gems, diamonds, rubies, crystals.
-- extrude: points (2D [[x, y], ...]) OR compound SVG path \`d\` (M, L, H, V, C, S, Q, T, A, Z with evenodd holes), depth, chamferRadius?, bevelSegments? (default 8), curveSegments? (default 24), center?, flipY?, flatShading?; materials [front, back, side]. \`d\` is animatable across states, transitions, and timelines via cubic Bézier morphing! Bevels automatically taper locally at thin concave tips (e.g. crescent eyes \`◠\` or hurt chevrons \`> <\`) to prevent self-intersection; use \`curveSegments: 24–32, bevelSegments: 8\` for crisp organic eyes & icons.
-- tube: path (3D [[x, y, z], ...] Catmull-Rom spline), tubeRadius? (default 0.06), segments? (48), tubeSegments? (20), closed?, flatShading?, \`morphTargets?\` (\`Record<string, Vec3[]>\`, one point per path point, driven by \`morph.<name>\`), \`morphWeights?\`, \`conformTo?\`; materials [surface]. A morphing tube is the lip line of a talking mouth.
-- sparkle: camera-facing additive 4-point twinkling star glint (size, phase, speed); materials [colorMat]
-- mesh: custom 3D polyhedron with vertices ([[x, y, z], ...]), faces ([[i0, i1, i2, ...], ...]), flatShading? (default true), \`morphTargets?\` (\`Record<string, Vec3[]>\`), \`morphWeights?\`; materials [surface]
-- peelingSheet: spine-pinned deformable curved surface (anchored at local x = 0, extending along +X to width): width, height, outerRadius?, cols? (>= 20), rows? (>= 12), maxAngle? ("140deg"), curlBoost? (0.58), stateful channels \`peel\`, \`arch\`, \`curl\`, \`cornerCurl\`; materials [front, back].
-- Surface Conforming (any geometry node): \`conformTo: "<targetNodeName>"\` + \`conformOffset?\` (default 0.005) smoothly projects local XY geometry (e.g. extruded eyebrows/mouths, eyes, or subdivided \`plane\` decals) onto the curved front surface of a \`waveSphere\`, \`sphere\`, or \`mesh\`, updating dynamically as the host deforms! A conformed \`tube\` path at \`z = 0\` sinks half its thickness into the surface; put its points at \`z = tubeRadius\` to sit on top.
-- **glTF models (spec/scene3d.md §5.7)**: don't hand-build a character that already exists as a \`.glb\`/\`.gltf\` (Mixamo, Blender, Ready Player Me): \`import_gltf\` turns it into a document with joints, a skinned \`mesh\` (sparse \`skin.weights\` rows \`[[jointIndex, weight], …]\`), morph targets, materials and one looping state per clip, then edit it like any scene3d. \`retarget_animation\` adds a Mixamo-style clip (walk, idle, dance) to any document's joints by bone name — including hand-built rigs whose joints are named \`thighL\`, \`shinL\`, \`upperArmL\` — and \`export_gltf\` writes a document out as a \`.glb\` with skins and baked rig animation. Imported skeletons are in the file's units under an \`armature\`; pass \`fitHeight\` to size the model for the scene.
-- \`attachTo: "<node>"\` (any geometry node): marks the node (or group/joint subtree) this part must keep touching. It doesn't change rendering; \`inspect_scene3d\` reports \`detached_feature\` when the part leaves that surface in any sampled pose. Set it on every face part that moves (mouth opening → lip line, lip line → muzzle).
-- **Talking mouths (spec/scene3d.md §5.6)**: a mouth is ONE shape that morphs from closed to open while staying on the face, never a second part that appears or grows beside the first (it reads as two mouths). Recipe: a \`tube\` lip line (\`closed: true\` for a lip ring) with \`morphTargets: { open: [...] }\` moving the same control points, plus a dark \`extrude\` opening whose \`d\` morphs from a sliver to the open outline (same \`position\` as the lip line and no \`center\`, which would re-center the opening on its own bounds every frame; \`conformOffset\` ≈ width² / (8 × muzzle radius) so its flat cap doesn't sink into the curve, the lip line hides the edge), both with \`conformTo: "<muzzle>"\`, \`attachTo\` set, and keyed together (\`morph.open\` and \`d\` on the same frames). Drive \`morph.open\` from bindings (visemes, \`audioLevel\`) for lip sync. Check it close up: \`render_frame\` a head-on view of just the face.
-
-3. Material Colors, Modifiers, PBR, Component Sync & Environments
-- Environments (scene3d.environment via scene3d.setEnvironment): "studio" (default), "warmJewelry", "dramaticDark", "softPastel".
-- Colors: "#rrggbb", "#rrggbbaa", "token:<themeToken>", "slot:<slotName>" — all support HSB/alpha modifiers: \`brightness(±x)\`, \`saturation(±x)\`, \`alpha(0..1)\` (e.g. \`"token:shared.brand.primary brightness(0.08) alpha(0.9)"\`).
-- Textures (all tintable procedurals multiply with material.color!):
-  - "slot:<slotName>" — host-supplied runtime image
-  - "component:<componentDocName>" — renders an Agimator 2D component live into a PBR texture! Add \`componentSync: { syncState?, syncProps?, syncPointer?, syncTimeline?, resolution? }\` to keep the 2D texture synchronized with 3D state, props, hover/pointer, and timelines (pair with a \`conformTo\` subdivided \`plane\` for curved 3D facial decals!).
-  - "procedural:pageEdges" | "procedural:linenCloth" | "procedural:paperGrain" | "procedural:brushedMetal" | "procedural:radialMetal" | "procedural:knurledEdge" | "procedural:holoFoil" | "procedural:starfield"
-- PBR properties: roughness (0..1), metalness (0..1), emissive + emissiveIntensity, opacity (< 1 enables translucent pass), clearcoat (0..1), iridescence (0..1), sheen (0..1) + sheenColor + sheenRoughness (fuzz: velvet, felt, plush), fur (pile length in scene units) + furDensity (strands per unit; a real strand coat with depth and a fuzzy silhouette: plush, teddy fur, felt, velvet pile) + furClump (0..1 tufts) + furStiffness (0..1; low = floppy coat that sags, trails motion and swings when the node stops) + furDamping (0..1 settle speed) + furFlow (0..1 groomed lean) + furFlowRotation (radians) + furComb (0..1 lies down like plush) + furSeam (fade where pieces meet; default 1) + furCurl (0..1) + furStrands (0..1 outline wisps), anisotropy (0..1) + anisotropyRotation (radians; brushed metal, satin, hair), transmission (0..1 optical glass refraction), ior (1.0..2.5), thickness, dispersion (>= 0 chromatic prism rainbow caustics), attenuationColor + attenuationDistance, wrap, doubleSided.
-- Top-level scene3d.backdrop ("slot:<name>", "component:<name>", or "procedural:starfield") provides a transmission-only refraction backdrop while keeping canvas alpha transparent.
-
-4. Scene3D Props, Variants, States, Transitions, Actions, Bindings, Idle & Constraints
-- Orthogonal props & variants (\`scene3d.setProp\`, \`scene3d.setVariant\`):
-  - \`props\`: \`Record<name, { type: "enum" | "bool" | "boolean" | "number" | "string", values?, default }>\`
-  - \`variants[propName][propValue]\`: \`{ nodes?: Record<nodeName, nodePoseOverride>, materials?: Record<matName, materialOverride> }\`
-- \`states[name]\`: \`{ nodes?, materials?, timeline?, speed?, blendIn?, blendOut?, camera? }\`
-  - Node pose override channels: \`translateX/Y/Z\`, \`rotateX/Y/Z\`, \`scaleX/Y/Z\`, \`peel\`, \`arch\`, \`curl\`, \`cornerCurl\`, \`wave.lobes\`, \`wave.amplitude\`, \`wave.phase\`, \`wave.secondaryLobes\`, \`wave.secondaryAmplitude\`, \`wave.secondaryPhase\`, \`morph.<target>\`, \`morphWeights\`, \`d\`, \`materials\`, \`visible\`.
-- \`transitions\`: \`[{ from, to, timeline, target? }]\` (use "*" wildcard; node.blendTrack defaults to "x-pose")
-- **How tracks combine with resting values** (states' timelines, actions, layers): \`translate*\`, \`rotate*\`, \`peel\`, \`arch\`, \`curl\`, \`cornerCurl\` ADD to the node's value; \`scale*\` MULTIPLIES it (key \`1\` = unchanged, \`0.5\` = half; a key of \`0.02\` shrinks the node to 2%, it does not set scale to 0.02); \`wave.*\`, \`morph.*\` and \`d\` replace it. If you need huge scale factors (10×, 50×), the rest shape is wrong: model the part at full size and morph it instead.
-- \`actions[name]\`: \`{ timeline, params?, blendIn?, blendOut?, then?: "resumeStateTimeline" | "<state>", sheetNode?, target?, progressProp?, forward?, rockNode?, rockXProp?, rockYProp?, requireState? }\` — timelines may declare local \`params\` (\`timeline.add\` / \`timeline.setParams\`) for directional actions (e.g. \`dir: -1 | 1\`). Actions layer additively on top of any active continuous state/idle timeline (so ambient breathing & wave flow never freeze or rewind during a spin/reaction!), and \`wave.phase\`/\`wave.secondaryPhase\` crossfades wrap shortest-arc modulo \`2π\`. For full 360° rigid spins, wrap back to \`0\` instantaneously with a same-frame key pair (\`[56, "dir * 2 * pi", "linear"], [56, 0, "linear"], [90, 0]\` — never a 1-frame \`hold\` jump at \`[89, 6.2832], [90, 0]\`), and use zero-net-delta additive \`x-wavePhase\` inertia swells (\`0 -> +0.4 -> -0.6 -> 0\`) instead of fighting the ambient wave loop.
-- \`bindings\` (\`scene3d.setBindings\`): \`[{ target, prop, expr, when?, motion?, spring?, additive? }]\` — continuous hover/pointer tracking (\`pointerX\`, \`pointerY\`, \`hovered\`, \`pressed\`, props) with closed-form spring smoothing (e.g. \`spring: "token:motion.fieldFocus"\`; pass \`theme\` to \`WebScene3DController\` in host integrations so theme motion tokens resolve).
-  - **Right-handed 3D cursor-tracking sign conventions** (so eyes/head look *toward* the cursor, never away): \`+rotateY\` turns front \`+Z\` RIGHT (\`(pointerX - 0.5) * +0.56\`), \`+rotateX\` pitches front \`+Z\` DOWN (\`(pointerY - 0.5) * +0.44\`), \`+translateX\` moves RIGHT (\`(pointerX - 0.5) * +0.22\`), \`+translateY\` moves UP (\`(0.5 - pointerY) * +0.16\`), clockwise face tilt is \`-rotateZ\` (\`(pointerX - 0.5) * -0.16\`), and use \`additive: true\` on \`wave.phase\` / \`wave.secondaryPhase\` so cursor tugs layer cleanly on top of looping breathing timelines.
-  - **Orbiting surface-conformed eyes**: place \`eyeGaze\` pivot at \`[0, 0, -R]\` and \`leftEye\`/\`rightEye\` children at \`[±x, 0, +R]\` with \`conformTo: "<bodyNode>"\` so rotating \`eyeGaze\` glides eyes smoothly over the curved 3D body.
-- \`idle\` (\`scene3d.setIdle\`): \`{ timeline, speed?, whenState? }\` — loops node-targeted tracks on top of resting poses.
-- \`constraints\`: \`clamp\`, \`followMin\`, \`visibility\`, \`drive\`, \`driveCamera\`.
-
-5. Scene3D Interaction, Raycasting, Flight & Shadow
-- \`interaction\`:
-  - \`orbit\`: \`{ target, yawSensitivity?, pitchSensitivity?, minPitch?, maxPitch?, maxOrbitPitch? }\`
-  - \`tap\`: \`[{ whenState?, node?, minX?, maxX?, minY?, maxY?, pressedState?, transitionTo?, action?, params?, emit? }]\` — \`node\` uses closest-hit exclusive 3D mesh raycasting! Place specific part rules (e.g. \`leftEye\`, \`rightEye\`) BEFORE broader body region rules (\`maxY\`, \`minY\`, \`maxX\`, \`minX\`). Nodes also support shorthands \`tap: "<action|state|event>"\` and \`pressedState: "<state>"\`.
-  - \`press\`: \`[{ whenState?, node?, minX?, maxX?, minY?, maxY?, state }]\` — pointer-down anticipation state (when a tap triggers an \`action\`, the runtime blends smoothly from the live pressed pose straight into the reaction action without resetting orbit!).
-  - \`hover\`: \`{ state? }\` — optional hover state alongside continuous \`bindings\`.
-  - **Complete character wiring checklist**: whenever authoring an interactive 3D character or porting a 2D character to 3D, never leave reaction timelines orphaned — wire every reaction timeline into \`scene3d.actions\` (\`params\`, \`blendIn\`/\`blendOut\`, \`then: "resumeStateTimeline"\`), wire \`scene3d.bindings\` for hover cursor tracking, and wire \`scene3d.interaction\` (\`orbit\` + \`press\` + \`tap\`) in the same pass.
-- \`flight\`: \`{ timeline, target?, progressProp?, baseStageSize?, stageWidthScale?, stageHeightScale?, openDelayMs? }\`
-- \`shadow\`: \`{ enabled, opacity, radius, offsetY, liftScale }\`
-- Presets via \`scene3d.create\`: "box", "coin", "card", "book", "blank"
-
-6. Easings & Inertial Blending (Shipped across Web, Swift, Kotlin, Flutter)
-- Standard: \`linear\`, \`hold\`, \`ease\`, \`easeIn\`, \`easeOut\`, \`easeInOut\`, \`quadIn\`, \`quadOut\`, \`cubic(x1,y1,x2,y2)\`
-- Springs: \`spring(damping[,velocity])\`, \`springResponse(response,dampingFraction)\`, \`springBounce(duration,bounce[,velocity])\` (SwiftUI-aligned perceptual duration in seconds & bounce in [-1, 1])
-- Stepped cadence: \`steps(count[,jumpTerm])\` (\`jump-end\` | \`jump-start\` | \`jump-none\` | \`jump-both\` | \`start\` | \`end\` — ideal for animated-on-2s/4s motion)
-- Inertial blending: \`blendMode: "inertial"\` on component transitions preserves velocity smoothly across rapid mid-flight interruptions in O(1) time.
-
-7. Roadmap Status (Know What's Planned vs Shipped)
-- **Shipped (use freely now)**: Core 2D/2.5D components & timelines, \`scene3d\` PBR + dispersive glass, **Scene3D 1:1 character parity (#18)** (\`waveSphere\`, \`morphTargets\`, \`extrude.d\` morphing, \`conformTo\`, node raycast, \`press\`/\`hover\`/\`bindings\`, parameterized actions, orthogonal \`props\`/\`variants\`, \`componentSync\`), **RFC-01 (#19)** (\`springBounce\`, \`steps\`, O(1) inertial blending), **trim paths & liquid goo (#20)** (\`trimStart\`/\`trimEnd\`/\`trimOffset\` on rects, ellipses and paths; \`blendRadius\` on groups and rects), and **RFC-11 color science (#21)** (\`colorSpace: "oklab" | "oklch" | "linearSrgb"\` + \`hueMode\` on color tracks and component transitions; \`scene3d.toneMapping: "pbrNeutral" | "agx" | "aces2" | "none"\`, \`dither\`, \`edrHeadroomMax\`). **Fur motion (#34)**: fur responds to node motion automatically (inertia, gravity sag, spin swirl); add \`scene3d.wind: { direction: [x, y, z], strength, gust }\` for a breeze with travelling gust ripples. Reduced motion freezes it at rest. **Character rigging (#37)** (\`joint\` nodes, \`pivot\`, linear-blend \`skin\`, two-bone \`ik\` with poles, \`pin\`, \`springFollow\`, animation \`layers\` with masks). **glTF 2.0**: \`import_gltf\`, \`export_gltf\`, \`retarget_animation\`.
-- **Planned / Not Yet Shipped** (be transparent & offer \`submit_feature_request\` with \`priority: p0..p3\` if needed):
-  - P0: Apple Metal/RealityKit \`scene3d\` backend (true EDR output on Apple displays arrives with it).
-  - P1: Continuous drag/scroll bindings + \`rubberBand()\`, \`scene3d\` NPR shaders (cel/MatCap/outline/halftone) + quaternion SLERP + Gerstner water, structured haptics (AHAP) & procedural Web Audio, kinetic typography (variable font axes / rolling counters), perceptual visual regression CI (FLIP / 120 Hz).
-  - P2/P3: Data-viz chart marks, game-feel action phases / hitstop, virtual camera grammar & FFT audio, 2D skeletal rigging, WebGPU compute tier.`;
 
 const readTools: Tool[] = [
   {
@@ -324,29 +244,27 @@ const readTools: Tool[] = [
   },
   {
     name: "get_spec",
-    description: "Reads Agimator's capabilities cheat sheet (including shipped vs planned roadmap status) or official spec/schema docs so you never guess syntax, primitives, procedural textures, constraints, or easings.",
+    description: "Reads Agimator's capabilities cheat sheet (shipped vs planned, with validated copy-ready examples for rigs, fur, wind and more) or one official spec/schema document, so you never guess syntax, primitives, procedural textures, constraints, or easings. Long documents answer with their outline: then ask for a `section` (a number like \"6.3.1\" or heading words like \"rig constraints\").",
     inputSchema: schema({
       topic: {
         type: "string",
         enum: ["capabilities", "scene3d", "components", "format", "bundle", "schema"],
         description: "Default: capabilities (concise agent cheat sheet)",
       },
+      section: {
+        type: "string",
+        description: "Only this part of the document: a section number (\"6.3.1\"), words from its heading (\"layers\", \"rig constraints\", \"fur\"), a schema definition name for topic schema (\"scene3dNode\"), or \"all\" for the whole file. Omit to get a long document's outline.",
+      },
     }),
     async call(args, _backend, root) {
       const topic = String(args.topic ?? "capabilities");
-      if (topic === "capabilities") return text(CAPABILITIES_CHEATSHEET);
-      const map: Record<string, string> = {
-        scene3d: "spec/scene3d.md",
-        components: "spec/components.md",
-        format: "spec/format.md",
-        bundle: "spec/bundle.md",
-        schema: "spec/bba.schema.json",
-      };
-      const rel = map[topic];
-      if (!rel) return text(`Unknown spec topic "${topic}"`, true);
-      const full = join(root, rel);
-      if (!existsSync(full)) return text(`Spec file not found: ${rel}`, true);
-      return text(readFileSync(full, "utf8"));
+      const texts: Partial<Record<SpecTopic, string>> = {};
+      if (topic in SPEC_TOPIC_FILES) {
+        const full = join(root, SPEC_TOPIC_FILES[topic as SpecTopic]);
+        if (existsSync(full)) texts[topic as SpecTopic] = readFileSync(full, "utf8");
+      }
+      const answer = readSpecTopic(texts, topic, typeof args.section === "string" ? args.section : undefined);
+      return text(answer.text, answer.isError);
     },
   },
   {
@@ -1618,7 +1536,7 @@ export const INSTRUCTIONS = `Agimator: agent-first declarative 2D components, an
 
 Agent-first workflow:
 0. Audit (for new or existing repos): call \`audit_components\` to scan a project (React/Web, Swift/iOS, Kotlin/Android, Lottie/Rive/3D assets), rank conversion candidates into Tier 1/Tier 2/Keep Native, explain tailored benefits, and build a phased migration plan.
-1. Discover: call \`list_documents\`, \`get_spec\` (topic="capabilities" or "scene3d"/"components"), and \`list_theme\` so you never guess tokens, primitives, procedural textures, or constraints.
+1. Discover: call \`list_documents\`, \`get_spec\` (topic="capabilities"; for exact syntax topic="scene3d"/"components" with a \`section\` such as "6.3.1" or "layers"), and \`list_theme\` so you never guess tokens, primitives, procedural textures, or constraints. When validation rejects an edit, read the spec section for that feature before retrying instead of trying field names one by one.
 2. Inspect: call \`describe\` on the target document (and \`inspect_scene3d\` for exact 3D transforms/camera/slots in any state, From→To transition frame, or action frame).
 3. Author: call \`list_commands\` (areas: document, component, timeline, scene3d), then edit via \`run_command\` or atomic \`run_batch\` (validates touched documents once at batch end — safe to replace/convert nodes and add dependent variants/states/tracks in one atomic step — or \`apply_patch\` when no command fits). Invalid edits change nothing.
 4. Verify & Showcase: call \`render_frame\` (supports components, filmstrips, and WebGL \`scene3d\` single state, \`state: "*"\` all-states grid, \`fromState\`/\`toState\`+\`frames\` transition filmstrip, \`orbitYaw/Pitch\`, and action filmstrips), \`workspace_health\`, \`codegen_preview\`, and \`present_widget\` to stream live interactive previews, feel tuners (sliders & easing curves), side-by-side comparisons, theme palettes, and clickable change suggestions directly into the Agimator Studio Agent Dock!

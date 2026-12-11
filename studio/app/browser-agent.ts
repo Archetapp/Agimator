@@ -8,6 +8,8 @@ import {
   type WorkspaceDocument,
 } from "../core/index.js";
 import { formatDocumentText } from "../../tools/bba/format.js";
+import { readSpecTopic } from "../../tools/bba/agent-reference.js";
+import { SPEC_DOCS } from "./generated/spec-docs.js";
 import type { BrowserSandbox } from "./browser-sandbox.js";
 import type {
   AuthMethod,
@@ -277,6 +279,17 @@ export const BROWSER_AGENT_TOOLS: BrowserToolDef[] = [
     },
   },
   {
+    name: "get_spec",
+    description: "Read Agimator's capabilities cheat sheet (shipped vs planned, with validated copy-ready examples for rigs, fur, wind and more) or one spec document. Long documents answer with their outline: then ask for a `section` (a number like \"6.3.1\" or heading words like \"rig constraints\"). Read the section for a feature before using it, and before retrying an edit validation rejected.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        topic: { type: "string", enum: ["capabilities", "scene3d", "components", "format", "bundle", "schema"], description: "Default: capabilities" },
+        section: { type: "string", description: "A section number (\"6.3.1\"), heading words (\"layers\", \"fur\"), a schema definition name for topic schema, or \"all\". Omit for a long document's outline." },
+      },
+    },
+  },
+  {
     name: "list_commands",
     description: "List available Studio editing commands and their arguments (filter optionally by area or search).",
     inputSchema: {
@@ -376,6 +389,8 @@ export const BROWSER_AGENT_TOOLS: BrowserToolDef[] = [
 export const BROWSER_SYSTEM_PROMPT = `You are Agimator Studio's in-browser motion, UI component, and 3D scene designer.
 You edit live .agim documents directly in the user's browser workspace using your tools (including atomic run_batch, which validates touched documents once at batch end).
 
+Before you build anything, call get_spec (topic "capabilities"). It lists everything that has shipped, with copy-ready examples the validator accepts, including features newer than the summary below: fur (fur, furDensity, furComb, furCurl, furStrands, furSeam, furClump, furStiffness) and scene wind, character rigs (joint nodes, pivot, skin, two-bone ik with poles, pin, springFollow, masked animation layers), trim paths and liquid goo, perceptual color spaces, and tone mapping. For exact syntax call get_spec with a topic and a section (e.g. topic "scene3d", section "6.3.1" for rig constraints or "layers"); never guess field names. When validation rejects an edit, read the section for that feature before retrying. Some tools the cheat sheet names (import_gltf, export_gltf, retarget_animation, inspect_scene3d, render_frame, codegen) exist only in the desktop Studio agent; tell the user when a task needs them.
+
 Key .agim rules:
 - Document root: { "agim": 0, "name": "<camelCase>", "fps": 60, "component": { ... } } (also accepts "bba": 0; or "timelines"/"nodes" for 2D animations, or "scene3d" for 3D scenes).
 - Component parts: group, rect, ellipse, path, text, image. Colors MUST use theme tokens like "token:shared.button.primaryBackground" (optionally with brightness(x), saturation(x), alpha(x)) — call list_theme first so you only reference real tokens (or add new ones with set_theme_token).
@@ -387,7 +402,7 @@ Key .agim rules:
   - "triggers": [{ "on": "tap" | "<event>", "play": "<timeline>", "params"?: {...}, "blendIn"?, "blendOut"?, "then"?: "resumeStateTimeline" | "stop" }].
   - "bindings": [{ "part", "field", "expr" (over pointerX, pointerY, hovered, pressed, props), "when"?, "spring"? }] for continuous hover/cursor tracking.
 - Interactive 3D (scene3d) features:
-  - Rich primitives: group, box, roundedBoard, plane (subdivided cols/rows), cylinder, sphere, waveSphere (organic animated 2-harmonic wavy bodies with wave.* channels; use segments: 128–160, latSegments: 48–64 for multi-lobe silhouettes so edges stay vector-smooth), torus, lathe, extrude (points or compound SVG d with holes; d is morphable; use curveSegments: 24–32, bevelSegments: 8 — bevels safely taper at thin concave tips like crescent eyes), tube, sparkle, mesh, peelingSheet (curved sheets with peel/arch/curl/cornerCurl).
+  - Rich primitives: group, joint (rig bones), box, roundedBoard, plane (subdivided cols/rows), cylinder, sphere, waveSphere (organic animated 2-harmonic wavy bodies with wave.* channels; use segments: 128–160, latSegments: 48–64 for multi-lobe silhouettes so edges stay vector-smooth), torus, lathe, extrude (points or compound SVG d with holes; d is morphable; use curveSegments: 24–32, bevelSegments: 8 — bevels safely taper at thin concave tips like crescent eyes), tube, sparkle, mesh, peelingSheet (curved sheets with peel/arch/curl/cornerCurl).
   - Surface conforming & morphs: conformTo + conformOffset projects facial features or subdivided plane decals onto waveSphere/sphere/mesh (for orbiting eyes, place eyeGaze pivot at [0, 0, -R] and leftEye/rightEye at [±x, 0, +R]); morphTargets/morphWeights/morph.<name> on mesh & lathe.
   - Materials: #hex, token:, slot: (all support brightness()/saturation()/alpha() modifiers), PBR + optical glass (transmission, ior, dispersion, backdrop), procedural textures, and component:<name> with componentSync ({ syncState, syncProps, syncPointer, syncTimeline, resolution }).
   - Interactivity (wire completely — never leave reaction timelines orphaned!): orthogonal props & variants, per-state timeline/materials/blendIn/blendOut (runs continuously underneath actions with persistent phase clock & shortest-arc mod-2π wave phase crossfades), parameterized actions (params, blendIn/blendOut, then: "resumeStateTimeline"; wrap 360° rigid spins via same-frame [t, "dir * 2 * pi", "linear"], [t, 0, "linear"] and use zero-net-delta additive x-wavePhase swells), interaction ({ orbit, press, tap } with specific raycast node rules like eyes before broader body minX/maxX/minY/maxY region rules), hover config, and spring-smoothed hover/pointer bindings (when: { hovered: true }, spring: "token:motion.fieldFocus"; right-handed signs: +rotateY right, +rotateX down, +translateY up via (0.5 - pointerY), clockwise tilt -rotateZ, additive: true on wave.phase/wave.secondaryPhase).
@@ -429,6 +444,12 @@ export function executeBrowserTool(
     const doc = sandbox.getDocument(docName);
     if (!doc) return { ok: false, text: `No document named "${docName}"` };
     return { ok: true, text: formatDocumentText(JSON.stringify(doc.raw)) };
+  }
+
+  if (name === "get_spec") {
+    const topic = typeof input.topic === "string" ? input.topic : "capabilities";
+    const answer = readSpecTopic(SPEC_DOCS, topic, typeof input.section === "string" ? input.section : undefined);
+    return { ok: !answer.isError, text: answer.text };
   }
 
   if (name === "list_commands") {

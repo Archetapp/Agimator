@@ -69,6 +69,7 @@
     "agimator": "npm run build --silent && node build/tools/bba/cli.js",
     "bba": "npm run build --silent && node build/tools/bba/cli.js",
     "shaders": "npm run build --silent && node build/tools/bba/gen-shaders.js",
+    "agent-docs": "npm run build --silent && node build/tools/bba/gen-agent-docs.js",
     "scene3d:goldens": "npm run build --silent && node build/tools/bba/scene3d-goldens.js",
     "scene3d:goldens:android": "npm run build --silent && node build/tools/bba/scene3d-goldens-android.js",
     "scene3d:goldens:compare": "npm run build --silent && node build/tools/bba/scene3d-goldens-compare.js",
