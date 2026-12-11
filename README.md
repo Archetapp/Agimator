@@ -7,6 +7,7 @@ Write or generate an interactive UI component, particle animation, or PBR 3D sce
 - **Website & Hosted Browser Studio:** [agimator.com](https://agimator.com) · [agimator.com/studio](https://agimator.com/studio) (local: `npm run site` → `http://127.0.0.1:4144/`)
 - **Local Repo Bridge & Offline Studio:** `npx agimator studio` (`http://127.0.0.1:4142/` — `agimator.com/studio` connects automatically over loopback!)
 - **Onboarding Guide:** [docs/ONBOARDING.md](docs/ONBOARDING.md)
+- **Capabilities & Platform Support:** [docs/CAPABILITIES.md](docs/CAPABILITIES.md) — everything Agimator and its agent tools can do, per platform, plus shipped vs planned
 - **Format Specs:** [spec/format.md](spec/format.md) · [spec/components.md](spec/components.md) · [spec/scene3d.md](spec/scene3d.md) · [spec/bundle.md](spec/bundle.md) · [spec/bba.schema.json](spec/bba.schema.json)
 
 ---

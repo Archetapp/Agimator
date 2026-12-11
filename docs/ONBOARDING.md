@@ -2,6 +2,8 @@
 
 This guide walks you through adding **Agimator** to your own project, connecting an AI coding agent over **MCP**, authoring 2D/2.5D/3D `.agim` files in **Agimator Studio**, and importing them into **Web**, **iOS**, and **Android**.
 
+For the full list of what Agimator supports on each platform, and what your agent can do through MCP, see [CAPABILITIES.md](CAPABILITIES.md).
+
 ---
 
 ## 1. Install & Scaffold Your Workspace

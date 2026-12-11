@@ -1093,6 +1093,7 @@ function App(): ReactElement {
             <a href="#why">Why</a>
             <a href="#studio">Studio &amp; MCP</a>
             <a href="/explore">Explore</a>
+            <a href="/docs">Docs</a>
             <a href="#start">Quickstart</a>
             <a href="#roadmap">Roadmap</a>
           </nav>
@@ -1437,6 +1438,7 @@ button.on(PrimaryButton.Event.tap.rawValue) { handleTap() }`,
             <a href="#studio">Studio &amp; MCP</a>
             <a href="#start">Quickstart</a>
             <a href="#roadmap">Roadmap</a>
+            <a href="/docs">Docs</a>
             <a href={GITHUB_URL} target="_blank" rel="noreferrer">
               GitHub ↗
             </a>
