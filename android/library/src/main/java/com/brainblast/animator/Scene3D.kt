@@ -1774,6 +1774,11 @@ object Scene3DEvaluator {
     ): Scene3DEvaluatedPose {
         val t = weight.coerceIn(0.0, 1.0)
         fun lerp(a: Double, b: Double) = a + (b - a) * t
+        fun lerpPhase2Pi(a: Double, b: Double): Double {
+            val tau = PI * 2.0
+            val diff = ((((b - a) % tau) + PI * 3.0) % tau) - PI
+            return a + diff * t
+        }
         val nodes = LinkedHashMap<String, Scene3DNodeTransform>()
         for ((name, node) in scene.nodeMap) {
             val s = from.nodes[name] ?: node.base
@@ -1804,10 +1809,10 @@ object Scene3DEvaluator {
                 cornerCurl = lerp(s.cornerCurl, e.cornerCurl),
                 waveLobes = lerp(s.waveLobes, e.waveLobes),
                 waveAmplitude = lerp(s.waveAmplitude, e.waveAmplitude),
-                wavePhase = lerp(s.wavePhase, e.wavePhase),
+                wavePhase = lerpPhase2Pi(s.wavePhase, e.wavePhase),
                 waveSecondaryLobes = lerp(s.waveSecondaryLobes, e.waveSecondaryLobes),
                 waveSecondaryAmplitude = lerp(s.waveSecondaryAmplitude, e.waveSecondaryAmplitude),
-                waveSecondaryPhase = lerp(s.waveSecondaryPhase, e.waveSecondaryPhase),
+                waveSecondaryPhase = lerpPhase2Pi(s.waveSecondaryPhase, e.waveSecondaryPhase),
                 d = blendedD,
                 morphWeights = mw,
                 materials = if (t >= 0.5) (e.materials ?: s.materials) else (s.materials ?: e.materials),

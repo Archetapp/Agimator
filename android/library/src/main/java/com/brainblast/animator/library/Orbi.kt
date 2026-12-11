@@ -70,7 +70,9 @@ object Orbi {
         HeadPat("headPat"),
         PokedLeft("pokedLeft"),
         PokedRight("pokedRight"),
-        BellyTickle("bellyTickle");
+        BellyTickle("bellyTickle"),
+        EyeHurtLeft("eyeHurtLeft"),
+        EyeHurtRight("eyeHurtRight");
     }
 
     /** Events the component sends. */
@@ -82,7 +84,11 @@ object Orbi {
         /** Orbi's right side was poked; host can trigger a directional twist or look timeline */
         PokeRight("pokeRight"),
         /** Orbi's belly (bottom zone) was tickled; host can trigger celebrate or a giggle timeline */
-        TickleBelly("tickleBelly");
+        TickleBelly("tickleBelly"),
+        /** Orbi's left eye was poked directly; triggers a wincing hurt reaction without triggering side pokes */
+        PokeLeftEye("pokeLeftEye"),
+        /** Orbi's right eye was poked directly; triggers a wincing hurt reaction without triggering side pokes */
+        PokeRightEye("pokeRightEye");
     }
 
     /** The component's own timelines, for `ComponentTimelineController.play(timeline.id)`. */
@@ -98,7 +104,13 @@ object Orbi {
         /** Meditative thinking loop: eyes sway in a soft orbital arc while pulsing alternately like thinking dots. */
         Thinking("thinking"),
         /** Joyful hop and spin: unified mochi anticipation squash, buoyant 360° leap, and soft bouncy landing. */
-        Celebrate("celebrate");
+        Celebrate("celebrate"),
+        /** Affectionate head-pat reaction: cozy mochi squish, gentle nuzzle sway, and blissful crescent eyes. */
+        Pat("pat"),
+        /** Playful belly-tickle giggle: bouncy upward hop, double shimmy wiggle, and laughing crescent eyes. */
+        Giggle("giggle"),
+        /** Eye-poke hurt reaction: sharp directional flinch, > < wincing eyes, shudder shake, and sheepish blink recovery. */
+        Hurt("hurt");
     }
 
     /** Values the host passes. Unset ones use the file's defaults. */

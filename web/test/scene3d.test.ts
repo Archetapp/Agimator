@@ -1384,3 +1384,19 @@ test("WebScene3DController scrubbing stops idle/binding loops, resists hover ove
     globalThis.cancelAnimationFrame = origCancel;
   }
 });
+
+test("blendScene3DPoses wraps periodic wavePhase shortest-arc mod 2pi and orbi3d validates cleanly", () => {
+  const orbiRaw = JSON.parse(fs.readFileSync(path.join(ROOT, "animations", "orbi3d.agim"), "utf8"));
+  const checked = checkDocument(orbiRaw);
+  assert.deepEqual(checked.issues, [], "animations/orbi3d.agim must validate with 0 issues");
+  const doc = checked.doc!;
+  const scene = prepareScene3D(doc.scene3d!, {}, { defaultParams: doc.params });
+  const poseA = evaluateScene3DState(scene, "idle");
+  const poseB = evaluateScene3DState(scene, "idle");
+  poseA.nodes.blobBody!.wavePhase = -Math.PI * 2;
+  poseB.nodes.blobBody!.wavePhase = 0;
+  const mid = blendScene3DPoses(scene, poseA, poseB, 0.5);
+  // Distance between -2pi and 0 modulo 2pi is 0, so midpoint stays congruent to 0 (no backward unwind!)
+  const modDiff = Math.abs(Math.sin(mid.nodes.blobBody!.wavePhase));
+  assert.ok(modDiff < 1e-6, `Expected shortest-arc phase wrap with zero unwind, got ${mid.nodes.blobBody!.wavePhase}`);
+});

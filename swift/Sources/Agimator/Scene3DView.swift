@@ -1441,7 +1441,23 @@ public final class BBAScene3DController: ObservableObject {
     actionPlayer?.stop()
     actionPlayer = nil
 
-    let basePose = BBAScene3DEvaluator.evaluateState(scene3d, state: currentState)
+    let fallbackPose = BBAScene3DEvaluator.evaluateState(scene3d, state: currentState)
+    let evaluateLiveBase: () -> BBAScene3DEvaluatedPose = { [weak self] in
+      guard let self else { return fallbackPose }
+      let rest = BBAScene3DEvaluator.evaluateState(
+        self.scene3d,
+        state: self.currentState,
+        orbitYaw: self.orbitYaw + self.activeDragYaw,
+        orbitPitch: self.orbitPitch + self.activeDragPitch
+      )
+      if let tl = self.idleTimeline, tl.duration > 0 {
+        let elapsed = max(0.0, CACurrentMediaTime() - self.idleStartTime)
+        let f = (elapsed * tl.fps * self.idleSpeed).truncatingRemainder(dividingBy: tl.duration)
+        let idleFrame = tl.sample(atFrame: f)
+        return BBAScene3DEvaluator.evaluateIdleFrame(self.scene3d, basePose: rest, frame: idleFrame)
+      }
+      return rest
+    }
     let startLivePose = currentPose
     let mergedParams = timelineParams.merging(
       BBAScene3DEvaluator.resolveActionParams(scene3d, action: action, runtimeParams: runtimeParams)
@@ -1461,7 +1477,7 @@ public final class BBAScene3DController: ObservableObject {
         guard let self else { return }
         var pose = BBAScene3DEvaluator.evaluateActionFrame(
           self.scene3d,
-          basePose: basePose,
+          basePose: evaluateLiveBase(),
           action: action,
           frame: frame
         )
@@ -1490,7 +1506,7 @@ public final class BBAScene3DController: ObservableObject {
           if let nextState = action.then, nextState != "resumeStateTimeline", self.scene3d.states[nextState] != nil {
             self.transition(to: nextState)
           } else {
-            self.currentPose = basePose
+            self.currentPose = evaluateLiveBase()
             self.onPoseChanged?(self.currentPose)
           }
         }
@@ -1500,7 +1516,7 @@ public final class BBAScene3DController: ObservableObject {
       player.play()
     } catch {
       NSLog("BrainblastAnimator: Failed to start scene3d action \(action.timeline): \(error)")
-      currentPose = basePose
+      currentPose = evaluateLiveBase()
       onPoseChanged?(currentPose)
       onComplete?()
     }

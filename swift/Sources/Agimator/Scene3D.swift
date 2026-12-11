@@ -2000,6 +2000,11 @@ public enum BBAScene3DEvaluator {
     lift: Double = 0
   ) -> BBAScene3DNodeTransform {
     func lerp(_ a: Double, _ b: Double, _ u: Double) -> Double { a + (b - a) * u }
+    func lerpPhase2Pi(_ a: Double, _ b: Double, _ u: Double) -> Double {
+      let tau = Double.pi * 2.0
+      let diff = ((b - a).truncatingRemainder(dividingBy: tau) + Double.pi * 3.0).truncatingRemainder(dividingBy: tau) - Double.pi
+      return a + diff * u
+    }
     var morphWeights: [String: Double] = [:]
     let allKeys = Set(s.morphWeights.keys).union(e.morphWeights.keys)
     for k in allKeys {
@@ -2028,10 +2033,10 @@ public enum BBAScene3DEvaluator {
       peelForward: e.peel >= s.peel,
       waveLobes: lerp(s.waveLobes, e.waveLobes, t),
       waveAmplitude: lerp(s.waveAmplitude, e.waveAmplitude, t),
-      wavePhase: lerp(s.wavePhase, e.wavePhase, t),
+      wavePhase: lerpPhase2Pi(s.wavePhase, e.wavePhase, t),
       waveSecondaryLobes: lerp(s.waveSecondaryLobes, e.waveSecondaryLobes, t),
       waveSecondaryAmplitude: lerp(s.waveSecondaryAmplitude, e.waveSecondaryAmplitude, t),
-      waveSecondaryPhase: lerp(s.waveSecondaryPhase, e.waveSecondaryPhase, t),
+      waveSecondaryPhase: lerpPhase2Pi(s.waveSecondaryPhase, e.waveSecondaryPhase, t),
       d: morphedD,
       morphWeights: morphWeights,
       materials: t < 0.5 ? (s.materials ?? e.materials) : (e.materials ?? s.materials),
@@ -2047,6 +2052,11 @@ public enum BBAScene3DEvaluator {
   ) -> BBAScene3DEvaluatedPose {
     let t = weight.isFinite ? weight : 1.0
     func lerp(_ a: Double, _ b: Double, _ u: Double) -> Double { a + (b - a) * u }
+    func lerpPhase2Pi(_ a: Double, _ b: Double, _ u: Double) -> Double {
+      let tau = Double.pi * 2.0
+      let diff = ((b - a).truncatingRemainder(dividingBy: tau) + Double.pi * 3.0).truncatingRemainder(dividingBy: tau) - Double.pi
+      return a + diff * u
+    }
     var nodes: [String: BBAScene3DNodeTransform] = [:]
     for (name, node) in scene.nodeMap {
       let s = fromPose.nodes[name] ?? node.base

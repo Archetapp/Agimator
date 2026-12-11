@@ -765,8 +765,8 @@
           "keys": [
             [0, 0, "easeOut"],
             [12, "dir * -0.28", "cubic(0.25, 0.8, 0.3, 1)"],
-            [56, "dir * 6.2832", "hold"],
-            [89, "dir * 6.2832", "hold"],
+            [56, "dir * 2 * pi", "linear"],
+            [56, 0, "linear"],
             [90, 0]
           ]
         },
@@ -783,7 +783,13 @@
         {
           "target": "blobBody",
           "prop": "x-wavePhase",
-          "keys": [[0, 0, "easeInOut"], [56, "dir * -6.2832", "hold"], [89, "dir * -6.2832", "hold"], [90, 0]]
+          "keys": [
+            [0, 0, "easeOut"],
+            [12, "dir * 0.42", "cubic(0.25, 0.8, 0.3, 1)"],
+            [38, "dir * -0.68", "springResponse(0.36, 0.6)"],
+            [68, "dir * 0.16", "easeInOut"],
+            [90, 0]
+          ]
         },
         {
           "target": "blobBody",

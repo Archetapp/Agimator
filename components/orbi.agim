@@ -36,6 +36,42 @@
         "stack": "overlay",
         "width": 156,
         "children": {
+          "zoneHead": {
+            "type": "rect",
+            "alignX": "center",
+            "alignY": "start",
+            "height": 38,
+            "tap": "patHead",
+            "translateY": 18,
+            "width": 120
+          },
+          "zoneLeft": {
+            "type": "rect",
+            "alignX": "start",
+            "alignY": "center",
+            "height": 44,
+            "tap": "pokeLeft",
+            "translateX": 18,
+            "width": 60
+          },
+          "zoneRight": {
+            "type": "rect",
+            "alignX": "end",
+            "alignY": "center",
+            "height": 44,
+            "tap": "pokeRight",
+            "translateX": -18,
+            "width": 60
+          },
+          "zoneBelly": {
+            "type": "rect",
+            "alignX": "center",
+            "alignY": "end",
+            "height": 38,
+            "tap": "tickleBelly",
+            "translateY": -18,
+            "width": 120
+          },
           "bodyRig": {
             "type": "group",
             "alignX": "center",
@@ -184,19 +220,9 @@
                             "translateX": -12,
                             "type": "path",
                             "viewBox": [0, 0, 32, 32],
-                            "wave": {
-                              "amplitude": -2.5,
-                              "baseRadius": 9.5,
-                              "centerX": 16,
-                              "centerY": 16,
-                              "lobes": 2,
-                              "phase": 0,
-                              "samples": 48,
-                              "secondaryAmplitude": 0,
-                              "secondaryLobes": 1,
-                              "secondaryPhase": 1.5708
-                            },
-                            "width": 32
+                            "width": 32,
+                            "d": "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                            "tap": "pokeLeftEye"
                           },
                           "rightEye": {
                             "alignX": "center",
@@ -208,19 +234,9 @@
                             "translateX": 12,
                             "type": "path",
                             "viewBox": [0, 0, 32, 32],
-                            "wave": {
-                              "amplitude": -2.5,
-                              "baseRadius": 9.5,
-                              "centerX": 16,
-                              "centerY": 16,
-                              "lobes": 2,
-                              "phase": 0,
-                              "samples": 48,
-                              "secondaryAmplitude": 0,
-                              "secondaryLobes": 1,
-                              "secondaryPhase": 1.5708
-                            },
-                            "width": 32
+                            "width": 32,
+                            "d": "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                            "tap": "pokeRightEye"
                           }
                         }
                       }
@@ -229,42 +245,6 @@
                 }
               }
             }
-          },
-          "zoneHead": {
-            "type": "rect",
-            "alignX": "center",
-            "alignY": "start",
-            "height": 30,
-            "tap": "patHead",
-            "translateY": 18,
-            "width": 112
-          },
-          "zoneLeft": {
-            "type": "rect",
-            "alignX": "start",
-            "alignY": "center",
-            "height": 60,
-            "tap": "pokeLeft",
-            "translateX": 18,
-            "width": 60
-          },
-          "zoneRight": {
-            "type": "rect",
-            "alignX": "end",
-            "alignY": "center",
-            "height": 60,
-            "tap": "pokeRight",
-            "translateX": -18,
-            "width": 60
-          },
-          "zoneBelly": {
-            "type": "rect",
-            "alignX": "center",
-            "alignY": "end",
-            "height": 30,
-            "tap": "tickleBelly",
-            "translateY": -18,
-            "width": 112
           }
         }
       }
@@ -297,12 +277,12 @@
         "rightEye.translateX": 12.5,
         "rightEye.translateY": 3,
         "rightEye.scaleX": 0.86,
-        "rightEye.scaleY": 0.7,
+        "rightEye.scaleY": 0.78,
         "timeline": "breathe",
         "blendIn": 240,
         "blendOut": 200,
         "rightEye.rotate": -0.08,
-        "rightEye.wave.secondaryAmplitude": -1.4
+        "rightEye.d": "M 16 8.5 C 21 7.5 23 10.5 23 16.5 C 23 23.5 20.8 27 16 27 C 11.2 27 9 23.5 9 16.5 C 9 11.5 11.2 9.4 16 8.5 Z"
       },
       "happy": {
         "bodyRig.scaleX": 1.06,
@@ -314,22 +294,14 @@
         "timeline": "breathe",
         "blendIn": 240,
         "blendOut": 200,
-        "leftEye.scaleX": 1.12,
-        "leftEye.scaleY": 0.92,
-        "leftEye.translateY": 3,
-        "leftEye.rotate": -0.05,
-        "leftEye.wave.baseRadius": 7.4,
-        "leftEye.wave.amplitude": 3.2,
-        "leftEye.wave.secondaryAmplitude": 4,
-        "rightEye.scaleX": 1.12,
-        "rightEye.scaleY": 0.92,
-        "rightEye.translateY": 3,
-        "rightEye.rotate": 0.05,
-        "rightEye.wave.baseRadius": 7.4,
-        "rightEye.wave.amplitude": 3.2,
-        "rightEye.wave.secondaryAmplitude": 4,
-        "zoneLeft.translateX": -2,
-        "zoneLeft.translateY": -3
+        "leftEye.scaleX": 1.04,
+        "leftEye.scaleY": 1.04,
+        "leftEye.rotate": -0.04,
+        "rightEye.scaleX": 1.04,
+        "rightEye.scaleY": 1.04,
+        "rightEye.rotate": 0.04,
+        "leftEye.d": "M 16 9 C 22.5 9 27.5 13.4 27.5 19.2 C 27.5 22.2 22.2 15 16 15 C 9.8 15 4.5 22.2 4.5 19.2 C 4.5 13.4 9.5 9 16 9 Z",
+        "rightEye.d": "M 16 9 C 22.5 9 27.5 13.4 27.5 19.2 C 27.5 22.2 22.2 15 16 15 C 9.8 15 4.5 22.2 4.5 19.2 C 4.5 13.4 9.5 9 16 9 Z"
       },
       "thinking": {
         "bodyRig.rotate": -0.07,
@@ -348,8 +320,8 @@
         "blendOut": 220,
         "leftEye.rotate": -0.05,
         "rightEye.rotate": 0.04,
-        "leftEye.wave.secondaryAmplitude": -1.6,
-        "rightEye.wave.secondaryAmplitude": -1.2
+        "leftEye.d": "M 16 9.5 C 21.2 9.5 23 11.5 23 17.5 C 23 24.5 20.8 27.5 16 27.5 C 11.2 27.5 9 24.5 9 17.5 C 9 11.5 10.8 9.5 16 9.5 Z",
+        "rightEye.d": "M 16 9.5 C 21.2 9.5 23 11.5 23 17.5 C 23 24.5 20.8 27.5 16 27.5 C 11.2 27.5 9 24.5 9 17.5 C 9 11.5 10.8 9.5 16 9.5 Z"
       },
       "sleepy": {
         "bodyRig.translateY": 5,
@@ -360,18 +332,12 @@
         "rightEye.translateX": 15,
         "leftEye.rotate": 0.07,
         "rightEye.rotate": -0.07,
-        "leftEye.scaleX": 1.1,
-        "leftEye.scaleY": 0.9,
-        "leftEye.translateY": -2,
-        "leftEye.wave.baseRadius": 7.4,
-        "leftEye.wave.amplitude": 3.2,
-        "leftEye.wave.secondaryAmplitude": -4,
-        "rightEye.scaleX": 1.1,
-        "rightEye.scaleY": 0.9,
-        "rightEye.translateY": -2,
-        "rightEye.wave.baseRadius": 7.4,
-        "rightEye.wave.amplitude": 3.2,
-        "rightEye.wave.secondaryAmplitude": -4
+        "leftEye.scaleX": 1,
+        "leftEye.scaleY": 1,
+        "rightEye.scaleX": 1,
+        "rightEye.scaleY": 1,
+        "leftEye.d": "M 16 17 C 22.2 17 27.5 9.8 27.5 12.8 C 27.5 18.6 22.5 23 16 23 C 9.5 23 4.5 18.6 4.5 12.8 C 4.5 9.8 9.8 17 16 17 Z",
+        "rightEye.d": "M 16 17 C 22.2 17 27.5 9.8 27.5 12.8 C 27.5 18.6 22.5 23 16 23 C 9.5 23 4.5 18.6 4.5 12.8 C 4.5 9.8 9.8 17 16 17 Z"
       },
       "surprised": {
         "bodyRig.translateY": -4,
@@ -402,12 +368,10 @@
         "timeline": "breathe",
         "blendIn": 240,
         "blendOut": 200,
-        "rightEye.scaleX": 1.12,
-        "rightEye.scaleY": 0.86,
-        "rightEye.translateY": 4,
-        "rightEye.wave.baseRadius": 7.2,
-        "rightEye.wave.amplitude": 3.2,
-        "rightEye.wave.secondaryAmplitude": 3.8
+        "rightEye.scaleX": 1,
+        "rightEye.scaleY": 1,
+        "rightEye.translateY": 1,
+        "rightEye.d": "M 16 10.2 C 22.8 10.2 28 14.4 28 19.8 C 28 22.4 22.4 14.8 16 14.8 C 9.6 14.8 4 22.4 4 19.8 C 4 14.4 9.2 10.2 16 10.2 Z"
       },
       "dizzy": {
         "bodyRig.rotate": -0.14,
@@ -442,8 +406,8 @@
         "blendOut": 200,
         "leftEye.rotate": -0.12,
         "rightEye.rotate": 0.12,
-        "leftEye.wave.secondaryAmplitude": -1.2,
-        "rightEye.wave.secondaryAmplitude": -1.2
+        "leftEye.d": "M 17 7 C 21 7.8 22.8 11.5 22.8 17 C 22.8 23.8 20.4 27 16 27 C 11.6 27 9.2 23.8 9.2 17 C 9.2 11 12.6 6.2 17 7 Z",
+        "rightEye.d": "M 15 7 C 19.4 6.2 22.8 11 22.8 17 C 22.8 23.8 20.4 27 16 27 C 11.6 27 9.2 23.8 9.2 17 C 9.2 11.5 11 7.8 15 7 Z"
       },
       "pressed": {
         "bodyRig.translateY": 5,
@@ -454,18 +418,12 @@
         "rightEye.translateX": 15.5,
         "leftEye.rotate": -0.05,
         "rightEye.rotate": 0.05,
-        "leftEye.scaleX": 1.15,
-        "leftEye.scaleY": 0.78,
-        "leftEye.translateY": 3,
-        "leftEye.wave.baseRadius": 7,
-        "leftEye.wave.amplitude": 3.2,
-        "leftEye.wave.secondaryAmplitude": 3.6,
-        "rightEye.scaleX": 1.15,
-        "rightEye.scaleY": 0.78,
-        "rightEye.translateY": 3,
-        "rightEye.wave.baseRadius": 7,
-        "rightEye.wave.amplitude": 3.2,
-        "rightEye.wave.secondaryAmplitude": 3.6
+        "leftEye.scaleX": 1.04,
+        "leftEye.scaleY": 0.96,
+        "rightEye.scaleX": 1.04,
+        "rightEye.scaleY": 0.96,
+        "leftEye.d": "M 16 10.2 C 22.8 10.2 28 14.4 28 19.8 C 28 22.4 22.4 14.8 16 14.8 C 9.6 14.8 4 22.4 4 19.8 C 4 14.4 9.2 10.2 16 10.2 Z",
+        "rightEye.d": "M 16 10.2 C 22.8 10.2 28 14.4 28 19.8 C 28 22.4 22.4 14.8 16 14.8 C 9.6 14.8 4 22.4 4 19.8 C 4 14.4 9.2 10.2 16 10.2 Z"
       },
       "hovered": {
         "bodyRig.translateY": -3,
@@ -493,18 +451,12 @@
         "rightEye.translateX": 16,
         "leftEye.rotate": -0.08,
         "rightEye.rotate": 0.08,
-        "leftEye.scaleX": 1.15,
-        "leftEye.scaleY": 0.9,
-        "leftEye.translateY": 3,
-        "leftEye.wave.baseRadius": 7.4,
-        "leftEye.wave.amplitude": 3.2,
-        "leftEye.wave.secondaryAmplitude": 4,
-        "rightEye.scaleX": 1.15,
-        "rightEye.scaleY": 0.9,
-        "rightEye.translateY": 3,
-        "rightEye.wave.baseRadius": 7.4,
-        "rightEye.wave.amplitude": 3.2,
-        "rightEye.wave.secondaryAmplitude": 4
+        "leftEye.scaleX": 1.06,
+        "leftEye.scaleY": 1.04,
+        "rightEye.scaleX": 1.06,
+        "rightEye.scaleY": 1.04,
+        "leftEye.d": "M 16 9 C 22.5 9 27.5 13.4 27.5 19.2 C 27.5 22.2 22.2 15 16 15 C 9.8 15 4.5 22.2 4.5 19.2 C 4.5 13.4 9.5 9 16 9 Z",
+        "rightEye.d": "M 16 9 C 22.5 9 27.5 13.4 27.5 19.2 C 27.5 22.2 22.2 15 16 15 C 9.8 15 4.5 22.2 4.5 19.2 C 4.5 13.4 9.5 9 16 9 Z"
       },
       "pokedLeft": {
         "bodyRig.translateX": 6,
@@ -528,12 +480,9 @@
         "bodyBlob.wave.amplitude": 6.3,
         "bodyBlob.wave.secondaryAmplitude": 4.2,
         "leftEye.rotate": 0.12,
-        "leftEye.scaleX": 1.05,
-        "leftEye.scaleY": 0.82,
-        "leftEye.translateY": 3,
-        "leftEye.wave.baseRadius": 7.2,
-        "leftEye.wave.amplitude": 3.2,
-        "leftEye.wave.secondaryAmplitude": 3.8
+        "leftEye.scaleX": 0.96,
+        "leftEye.scaleY": 0.96,
+        "leftEye.d": "M 16 10.2 C 22.8 10.2 28 14.4 28 19.8 C 28 22.4 22.4 14.8 16 14.8 C 9.6 14.8 4 22.4 4 19.8 C 4 14.4 9.2 10.2 16 10.2 Z"
       },
       "pokedRight": {
         "bodyRig.translateX": -6,
@@ -557,12 +506,9 @@
         "bodyBlob.wave.amplitude": 6.3,
         "bodyBlob.wave.secondaryAmplitude": 4.2,
         "rightEye.rotate": -0.12,
-        "rightEye.scaleX": 1.05,
-        "rightEye.scaleY": 0.82,
-        "rightEye.translateY": 3,
-        "rightEye.wave.baseRadius": 7.2,
-        "rightEye.wave.amplitude": 3.2,
-        "rightEye.wave.secondaryAmplitude": 3.8
+        "rightEye.scaleX": 0.96,
+        "rightEye.scaleY": 0.96,
+        "rightEye.d": "M 16 10.2 C 22.8 10.2 28 14.4 28 19.8 C 28 22.4 22.4 14.8 16 14.8 C 9.6 14.8 4 22.4 4 19.8 C 4 14.4 9.2 10.2 16 10.2 Z"
       },
       "bellyTickle": {
         "bodyRig.translateY": -7,
@@ -574,21 +520,35 @@
         "rightEye.translateX": 15.5,
         "leftEye.rotate": 0.1,
         "rightEye.rotate": -0.1,
-        "leftEye.scaleX": 1.18,
-        "leftEye.scaleY": 0.78,
-        "leftEye.translateY": 3,
-        "leftEye.wave.baseRadius": 7,
-        "leftEye.wave.amplitude": 3.2,
-        "leftEye.wave.secondaryAmplitude": 3.6,
-        "rightEye.scaleX": 1.18,
-        "rightEye.scaleY": 0.78,
-        "rightEye.translateY": 3,
-        "rightEye.wave.baseRadius": 7,
-        "rightEye.wave.amplitude": 3.2,
-        "rightEye.wave.secondaryAmplitude": 3.6
+        "leftEye.scaleX": 1.08,
+        "leftEye.scaleY": 0.94,
+        "rightEye.scaleX": 1.08,
+        "rightEye.scaleY": 0.94,
+        "leftEye.d": "M 16 10.2 C 22.8 10.2 28 14.4 28 19.8 C 28 22.4 22.4 14.8 16 14.8 C 9.6 14.8 4 22.4 4 19.8 C 4 14.4 9.2 10.2 16 10.2 Z",
+        "rightEye.d": "M 16 10.2 C 22.8 10.2 28 14.4 28 19.8 C 28 22.4 22.4 14.8 16 14.8 C 9.6 14.8 4 22.4 4 19.8 C 4 14.4 9.2 10.2 16 10.2 Z"
+      },
+      "eyeHurtLeft": {
+        "bodyRig.translateX": 6,
+        "bodyRig.translateY": 4,
+        "bodyRig.rotate": 0.12,
+        "bodyRig.scaleX": 0.9,
+        "bodyRig.scaleY": 1.08,
+        "leftEye.d": "M 8 9.5 C 14 10.5 25 13.5 25 16 C 25 18.5 14 21.5 8 22.5 C 5.5 23 15 18.2 15 16 C 15 13.8 5.5 9 8 9.5 Z",
+        "rightEye.d": "M 24 9.5 C 26.5 9 17 13.8 17 16 C 17 18.2 26.5 23 24 22.5 C 18 21.5 7 18.5 7 16 C 7 13.5 18 10.5 24 9.5 Z"
+      },
+      "eyeHurtRight": {
+        "bodyRig.translateX": -6,
+        "bodyRig.translateY": 4,
+        "bodyRig.rotate": -0.12,
+        "bodyRig.scaleX": 0.9,
+        "bodyRig.scaleY": 1.08,
+        "leftEye.d": "M 8 9.5 C 14 10.5 25 13.5 25 16 C 25 18.5 14 21.5 8 22.5 C 5.5 23 15 18.2 15 16 C 15 13.8 5.5 9 8 9.5 Z",
+        "rightEye.d": "M 24 9.5 C 26.5 9 17 13.8 17 16 C 17 18.2 26.5 23 24 22.5 C 18 21.5 7 18.5 7 16 C 7 13.5 18 10.5 24 9.5 Z"
       }
     },
     "machine": [
+      { "state": "eyeHurtLeft", "when": { "pokeLeftEyePressed": true } },
+      { "state": "eyeHurtRight", "when": { "pokeRightEyePressed": true } },
       { "state": "headPat", "when": { "patHeadPressed": true } },
       { "state": "pokedLeft", "when": { "pokeLeftPressed": true } },
       { "state": "pokedRight", "when": { "pokeRightPressed": true } },
@@ -1491,6 +1451,465 @@
             "doc": "Spin direction: 1 for clockwise (right tap), -1 for counter-clockwise (left tap)"
           }
         }
+      },
+      "pat": {
+        "doc": "Affectionate head-pat reaction: cozy mochi squish, gentle nuzzle sway, and blissful crescent eyes.",
+        "duration": 66,
+        "tracks": [
+          {
+            "part": "bodyRig",
+            "field": "translateY",
+            "keys": [
+              [0, 0, "easeOut"],
+              [12, 9, "easeInOut"],
+              [28, 6, "springResponse(0.34, 0.58)"],
+              [48, -3, "easeInOut"],
+              [66, 0]
+            ],
+            "doc": "Soft downward squish and buoyant rebound"
+          },
+          {
+            "part": "bodyRig",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [12, 1.18, "easeInOut"],
+              [28, 1.12, "springResponse(0.34, 0.58)"],
+              [48, 0.96, "easeInOut"],
+              [66, 1]
+            ],
+            "doc": "Plush horizontal mochi spread under head pat"
+          },
+          {
+            "part": "bodyRig",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [12, 0.8, "easeInOut"],
+              [28, 0.86, "springResponse(0.34, 0.58)"],
+              [48, 1.05, "easeInOut"],
+              [66, 1]
+            ],
+            "doc": "Vertical mochi compression under head pat"
+          },
+          {
+            "part": "bodyRig",
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeInOut"],
+              [16, -0.08, "easeInOut"],
+              [34, 0.07, "easeInOut"],
+              [50, -0.03, "easeInOut"],
+              [66, 0]
+            ],
+            "doc": "Cozy nuzzle rock left then right"
+          },
+          {
+            "part": "leftEye",
+            "field": "d",
+            "keys": [
+              [
+                0,
+                "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                "easeOut"
+              ],
+              [
+                10,
+                "M 16 9 C 22.5 9 27.5 13.4 27.5 19.2 C 27.5 22.2 22.2 15 16 15 C 9.8 15 4.5 22.2 4.5 19.2 C 4.5 13.4 9.5 9 16 9 Z",
+                "linear"
+              ],
+              [
+                42,
+                "M 16 9 C 22.5 9 27.5 13.4 27.5 19.2 C 27.5 22.2 22.2 15 16 15 C 9.8 15 4.5 22.2 4.5 19.2 C 4.5 13.4 9.5 9 16 9 Z",
+                "easeInOut"
+              ],
+              [
+                60,
+                "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                "linear"
+              ],
+              [66, "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z"]
+            ],
+            "doc": "Left eye morphs into warm smiling crescent during pat"
+          },
+          {
+            "part": "rightEye",
+            "field": "d",
+            "keys": [
+              [
+                0,
+                "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                "easeOut"
+              ],
+              [
+                10,
+                "M 16 9 C 22.5 9 27.5 13.4 27.5 19.2 C 27.5 22.2 22.2 15 16 15 C 9.8 15 4.5 22.2 4.5 19.2 C 4.5 13.4 9.5 9 16 9 Z",
+                "linear"
+              ],
+              [
+                42,
+                "M 16 9 C 22.5 9 27.5 13.4 27.5 19.2 C 27.5 22.2 22.2 15 16 15 C 9.8 15 4.5 22.2 4.5 19.2 C 4.5 13.4 9.5 9 16 9 Z",
+                "easeInOut"
+              ],
+              [
+                60,
+                "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                "linear"
+              ],
+              [66, "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z"]
+            ],
+            "doc": "Right eye morphs into warm smiling crescent during pat"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.amplitude",
+            "keys": [[0, 5.8, "easeOut"], [14, 4.6, "easeInOut"], [42, 6.5, "easeInOut"], [66, 5.8]],
+            "doc": "Soft liquid amplitude relax on cloud body under head pat"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.secondaryAmplitude",
+            "keys": [[0, 3.4, "easeOut"], [14, 4.6, "easeInOut"], [42, 2.8, "easeInOut"], [66, 3.4]],
+            "doc": "Cozy horizontal squish ripple on blob body under head pat"
+          }
+        ],
+        "cues": [],
+        "blendIn": 90,
+        "blendOut": 220
+      },
+      "giggle": {
+        "doc": "Playful belly-tickle giggle: bouncy upward hop, double shimmy wiggle, and laughing crescent eyes.",
+        "duration": 72,
+        "tracks": [
+          {
+            "part": "bodyRig",
+            "field": "translateY",
+            "keys": [
+              [0, 0, "easeOut"],
+              [10, -11, "easeInOut"],
+              [22, -3, "easeInOut"],
+              [34, -9, "easeInOut"],
+              [50, 3, "springResponse(0.32, 0.56)"],
+              [72, 0]
+            ],
+            "doc": "Bouncy double-hop tickle lift"
+          },
+          {
+            "part": "bodyRig",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [10, 0.88, "easeInOut"],
+              [22, 1.12, "easeInOut"],
+              [34, 0.91, "easeInOut"],
+              [50, 1.08, "springResponse(0.32, 0.56)"],
+              [72, 1]
+            ],
+            "doc": "Wiggly tickle squash-and-stretch"
+          },
+          {
+            "part": "bodyRig",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [10, 1.14, "easeInOut"],
+              [22, 0.89, "easeInOut"],
+              [34, 1.1, "easeInOut"],
+              [50, 0.92, "springResponse(0.32, 0.56)"],
+              [72, 1]
+            ],
+            "doc": "Vertical bounce stretch during tickle giggle"
+          },
+          {
+            "part": "bodyRig",
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [9, -0.15, "easeInOut"],
+              [20, 0.15, "easeInOut"],
+              [31, -0.11, "easeInOut"],
+              [42, 0.09, "easeInOut"],
+              [54, -0.04, "easeInOut"],
+              [72, 0]
+            ],
+            "doc": "Rapid playful side-to-side giggle shimmy"
+          },
+          {
+            "part": "eyeGaze",
+            "field": "translateY",
+            "keys": [
+              [0, 0, "easeOut"],
+              [10, -6, "easeInOut"],
+              [22, -2, "easeInOut"],
+              [34, -5, "easeInOut"],
+              [54, 0, "linear"],
+              [72, 0]
+            ],
+            "doc": "Playful gaze bounce during tickle giggle"
+          },
+          {
+            "part": "leftEye",
+            "field": "d",
+            "keys": [
+              [
+                0,
+                "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                "easeOut"
+              ],
+              [
+                8,
+                "M 16 10.2 C 22.8 10.2 28 14.4 28 19.8 C 28 22.4 22.4 14.8 16 14.8 C 9.6 14.8 4 22.4 4 19.8 C 4 14.4 9.2 10.2 16 10.2 Z",
+                "linear"
+              ],
+              [
+                46,
+                "M 16 10.2 C 22.8 10.2 28 14.4 28 19.8 C 28 22.4 22.4 14.8 16 14.8 C 9.6 14.8 4 22.4 4 19.8 C 4 14.4 9.2 10.2 16 10.2 Z",
+                "easeInOut"
+              ],
+              [
+                64,
+                "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                "linear"
+              ],
+              [72, "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z"]
+            ],
+            "doc": "Left eye morphs into tight laughing crescent during tickle giggle"
+          },
+          {
+            "part": "rightEye",
+            "field": "d",
+            "keys": [
+              [
+                0,
+                "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                "easeOut"
+              ],
+              [
+                8,
+                "M 16 10.2 C 22.8 10.2 28 14.4 28 19.8 C 28 22.4 22.4 14.8 16 14.8 C 9.6 14.8 4 22.4 4 19.8 C 4 14.4 9.2 10.2 16 10.2 Z",
+                "linear"
+              ],
+              [
+                46,
+                "M 16 10.2 C 22.8 10.2 28 14.4 28 19.8 C 28 22.4 22.4 14.8 16 14.8 C 9.6 14.8 4 22.4 4 19.8 C 4 14.4 9.2 10.2 16 10.2 Z",
+                "easeInOut"
+              ],
+              [
+                64,
+                "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                "linear"
+              ],
+              [72, "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z"]
+            ],
+            "doc": "Right eye morphs into tight laughing crescent during tickle giggle"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.amplitude",
+            "keys": [
+              [0, 5.8, "easeOut"],
+              [12, 7.2, "easeInOut"],
+              [26, 4.8, "easeInOut"],
+              [40, 6.9, "easeInOut"],
+              [56, 5.2, "easeInOut"],
+              [72, 5.8]
+            ],
+            "doc": "Bubbly amplitude giggle jiggle on cloud body"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.amplitude",
+            "keys": [
+              [0, 5.5, "easeOut"],
+              [12, 7, "easeInOut"],
+              [26, 4.3, "easeInOut"],
+              [40, 6.7, "easeInOut"],
+              [56, 4.9, "easeInOut"],
+              [72, 5.5]
+            ],
+            "doc": "Wiggly lobe jiggle on blob body during tickle giggle"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.phase",
+            "keys": [
+              [0, 0.4, "easeOut"],
+              [12, 0.95, "easeInOut"],
+              [28, -0.15, "easeInOut"],
+              [44, 0.75, "easeInOut"],
+              [72, 0.4]
+            ],
+            "doc": "Wiggly phase shimmy on blob body returning cleanly to base phase"
+          }
+        ],
+        "cues": [],
+        "blendIn": 80,
+        "blendOut": 220
+      },
+      "hurt": {
+        "doc": "Eye-poke hurt reaction: sharp directional flinch, > < wincing eyes, shudder shake, and sheepish blink recovery.",
+        "duration": 78,
+        "tracks": [
+          {
+            "part": "bodyRig",
+            "field": "translateX",
+            "keys": [
+              [0, 0, "easeOut"],
+              [8, "-9 * side", "easeInOut"],
+              [18, "4 * side", "easeInOut"],
+              [28, "-3 * side", "easeInOut"],
+              [42, "1.5 * side", "springResponse(0.34, 0.62)"],
+              [78, 0]
+            ],
+            "doc": "Directional flinch recoil away from eye poke"
+          },
+          {
+            "part": "bodyRig",
+            "field": "translateY",
+            "keys": [
+              [0, 0, "easeOut"],
+              [8, 6, "easeInOut"],
+              [22, -3, "easeInOut"],
+              [38, 2, "springResponse(0.34, 0.62)"],
+              [78, 0]
+            ],
+            "doc": "Sharp tuck-back vertical recoil on eye poke"
+          },
+          {
+            "part": "bodyRig",
+            "field": "rotate",
+            "keys": [
+              [0, 0, "easeOut"],
+              [7, "-0.18 * side", "easeInOut"],
+              [16, "0.14 * side", "easeInOut"],
+              [25, "-0.1 * side", "easeInOut"],
+              [35, "0.06 * side", "easeInOut"],
+              [50, 0, "linear"],
+              [78, 0]
+            ],
+            "doc": "Rapid ow-shudder tilt shake"
+          },
+          {
+            "part": "bodyRig",
+            "field": "scaleX",
+            "keys": [
+              [0, 1, "easeOut"],
+              [8, 0.86, "easeInOut"],
+              [20, 1.11, "easeInOut"],
+              [36, 0.96, "springResponse(0.34, 0.6)"],
+              [78, 1]
+            ],
+            "doc": "Tight pinch-in squash on impact then jelly rebound"
+          },
+          {
+            "part": "bodyRig",
+            "field": "scaleY",
+            "keys": [
+              [0, 1, "easeOut"],
+              [8, 1.14, "easeInOut"],
+              [20, 0.89, "easeInOut"],
+              [36, 1.04, "springResponse(0.34, 0.6)"],
+              [78, 1]
+            ],
+            "doc": "Vertical pinch stretch on impact then settle"
+          },
+          {
+            "part": "leftEye",
+            "field": "d",
+            "keys": [
+              [
+                0,
+                "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                "easeOut"
+              ],
+              [
+                6,
+                "M 8 9.5 C 14 10.5 25 13.5 25 16 C 25 18.5 14 21.5 8 22.5 C 5.5 23 15 18.2 15 16 C 15 13.8 5.5 9 8 9.5 Z",
+                "linear"
+              ],
+              [
+                46,
+                "M 8 9.5 C 14 10.5 25 13.5 25 16 C 25 18.5 14 21.5 8 22.5 C 5.5 23 15 18.2 15 16 C 15 13.8 5.5 9 8 9.5 Z",
+                "easeInOut"
+              ],
+              [
+                62,
+                "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                "linear"
+              ],
+              [78, "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z"]
+            ],
+            "doc": "Left eye morphs into sharp > chevron wince then recovers"
+          },
+          {
+            "part": "rightEye",
+            "field": "d",
+            "keys": [
+              [
+                0,
+                "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                "easeOut"
+              ],
+              [
+                6,
+                "M 24 9.5 C 26.5 9 17 13.8 17 16 C 17 18.2 26.5 23 24 22.5 C 18 21.5 7 18.5 7 16 C 7 13.5 18 10.5 24 9.5 Z",
+                "linear"
+              ],
+              [
+                46,
+                "M 24 9.5 C 26.5 9 17 13.8 17 16 C 17 18.2 26.5 23 24 22.5 C 18 21.5 7 18.5 7 16 C 7 13.5 18 10.5 24 9.5 Z",
+                "easeInOut"
+              ],
+              [
+                62,
+                "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z",
+                "linear"
+              ],
+              [78, "M 16 4 C 20.8 4 23 7.5 23 16 C 23 24.5 20.8 28 16 28 C 11.2 28 9 24.5 9 16 C 9 7.5 11.2 4 16 4 Z"]
+            ],
+            "doc": "Right eye morphs into sharp < chevron wince then recovers"
+          },
+          {
+            "part": "leftEye",
+            "field": "scaleY",
+            "keys": [[0, 1, "linear"], [62, 1, "easeIn"], [66, 0.12, "easeOut"], [72, 1, "linear"], [78, 1]],
+            "doc": "Sheepish recovery blink on left eye after hurt wince"
+          },
+          {
+            "part": "rightEye",
+            "field": "scaleY",
+            "keys": [[0, 1, "linear"], [62, 1, "easeIn"], [66, 0.12, "easeOut"], [72, 1, "linear"], [78, 1]],
+            "doc": "Sheepish recovery blink on right eye after hurt wince"
+          },
+          {
+            "part": "bodyBlob",
+            "field": "wave.amplitude",
+            "keys": [
+              [0, 5.5, "easeOut"],
+              [8, 7.2, "easeInOut"],
+              [22, 4.1, "easeInOut"],
+              [38, 6.5, "easeInOut"],
+              [78, 5.5]
+            ],
+            "doc": "Jelly shockwave ripple on blob amplitude when eye is poked"
+          },
+          {
+            "part": "bodyCloud",
+            "field": "wave.amplitude",
+            "keys": [
+              [0, 5.8, "easeOut"],
+              [8, 7.3, "easeInOut"],
+              [22, 4.6, "easeInOut"],
+              [38, 6.6, "easeInOut"],
+              [78, 5.8]
+            ],
+            "doc": "Shockwave shudder on cloud amplitude when eye is poked"
+          }
+        ],
+        "cues": [],
+        "blendIn": 60,
+        "blendOut": 240,
+        "params": { "side": { "default": 1, "doc": "Which eye was poked: -1 for left eye, 1 for right eye" } }
       }
     },
     "events": {
@@ -1499,6 +1918,12 @@
       "pokeRight": { "doc": "Orbi's right side was poked; host can trigger a directional twist or look timeline" },
       "tickleBelly": {
         "doc": "Orbi's belly (bottom zone) was tickled; host can trigger celebrate or a giggle timeline"
+      },
+      "pokeLeftEye": {
+        "doc": "Orbi's left eye was poked directly; triggers a wincing hurt reaction without triggering side pokes"
+      },
+      "pokeRightEye": {
+        "doc": "Orbi's right eye was poked directly; triggers a wincing hurt reaction without triggering side pokes"
       }
     },
     "transitions": [
@@ -1514,7 +1939,9 @@
       { "duration": 24, "easing": "springResponse(0.32, 0.56)", "from": "bellyTickle" },
       { "duration": 16, "easing": "springResponse(0.24, 0.56)", "to": "surprised" },
       { "duration": 28, "easing": "easeInOut", "to": "sleepy" },
-      { "duration": 24, "easing": "springResponse(0.36, 0.68)" }
+      { "duration": 24, "easing": "springResponse(0.36, 0.68)" },
+      { "to": "eyeHurtLeft", "duration": 6, "easing": "springResponse(0.14, 0.72)" },
+      { "to": "eyeHurtRight", "duration": 6, "easing": "springResponse(0.14, 0.72)" }
     ],
     "bindings": [
       {
@@ -1593,15 +2020,29 @@
       },
       {
         "on": "patHead",
-        "play": "celebrate",
+        "play": "pat",
         "then": "resumeStateTimeline",
-        "doc": "Head pat triggers celebratory hop-spin and resumes state timeline"
+        "doc": "Head pat triggers cozy squish-nuzzle pat timeline and resumes state timeline"
       },
       {
         "on": "tickleBelly",
-        "play": "celebrate",
+        "play": "giggle",
         "then": "resumeStateTimeline",
-        "doc": "Belly tickle triggers celebratory hop-spin and resumes state timeline"
+        "doc": "Belly tickle triggers bouncy wiggly giggle timeline and resumes state timeline"
+      },
+      {
+        "on": "pokeLeftEye",
+        "play": "hurt",
+        "params": { "side": -1 },
+        "then": "resumeStateTimeline",
+        "doc": "Left eye poke triggers hurt wince (exclusive of zoneLeft)"
+      },
+      {
+        "on": "pokeRightEye",
+        "play": "hurt",
+        "params": { "side": 1 },
+        "then": "resumeStateTimeline",
+        "doc": "Right eye poke triggers hurt wince (exclusive of zoneRight)"
       }
     ]
   }

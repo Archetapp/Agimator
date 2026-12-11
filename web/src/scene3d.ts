@@ -2007,6 +2007,11 @@ function interpolateNodeTransform(
   lift = 0,
 ): Scene3DNodeTransform {
   const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+  const TAU = Math.PI * 2;
+  const lerpPhase2Pi = (a: number, b: number, u: number) => {
+    const diff = ((((b - a) % TAU) + Math.PI * 3) % TAU) - Math.PI;
+    return a + diff * u;
+  };
   let morphWeights: Record<string, number> | undefined;
   if (s.morphWeights || e.morphWeights) {
     morphWeights = {};
@@ -2039,10 +2044,10 @@ function interpolateNodeTransform(
     peelForward: e.peel >= s.peel,
     waveLobes: lerp(s.waveLobes, e.waveLobes, t),
     waveAmplitude: lerp(s.waveAmplitude, e.waveAmplitude, t),
-    wavePhase: lerp(s.wavePhase, e.wavePhase, t),
+    wavePhase: lerpPhase2Pi(s.wavePhase, e.wavePhase, t),
     waveSecondaryLobes: lerp(s.waveSecondaryLobes, e.waveSecondaryLobes, t),
     waveSecondaryAmplitude: lerp(s.waveSecondaryAmplitude, e.waveSecondaryAmplitude, t),
-    waveSecondaryPhase: lerp(s.waveSecondaryPhase, e.waveSecondaryPhase, t),
+    waveSecondaryPhase: lerpPhase2Pi(s.waveSecondaryPhase, e.waveSecondaryPhase, t),
     ...(d !== undefined ? { d } : {}),
     ...(morphWeights ? { morphWeights } : {}),
     ...(materials ? { materials: [...materials] } : {}),
@@ -2059,6 +2064,11 @@ export function blendScene3DPoses(
 ): Scene3DEvaluatedPose {
   const t = Number.isFinite(weight) ? weight : 1;
   const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+  const TAU = Math.PI * 2;
+  const lerpPhase2Pi = (a: number, b: number, u: number) => {
+    const diff = ((((b - a) % TAU) + Math.PI * 3) % TAU) - Math.PI;
+    return a + diff * u;
+  };
   const nodes: Record<string, Scene3DNodeTransform> = {};
   for (const [name, node] of Object.entries(scene.nodeMap)) {
     const s = fromPose.nodes[name] ?? node.base;

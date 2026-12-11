@@ -64,6 +64,8 @@ public enum Orbi {
     case pokedLeft
     case pokedRight
     case bellyTickle
+    case eyeHurtLeft
+    case eyeHurtRight
   }
 
   /// Events the component sends, for `BBAComponentView.on(_:perform:)`.
@@ -72,6 +74,8 @@ public enum Orbi {
     case pokeLeft
     case pokeRight
     case tickleBelly
+    case pokeLeftEye
+    case pokeRightEye
   }
 
   /// The component's own timelines, for `BBAComponentView.play(_:)` with `rawValue`.
@@ -88,6 +92,12 @@ public enum Orbi {
     case thinking
     /// Joyful hop and spin: unified mochi anticipation squash, buoyant 360° leap, and soft bouncy landing.
     case celebrate
+    /// Affectionate head-pat reaction: cozy mochi squish, gentle nuzzle sway, and blissful crescent eyes.
+    case pat
+    /// Playful belly-tickle giggle: bouncy upward hop, double shimmy wiggle, and laughing crescent eyes.
+    case giggle
+    /// Eye-poke hurt reaction: sharp directional flinch, > < wincing eyes, shudder shake, and sheepish blink recovery.
+    case hurt
   }
 
   /// Values the host passes. Unset ones use the file's defaults.

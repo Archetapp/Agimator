@@ -124,7 +124,7 @@ rXY(θ, φ)     = max(0.001, radiusXY + waveOffset(φ) * sin(θ)) * sin(θ)
 position(θ,φ) = (rXY * cos(φ), rXY * sin(φ), radiusZ * cos(θ))
 ```
 
-All six `wave.*` channels (`wave.lobes`, `wave.amplitude`, `wave.phase`, `wave.secondaryLobes`, `wave.secondaryAmplitude`, `wave.secondaryPhase`) are animatable in `states`, `transitions`, `timelines`, `bindings`, and `constraints`.
+All six `wave.*` channels (`wave.lobes`, `wave.amplitude`, `wave.phase`, `wave.secondaryLobes`, `wave.secondaryAmplitude`, `wave.secondaryPhase`) are animatable in `states`, `transitions`, `timelines`, `bindings`, and `constraints`. During pose crossfades (`blendIn`/`blendOut` and state transitions), periodic `wave.phase` and `wave.secondaryPhase` interpolate along the shortest arc modulo `2π`, and one-shot `actions` layer additively on top of any active continuous state/idle timeline (preserving its phase clock across brief press/action interruptions so organic wave undulation never freezes or snaps).
 
 When a node (`extrude`, `plane`, `mesh`) sets `conformTo: "<targetNode>"`, every local vertex `(vx, vy, vz)` is projected along `-Z` onto the target node's `+Z` curved surface (using analytic `waveSphere`/`sphere` surface sampling or mesh raycasting), then offset along the unit outward surface normal by `vz + conformOffset`. Subdivided `plane` nodes (`cols` × `rows`) with `conformTo` and a live synced `component:` texture act as curved 2D vector decals that follow surface deformation every frame.
 

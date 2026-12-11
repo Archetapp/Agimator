@@ -11,10 +11,10 @@ export type OrbiPalette = "ink" | "pebble" | "sky" | "sage" | "butter" | "lilac"
 export type OrbiMood = "idle" | "curious" | "happy" | "thinking" | "sleepy" | "surprised" | "wink" | "dizzy" | "shy";
 
 /** The states in `components/orbi.agim`. */
-export type OrbiState = "idle" | "curious" | "happy" | "thinking" | "sleepy" | "surprised" | "wink" | "dizzy" | "shy" | "pressed" | "hovered" | "headPat" | "pokedLeft" | "pokedRight" | "bellyTickle";
+export type OrbiState = "idle" | "curious" | "happy" | "thinking" | "sleepy" | "surprised" | "wink" | "dizzy" | "shy" | "pressed" | "hovered" | "headPat" | "pokedLeft" | "pokedRight" | "bellyTickle" | "eyeHurtLeft" | "eyeHurtRight";
 
 /** Events `components/orbi.agim` sends. */
-export type OrbiEvent = "patHead" | "pokeLeft" | "pokeRight" | "tickleBelly";
+export type OrbiEvent = "patHead" | "pokeLeft" | "pokeRight" | "tickleBelly" | "pokeLeftEye" | "pokeRightEye";
 
 /** Values the host passes to `orbi`. Unset ones use the file's defaults. */
 export interface OrbiProps {
