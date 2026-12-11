@@ -21,6 +21,7 @@ export function kotlinScene3DSource(doc: Document, sourcePath: string): string {
     `package ${KOTLIN_PACKAGE}`,
     "",
     "import com.brainblast.animator.AnimatorName",
+    "import com.brainblast.animator.Document",
     "",
     "/**",
     ...(doc.doc ? [` * ${doc.doc.replace(/\*\//g, "* /")}`, " *"] : []),
@@ -28,6 +29,9 @@ export function kotlinScene3DSource(doc: Document, sourcePath: string): string {
     " */",
     `object ${type} {`,
     `    const val NAME: String = ${JSON.stringify(doc.name)}`,
+    "",
+    "    /** The file as bundled in `agimator.bundle.json`. */",
+    "    val document: Document by lazy { AnimatorLibrary.bundled(NAME) }",
     "",
     ...(states.length > 0 ? nameEnum("StateName", "Named 3D pose states.", states.map((s) => [s, undefined])) : []),
     ...(actions.length > 0 ? nameEnum("ActionName", "Named 3D actions.", actions.map((a) => [a, undefined])) : []),
@@ -47,11 +51,11 @@ export function kotlinScene3DSource(doc: Document, sourcePath: string): string {
     ...(states.length > 0
       ? [
           "",
-          "    fun state(name: StateName): String = name.raw",
+          "    fun state(name: StateName): String = name.id",
         ]
       : []),
     ...(actions.length > 0
-      ? ["    fun action(name: ActionName): String = name.raw"]
+      ? ["    fun action(name: ActionName): String = name.id"]
       : []),
     "}",
     "",

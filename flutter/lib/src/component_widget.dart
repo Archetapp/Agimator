@@ -1287,9 +1287,9 @@ class _SpringParams {
 
 class _BindingSpringState {
   double value;
-  double velocity;
-  bool engaging;
-  _BindingSpringState({this.value = 0.0, this.velocity = 0.0, this.engaging = false});
+  double velocity = 0.0;
+  bool engaging = false;
+  _BindingSpringState({this.value = 0.0});
 }
 
 _SpringParams? _resolveBindingSpring(Object? spec, AgimTheme? theme) {

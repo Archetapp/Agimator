@@ -1,6 +1,7 @@
 package com.brainblast.animator.library
 
 import com.brainblast.animator.AnimatorName
+import com.brainblast.animator.Document
 
 /**
  * Mid-century modern wooden TV stand credenza with slatted doors, tapered brass-tipped legs, media shelves, and a sleek flat-screen TV on top
@@ -9,6 +10,9 @@ import com.brainblast.animator.AnimatorName
  */
 object TvStand {
     const val NAME: String = "tvStand"
+
+    /** The file as bundled in `agimator.bundle.json`. */
+    val document: Document by lazy { AnimatorLibrary.bundled(NAME) }
 
     /** Named 3D pose states. */
     enum class StateName(override val id: String) : AnimatorName {
@@ -26,6 +30,6 @@ object TvStand {
 
     class Params { fun toMap(): Map<String, Double> = emptyMap() }
 
-    fun state(name: StateName): String = name.raw
-    fun action(name: ActionName): String = name.raw
+    fun state(name: StateName): String = name.id
+    fun action(name: ActionName): String = name.id
 }
