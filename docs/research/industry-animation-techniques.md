@@ -15,6 +15,7 @@
 | **Session 4** | **GPU Runtimes, 120 Hz Budgets, Skeletal Schema (RFC-06) & Roadmap** ([gpu-runtimes-skeletal-schema-roadmap.md](gpu-runtimes-skeletal-schema-roadmap.md)) | Complete (v1.0) | Rive PLS vs Vello Sparse Strips vs Impeller/Metal/RealityKit/WebGPU, declarative 2D/3D skeletal & glTF schema, 4-phase Agimator roadmap |
 | **Session 5** | **Kinetic Typography, Data-Viz Choreography & AI-Native Motion (RFCs 07–08)** ([typography-dataviz-ai-motion.md](typography-dataviz-ai-motion.md)) | Complete (v1.0) | Variable font axes (`GRAD`/`wght`/`opsz`), safe split-text & numeric rollers, Heer & Robertson staged charts, LTTB WebGPU, kinematic motion diffusion & MCP visual-critic loops |
 | **Session 6** | **Procedural Shaders, Virtual Cinematography & Visual Regression CI (RFCs 09–10)** ([procedural-worlds-cinematography-testing.md](procedural-worlds-cinematography-testing.md)) | Complete (v1.0) | SDF raymarching, Gray-Scott, Physarum/Boids, Nishita sky, FFT audio reactivity, virtual lenses/DoF/dolly-zoom/vcams, NVIDIA FLIP & 120 Hz hitch CI |
+| **Session 7** | **Game-Feel Micro-Patterns & Color Science / HDR Pipelines (RFCs 11–12)** ([game-feel-and-color-science.md](game-feel-and-color-science.md)) | Complete (v1.0) | Fighting/platformer frame grammar, coyote time, jump buffering, apex hang, RotSprite, UI translations, OKLab/OKLCH, Khronos PBR Neutral vs AgX vs ACES 2.0, Apple EDR & APCA |
 
 ---
 
