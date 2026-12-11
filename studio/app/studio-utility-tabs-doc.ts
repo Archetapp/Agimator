@@ -822,7 +822,7 @@ const DOCS_RIGHT_PAGE = "M12 6.2 C14.4 4.9 17.4 4.6 20.4 5.1 L20.4 18.6 C17.4 18
 
 /**
  * Canonical `.agim` component definition for Agimator Studio's bottom-rail `Docs` button, which opens
- * agimator.com/docs (docs/CAPABILITIES.md). Mirrors `components/studioDocsTab.agim` 1:1.
+ * agimator.com/docs (built by tools/bba/docs-site.ts). Mirrors `components/studioDocsTab.agim` 1:1.
  *
  * An open book whose lines of text write themselves on hover (path trim) and whose right page
  * turns over the spine on tap.

@@ -228,7 +228,7 @@ export const CAPABILITIES_CHEATSHEET = `Agimator (.agim) Capabilities (Agent Ref
 - Inertial blending: \`blendMode: "inertial"\` on component transitions preserves velocity smoothly across rapid mid-flight interruptions in O(1) time.
 
 7. Roadmap Status & Platform Support
-- What has shipped, what is planned, and which platforms render each feature live in docs/CAPABILITIES.md (also agimator.com/docs): \`get_spec\` with \`topic: "capabilities"\` and \`section: "platform support"\` or \`section: "roadmap"\`. Shipped highlights: rigs (\`joint\`, \`skin\`, \`ik\`, \`pin\`, \`springFollow\`, \`layers\`), fur motion with \`scene3d.wind\`, glTF import/export/retargeting, trim paths and goo, OKLab/OKLCH and tone mapping. If a feature is planned rather than shipped, say so, offer the closest shipped primitive, and offer \`submit_feature_request\` with \`priority: p0..p3\`.
+- What has shipped, what is planned, and which platforms render each feature live in docs/CAPABILITIES.md (also agimator.com/docs/capabilities): \`get_spec\` with \`topic: "capabilities"\` and \`section: "platform support"\` or \`section: "roadmap"\`. Shipped highlights: rigs (\`joint\`, \`skin\`, \`ik\`, \`pin\`, \`springFollow\`, \`layers\`), fur motion with \`scene3d.wind\`, glTF import/export/retargeting, trim paths and goo, OKLab/OKLCH and tone mapping. If a feature is planned rather than shipped, say so, offer the closest shipped primitive, and offer \`submit_feature_request\` with \`priority: p0..p3\`.
 
 8. Copy-Ready Examples (checked against the validator; copy field names exactly, never invent fields)
 ${AGENT_EXAMPLES.map(formatAgentExample).join("\n\n")}
@@ -237,7 +237,7 @@ ${AGENT_EXAMPLES.map(formatAgentExample).join("\n\n")}
 - \`get_spec\` with \`topic: "scene3d" | "components" | "format" | "bundle" | "schema"\` and no \`section\` returns the document's outline when it is long; then ask for a \`section\` by number (\`"6.3.1"\`) or words (\`"rig constraints"\`, \`"layers"\`, \`"fur"\`). For \`schema\`, a section is a definition name (\`"scene3dNode"\`). Read the section before writing a feature you haven't used, and read the one a validation error names before retrying.
 - \`get_spec\` with \`topic: "capabilities"\` and a \`section\` reads docs/CAPABILITIES.md, the page people read too: \`"platform support"\`, \`"agent capabilities"\`, \`"roadmap"\`, \`"tooling"\`, or \`"all"\`.`;
 
-/** The capabilities page (people and agents; agimator.com/docs): `get_spec` topic `capabilities` with a `section`. */
+/** The capabilities page (people and agents; agimator.com/docs/capabilities): `get_spec` topic `capabilities` with a `section`. */
 export const CAPABILITIES_PAGE = "docs/CAPABILITIES.md";
 
 /** Spec topics `get_spec` serves, and their files. */
@@ -331,7 +331,7 @@ export function specSections(markdown: string, query: string, limit = 2): { text
 /** The capabilities answer with no section: the cheat sheet, then where the capabilities page is and its outline. */
 function capabilitiesAnswer(page: string | undefined): string {
   if (page === undefined) return CAPABILITIES_CHEATSHEET;
-  return `${CAPABILITIES_CHEATSHEET}\n\n---\n\n${CAPABILITIES_PAGE} (agimator.com/docs) lists platform support, every agent tool and the roadmap. Call get_spec with topic "capabilities" and a \`section\` from its outline (or "all"):\n\n${specOutline(page)}`;
+  return `${CAPABILITIES_CHEATSHEET}\n\n---\n\n${CAPABILITIES_PAGE} (agimator.com/docs/capabilities) lists platform support, every agent tool and the roadmap. Call get_spec with topic "capabilities" and a \`section\` from its outline (or "all"):\n\n${specOutline(page)}`;
 }
 
 /**
