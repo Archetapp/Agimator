@@ -367,6 +367,8 @@ extension BBAComponent {
           look[field] = .number(raw.bool == true ? 1 : 0)
         } else if field == "minScale" {
           look[field] = .number(try Self.number(raw, scope, path, theme: theme))
+        } else if field == "mirrorInRTL" {
+          look[field] = .number(raw.bool == true ? 1 : 0)
         }
       }
       if let presentRaw = fields["present"],

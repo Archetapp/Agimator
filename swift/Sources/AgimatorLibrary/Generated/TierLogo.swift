@@ -52,15 +52,18 @@ public enum TierLogo {
     public var muted: Bool
     /// SAT pillar tier displayed by the logo.
     public var tier: Tier
+    /// What screen readers say for the logo. Shown as is: pass text already localized for the reader.
+    public var accessibilityLabel: String
 
-    public init(muted: Bool = false, tier: Tier = Tier.foundations) {
+    public init(muted: Bool = false, tier: Tier = Tier.foundations, accessibilityLabel: String = "Tier logo") {
       self.muted = muted
       self.tier = tier
+      self.accessibilityLabel = accessibilityLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["muted": .bool(muted), "tier": .text(tier.rawValue)]
+      ["muted": .bool(muted), "tier": .text(tier.rawValue), "accessibilityLabel": .text(accessibilityLabel)]
     }
   }
 

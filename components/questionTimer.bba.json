@@ -10,7 +10,8 @@
       "hidden": { "type": "bool", "default": false, "doc": "The time is hidden: the stopwatch shows instead" },
       "hint": { "type": "bool", "default": false, "doc": "Shows the Tap to hide bubble" },
       "callout": { "type": "text", "default": "", "doc": "TOP 10% ⚡⚡, TOP 25% ⚡ or SLOW 🐢; empty for none" },
-      "slow": { "type": "bool", "default": false, "doc": "The callout is SLOW: secondary text color" }
+      "slow": { "type": "bool", "default": false, "doc": "The callout is SLOW: secondary text color" },
+      "hintLabel": { "type": "text", "default": "Tap to hide", "doc": "The hint bubble's text, shown while hint is on" }
     },
     "width": "hug",
     "height": "hug",
@@ -116,7 +117,7 @@
               },
               "hintText": {
                 "type": "text",
-                "text": "Tap to hide",
+                "text": "=hintLabel",
                 "style": "token:type.timerHint",
                 "color": "token:shared.text.primary",
                 "alignY": "center",

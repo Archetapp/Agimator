@@ -172,6 +172,12 @@ export type LayoutFrame = [number, number, number, number];
  * than `maxWidth` wraps and is `maxWidth` wide, unless `hugLines` is true: then its width is its
  * widest laid-out line (spec §3.1 `hugLines`).
  */
+/**
+ * Which way the component's horizontal axis runs (spec §4.1): `ltr` from its left edge, `rtl` from its right edge,
+ * as Arabic and Hebrew lay out. The host passes it, defaulting to the platform's own.
+ */
+export type LayoutDirection = "ltr" | "rtl";
+
 export type TextMeasurer = (text: string, style: string, maxWidth: number, hugLines?: boolean) => [number, number];
 
 export type PartType = RawPart["type"];
@@ -183,7 +189,7 @@ const NUMBER_FIELDS = new Set([
 ]);
 const COLOR_FIELDS = new Set(["fill", "stroke", "shadowColor", "color", "extrudeFill", "backFill"]);
 const LAYOUT_FIELDS = new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "padding", "stack", "gap", "present"]);
-export const STATIC_FIELDS = new Set([...LAYOUT_FIELDS, "anchorX", "anchorY", "text", "style", "clip", "lit", "viewAngle", "perspective", "viewBox", "wave", ...WAVE_STATIC_FIELDS, "gradient", "src", "fit", "outset", "textAlign", "maxLines", "strokeAlign", "cornerStyle", "hugLines", "minScale"]);
+export const STATIC_FIELDS = new Set([...LAYOUT_FIELDS, "anchorX", "anchorY", "text", "style", "clip", "lit", "viewAngle", "perspective", "viewBox", "wave", ...WAVE_STATIC_FIELDS, "gradient", "src", "fit", "outset", "textAlign", "maxLines", "strokeAlign", "cornerStyle", "hugLines", "minScale", "mirrorInRTL", "localizable"]);
 
 /** A stroke's trim window (spec §3.1): `trim` and `trimEnd` both end it; `trimOffset` slides it. */
 const TRIM_FIELDS = ["trim", "trimStart", "trimEnd", "trimOffset"];
@@ -199,11 +205,11 @@ export function isSolid(type: string): type is "rect" | "ellipse" {
 }
 
 export const FIELDS: Record<PartType, Set<string>> = {
-  group: new Set([...LAYOUT_FIELDS, "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY", "blendRadius"]),
-  rect: new Set([...LAYOUT_FIELDS, ...MOTION_FIELDS, ...SOLID_FIELDS, "cornerRadius", "cornerStyle", ...TRIM_FIELDS, "outset", "blendRadius"]),
-  ellipse: new Set([...LAYOUT_FIELDS, ...MOTION_FIELDS, ...SOLID_FIELDS, ...TRIM_FIELDS, "outset"]),
-  path: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", ...MOTION_FIELDS, "fill", "gradient", "d", "viewBox", "wave", ...WAVE_ANIMATABLE_FIELDS, ...WAVE_STATIC_FIELDS, "stroke", "strokeWidth", ...TRIM_FIELDS]),
-  text: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY", "text", "style", "color", "textAlign", "maxLines", "hugLines", "minScale"]),
+  group: new Set([...LAYOUT_FIELDS, "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY", "blendRadius", "mirrorInRTL"]),
+  rect: new Set([...LAYOUT_FIELDS, ...MOTION_FIELDS, ...SOLID_FIELDS, "cornerRadius", "cornerStyle", ...TRIM_FIELDS, "outset", "blendRadius", "mirrorInRTL"]),
+  ellipse: new Set([...LAYOUT_FIELDS, ...MOTION_FIELDS, ...SOLID_FIELDS, ...TRIM_FIELDS, "outset", "mirrorInRTL"]),
+  path: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", ...MOTION_FIELDS, "fill", "gradient", "d", "viewBox", "wave", ...WAVE_ANIMATABLE_FIELDS, ...WAVE_STATIC_FIELDS, "stroke", "strokeWidth", ...TRIM_FIELDS, "mirrorInRTL"]),
+  text: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY", "text", "style", "color", "textAlign", "maxLines", "hugLines", "minScale", "localizable"]),
   image: new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "present", ...MOTION_FIELDS, "src", "fit"]),
 };
 
@@ -591,6 +597,7 @@ export function componentLooks(
       else if (field === "cornerStyle") look.cornerStyle = String(raw);
       else if (field === "hugLines") look.hugLines = raw === true ? 1 : 0;
       else if (field === "minScale") look.minScale = number(raw, scope, `${where}.minScale`, theme);
+      else if (field === "mirrorInRTL") look.mirrorInRTL = raw === true ? 1 : 0;
     }
     if (fields.present !== undefined && number(fields.present, scope, `${name}.present`, theme) <= 0) {
       look.opacity = 0;
@@ -717,7 +724,11 @@ function align(mode: string, space: number, size: number): number {
 class Layout {
   readonly frames: Record<string, LayoutFrame> = {};
 
-  constructor(private readonly measureText: TextMeasurer) {}
+  constructor(
+    private readonly measureText: TextMeasurer,
+    /** Mirrors every frame in its parent (spec §4.1): rows run right to left, start is the right edge, padding's left is the trailing side. */
+    private readonly rtl = false,
+  ) {}
 
   /** A part's size when offered `offerW` × `offerH`, raised to its minimums, plus the room its extrusion stands on. */
   size(node: LayoutNode, offerW: number, offerH: number): [number, number] {
@@ -802,9 +813,10 @@ class Layout {
     const [top, right, bottom, left] = node.padding;
     const innerW = Math.max(0, width - left - right);
     const innerH = Math.max(0, height - top - bottom);
-    const put = (child: LayoutNode, x: number, y: number, size: [number, number]) => {
+    const put = (child: LayoutNode, ltrX: number, y: number, size: [number, number]) => {
       const faceHeight = Math.max(0, size[1] - child.extrude);
       const o = child.outset;
+      const x = this.rtl ? width - ltrX - size[0] : ltrX;
       this.frames[child.name] = [x - o, y - o, size[0] + 2 * o, faceHeight + 2 * o];
       this.place(child, size[0], faceHeight);
     };
@@ -833,16 +845,20 @@ class Layout {
   }
 }
 
-/** Lays the component out in a proposed size (spec §4): its own size and every part's parent-relative frame. */
+/**
+ * Lays the component out in a proposed size (spec §4): its own size and every part's parent-relative frame.
+ * Under `rtl` every frame is mirrored in its parent (spec §4.1); sizes don't change.
+ */
 export function layoutComponent(
   component: RawComponent,
   props: Record<string, PropValue>,
   proposed: [number, number],
   measureText: TextMeasurer,
   theme?: Theme,
+  direction: LayoutDirection = "ltr",
 ): { size: [number, number]; frames: Record<string, LayoutFrame> } {
   const root = layoutTree(component, props, theme);
-  const layout = new Layout(measureText);
+  const layout = new Layout(measureText, direction === "rtl");
   const size = layout.size(root, proposed[0], proposed[1]);
   layout.place(root, size[0], size[1]);
   return { size, frames: layout.frames };

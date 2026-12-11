@@ -59,9 +59,11 @@ object AgimatorLogo {
         val size: Double = 64.0,
         /** Studio blue-to-violet gradient badge or dark monochrome ink badge */
         val variant: Variant = Variant.Gradient,
+        /** What screen readers say for the logo. Shown as is: pass text already localized for the reader. */
+        val accessibilityLabel: String = "Agimator",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("size" to PropValue.Number(size), "variant" to PropValue.Text(variant.id))
+        fun values(): Map<String, PropValue> = mapOf("size" to PropValue.Number(size), "variant" to PropValue.Text(variant.id), "accessibilityLabel" to PropValue.Text(accessibilityLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

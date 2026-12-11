@@ -75,6 +75,7 @@ object AnswerOption {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val text: String = "x = 4",
         val status: Status = Status.Idle,
         /** Locked or graded and not this one: the whole option at 0.5 */
@@ -85,6 +86,7 @@ object AnswerOption {
         val heat: Double = 0.0,
         /** The heatmap in the correct color (this is the right answer) */
         val heatCorrect: Boolean = false,
+        /** Shown as is: pass text already localized for the reader. */
         val heatLabel: String = "42%",
         /** The host's own press (it tracks taps itself, as a drawing board's scroll needs): sinks the face onto its ledge like the pressed input */
         val held: Boolean = false,

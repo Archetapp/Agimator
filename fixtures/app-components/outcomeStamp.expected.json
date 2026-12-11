@@ -118,6 +118,64 @@
           "textAlign": "center"
         }
       }
+    },
+    {
+      "props": { "text": "Text" },
+      "size": [320, 200],
+      "direction": "rtl",
+      "state": "idle",
+      "measured": [101, 53],
+      "frames": { "stamp": [0, 0, 101, 53], "stampText": [30.5, 16.5, 40, 20] },
+      "looks": {
+        "stamp": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": -0.139626,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [1, 1, 1, 1],
+          "stroke": [0.133333, 0.772549, 0.368627, 1],
+          "strokeWidth": 5,
+          "cornerRadius": [12.5, 12.5, 12.5, 12.5],
+          "shadowColor": [0.133333, 0.772549, 0.368627, 1],
+          "shadowOpacity": 0.35,
+          "shadowRadius": 8,
+          "shadowOffsetX": -0.5567,
+          "shadowOffsetY": 3.9611,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0
+        },
+        "stampText": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.stamp",
+          "color": [0.133333, 0.772549, 0.368627, 1],
+          "textAlign": "center"
+        }
+      }
     }
   ],
   "timelines": [

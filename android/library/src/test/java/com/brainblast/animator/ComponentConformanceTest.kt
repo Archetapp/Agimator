@@ -115,7 +115,8 @@ class ComponentConformanceTest {
             val state = ComponentResolver.state(component, props, inputs)
             assertEquals("$where: state", entry["state"]!!.str, state)
             val size = entry["size"]!!.arr!!.map { it.num!! }
-            val layout = ComponentLayoutEngine.layout(component, props, size[0], size[1], fixtureTheme, measure)
+            val direction = if (entry["direction"]?.str == "rtl") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+            val layout = ComponentLayoutEngine.layout(component, props, size[0], size[1], fixtureTheme, direction, measure)
             val measured = entry["measured"]!!.arr!!.map { it.num!! }
             close(layout.width, measured[0], "$where: width")
             close(layout.height, measured[1], "$where: height")
@@ -124,7 +125,8 @@ class ComponentConformanceTest {
                 val got = layout.frames[part] ?: bad("$where: no frame for $part")
                 listOf(got.x, got.y, got.width, got.height).zip(frame).forEach { (value, want) -> close(value, want, "$where: $part frame") }
             }
-            closeLooks(ComponentResolver.looks(component, props, state, resolveColor, fixtureTheme), entry["looks"], where)
+            val looks = ComponentResolver.looks(component, props, state, resolveColor, fixtureTheme)
+            closeLooks(if (direction == androidx.compose.ui.unit.LayoutDirection.Rtl) ComponentMirror.looks(looks, component) else looks, entry["looks"], where)
         }
 
         expected["transitions"]?.arr?.forEachIndexed { index, entryJson ->

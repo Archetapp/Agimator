@@ -15,6 +15,7 @@ export type AnswerOptionEvent = "tap" | "crossOffTapped";
 
 /** Values the host passes to `answerOption`. Unset ones use the file's defaults. */
 export interface AnswerOptionProps {
+  /** Shown as is: pass text already localized for the reader. */
   text?: string;
   status?: AnswerOptionStatus;
   /** Locked or graded and not this one: the whole option at 0.5 */
@@ -25,6 +26,7 @@ export interface AnswerOptionProps {
   heat?: number;
   /** The heatmap in the correct color (this is the right answer) */
   heatCorrect?: boolean;
+  /** Shown as is: pass text already localized for the reader. */
   heatLabel?: string;
   /** The host's own press (it tracks taps itself, as a drawing board's scroll needs): sinks the face onto its ledge like the pressed input */
   held?: boolean;

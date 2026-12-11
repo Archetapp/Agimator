@@ -20,7 +20,7 @@ export interface WidgetCardProps {
   topBarWidth?: number;
   /** The second shimmer bar's width */
   bottomBarWidth?: number;
-  /** The tag pill's text, uppercase, as iOS writes it (relation.uppercased()) */
+  /** The tag pill's text, uppercase, as iOS writes it (relation.uppercased()). Shown as is: pass text already localized for the reader. */
   tag?: string;
   /** The tag pill's tone dot (iOS makeTagPill callers): green successMark, red accents.red.deep, yellow accents.orange.deep (no yellow reaches 3:1 on grouped in Light), blue text.link; none hides the pill */
   tagTone?: WidgetCardTagTone;

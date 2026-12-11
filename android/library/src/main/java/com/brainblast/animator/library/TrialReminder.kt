@@ -41,23 +41,33 @@ object TrialReminder {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** The reminder day on the lock screen */
+        /** The reminder day on the lock screen. Shown as is: pass text already localized for the reader. */
         val lockDate: String = "Tuesday, December 8",
-        /** The push title (renewal-reminder) */
+        /** The push title (renewal-reminder). Shown as is: pass text already localized for the reader. */
         val pushTitle: String = "Your free trial ends Dec 10",
-        /** The push body (renewal-reminder) */
+        /** The push body (renewal-reminder). Shown as is: pass text already localized for the reader. */
         val pushMessage: String = "\$119.99 after that. Tap to see how to cancel.",
-        /** When full access starts */
+        /** When full access starts. Shown as is: pass text already localized for the reader. */
         val todayLabel: String = "Today",
-        /** The reminder day they picked */
+        /** The reminder day they picked. Shown as is: pass text already localized for the reader. */
         val remindDay: String = "Dec 8",
-        /** When the trial ends */
+        /** When the trial ends. Shown as is: pass text already localized for the reader. */
         val endDay: String = "Dec 10",
-        /** What VoiceOver reads */
+        /** What VoiceOver reads. Shown as is: pass text already localized for the reader. */
         val accessibilityLabel: String = "We'll remind you on December 8. Your free trial ends December 10.",
+        /** The lock screen's Notification Center heading. Shown as is: pass text already localized for the reader. */
+        val notificationCenterLabel: String = "Notification Center",
+        /** When the notification arrived. Shown as is: pass text already localized for the reader. */
+        val nowLabel: String = "now",
+        /** The first step: full access from today. Shown as is: pass text already localized for the reader. */
+        val fullAccessLabel: String = "Full access",
+        /** The second step: the reminder. Shown as is: pass text already localized for the reader. */
+        val remindLabel: String = "We remind you",
+        /** The last step: the trial ends. Shown as is: pass text already localized for the reader. */
+        val endsLabel: String = "Trial ends",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("lockDate" to PropValue.Text(lockDate), "pushTitle" to PropValue.Text(pushTitle), "pushMessage" to PropValue.Text(pushMessage), "todayLabel" to PropValue.Text(todayLabel), "remindDay" to PropValue.Text(remindDay), "endDay" to PropValue.Text(endDay), "accessibilityLabel" to PropValue.Text(accessibilityLabel))
+        fun values(): Map<String, PropValue> = mapOf("lockDate" to PropValue.Text(lockDate), "pushTitle" to PropValue.Text(pushTitle), "pushMessage" to PropValue.Text(pushMessage), "todayLabel" to PropValue.Text(todayLabel), "remindDay" to PropValue.Text(remindDay), "endDay" to PropValue.Text(endDay), "accessibilityLabel" to PropValue.Text(accessibilityLabel), "notificationCenterLabel" to PropValue.Text(notificationCenterLabel), "nowLabel" to PropValue.Text(nowLabel), "fullAccessLabel" to PropValue.Text(fullAccessLabel), "remindLabel" to PropValue.Text(remindLabel), "endsLabel" to PropValue.Text(endsLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

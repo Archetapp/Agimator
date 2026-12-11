@@ -12,9 +12,11 @@ export type AnswerFieldEvent = never;
 
 /** Values the host passes to `answerField`. Unset ones use the file's defaults. */
 export interface AnswerFieldProps {
+  /** Shown as is: pass text already localized for the reader. */
   text?: string;
   /** Something is typed: hides the placeholder */
   hasText?: boolean;
+  /** Shown as is: pass text already localized for the reader. */
   placeholder?: string;
   /** typing: focused with text in it */
   status?: AnswerFieldStatus;
@@ -28,11 +30,14 @@ export interface AnswerFieldProps {
   heat?: number;
   /** The heatmap in the correct color (the answer was right) */
   heatCorrect?: boolean;
+  /** Shown as is: pass text already localized for the reader. */
   heatLabel?: string;
   /** Shows the heatmap and its label (even at 0%) */
   showsHeat?: boolean;
   /** The look before grading, which the submit timelines start from: the selected (typing) look, or false for the plain card (a right answer revealed on an option nobody picked) */
   preSelected?: boolean;
+  /** Shown under the field when the answer is invalid. Shown as is: pass text already localized for the reader. */
+  invalidLabel?: string;
 }
 
 let loaded: Document | undefined;

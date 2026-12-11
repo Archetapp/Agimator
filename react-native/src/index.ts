@@ -10,6 +10,7 @@ import {
   interpolatePathData,
   layoutComponent,
   loadDocument,
+  mirrorLook,
   prepareComponentTimeline,
   prepareTimeline,
   resolveBlendConfig,
@@ -28,6 +29,7 @@ import {
   type Appearance,
   type BindingSpringState,
   type ColorResolver,
+  type LayoutDirection,
   type ComponentPathKey,
   type ComponentPathTrack,
   type ComponentPointer,
@@ -147,6 +149,12 @@ export interface RnComponentEvalOptions {
   availableWidth?: number;
   /** Optional sampled component timeline frame to overlay onto the state's looks. */
   timelineFrame?: ComponentTimelineFrame;
+  /**
+   * Layout direction (spec §2.2); default `"ltr"`. Pass `I18nManager.isRTL ? "rtl" : "ltr"`. Under `"rtl"` the
+   * nodes' `left` is already mirrored, so render them in a container with `direction: "ltr"`, where React Native
+   * doesn't swap `left` again. `pointer` counts from the leading edge, as it does on every runtime.
+   */
+  layoutDirection?: LayoutDirection;
 }
 
 function buildTransforms(look: Look): RnViewStyle["transform"] {
@@ -218,7 +226,9 @@ export function evaluateRnComponent(doc: Document, options: RnComponentEvalOptio
     [options.availableWidth ?? 360, 0],
     measureText,
     options.theme,
+    options.layoutDirection ?? "ltr",
   );
+  const rtl = options.layoutDirection === "rtl";
   const baseLooks = componentLooks(comp, props, state, resolveColor, options.theme);
   const withTimeline = options.timelineFrame ? applyComponentTimeline(baseLooks, options.timelineFrame) : baseLooks;
   const looks = evaluateComponentBindings(
@@ -239,8 +249,9 @@ export function evaluateRnComponent(doc: Document, options: RnComponentEvalOptio
   for (const [name, box] of Object.entries(layout.frames)) {
     const [x, y, width, height] = box;
     const raw = rawParts.get(name);
-    const look = looks[name] ?? {};
     const type = raw?.type ?? "group";
+    // Mirrored after every source of motion is combined (spec §4.1).
+    const look = rtl ? mirrorLook(looks[name] ?? {}, type) : looks[name] ?? {};
     const opacity = Number(look.opacity ?? 1);
     const extrude = Number(look.extrude ?? 0);
     const extrudeRest = Number(look.extrudeRest ?? extrude);
@@ -325,7 +336,9 @@ export function evaluateRnComponent(doc: Document, options: RnComponentEvalOptio
       const rawText = String(look.text ?? raw?.text ?? "");
       const styleToken = String(raw?.style ?? "").replace(/^token:/, "");
       const ts = options.theme?.textStyles?.[styleToken];
-      const align = raw?.textAlign === "center" ? "center" : raw?.textAlign === "end" ? "right" : "left";
+      const leading = rtl ? "right" : "left";
+      const trailing = rtl ? "left" : "right";
+      const align = raw?.textAlign === "center" ? "center" : raw?.textAlign === "end" ? trailing : leading;
       node.text = rawText;
       node.textStyle = {
         color: rgbaToRnColor(look.color as number[] | undefined),

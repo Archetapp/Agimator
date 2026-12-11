@@ -13,6 +13,7 @@ export type LevelEndTabEvent = "tap";
 /** Values the host passes to `levelEndTab`. Unset ones use the file's defaults. */
 export interface LevelEndTabProps {
   kind?: LevelEndTabKind;
+  /** Shown as is: pass text already localized for the reader. */
   number?: string;
   selected?: boolean;
   /** A wrong answer fixed on retry: the small badge */

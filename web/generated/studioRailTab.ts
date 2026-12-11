@@ -14,7 +14,7 @@ export type StudioRailTabEvent = "tap";
 export interface StudioRailTabProps {
   /** Which Studio workspace icon to display */
   icon?: StudioRailTabIcon;
-  /** Compact label shown below the icon */
+  /** Compact label shown below the icon. Shown as is: pass text already localized for the reader. */
   label?: string;
   /** Whether this workspace tab is currently active */
   selected?: boolean;

@@ -9,7 +9,9 @@
       "school": { "type": "text", "default": "Stanford University", "doc": "The dream school" },
       "target": { "type": "text", "default": "1500", "doc": "The target score" },
       "hasSchool": { "type": "bool", "default": true },
-      "hasTarget": { "type": "bool", "default": true }
+      "hasTarget": { "type": "bool", "default": true },
+      "targetLabel": { "type": "text", "default": "TARGET", "doc": "The caption over the target score" },
+      "accessibilityLabel": { "type": "text", "default": "Finish line", "doc": "What screen readers say for the card" }
     },
     "width": "fill",
     "height": "hug",
@@ -161,7 +163,7 @@
                     "children": {
                       "targetCaption": {
                         "type": "text",
-                        "text": "TARGET",
+                        "text": "=targetLabel",
                         "style": "token:type.targetCaption",
                         "color": "token:shared.text.overlay",
                         "opacity": 0.85
@@ -189,7 +191,7 @@
     },
     "states": { "idle": {} },
     "machine": [{ "state": "idle" }],
-    "accessibility": { "role": "image", "label": "Finish line" },
+    "accessibility": { "role": "image", "label": "=accessibilityLabel" },
     "timelines": {
       "spin": {
         "doc": "The rays turn once every 24 seconds, forever, as the iOS TimelineView does. Under Reduce Motion they hold still.",

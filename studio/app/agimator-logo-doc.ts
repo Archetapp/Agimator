@@ -52,6 +52,11 @@ export const AGIMATOR_LOGO_RAW = {
         default: "gradient",
         doc: "Studio blue-to-violet gradient badge or dark monochrome ink badge",
       },
+      accessibilityLabel: {
+        type: "text",
+        default: "Agimator",
+        doc: "What screen readers say for the logo",
+      },
     },
     width: "hug",
     height: "hug",
@@ -220,7 +225,7 @@ export const AGIMATOR_LOGO_RAW = {
     },
     accessibility: {
       role: "button",
-      label: "Agimator",
+      label: "=accessibilityLabel",
     },
     timelines: {
       intro: {

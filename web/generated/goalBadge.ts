@@ -9,6 +9,7 @@ export type GoalBadgeEvent = never;
 
 /** Values the host passes to `goalBadge`. Unset ones use the file's defaults. */
 export interface GoalBadgeProps {
+  /** Shown as is: pass text already localized for the reader. */
   text?: string;
 }
 

@@ -43,12 +43,15 @@ object ComboBadge {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val count: String = "×3",
         /** Counts of 5 or more: a mini confetti puff behind the text when it shows */
         val burst: Boolean = false,
+        /** The word before the count. Shown as is: pass text already localized for the reader. */
+        val label: String = "Combo",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("count" to PropValue.Text(count), "burst" to PropValue.Bool(burst))
+        fun values(): Map<String, PropValue> = mapOf("count" to PropValue.Text(count), "burst" to PropValue.Bool(burst), "label" to PropValue.Text(label))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

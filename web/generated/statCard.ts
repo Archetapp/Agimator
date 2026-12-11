@@ -13,7 +13,9 @@ export type StatCardEvent = never;
 /** Values the host passes to `statCard`. Unset ones use the file's defaults. */
 export interface StatCardProps {
   kind?: StatCardKind;
+  /** Shown as is: pass text already localized for the reader. */
   word?: string;
+  /** Shown as is: pass text already localized for the reader. */
   value?: string;
 }
 

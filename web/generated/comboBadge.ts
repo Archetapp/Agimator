@@ -9,9 +9,12 @@ export type ComboBadgeEvent = never;
 
 /** Values the host passes to `comboBadge`. Unset ones use the file's defaults. */
 export interface ComboBadgeProps {
+  /** Shown as is: pass text already localized for the reader. */
   count?: string;
   /** Counts of 5 or more: a mini confetti puff behind the text when it shows */
   burst?: boolean;
+  /** The word before the count. Shown as is: pass text already localized for the reader. */
+  label?: string;
 }
 
 let loaded: Document | undefined;

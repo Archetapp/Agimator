@@ -33,6 +33,7 @@ public enum HeartsChip {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var value: String
     /// How full the heart is, 0 to 1: full at 2 or more hearts, else the refill
     public var fill: Double

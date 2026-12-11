@@ -15,7 +15,7 @@ export type ChatBubbleEvent = never;
 
 /** Values the host passes to `chatBubble`. Unset ones use the file's defaults. */
 export interface ChatBubbleProps {
-  /** The message */
+  /** The message. Shown as is: pass text already localized for the reader. */
   text?: string;
   /** sent: the student's message (chat.sentBubble, right). received: Tutor's text (gray, left) */
   role?: ChatBubbleRole;

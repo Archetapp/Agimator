@@ -39,11 +39,17 @@ object GoalBank {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** The next-step line (iOS LevelProgress+NextStep) */
+        /** The next-step line (iOS LevelProgress+NextStep). Shown as is: pass text already localized for the reader. */
         val banner: String = "13 more to hit your daily goal!",
+        /** The heading over the bank. Shown as is: pass text already localized for the reader. */
+        val title: String = "TODAY'S GOAL",
+        /** What the goal counts, after the number. Shown as is: pass text already localized for the reader. */
+        val unit: String = "QUESTIONS",
+        /** What screen readers say for the bank. Shown as is: pass text already localized for the reader. */
+        val accessibilityLabel: String = "Today's goal",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("banner" to PropValue.Text(banner))
+        fun values(): Map<String, PropValue> = mapOf("banner" to PropValue.Text(banner), "title" to PropValue.Text(title), "unit" to PropValue.Text(unit), "accessibilityLabel" to PropValue.Text(accessibilityLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

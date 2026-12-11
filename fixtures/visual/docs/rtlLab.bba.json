@@ -1,0 +1,101 @@
+{
+  "bba": 0,
+  "name": "rtlLab",
+  "doc": "Right-to-left layout (spec components §4.1) without text, so every runtime draws it alike: a padded card with a row header (a leading dot, two label bars, a mirrored chevron and an unmirrored arrow), a progress bar that grows from its start with a mirrored gradient and corners, and a footer with an offset badge, a mirrored trimmed ring and a spinner turned about an off-center anchor. The slide timeline moves the badge in from the leading side.",
+  "fps": 60,
+  "component": {
+    "props": { "progress": { "type": "number", "default": 0.4 } },
+    "width": 240,
+    "height": "hug",
+    "parts": {
+      "card": {
+        "type": "rect",
+        "height": "hug",
+        "padding": [10, 6, 10, 18],
+        "stack": "column",
+        "gap": 8,
+        "fill": "token:visual.soft",
+        "cornerRadius": [16, 4, 16, 4],
+        "children": {
+          "header": {
+            "type": "group",
+            "height": "hug",
+            "stack": "row",
+            "gap": 8,
+            "children": {
+              "dot": { "type": "ellipse", "width": 20, "height": 20, "fill": "token:visual.accent" },
+              "labels": {
+                "type": "group",
+                "width": "hug",
+                "height": "hug",
+                "stack": "column",
+                "gap": 4,
+                "children": {
+                  "line1": { "type": "rect", "width": 70, "height": 6, "alignX": "start", "cornerRadius": 3, "fill": "token:visual.ink" },
+                  "line2": { "type": "rect", "width": 44, "height": 6, "alignX": "start", "cornerRadius": 3, "fill": "token:visual.ink" }
+                }
+              },
+              "flex": { "type": "group", "width": "fill", "height": 1 },
+              "chevron": {
+                "type": "path",
+                "width": 12,
+                "height": 18,
+                "viewBox": [0, 0, 10, 16],
+                "mirrorInRTL": true,
+                "d": "M2 2 L8 8 L2 14",
+                "stroke": "token:visual.ink",
+                "strokeWidth": 2.5
+              },
+              "arrow": { "type": "path", "width": 14, "height": 14, "viewBox": [0, 0, 16, 16], "d": "M8 1 L15 15 L1 15 Z", "fill": "token:visual.accent" }
+            }
+          },
+          "track": {
+            "type": "rect",
+            "height": 10,
+            "cornerRadius": 5,
+            "fill": "token:visual.ink alpha(0.15)",
+            "children": {
+              "bar": {
+                "type": "rect",
+                "width": "progress * 216",
+                "alignX": "start",
+                "anchorX": 0,
+                "cornerRadius": [5, 0, 0, 5],
+                "fill": "token:visual.accent",
+                "mirrorInRTL": true,
+                "gradient": { "colors": ["token:visual.accent", "token:visual.ink"], "start": [0, 0.5], "end": [1, 0.5] }
+              }
+            }
+          },
+          "footer": {
+            "type": "group",
+            "height": 24,
+            "children": {
+              "badge": { "type": "rect", "width": 44, "height": 20, "alignX": "end", "translateX": -8, "cornerRadius": [10, 2, 2, 10], "fill": "token:visual.ink" },
+              "ring": {
+                "type": "ellipse",
+                "width": 22,
+                "height": 22,
+                "alignX": "start",
+                "stroke": "token:visual.accent",
+                "strokeWidth": 4,
+                "trimStart": 0,
+                "trim": 0.3,
+                "mirrorInRTL": true
+              },
+              "spinner": { "type": "rect", "width": 14, "height": 14, "rotate": 0.5, "anchorX": 0, "fill": "token:visual.ink" }
+            }
+          }
+        }
+      }
+    },
+    "states": { "rest": {} },
+    "machine": [{ "state": "rest" }],
+    "timelines": {
+      "slide": {
+        "duration": 30,
+        "tracks": [{ "part": "badge", "field": "translateX", "keys": [[0, -60, "easeOut"], [30, 0]] }]
+      }
+    }
+  }
+}

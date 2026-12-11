@@ -5,7 +5,7 @@
   "doc": "Standalone dimensional vector logos for the 7 SAT tiers (Foundations, Algebra, Functions, Systems, Quadratics, Geometry & Trig, Data Analysis), built from individually animatable parts for future motion.",
   "fps": 60,
   "component": {
-    "accessibility": { "label": "Tier logo", "role": "image" },
+    "accessibility": { "label": "=accessibilityLabel", "role": "image" },
     "height": 32,
     "machine": [{ "state": "idle" }],
     "parts": {
@@ -643,7 +643,8 @@
         "doc": "SAT pillar tier displayed by the logo.",
         "type": "enum",
         "values": ["foundations", "algebra", "functions", "systems", "quadratics", "geometryTrig", "dataAnalysis"]
-      }
+      },
+      "accessibilityLabel": { "type": "text", "default": "Tier logo", "doc": "What screen readers say for the logo" }
     },
     "states": { "idle": {} },
     "timelines": {

@@ -24,6 +24,8 @@ export interface OrbiProps {
   palette?: OrbiPalette;
   /** Expressive pose for Orbi's eyes and body */
   mood?: OrbiMood;
+  /** What screen readers say for Orbi. Shown as is: pass text already localized for the reader. */
+  accessibilityLabel?: string;
 }
 
 let loaded: Document | undefined;

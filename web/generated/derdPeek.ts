@@ -15,7 +15,7 @@ export type DerdPeekEvent = never;
 
 /** Values the host passes to `derdPeek`. Unset ones use the file's defaults. */
 export interface DerdPeekProps {
-  /** What Derd says */
+  /** What Derd says. Shown as is: pass text already localized for the reader. */
   message?: string;
   /** Derd's art (iOS DerdOverlay.CharacterImage) */
   pose?: DerdPeekPose;

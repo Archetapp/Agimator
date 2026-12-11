@@ -106,6 +106,8 @@ export function appComponentHeader(doc: Document, raw: JsonObject, theme: unknow
   }
   const first = propCombinations(doc)[0] ?? {};
   cases.push({ props: first, size: NARROW });
+  // The default look laid out right to left (spec §4.1): frames mirrored in their parents, looks as drawn.
+  cases.push({ props: first, size: WIDE, direction: "rtl" });
   const transitions: ComponentTransitionCase[] = [];
   const baseProps = resolveProps(component, first as Record<string, PropValue>);
   const baseState = componentState(component, baseProps, {});

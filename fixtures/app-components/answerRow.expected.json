@@ -530,6 +530,111 @@
           "blendRadius": 0
         }
       }
+    },
+    {
+      "props": { "caption": "Text", "value": "Text", "tone": "right", "label": "UNLOCK NOW", "hostValue": false },
+      "size": [320, 200],
+      "direction": "rtl",
+      "state": "idle",
+      "measured": [102, 26],
+      "frames": {
+        "row": [0, 0, 102, 26],
+        "captionText": [54, 3, 40, 20],
+        "value": [8, 3, 40, 20],
+        "valueText": [0, 0, 40, 20],
+        "valueContent": [20, 10, 0, 0]
+      },
+      "looks": {
+        "row": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "fill": [0.862745, 0.988235, 0.905882, 1],
+          "stroke": [0.054902, 0.623529, 0.431373, 1],
+          "strokeWidth": 1.5,
+          "cornerRadius": [10, 10, 10, 10],
+          "shadowColor": [0, 0, 0, 0],
+          "shadowOpacity": 0,
+          "shadowRadius": 0,
+          "shadowOffsetX": 0,
+          "shadowOffsetY": 0,
+          "extrude": 0,
+          "extrudeFill": [0, 0, 0, 0],
+          "extrudeRest": 0,
+          "tiltX": 0,
+          "tiltY": 0,
+          "viewAngle": 0.523599,
+          "clip": 0,
+          "trim": 1,
+          "trimStart": 0,
+          "trimEnd": 1,
+          "trimOffset": 0,
+          "gradient": [],
+          "blendRadius": 0,
+          "cornerStyle": "continuous",
+          "strokeAlign": "inside"
+        },
+        "captionText": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatRowCaption",
+          "color": [0.082353, 0.501961, 0.239216, 1],
+          "maxLines": 1
+        },
+        "value": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "blendRadius": 0
+        },
+        "valueText": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "text": "Text",
+          "style": "type.chatRowValue",
+          "color": [0.082353, 0.501961, 0.239216, 1],
+          "hugLines": 1
+        },
+        "valueContent": {
+          "translateX": 0,
+          "translateY": 0,
+          "scale": 1,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotate": 0,
+          "opacity": 1,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "blendRadius": 0
+        }
+      }
     }
   ]
 }

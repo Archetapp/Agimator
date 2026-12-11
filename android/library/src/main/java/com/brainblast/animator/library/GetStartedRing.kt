@@ -47,7 +47,7 @@ object GetStartedRing {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** The count in the middle, e.g. 4/6 */
+        /** The count in the middle, e.g. 4/6. Shown as is: pass text already localized for the reader. */
         val label: String = "0/6",
         /** Steps done */
         val done: Double = 0.0,

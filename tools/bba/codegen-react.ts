@@ -1,4 +1,5 @@
 import type { Document, RawProp } from "../../web/src/index.js";
+import { propDocs } from "./codegen-prop-docs.js";
 import { typeName } from "./codegen-swift.js";
 
 function union(values: string[]): string {
@@ -40,8 +41,9 @@ function reactComponentDoc(doc: Document, sourcePath: string, sourceText: string
       "",
     ]);
 
+  const docs = propDocs(component);
   const propFields = props.flatMap(([name, prop]) => [
-    ...(prop.doc ? [`  /** ${prop.doc.replace(/\*\//g, "* /")} */`] : []),
+    ...(docs.get(name) ? [`  /** ${docs.get(name)!.replace(/\*\//g, "* /")} */`] : []),
     `  ${name}?: ${propTsType(type, name, prop)};`,
   ]);
 

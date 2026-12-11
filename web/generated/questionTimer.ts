@@ -9,15 +9,18 @@ export type QuestionTimerEvent = "tap";
 
 /** Values the host passes to `questionTimer`. Unset ones use the file's defaults. */
 export interface QuestionTimerProps {
+  /** Shown as is: pass text already localized for the reader. */
   time?: string;
   /** The time is hidden: the stopwatch shows instead */
   hidden?: boolean;
   /** Shows the Tap to hide bubble */
   hint?: boolean;
-  /** TOP 10% ⚡⚡, TOP 25% ⚡ or SLOW 🐢; empty for none */
+  /** TOP 10% ⚡⚡, TOP 25% ⚡ or SLOW 🐢; empty for none. Shown as is: pass text already localized for the reader. */
   callout?: string;
   /** The callout is SLOW: secondary text color */
   slow?: boolean;
+  /** The hint bubble's text, shown while hint is on. Shown as is: pass text already localized for the reader. */
+  hintLabel?: string;
 }
 
 let loaded: Document | undefined;

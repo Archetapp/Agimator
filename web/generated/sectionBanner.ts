@@ -12,15 +12,17 @@ export type SectionBannerEvent = "section" | "plan";
 
 /** Values the host passes to `sectionBanner`. Unset ones use the file's defaults. */
 export interface SectionBannerProps {
-  /** CHAPTER N, PART M, uppercased by the host */
+  /** CHAPTER N, PART M, uppercased by the host. Shown as is: pass text already localized for the reader. */
   eyebrow?: string;
+  /** Shown as is: pass text already localized for the reader. */
   title?: string;
-  /** The plan's dates as iOS StudyPlanDateLabelFormatter writes them, its line break kept (STUDY\nPLAN, NOV\n27–30): iOS joins the lines and shrinks the text to fit, which the runtime can't */
+  /** The plan's dates as iOS StudyPlanDateLabelFormatter writes them, its line break kept (STUDY\nPLAN, NOV\n27–30): iOS joins the lines and shrinks the text to fit, which the runtime can't. Shown as is: pass text already localized for the reader. */
   date?: string;
-  /** The date the plan face is leaving, for dateChange */
+  /** The date the plan face is leaving, for dateChange. Shown as is: pass text already localized for the reader. */
   previousDate?: string;
-  /** The section the banner is leaving, for the swaps */
+  /** The section the banner is leaving, for the swaps. Shown as is: pass text already localized for the reader. */
   previousEyebrow?: string;
+  /** Shown as is: pass text already localized for the reader. */
   previousTitle?: string;
   /** The section's tint family (iOS SubjectCategory.tintColor sorted by hue); selection when the section has none */
   tint?: SectionBannerTint;

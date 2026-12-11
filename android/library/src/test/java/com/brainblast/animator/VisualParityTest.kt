@@ -6,12 +6,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -69,7 +71,11 @@ class VisualParityTest {
             val index = current.value
             val item = cases[index]
             val controller = controllers.getValue(item["name"]!!.str!!)
-            androidx.compose.runtime.key(index) { CompositionLocalProvider(LocalDensity provides Density(scale, 1f)) {
+            androidx.compose.runtime.key(index) { CompositionLocalProvider(
+                LocalDensity provides Density(scale, 1f),
+                // An rtl case reads its direction from the host, as an app's would (spec §2.2).
+                LocalLayoutDirection provides if (item["direction"]?.str == "rtl") LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
                 Box(Modifier.testTag("root").wrapContentSize(Alignment.TopStart)) {
                     AnimatorComponent(
                         document = documents[index],

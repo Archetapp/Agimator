@@ -48,7 +48,7 @@ object WidgetSlot {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** The placed word. It is not drawn while empty, so an empty blank can carry "Blank" for VoiceOver as iOS reads it. */
+        /** The placed word. It is not drawn while empty, so an empty blank can carry "Blank" for VoiceOver as iOS reads it. Shown as is: pass text already localized for the reader. */
         val word: String = "However",
         /** iOS WidgetSlotView.Fill: empty is the dashed 64 x 36 blank; filled a placed word in blue; right and wrong the checked word in green or red. Colors swap at once, as on iOS. */
         val status: Status = Status.Empty,

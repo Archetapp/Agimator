@@ -56,16 +56,25 @@ object TrialReminderPicker {
     data class Props(
         /** Which reminder is picked; the continue button stays disabled until one is */
         val selected: Selected = Selected.None,
+        /** Shown as is: pass text already localized for the reader. */
         val option1Title: String = "2 days before",
+        /** Shown as is: pass text already localized for the reader. */
         val option1Date: String = "Dec 12",
+        /** Shown as is: pass text already localized for the reader. */
         val option2Title: String = "3 days before",
+        /** Shown as is: pass text already localized for the reader. */
         val option2Date: String = "Dec 11",
+        /** Shown as is: pass text already localized for the reader. */
         val note: String = "Easy to cancel, no penalties or fees",
+        /** Shown as is: pass text already localized for the reader. */
         val cta: String = "CONTINUE TO FREE WEEK",
+        /** Shown as is: pass text already localized for the reader. */
         val question: String = "When should we remind you before your trial ends?",
+        /** The plan badge beside the back arrow. Shown as is: pass text already localized for the reader. */
+        val badgeLabel: String = "SUPER",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("selected" to PropValue.Text(selected.id), "option1Title" to PropValue.Text(option1Title), "option1Date" to PropValue.Text(option1Date), "option2Title" to PropValue.Text(option2Title), "option2Date" to PropValue.Text(option2Date), "note" to PropValue.Text(note), "cta" to PropValue.Text(cta), "question" to PropValue.Text(question))
+        fun values(): Map<String, PropValue> = mapOf("selected" to PropValue.Text(selected.id), "option1Title" to PropValue.Text(option1Title), "option1Date" to PropValue.Text(option1Date), "option2Title" to PropValue.Text(option2Title), "option2Date" to PropValue.Text(option2Date), "note" to PropValue.Text(note), "cta" to PropValue.Text(cta), "question" to PropValue.Text(question), "badgeLabel" to PropValue.Text(badgeLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

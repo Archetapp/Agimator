@@ -54,9 +54,11 @@ object StreakFlame {
         val lift: Double = 0.0,
         /** The swipe-up arrow over the unlit flame; hidden unless the host shows it */
         val arrow: Boolean = false,
+        /** What screen readers say for the flame. Shown as is: pass text already localized for the reader. */
+        val accessibilityLabel: String = "Streak flame",
     ) {
         /** The props by name, as the runtime takes them. */
-        fun values(): Map<String, PropValue> = mapOf("charge" to PropValue.Number(charge), "lift" to PropValue.Number(lift), "arrow" to PropValue.Bool(arrow))
+        fun values(): Map<String, PropValue> = mapOf("charge" to PropValue.Number(charge), "lift" to PropValue.Number(lift), "arrow" to PropValue.Bool(arrow), "accessibilityLabel" to PropValue.Text(accessibilityLabel))
     }
 
     /** The component as Compose UI, colored by the bundle theme unless resolvers are given. [onEvent] receives each event, such as `tap`; [timelines] plays its timelines, whose cues reach [onCue] with their value. */

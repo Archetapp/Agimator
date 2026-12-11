@@ -12,12 +12,13 @@ export type TutorComposerEvent = "tap";
 
 /** Values the host passes to `tutorComposer`. Unset ones use the file's defaults. */
 export interface TutorComposerProps {
-  /** The draft */
+  /** The draft. Shown as is: pass text already localized for the reader. */
   text?: string;
   /** Something is typed or heard: hides the placeholder */
   hasText?: boolean;
+  /** Shown as is: pass text already localized for the reader. */
   placeholder?: string;
-  /** The placeholder while listening. iOS also shows Getting ready… and Allow the microphone to talk to Tutor while dictation starts */
+  /** The placeholder while listening. iOS also shows Getting ready… and Allow the microphone to talk to Tutor while dictation starts. Shown as is: pass text already localized for the reader. */
   listeningPlaceholder?: string;
   /** idle: at rest. focused: the keyboard is up (blue rim). listening: dictation is on (red rim, waveform, the text can't be edited). inert: the Ask a question field on the Explanation page, the idle look as a button that opens the chat */
   mode?: TutorComposerMode;

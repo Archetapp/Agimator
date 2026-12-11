@@ -122,6 +122,11 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
     if (part.maxWidth !== undefined && part.maxWidth !== "fill" && typeof part.maxWidth !== "number" && typeof part.maxWidth !== "string") fail(`${partPath}.maxWidth`, 'Must be a number of points, an expression, or "fill"');
     if (part.maxWidth === "hug") fail(`${partPath}.maxWidth`, 'Must be a number of points, an expression, or "fill"');
     if (part.hugLines !== undefined && typeof part.hugLines !== "boolean") fail(`${partPath}.hugLines`, "Must be true or false");
+    if (part.localizable !== undefined && typeof part.localizable !== "boolean") fail(`${partPath}.localizable`, "Must be true or false");
+    if (part.mirrorInRTL !== undefined) {
+      if (typeof part.mirrorInRTL !== "boolean") fail(`${partPath}.mirrorInRTL`, "Must be true or false");
+      else if (part.mirrorInRTL && part.wave !== undefined) fail(`${partPath}.mirrorInRTL`, "A wave contour is drawn as authored in both directions; draw directional art with d");
+    }
     if (part.outset !== undefined && part.children !== undefined) fail(`${partPath}.outset`, "Only a part without children can draw past its frame");
     if (typeof part.viewAngle === "number" && !(part.viewAngle > 0 && part.viewAngle < Math.PI / 2)) fail(`${partPath}.viewAngle`, "Must be between 0 and π/2 (radians)");
     if (part.shadow !== undefined && part.shadow !== null && (typeof part.shadow !== "string" || !TOKEN.test(part.shadow))) {
@@ -384,4 +389,55 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
   } catch (error) {
     fail("component.parts", (error as Error).message);
   }
+}
+
+/** A string a person reads: it has a letter in any script. Digits, punctuation and symbols drawn as decoration don't count. */
+const READABLE = /\p{L}/u;
+
+/**
+ * Display strings baked into a component instead of read from a text prop (spec §2.1): a literal `text` with a letter in
+ * it, in a part or a variant, and a literal `accessibility.label`. Each can't be translated, so the host can't ship the
+ * component in another language. A text part that is never read (an invisible sizer, a glyph used as art) opts out with
+ * `"localizable": false`. These are warnings: the component still loads and draws.
+ */
+export function localizationWarnings(raw: unknown): Issue[] {
+  const warnings: Issue[] = [];
+  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+  if (!isObject(raw)) return warnings;
+  const literal = (value: unknown): value is string => typeof value === "string" && !value.startsWith("=") && READABLE.test(value);
+  const advice = "move it to a text prop with this as its default, and read it with \"=prop\" (or set \"localizable\": false on a part nobody reads)";
+  const optedOut = new Set<string>();
+  const visit = (children: unknown, path: string) => {
+    if (!isObject(children)) return;
+    for (const [name, part] of Object.entries(children)) {
+      if (!isObject(part)) continue;
+      const partPath = `${path}.${name}`;
+      if (part.localizable === false) optedOut.add(name);
+      else if (part.type === "text" && literal(part.text)) warnings.push({ path: `${partPath}.text`, message: `${JSON.stringify(part.text)} is baked-in display text: ${advice}` });
+      if (part.children !== undefined) visit(part.children, `${partPath}.children`);
+    }
+  };
+  visit(raw.parts, "component.parts");
+  const overrides = (entry: unknown, path: string) => {
+    if (!isObject(entry)) return;
+    for (const [key, value] of Object.entries(entry)) {
+      if (key === "states") {
+        if (isObject(value)) for (const [state, stateEntry] of Object.entries(value)) overrides(stateEntry, `${path}.states.${state}`);
+        continue;
+      }
+      const dot = key.lastIndexOf(".");
+      if (dot < 0 || key.slice(dot + 1) !== "text" || optedOut.has(key.slice(0, dot))) continue;
+      if (literal(value)) warnings.push({ path: `${path}.${key}`, message: `${JSON.stringify(value)} is baked-in display text: ${advice}` });
+    }
+  };
+  if (isObject(raw.variants)) {
+    for (const [prop, values] of Object.entries(raw.variants)) {
+      if (isObject(values)) for (const [value, entry] of Object.entries(values)) overrides(entry, `component.variants.${prop}.${value}`);
+    }
+  }
+  const label = isObject(raw.accessibility) ? raw.accessibility.label : undefined;
+  if (literal(label)) {
+    warnings.push({ path: "component.accessibility.label", message: `${JSON.stringify(label)} is a baked-in label screen readers speak: move it to a text prop with this as its default, and read it with "=prop"` });
+  }
+  return warnings;
 }

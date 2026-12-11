@@ -181,6 +181,23 @@ button.mount(document.getElementById("cta-root")!);
 2. Call your generated composable (`PrimaryButton.Content(...)`) or `AnimatorScene(player)` for particle/motion timelines.
 3. Animations sample in the draw phase without triggering recomposition.
 
+### Localizing components
+
+Components hold no copy of their own (spec `components.md` §2.1, §2.2, §4.1):
+
+- **Strings.** Every string a person reads, including accessibility labels, is a `text` prop. Its `default` is the English Studio previews with. Pass text that is already localized: `String(localized:)`, `stringResource(...)` or `t(...)`. The generated bindings note "Shown as is" on these props. `bba validate` warns when a component bakes in a literal string. A text part nobody reads, such as a sizer, sets `"localizable": false` to opt out.
+- **Numbers.** Pass numbers people read as formatted text, from `NumberFormatter`, `NumberFormat` or `Intl.NumberFormat`. Those formatters know the reader's separators, digits and plurals.
+- **Right to left.** Components follow the platform's layout direction with nothing to pass:
+  - iOS reads the trait collection and `semanticContentAttribute`.
+  - Compose reads `LocalLayoutDirection`.
+  - Flutter reads `Directionality`.
+  - The web reads the CSS `direction` of the mount element.
+
+  To force a direction, set `preferredLayoutDirection` on iOS, `layoutDirection` on Compose and Flutter, or `layoutDirection` / `setLayoutDirection` on the web. On React Native, pass `layoutDirection` to `evaluateRnComponent`.
+
+  Rows, `start` and `end`, padding, `translateX` and `anchorX` mirror, and so do pointer and tap positions. Directional art, such as a chevron or a speech-bubble tail, sets `"mirrorInRTL": true` so it flips too. Text and images never flip.
+- **Preview.** Studio's LTR/RTL button in the toolbar flips every component preview in the library.
+
 ---
 
 ## 6. Inspecting & Extending Programmatically

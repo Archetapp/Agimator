@@ -38,13 +38,13 @@ object AnswerRow {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** YOU or ANSWER */
+        /** YOU or ANSWER. Shown as is: pass text already localized for the reader. */
         val caption: String = "YOU",
-        /** The answer. iOS draws it as markdown, so the host can put rendered math in the valueText part */
+        /** The answer. iOS draws it as markdown, so the host can put rendered math in the valueText part. Shown as is: pass text already localized for the reader. */
         val value: String = "Therefore,",
         /** right: the YOU row of a correct answer, and the ANSWER row. wrong: the YOU row of a wrong answer */
         val tone: Tone = Tone.Right,
-        /** What VoiceOver reads: iOS reads the caption capitalized, a colon and the answer */
+        /** What VoiceOver reads: iOS reads the caption capitalized, a colon and the answer. Shown as is: pass text already localized for the reader. */
         val label: String = "You: Therefore,",
         /** The host draws the answer itself in the valueContent part (markdown and LaTeX: MeasuredMarkdownView on iOS, KaTeX on web), sized by valueWidth and valueHeight, in place of the plain valueText */
         val hostValue: Boolean = false,

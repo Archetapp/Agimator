@@ -46,16 +46,17 @@ object GetStartedCard {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val title: String = "Get started",
-        /** The next step, e.g. Next: Pick your subjects */
+        /** The next step, e.g. Next: Pick your subjects. Shown as is: pass text already localized for the reader. */
         val next: String = "Next: Pick your subjects",
         /** Hides the next-step line when every step is done */
         val hasNext: Boolean = true,
-        /** The trial button's title while the free trial step is open */
+        /** The trial button's title while the free trial step is open. Shown as is: pass text already localized for the reader. */
         val trial: String = "FREE TRIAL",
         /** Shows the compact FREE TRIAL button at the row's trailing end in place of the chevron */
         val hasTrial: Boolean = false,
-        /** The ring's count, e.g. 4/6 */
+        /** The ring's count, e.g. 4/6. Shown as is: pass text already localized for the reader. */
         val label: String = "0/6",
         val done: Double = 0.0,
         val total: Double = 6.0,

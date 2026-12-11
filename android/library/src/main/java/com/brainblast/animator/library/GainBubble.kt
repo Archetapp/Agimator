@@ -46,6 +46,7 @@ object GainBubble {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
+        /** Shown as is: pass text already localized for the reader. */
         val text: String = "+3",
         val ring: Ring = Ring.Easy,
     ) {

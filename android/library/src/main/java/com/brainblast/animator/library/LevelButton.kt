@@ -92,7 +92,7 @@ object LevelButton {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** The level number on the face */
+        /** The level number on the face. Shown as is: pass text already localized for the reader. */
         val number: String = "1",
         /** What the face shows instead of the number: lock for paywalled and other-day levels; glyph for the host's symbol in the glyph slot (a practice test's SF Symbol on iOS) */
         val icon: Icon = Icon.None,

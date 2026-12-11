@@ -46,7 +46,7 @@ public enum ChatBubble {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
-    /// The message
+    /// The message. Shown as is: pass text already localized for the reader.
     public var text: String
     /// sent: the student's message (chat.sentBubble, right). received: Tutor's text (gray, left)
     public var role: Role

@@ -43,7 +43,7 @@ object TutorActionButton {
     data class Props(
         /** mic: nothing typed (also while a reply streams, since iOS can't send then). send: a draft to send. stop: listening, tap to stop and send */
         val mode: Mode = Mode.Mic,
-        /** What VoiceOver reads: iOS says Talk to Tutor, Send, or Stop and send */
+        /** What VoiceOver reads: iOS says Talk to Tutor, Send, or Stop and send. Shown as is: pass text already localized for the reader. */
         val label: String = "Talk to Tutor",
     ) {
         /** The props by name, as the runtime takes them. */

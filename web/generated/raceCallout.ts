@@ -9,9 +9,11 @@ export type RaceCalloutEvent = never;
 
 /** Values the host passes to `raceCallout`. Unset ones use the file's defaults. */
 export interface RaceCalloutProps {
+  /** Shown as is: pass text already localized for the reader. */
   correct?: string;
   /** Shows the FAST line */
   fast?: boolean;
+  /** Shown as is: pass text already localized for the reader. */
   fastText?: string;
 }
 

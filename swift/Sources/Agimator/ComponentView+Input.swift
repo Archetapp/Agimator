@@ -31,9 +31,11 @@
       refresh()
     }
 
-    /// Updates normalized pointer coordinates `[0, 1]` and optional hover state for reactive bindings (spec §7.3).
+    /// Updates normalized pointer coordinates `[0, 1]` from the view's top-left corner, and optional hover state,
+    /// for reactive bindings (spec §7.3). Under RTL bindings read `pointerX` from the right edge (spec §4.1).
     public func setPointer(x: Double, y: Double, hovered: Bool? = nil) {
-      let nx = x.isFinite ? min(1, max(0, x)) : 0.5
+      let clamped = x.isFinite ? min(1, max(0, x)) : 0.5
+      let nx = layoutDirection == .rightToLeft ? 1 - clamped : clamped
       let ny = y.isFinite ? min(1, max(0, y)) : 0.5
       let moved = nx != pointer.x || ny != pointer.y
       pointer = BBAPointerLocation(x: nx, y: ny)
@@ -66,16 +68,19 @@
       return nil
     }
 
-    /// Normalized tap coordinates `[0, 1]` within component bounds and optional tapped part bounds (spec §7.2).
+    /// Normalized tap coordinates `[0, 1]` within component bounds and optional tapped part bounds (spec §7.2),
+    /// read along the layout direction: from the right edge under RTL (spec §4.1).
     func tapLocation(at point: CGPoint, partName: String? = nil) -> BBATapLocation {
+      let rightToLeft = layoutDirection == .rightToLeft
       func clamp(_ value: Double) -> Double { value.isFinite ? min(1, max(0, value)) : 0.5 }
-      let x = bounds.width > 0 ? clamp(Double(point.x / bounds.width)) : 0.5
+      func along(_ value: Double) -> Double { rightToLeft ? 1 - value : value }
+      let x = bounds.width > 0 ? along(clamp(Double(point.x / bounds.width))) : 0.5
       let y = bounds.height > 0 ? clamp(Double(point.y / bounds.height)) : 0.5
       guard let partName, let view = partViews[partName] else {
         return BBATapLocation(x: x, y: y, partX: x, partY: y)
       }
       let rect = view.convert(view.bounds, to: self)
-      let partX = rect.width > 0 ? clamp(Double((point.x - rect.minX) / rect.width)) : x
+      let partX = rect.width > 0 ? along(clamp(Double((point.x - rect.minX) / rect.width))) : x
       let partY = rect.height > 0 ? clamp(Double((point.y - rect.minY) / rect.height)) : y
       return BBATapLocation(x: x, y: y, partX: partX, partY: partY)
     }

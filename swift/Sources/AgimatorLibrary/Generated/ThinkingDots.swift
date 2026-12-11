@@ -33,13 +33,16 @@ public enum ThinkingDots {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// What screen readers say while Tutor thinks. Shown as is: pass text already localized for the reader.
+    public var accessibilityLabel: String
 
-    public init() {
+    public init(accessibilityLabel: String = "Tutor is thinking") {
+      self.accessibilityLabel = accessibilityLabel
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      [:]
+      ["accessibilityLabel": .text(accessibilityLabel)]
     }
   }
 

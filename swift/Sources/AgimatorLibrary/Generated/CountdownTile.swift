@@ -31,9 +31,11 @@ public enum CountdownTile {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var value: String
+    /// Shown as is: pass text already localized for the reader.
     public var caption: String
-    /// The value before this flip
+    /// The value before this flip. Shown as is: pass text already localized for the reader.
     public var previous: String
     /// Scale of the number: a three-digit day count shrinks to fit the 40pt tile (iOS adjustsFontSizeToFitWidth, minimumScaleFactor 0.7 inside a 2pt inset). The host measures it.
     public var digitScale: Double

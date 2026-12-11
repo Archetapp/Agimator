@@ -51,6 +51,7 @@ public enum TabButton {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var label: String
     public var selected: Bool
     /// The host's own press (iOS UIButton.isHighlighted): shows the pressed state and the foil

@@ -35,18 +35,22 @@ public enum ComboBadge {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
+    /// Shown as is: pass text already localized for the reader.
     public var count: String
     /// Counts of 5 or more: a mini confetti puff behind the text when it shows
     public var burst: Bool
+    /// The word before the count. Shown as is: pass text already localized for the reader.
+    public var label: String
 
-    public init(count: String = "×3", burst: Bool = false) {
+    public init(count: String = "×3", burst: Bool = false, label: String = "Combo") {
       self.count = count
       self.burst = burst
+      self.label = label
     }
 
     /// The props by name, as the runtime takes them.
     public var values: [String: BBAPropValue] {
-      ["count": .text(count), "burst": .bool(burst)]
+      ["count": .text(count), "burst": .bool(burst), "label": .text(label)]
     }
   }
 

@@ -64,15 +64,17 @@ public enum SectionBanner {
 
   /// Values the host passes. Unset ones use the file's defaults.
   public struct Props: Sendable, Equatable {
-    /// CHAPTER N, PART M, uppercased by the host
+    /// CHAPTER N, PART M, uppercased by the host. Shown as is: pass text already localized for the reader.
     public var eyebrow: String
+    /// Shown as is: pass text already localized for the reader.
     public var title: String
-    /// The plan's dates as iOS StudyPlanDateLabelFormatter writes them, its line break kept (STUDY\nPLAN, NOV\n27–30): iOS joins the lines and shrinks the text to fit, which the runtime can't
+    /// The plan's dates as iOS StudyPlanDateLabelFormatter writes them, its line break kept (STUDY\nPLAN, NOV\n27–30): iOS joins the lines and shrinks the text to fit, which the runtime can't. Shown as is: pass text already localized for the reader.
     public var date: String
-    /// The date the plan face is leaving, for dateChange
+    /// The date the plan face is leaving, for dateChange. Shown as is: pass text already localized for the reader.
     public var previousDate: String
-    /// The section the banner is leaving, for the swaps
+    /// The section the banner is leaving, for the swaps. Shown as is: pass text already localized for the reader.
     public var previousEyebrow: String
+    /// Shown as is: pass text already localized for the reader.
     public var previousTitle: String
     /// The section's tint family (iOS SubjectCategory.tintColor sorted by hue); selection when the section has none
     public var tint: Tint

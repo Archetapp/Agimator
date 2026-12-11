@@ -242,6 +242,8 @@ export interface StudioState {
   selection: Selection;
   hoveredPart: string | null;
   appearance: Appearance;
+  /** The direction components are previewed in (spec components §2.2); not saved, so Studio opens left to right. */
+  layoutDirection: "ltr" | "rtl";
   previewProps: Record<string, Record<string, Json>>;
   /** Live interactive overrides for animation document params (not persisted until user commits as default). */
   paramOverrides: Record<string, Record<string, number>>;
@@ -577,6 +579,7 @@ let state: StudioState = {
   selection: initialView.selection ?? EMPTY_SELECTION,
   hoveredPart: null,
   appearance: initialView.appearance ?? "light",
+  layoutDirection: "ltr",
   previewProps: {},
   paramOverrides: {},
   frame: 0,

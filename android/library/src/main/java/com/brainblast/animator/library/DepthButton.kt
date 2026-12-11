@@ -78,14 +78,14 @@ object DepthButton {
 
     /** Values the host passes. Unset ones use the file's defaults. */
     data class Props(
-        /** The label, e.g. UNLOCK NOW */
+        /** The label, e.g. UNLOCK NOW. Shown as is: pass text already localized for the reader. */
         val title: String = "",
         /** primary is the filled call to action; secondary the bordered card fill; neutral the borderless surfaces.grouped fill; destructive the wrong-answer red fill with a 28% darker ledge, as the question feedback Continue button (iOS regularTinted depthDarkeningOpacity 0.28); success the green CHECK or correct-answer fill */
         val role: Role = Role.Primary,
         val enabled: Boolean = true,
         /** The preset (iOS DepthButtonStyle): large is the standard 48pt call to action; hero the 18pt-corner 20pt title; medium the 4pt-deep 15pt one; small the 10pt-corner 13pt inline one; icon a 4pt-deep square for one icon; card a 6pt-deep, 18pt-corner face for host content; chip the Tutor's suggestion and widget choice chip (iOS DerdBotChat.ChipControl): it hugs its one-line 15pt semibold label, on a 3pt ledge, and presses on a spring */
         val size: Size = Size.Large,
-        /** A second line under the title (iOS RegularUIKitStyle subtitle) */
+        /** A second line under the title (iOS RegularUIKitStyle subtitle). Shown as is: pass text already localized for the reader. */
         val subtitle: String = "",
         val hasSubtitle: Boolean = false,
         /** A trailing chevron after the title (iOS includeTrailingChevron) */

@@ -9,7 +9,7 @@ export type StudioRoadmapTabEvent = "tap";
 
 /** Values the host passes to `studioRoadmapTab`. Unset ones use the file's defaults. */
 export interface StudioRoadmapTabProps {
-  /** Compact label shown below the icon */
+  /** Compact label shown below the icon. Shown as is: pass text already localized for the reader. */
   label?: string;
   /** Whether the Roadmap modal is currently open */
   selected?: boolean;

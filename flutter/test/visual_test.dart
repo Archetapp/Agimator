@@ -102,7 +102,8 @@ void main() {
           const <String, double>{};
       await tester.pumpWidget(
         Directionality(
-          textDirection: TextDirection.ltr,
+          // An rtl case reads its direction from the ambient Directionality, as an app's would (spec §2.2).
+          textDirection: item['direction'] == 'rtl' ? TextDirection.rtl : TextDirection.ltr,
           child: Align(
             alignment: Alignment.topLeft,
             child: RepaintBoundary(
