@@ -1049,8 +1049,8 @@ export function checkScene3D(raw: unknown, timelines: Record<string, unknown>, i
         if (!IDENTIFIER.test(propName)) issues.push({ path: p, message: `"${propName}" must be camelCase` });
         if (!isObject(propDef)) { issues.push({ path: p, message: "Must be an object" }); continue; }
         propDefs[propName] = propDef;
-        if (!["enum", "bool", "number", "string", "text"].includes(String(propDef.type))) {
-          issues.push({ path: `${p}.type`, message: 'Must be "enum", "bool", "number", or "string"' });
+        if (!["enum", "bool", "boolean", "number", "string", "text"].includes(String(propDef.type))) {
+          issues.push({ path: `${p}.type`, message: 'Must be "enum", "bool", "boolean", "number", or "string"' });
         }
         if (propDef.type === "enum") {
           if (!Array.isArray(propDef.values) || propDef.values.length === 0 || !propDef.values.every((v) => typeof v === "string")) {

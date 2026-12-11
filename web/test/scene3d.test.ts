@@ -1186,4 +1186,44 @@ test("scene3d Issue #18: waveSphere, morphs, conformTo, raycast, press/hover bin
   assert.ok(desc.includes("waveSphere"));
   assert.ok(desc.includes("mood"));
   assert.ok(desc.includes("Bindings"));
+
+  // 10. Atomic registry.runBatch supports replacing a timeline-referenced node, in-place type conversion, componentSync & timeline.setParams
+  registry.runBatch(workspace, history, [
+    { command: "timeline.add", args: { doc: "studioOrbi", timeline: "bounce", duration: 20, params: { dir: { default: 1 } } } },
+    { command: "track.add", args: { doc: "studioOrbi", timeline: "bounce", target: "body", prop: "rotateY", value: 0, at: 0 } },
+    { command: "key.add", args: { doc: "studioOrbi", timeline: "bounce", track: 0, at: 20, value: "dir * 0.5" } },
+    { command: "scene3d.removeNode", args: { doc: "studioOrbi", name: "body" } },
+    {
+      command: "scene3d.addNode",
+      args: {
+        doc: "studioOrbi",
+        name: "body",
+        type: "waveSphere",
+        radiusXY: 0.92,
+        radiusZ: 0.72,
+        latSegments: 24,
+        wave: { lobes: 7, amplitude: 0.09, phase: 0, secondaryLobes: 5, secondaryAmplitude: 0.03, secondaryPhase: 0.4 },
+        materials: ["skin"],
+      },
+    },
+    { command: "scene3d.setMaterial", args: { doc: "studioOrbi", name: "skin", componentSync: { syncState: true, syncPointer: true } } },
+    { command: "timeline.setParams", args: { doc: "studioOrbi", timeline: "bounce", params: { dir: { default: -1 } } } },
+    {
+      command: "scene3d.setVariant",
+      args: {
+        doc: "studioOrbi",
+        prop: "mood",
+        value: "peppy",
+        override: { nodes: { body: { "wave.amplitude": 0.12, "wave.lobes": 7, "wave.phase": 0.2, "wave.secondaryAmplitude": 0.04 } } },
+      },
+    },
+  ]);
+  assert.deepEqual(workspace.check(workspace.get("studioOrbi")!), [], "Atomic batch replace of timeline-referenced node + wave variants succeeds");
+
+  // In-place mesh -> waveSphere conversion via scene3d.setNode
+  registry.runBatch(workspace, history, [
+    { command: "scene3d.addNode", args: { doc: "studioOrbi", name: "convertible", type: "mesh", vertices: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [[0, 1, 2]], materials: ["skin"] } },
+    { command: "scene3d.setNode", args: { doc: "studioOrbi", name: "convertible", type: "waveSphere", radiusXY: 0.5, radiusZ: 0.4, wave: { lobes: 6, amplitude: 0.05, phase: 0 } } },
+  ]);
+  assert.deepEqual(workspace.check(workspace.get("studioOrbi")!), [], "In-place mesh -> waveSphere conversion is valid");
 });

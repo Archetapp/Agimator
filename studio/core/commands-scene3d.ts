@@ -597,6 +597,7 @@ export const scene3dCommands: Command[] = [
       attenuationColor: { type: "json", doc: "Beer-Lambert volume absorption tint (#rrggbb, token:, slot:) or null", optional: true },
       attenuationDistance: { type: "number", doc: "Beer-Lambert attenuation distance in scene units (> 0)", optional: true },
       doubleSided: { type: "boolean", doc: "Whether both sides of triangles render", optional: true },
+      componentSync: { type: "json", doc: "Live component: texture sync config ({ syncState?, syncProps?, syncPointer?, syncTimeline?, resolution? }) or null to clear", optional: true },
     },
     run(context, args) {
       const name = requireName(args.name, "material");
@@ -615,6 +616,8 @@ export const scene3dCommands: Command[] = [
         else if (args.emissive !== undefined) mat.emissive = args.emissive;
         if (args.attenuationColor === null) delete mat.attenuationColor;
         else if (args.attenuationColor !== undefined) mat.attenuationColor = args.attenuationColor;
+        if (args.componentSync === null) delete mat.componentSync;
+        else if (args.componentSync !== undefined) mat.componentSync = args.componentSync;
       });
     },
   },
@@ -640,7 +643,7 @@ export const scene3dCommands: Command[] = [
     name: "scene3d.addNode",
     title: "Add 3D node",
     area: "scene3d",
-    doc: "Adds a 3D node (group, box, roundedBoard, plane, cylinder, sphere, torus, lathe, extrude, tube, sparkle, mesh, or peelingSheet) to the scene graph.",
+    doc: "Adds a 3D node (group, box, roundedBoard, plane, cylinder, sphere, waveSphere, torus, lathe, extrude, tube, sparkle, mesh, or peelingSheet) to the scene graph.",
     args: {
       doc: docArg,
       name: { type: "string", doc: "Unique camelCase node name" },
@@ -728,10 +731,11 @@ export const scene3dCommands: Command[] = [
     name: "scene3d.setNode",
     title: "Update 3D node",
     area: "scene3d",
-    doc: "Updates geometry dimensions, peelingSheet deformation/subdivision, materials, base transform, or visibility on an existing 3D node.",
+    doc: "Updates geometry type/dimensions, waveSphere/peelingSheet deformation, morphTargets, conformTo, materials, base transform, or visibility on an existing 3D node.",
     args: {
       doc: docArg,
       name: { type: "string", doc: "Target node name" },
+      type: { type: "string", doc: "Optional new node type to convert this node in place", values: NODE_TYPES, optional: true },
       width: { type: "json", doc: "Width number or expression", optional: true },
       height: { type: "json", doc: "Height number or expression", optional: true },
       depth: { type: "json", doc: "Depth number or expression", optional: true },
@@ -790,6 +794,14 @@ export const scene3dCommands: Command[] = [
         const nodes = Array.isArray(scene.nodes) ? scene.nodes : [];
         const hit = findNodeRecursive(nodes, name);
         if (!hit) throw new CommandError(`No node named "${name}"`);
+        if (typeof args.type === "string" && args.type !== hit.node.type) {
+          const prevType = hit.node.type;
+          hit.node.type = args.type;
+          if (prevType === "mesh" && args.type !== "mesh") {
+            delete hit.node.vertices;
+            delete hit.node.faces;
+          }
+        }
         for (const key of [
           "width", "height", "depth", "radius", "radiusXY", "radiusZ", "latSegments", "wave", "morphTargets", "morphWeights", "conformTo", "conformOffset", "tap", "pressedState",
           "tubeRadius", "spineRadius", "outerRadius", "chamferRadius",
@@ -797,7 +809,8 @@ export const scene3dCommands: Command[] = [
           "cols", "rows", "maxAngle", "curlBoost", "peel", "arch", "curl", "cornerCurl",
           "materials", "position", "rotation", "scale", "visible",
         ] as const) {
-          if (args[key] !== undefined) hit.node[key] = args[key]!;
+          if (args[key] === null) delete hit.node[key];
+          else if (args[key] !== undefined) hit.node[key] = args[key]!;
         }
         for (const key of ["blendTrack", "liftTrack"] as const) {
           if (args[key] === null) delete hit.node[key];
@@ -825,6 +838,14 @@ export const scene3dCommands: Command[] = [
         if (isObject(scene.states)) {
           for (const st of Object.values(scene.states)) {
             if (isObject(st) && isObject(st.nodes)) delete st.nodes[name];
+          }
+        }
+        if (isObject(scene.variants)) {
+          for (const bucket of Object.values(scene.variants)) {
+            if (!isObject(bucket)) continue;
+            for (const ov of Object.values(bucket)) {
+              if (isObject(ov) && isObject(ov.nodes)) delete ov.nodes[name];
+            }
           }
         }
       });
@@ -969,7 +990,7 @@ export const scene3dCommands: Command[] = [
     args: {
       doc: docArg,
       name: { type: "string", doc: "Action name, e.g. celebrate or turnPage" },
-      spec: { type: "json", doc: "Action object ({ timeline, sheetNode?, target?, progressProp?, forward?, rockNode?, rockXProp?, rockYProp?, requireState? }) or null to remove" },
+      spec: { type: "json", doc: "Action object ({ timeline, params?, blendIn?, blendOut?, then?, sheetNode?, target?, progressProp?, forward?, rockNode?, rockXProp?, rockYProp?, requireState? }) or null to remove" },
     },
     run(context, args) {
       const name = requireName(args.name, "action");
@@ -1032,10 +1053,10 @@ export const scene3dCommands: Command[] = [
     name: "scene3d.setInteraction",
     title: "Set 3D interaction",
     area: "scene3d",
-    doc: "Sets or clears scene3d.interaction (orbit drag config and tap rules).",
+    doc: "Sets or clears scene3d.interaction (orbit drag config, raycast/region tap rules, press anticipation rules, and hover config).",
     args: {
       doc: docArg,
-      interaction: { type: "json", doc: "Interaction object ({ orbit?: { target, yawSensitivity?, pitchSensitivity?, minPitch?, maxPitch?, maxOrbitPitch? }, tap?: [{ whenState?, minX?, maxX?, transitionTo?, action?, emit? }] }) or null to clear" },
+      interaction: { type: "json", doc: "Interaction object ({ orbit?, tap?: [{ whenState?, node?, minX?, maxX?, minY?, maxY?, transitionTo?, action?, params?, pressedState?, emit? }], press?: [{ whenState?, node?, minX?, maxX?, minY?, maxY?, state }], hover?: { state? } }) or null to clear" },
     },
     run(context, args) {
       editScene(context, args, (scene) => {
@@ -1118,7 +1139,7 @@ export const scene3dCommands: Command[] = [
       doc: docArg,
       prop: { type: "string", doc: "Prop name from scene3d.props" },
       value: { type: "string", doc: "Prop value name" },
-      override: { type: "json", doc: "Override object ({ nodes?, materials? }) or null to remove" },
+      override: { type: "json", doc: "Override object ({ nodes?: { nodeName: { translateX?, \"wave.amplitude\"?, \"morph.perk\"?, d?, materials?, visible? } }, materials?: { matName: { color?, roughness?, ... } } }) or null to remove" },
     },
     run(context, args) {
       const prop = String(args.prop);

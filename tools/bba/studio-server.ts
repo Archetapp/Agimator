@@ -193,6 +193,24 @@ function run(body: string, source: "editor" | "agent"): { status: number; body: 
   }
 }
 
+function runBatchEndpoint(body: string): { status: number; body: unknown } {
+  let request: { steps?: Array<{ command: string; args?: Record<string, Json> }> };
+  try {
+    request = JSON.parse(body) as typeof request;
+  } catch {
+    return { status: 400, body: { error: "Not JSON" } };
+  }
+  if (!Array.isArray(request.steps)) return { status: 400, body: { error: "steps must be an array" } };
+  try {
+    const outcome = agent.runBatch(registry, workspace, request.steps);
+    const documents = changed(outcome.changed, "agent");
+    return { status: 200, body: { ...outcome, documents, ...status() } };
+  } catch (error) {
+    if (!(error instanceof CommandError)) throw error;
+    return { status: 422, body: { error: error.message, issues: error.issues } };
+  }
+}
+
 function save(): { status: number; body: unknown } {
   const allDirty = dirty();
   const docNames = allDirty.filter((n) => n !== "theme");
@@ -513,6 +531,10 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
   }
   if (path === "/api/agent/run" && method === "POST") {
     const result = run(await readBody(request), "agent");
+    return send(response, result.status, result.body);
+  }
+  if (path === "/api/agent/run-batch" && method === "POST") {
+    const result = runBatchEndpoint(await readBody(request));
     return send(response, result.status, result.body);
   }
   if (path === "/api/agent/staged" && method === "GET") return send(response, 200, agent.summary());

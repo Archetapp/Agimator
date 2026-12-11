@@ -175,6 +175,101 @@ export class Registry {
     return this.commit(workspace, history, command, args, drafts, result ?? undefined);
   }
 
+  /**
+   * Runs an ordered batch of commands atomically on shared document drafts,
+   * validating every touched document once after all steps complete. This allows
+   * dependent edits (e.g. replacing a node referenced by a timeline, or adding a
+   * node and then referencing it in variants/states/bindings) in one atomic step.
+   */
+  runBatch(
+    workspace: Workspace,
+    history: History | null,
+    steps: Array<{ command: string; args?: Record<string, Json> }>,
+    label?: string,
+  ): { changed: string[]; results: Array<Json | undefined> } {
+    if (steps.length === 0) return { changed: [], results: [] };
+    const drafts = new Map<string, WorkspaceDocument | undefined>();
+    const draft = (docName: string): WorkspaceDocument | undefined => {
+      if (!drafts.has(docName)) drafts.set(docName, clone(workspace.get(docName)));
+      return drafts.get(docName);
+    };
+    const batchWorkspace = {
+      get: (docName: string) => draft(docName),
+      names: () => {
+        const set = new Set(workspace.names());
+        for (const [k, v] of drafts) {
+          if (v) set.add(k);
+          else set.delete(k);
+        }
+        return [...set].sort();
+      },
+      theme: workspace.theme,
+      check: (doc: WorkspaceDocument) => workspace.check(doc),
+    } as unknown as Workspace;
+    const context: CommandContext = {
+      workspace: batchWorkspace,
+      edit(docName, change) {
+        const document = draft(docName);
+        if (!document) throw new CommandError(`No document named "${docName}"`);
+        change(document.raw);
+      },
+      create(document) {
+        if (draft(document.name)) throw new CommandError(`A document named "${document.name}" already exists`);
+        drafts.set(document.name, clone(document));
+      },
+      remove(docName) {
+        if (!draft(docName)) throw new CommandError(`No document named "${docName}"`);
+        drafts.set(docName, undefined);
+      },
+    };
+    const results: Array<Json | undefined> = [];
+    for (let i = 0; i < steps.length; i += 1) {
+      const step = steps[i]!;
+      const command = this.commands.get(step.command);
+      if (!command) throw new CommandError(`Step ${i} (${step.command}): No command named "${step.command}"`);
+      const args = step.args ?? {};
+      if (!isObject(args)) throw new CommandError(`Step ${i} (${step.command}): takes an object of arguments`);
+      const bad = argIssues(command, args);
+      if (bad.length > 0) throw new CommandError(`Step ${i} (${step.command}): bad arguments`, bad);
+      try {
+        const res = command.run(context, clone(args));
+        results.push(res ?? undefined);
+      } catch (error) {
+        if (error instanceof CommandError) {
+          throw new CommandError(`Step ${i} (${step.command}): ${error.message}`, error.issues);
+        }
+        throw error;
+      }
+    }
+    const changed = [...drafts.keys()].filter((docName) => !same(drafts.get(docName), workspace.get(docName)));
+    const issues: Issue[] = [];
+    for (const docName of changed) {
+      const document = drafts.get(docName);
+      if (document) {
+        for (const issue of workspace.check(document)) {
+          issues.push({ path: `${docName}: ${issue.path}`, message: issue.message });
+        }
+      }
+    }
+    if (issues.length > 0) throw new CommandError(`Batch would leave a document invalid`, issues);
+    if (changed.length > 0) {
+      const before = workspace.snapshot(changed);
+      for (const docName of changed) {
+        const document = drafts.get(docName);
+        if (document) workspace.put(document);
+        else workspace.remove(docName);
+      }
+      history?.record({
+        label: label ?? `Batch (${steps.length} steps)`,
+        command: "batch.run",
+        args: { steps: clone(steps as unknown as Json) },
+        before,
+        after: workspace.snapshot(changed),
+      });
+    }
+    return { changed, results };
+  }
+
   private commit(
     workspace: Workspace,
     history: History | null,

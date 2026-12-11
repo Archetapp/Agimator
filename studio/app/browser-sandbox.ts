@@ -173,30 +173,17 @@ export class BrowserSandbox {
     return { ok: true, documents: this.changedMap([name]), status: this.status() };
   }
 
-  /** Runs an ordered batch of commands atomically (rolling back on failure). */
+  /** Runs an ordered batch of commands atomically (validated once at the end; rolls back on failure). */
   runBatch(
     steps: Array<{ command: string; args?: Record<string, Json> }>,
   ): { ok: true; documents: Record<string, WorkspaceDocument | null>; results: Array<Json | undefined>; status: Status } | { ok: false; error: string } {
-    const completed: number[] = [];
-    const changed = new Set<string>();
-    const results: Array<Json | undefined> = [];
     try {
-      for (let i = 0; i < steps.length; i += 1) {
-        const step = steps[i]!;
-        const outcome = this.registry.run(this.workspace, this.history, step.command, step.args ?? {});
-        completed.push(i);
-        for (const name of outcome.changed) changed.add(name);
-        results.push(outcome.result);
-      }
+      const outcome = this.registry.runBatch(this.workspace, this.history, steps);
       this.persist();
-      return { ok: true, documents: this.changedMap([...changed]), results, status: this.status() };
+      return { ok: true, documents: this.changedMap(outcome.changed), results: outcome.results, status: this.status() };
     } catch (error) {
-      // Roll back completed steps in reverse order
-      for (let i = 0; i < completed.length; i += 1) {
-        this.history.undo(this.workspace);
-      }
       const msg = error instanceof CommandError ? error.message : (error as Error).message;
-      return { ok: false, error: `Step ${completed.length} failed: ${msg}` };
+      return { ok: false, error: msg };
     }
   }
 

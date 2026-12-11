@@ -25,6 +25,7 @@ interface LogEntry {
   id: number;
   command: string;
   args: Record<string, Json>;
+  batchSteps?: Array<{ command: string; args?: Record<string, Json> }>;
   changed: string[];
 }
 
@@ -66,6 +67,31 @@ export class AgentSession {
     return outcome;
   }
 
+  /** Runs a batch of commands atomically as the agent (validated once at the end). */
+  runBatch(
+    registry: Registry,
+    workspace: Workspace,
+    steps: Array<{ command: string; args?: Record<string, Json> }>,
+  ): { changed: string[]; results: Array<Json | undefined> } {
+    const scratch = new History();
+    const outcome = registry.runBatch(workspace, scratch, steps);
+    const entry = scratch.last;
+    if (entry) {
+      for (const [name, document] of entry.before) if (!this.before.has(name)) this.before.set(name, document);
+      const id = this.nextId++;
+      this.labels.set(id, entry.label);
+      this.log.push({
+        by: "agent",
+        id,
+        command: "batch.run",
+        args: { count: steps.length },
+        batchSteps: clone(steps as unknown as Json) as unknown as Array<{ command: string; args?: Record<string, Json> }>,
+        changed: outcome.changed,
+      });
+    }
+    return outcome;
+  }
+
   /**
    * Notes a person's command while changes are staged, if it touched a
    * document the agent changed, so settling can replay it. `before` is the
@@ -90,7 +116,8 @@ export class AgentSession {
     const kept = this.log.filter((entry) => entry.by === "person" || keep.includes(entry.id));
     for (const entry of kept) {
       try {
-        registry.run(workspace, null, entry.command, entry.args);
+        if (entry.batchSteps) registry.runBatch(workspace, null, entry.batchSteps);
+        else registry.run(workspace, null, entry.command, entry.args);
       } catch (error) {
         workspace.restore(current);
         const what = entry.by === "agent" ? `"${this.labels.get(entry.id) ?? entry.command}"` : `your edit (${entry.command})`;

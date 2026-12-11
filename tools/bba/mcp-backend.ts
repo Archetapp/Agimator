@@ -94,37 +94,35 @@ export class AgentBackend {
       structuredClone(base.theme),
     );
     const registry = createRegistry();
-    const changedSet = new Set<string>();
-    const results: Json[] = [];
-    for (let i = 0; i < steps.length; i += 1) {
-      const step = steps[i]!;
-      try {
-        const outcome = registry.run(sandbox, null, step.command, step.args ?? {});
-        for (const name of outcome.changed) changedSet.add(name);
-        results.push(outcome.result ?? null);
-      } catch (error) {
-        const msg = error instanceof CommandError ? error.message : (error as Error).message;
-        return { ok: false, text: `Batch aborted at step ${i} (${step.command}), nothing changed. ${msg}` };
-      }
+    let changedNames: string[];
+    let results: Array<Json | undefined>;
+    try {
+      const outcome = registry.runBatch(sandbox, null, steps);
+      changedNames = outcome.changed;
+      results = outcome.results;
+    } catch (error) {
+      const msg = error instanceof CommandError ? error.message : (error as Error).message;
+      return { ok: false, text: `Batch aborted, nothing changed. ${msg}` };
     }
     if (mode === "editor") {
-      let lastStaged: StagedSummary | null = null;
-      for (let i = 0; i < steps.length; i += 1) {
-        const step = steps[i]!;
-        const { ok, json } = await post("/api/agent/run", { command: step.command, args: step.args ?? {} });
-        if (!ok) return { ok: false, text: `Step ${i} (${step.command}) refused by editor: ${String(json.error ?? "")}` };
-        lastStaged = json.staged as StagedSummary;
+      const { ok, json } = await post("/api/agent/run-batch", { steps });
+      if (!ok) {
+        return {
+          ok: false,
+          text: `Batch refused by editor, nothing changed: ${String(json.error ?? "")}\n${issuesText(json.issues as Array<{ path: string; message: string }>)}`.trim(),
+        };
       }
+      const staged = json.staged as StagedSummary | undefined;
       return {
         ok: true,
-        result: results,
-        text: `Staged batch of ${steps.length} command(s) in the editor (changed ${[...changedSet].join(", ") || "nothing"}). ${lastStaged?.count ?? steps.length} change(s) waiting for Apply or Discard.`,
+        result: results.map((r) => r ?? null),
+        text: `Staged batch of ${steps.length} command(s) in the editor (changed ${changedNames.join(", ") || "nothing"}). ${staged?.count ?? 1} change(s) waiting for Apply or Discard.`,
       };
     }
-    const paths = saveDocuments(sandbox, this.root, [...changedSet]).map((path) => path.slice(this.root.length + 1));
+    const paths = saveDocuments(sandbox, this.root, changedNames).map((path) => path.slice(this.root.length + 1));
     return {
       ok: true,
-      result: results,
+      result: results.map((r) => r ?? null),
       text: `Saved batch of ${steps.length} command(s) to files: ${paths.join(", ") || "nothing changed"}.`,
     };
   }

@@ -56,13 +56,39 @@ const wholeTimelineCommands: Command[] = [
     title: "Add timeline",
     area: "timeline",
     doc: "Adds an empty timeline.",
-    args: { doc: docArg, timeline: { type: "string", doc: "camelCase name" }, duration: timeArg },
+    args: {
+      doc: docArg,
+      timeline: { type: "string", doc: "camelCase name" },
+      duration: timeArg,
+      params: { type: "json", doc: "Optional timeline-local numeric params ({ dir: { default: 1, min?: -1, max?: 1 } })", optional: true },
+    },
     run(context, args) {
       const name = requireName(args.timeline, "timeline");
       edit(context, args, (raw) => {
         const timelines = isObject(raw.timelines) ? raw.timelines : (raw.timelines = {});
         if (name in timelines) throw new CommandError(`There is already a timeline named "${name}"`);
-        timelines[name] = { duration: args.duration ?? 60, tracks: [], cues: [] };
+        const tl: JsonObject = { duration: args.duration ?? 60, tracks: [], cues: [] };
+        if (isObject(args.params)) tl.params = args.params;
+        timelines[name] = tl;
+      });
+    },
+  },
+  {
+    name: "timeline.setParams",
+    title: "Set timeline params",
+    area: "timeline",
+    doc: "Sets or clears (when params is null) timeline-local numeric params (e.g. directional action params like dir or side).",
+    args: {
+      doc: docArg,
+      timeline: timelineArg,
+      params: { type: "json", doc: "Map of paramName -> { default, min?, max?, doc? } or null to clear" },
+    },
+    run(context, args) {
+      edit(context, args, (raw) => {
+        const tl = timelineOf(raw, String(args.timeline));
+        if (args.params === null) delete tl.params;
+        else if (isObject(args.params)) tl.params = args.params;
+        else throw new CommandError("params must be an object or null");
       });
     },
   },
