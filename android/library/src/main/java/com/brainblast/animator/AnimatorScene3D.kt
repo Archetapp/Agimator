@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
@@ -44,6 +45,8 @@ class Scene3DController(
     props: Map<String, Json> = emptyMap(),
     private val onEvent: ((String) -> Unit)? = null,
     private val onCue: ((String, Double?) -> Unit)? = null,
+    /** Reduce Motion: `springFollow` secondary motion rests on its goals (spec/scene3d.md §6.3.1). */
+    val reduceMotion: Boolean = false,
 ) {
     private val allParams: Map<String, Double> = params
     private val effectiveResolveColor: ColorResolver? = resolveColor ?: document.theme?.colorResolver(Appearance.Light)
@@ -61,11 +64,18 @@ class Scene3DController(
 
     private var _currentRestPose: Scene3DEvaluatedPose = Scene3DEvaluator.evaluateState(scene, scene.initialState)
     private var _currentPose: Scene3DEvaluatedPose = _currentRestPose
+    /** The last pose drawn: [currentPose] with animation layers applied (rig constraints are solved by the renderer). */
+    private var _shownPose: Scene3DEvaluatedPose? = null
     private var composePoseState: Scene3DEvaluatedPose by mutableStateOf(_currentPose)
     private val poseListeners = ArrayList<(Scene3DEvaluatedPose) -> Unit>(2)
 
+    /** The evaluated pose (state, loops, transitions, actions), before animation layers. */
     val currentPose: Scene3DEvaluatedPose
         get() = _currentPose
+
+    /** The pose last drawn, with animation layers applied on top of [currentPose]. */
+    val presentedPose: Scene3DEvaluatedPose
+        get() = _shownPose ?: _currentPose
 
     /** Read by the fallback Compose Canvas renderer so it redraws without forcing GL TextureView recompositions. */
     internal val observedCanvasPose: Scene3DEvaluatedPose
@@ -82,18 +92,23 @@ class Scene3DController(
         poseListeners.remove(listener)
     }
 
-    private fun publishPose(next: Scene3DEvaluatedPose) {
+    /** Publishes [next] as the current pose and draws it with animation layers applied (web `present`). */
+    private fun publishPose(next: Scene3DEvaluatedPose, nowNanos: Long = System.nanoTime()) {
         _currentPose = next
+        val shown = layeredPose(next, nowNanos / 1_000_000.0)
+        _shownPose = shown
         if (poseListeners.isNotEmpty()) {
-            for (i in poseListeners.indices) poseListeners[i](next)
+            for (i in poseListeners.indices) poseListeners[i](shown)
         } else {
-            composePoseState = next
+            composePoseState = shown
         }
+        ensurePresentLoop()
     }
 
     fun setProps(newProps: Map<String, Json>) {
         currentProps.putAll(newProps)
         scene = Scene3DEvaluator.prepare(document, allParams, effectiveResolveColor, colorSlots, currentProps)
+        adoptRebuiltScene()
         _currentRestPose = Scene3DEvaluator.evaluateState(scene, currentState, orbitYaw, orbitPitch)
         publishPose(applyActiveLoopToPose(_currentRestPose, System.nanoTime()))
     }
@@ -110,8 +125,166 @@ class Scene3DController(
     private var activeLoopStartNanos: Long = -1L
     private val loopClockOrigins = LinkedHashMap<String, Long>()
 
+    /** Animation layer playback (spec/scene3d.md §6.7), keyed by layer name. */
+    private data class LayerRuntime(
+        val layer: Scene3DLayer,
+        val timeline: String,
+        val prepared: Timeline,
+        val startMs: Double,
+        val fadeFrom: Double,
+        val fadeTo: Double,
+        val fadeStartMs: Double,
+        val fadeMs: Double,
+        val stopAfterFade: Boolean,
+    )
+
+    /** A layer now playing: its name, timeline and current weight. */
+    data class PlayingLayer(val name: String, val timeline: String, val weight: Double)
+
+    private val layerRuntimes = LinkedHashMap<String, LayerRuntime>()
+    /** Keeps frames coming while layers play or springs settle, when no loop, transition or action draws them. */
+    private var presentJob: Job? = null
+
+    /** Set by the GL view: true while its rig's springs are still moving (spec/scene3d.md §6.3.1). */
+    @Volatile internal var rigUnsettledProbe: (() -> Boolean)? = null
+
     init {
+        for (layer in scene.layers) {
+            layer.timeline?.let { startLayer(layer.name, it, layer.weight, 0.0) }
+        }
         syncIdleLoop()
+        if (layerRuntimes.isNotEmpty()) publishPose(_currentPose)
+    }
+
+    private fun nowMs(): Double = System.nanoTime() / 1_000_000.0
+
+    // MARK: Animation layers (spec/scene3d.md §6.7)
+
+    private fun hasActiveLayers(): Boolean = layerRuntimes.values.any { it.layer.activeIn(currentState) }
+
+    private fun startLayer(name: String, timeline: String, weight: Double, blendMs: Double): Boolean {
+        val layer = scene.layers.firstOrNull { it.name == name } ?: return false
+        if (timeline !in document.timelines) return false
+        val prepared = try {
+            Preparer.prepare(document, timeline, params = timelineParams, resolveColor = resolveColor ?: Preparer.defaultColors(document))
+        } catch (_: Exception) {
+            return false
+        }
+        val now = nowMs()
+        val prev = layerRuntimes[name]
+        val from = if (prev != null) layerWeightAt(prev, now) else 0.0
+        layerRuntimes[name] = LayerRuntime(
+            layer = layer,
+            timeline = timeline,
+            prepared = prepared,
+            startMs = if (prev?.timeline == timeline) prev.startMs else now,
+            fadeFrom = if (blendMs > 0) from else weight,
+            fadeTo = weight,
+            fadeStartMs = now,
+            fadeMs = max(0.0, blendMs),
+            stopAfterFade = false,
+        )
+        return true
+    }
+
+    private fun layerWeightAt(rt: LayerRuntime, now: Double): Double {
+        if (rt.fadeMs <= 0) return rt.fadeTo
+        val u = min(1.0, max(0.0, (now - rt.fadeStartMs) / rt.fadeMs))
+        return rt.fadeFrom + (rt.fadeTo - rt.fadeFrom) * u
+    }
+
+    /** Applies every playing layer, in document order, on top of [pose]. */
+    private fun layeredPose(pose: Scene3DEvaluatedPose, now: Double): Scene3DEvaluatedPose {
+        if (layerRuntimes.isEmpty()) return pose
+        var out = pose
+        for (layer in scene.layers) {
+            val rt = layerRuntimes[layer.name] ?: continue
+            if (!layer.activeIn(currentState)) continue
+            val weight = layerWeightAt(rt, now)
+            if (rt.stopAfterFade && now - rt.fadeStartMs >= rt.fadeMs) {
+                layerRuntimes.remove(layer.name)
+                continue
+            }
+            if (weight <= 0 || rt.prepared.duration <= 0) continue
+            val elapsedSec = max(0.0, (now - rt.startMs) * 0.001)
+            val f = (elapsedSec * rt.prepared.fps * layer.speed) % rt.prepared.duration
+            out = Scene3DEvaluator.applyLayer(scene, _currentRestPose, out, layer, Sampler.timeline(rt.prepared, f), weight)
+        }
+        return out
+    }
+
+    private fun present() = publishPose(_currentPose)
+
+    /**
+     * Plays [timeline] (default: the layer's own) on animation layer [name], fading its weight in over [blendMs]
+     * (spec/scene3d.md §6.7). Returns false for an unknown layer or timeline.
+     */
+    fun playLayer(name: String, timeline: String? = null, blendMs: Double = 0.0, weight: Double? = null): Boolean {
+        val layer = scene.layers.firstOrNull { it.name == name } ?: return false
+        val tl = timeline ?: layer.timeline ?: return false
+        val ok = startLayer(name, tl, max(0.0, min(1.0, weight ?: layer.weight)), blendMs)
+        if (ok) present()
+        return ok
+    }
+
+    /** Fades animation layer [name] out over [blendMs] and stops it. */
+    fun stopLayer(name: String, blendMs: Double = 0.0) {
+        val rt = layerRuntimes[name] ?: return
+        val now = nowMs()
+        if (blendMs <= 0) {
+            layerRuntimes.remove(name)
+        } else {
+            layerRuntimes[name] = rt.copy(fadeFrom = layerWeightAt(rt, now), fadeTo = 0.0, fadeStartMs = now, fadeMs = blendMs, stopAfterFade = true)
+        }
+        present()
+    }
+
+    /** Moves animation layer [name]'s weight (0–1) to [weight] over [blendMs]. */
+    fun setLayerWeight(name: String, weight: Double, blendMs: Double = 0.0) {
+        val rt = layerRuntimes[name] ?: return
+        val now = nowMs()
+        layerRuntimes[name] = rt.copy(
+            fadeFrom = layerWeightAt(rt, now),
+            fadeTo = max(0.0, min(1.0, weight)),
+            fadeStartMs = now,
+            fadeMs = max(0.0, blendMs),
+            stopAfterFade = false,
+        )
+        present()
+    }
+
+    /** Names, timelines and weights of the layers now playing. */
+    val playingLayers: List<PlayingLayer>
+        get() {
+            val now = nowMs()
+            return layerRuntimes.values.map { PlayingLayer(it.layer.name, it.timeline, layerWeightAt(it, now)) }
+        }
+
+    /** After a re-prepare: playing layers rebind to the new layer definitions (the renderer resets its springs). */
+    private fun adoptRebuiltScene() {
+        for ((name, rt) in layerRuntimes.entries.toList()) {
+            val layer = scene.layers.firstOrNull { it.name == name }
+            if (layer != null) layerRuntimes[name] = rt.copy(layer = layer) else layerRuntimes.remove(name)
+        }
+    }
+
+    /** Called by the GL view while its rig's springs are unsettled: keep drawing until they rest. */
+    internal fun requestRigFrames() = ensurePresentLoop()
+
+    private fun needsPresentLoop(): Boolean = hasActiveLayers() || rigUnsettledProbe?.invoke() == true
+
+    private fun ensurePresentLoop() {
+        if (presentJob?.isActive == true || !needsPresentLoop()) return
+        presentJob = scope.launch {
+            while (true) {
+                val nanos = withFrameNanos { it }
+                // Springs settled and no layer plays: sleep until the next change wakes the loop.
+                if (!needsPresentLoop()) break
+                // Loops, transitions and actions publish (and layer) their own frames; only fill the gaps.
+                if (idleJob?.isActive == true || transitionJob?.isActive == true || actionJob?.isActive == true) continue
+                publishPose(_currentPose, nanos)
+            }
+        }
     }
 
     private fun resolveActiveLoopConfig(): Pair<String, Double>? {
@@ -210,7 +383,7 @@ class Scene3DController(
                     }
                 }
                 _currentRestPose = basePose
-                publishPose(applyActiveLoopToPose(basePose, nowNanos))
+                publishPose(applyActiveLoopToPose(basePose, nowNanos), nowNanos)
             }
         }
     }
@@ -410,6 +583,7 @@ fun rememberScene3DController(
     onCue: ((String, Double?) -> Unit)? = null,
 ): Scene3DController {
     val scope = rememberCoroutineScope()
+    val reduceMotion = AnimatorPlayer.systemReduceMotion(LocalContext.current)
     val appearance = AnimatorTheme.appearance()
     val effectiveResolver = resolveColor ?: document.theme?.colorResolver(appearance)
     return remember(document.name, params, appearance) {
@@ -423,6 +597,7 @@ fun rememberScene3DController(
             props = props,
             onEvent = onEvent,
             onCue = onCue,
+            reduceMotion = reduceMotion,
         )
     }
 }
@@ -436,7 +611,8 @@ fun AnimatorScene3D(
     val scene = controller.scene
     val useGpuGl = remember(scene) {
         scene.materials.values.any { it.transmission > 0.001 } ||
-            scene.nodeMap.values.any { it.type == Scene3DNodeType.Extrude || it.type == Scene3DNodeType.WaveSphere }
+            scene.nodeMap.values.any { it.type == Scene3DNodeType.Extrude || it.type == Scene3DNodeType.WaveSphere } ||
+            Scene3DRig.hasRig(scene)
     }
 
     val gestureMod = modifier
@@ -465,7 +641,8 @@ fun AnimatorScene3D(
         return
     }
 
-    val pose = controller.observedCanvasPose
+    // The fallback draws without spring state: rig constraints are solved statelessly (springs rest on their goals).
+    val pose = Scene3DRig.solve(scene, controller.observedCanvasPose)
     Canvas(modifier = gestureMod) {
         val tris = ArrayList<ProjectedTri>(256)
         val aspect = size.width / max(size.height, 1f)
@@ -529,10 +706,10 @@ fun AnimatorScene3D(
         fun walk(node: Scene3DNode, parentMat: DoubleArray) {
             val t = pose.nodes[node.name] ?: node.base
             if (!t.visible) return
-            val world = mulMat4(parentMat, trsMat4(t))
+            val world = mulMat4(parentMat, Scene3DRig.localMatrix(node, t))
             val nodeMats = t.materials ?: node.materials
 
-            if (node.type == Scene3DNodeType.WaveSphere || node.conformTo != null || (t.morphWeights.isNotEmpty() && (node.type == Scene3DNodeType.Mesh || node.type == Scene3DNodeType.Lathe))) {
+            if (node.skin != null || node.type == Scene3DNodeType.WaveSphere || node.conformTo != null || (t.morphWeights.isNotEmpty() && (node.type == Scene3DNodeType.Mesh || node.type == Scene3DNodeType.Lathe))) {
                 val meshes = Scene3DEvaluator.evaluateNodeMeshes(scene, pose, node.name)
                 val c = controller.colorForMaterial(nodeMats.firstOrNull())
                 for (mesh in meshes) {
@@ -879,21 +1056,6 @@ private data class ProjectedTri(
     val y3: Float = y2,
     val quadDepth: Double = depth,
 )
-
-private fun trsMat4(t: Scene3DNodeTransform): DoubleArray {
-    val cx = cos(t.rotateX); val sx = sin(t.rotateX)
-    val cy = cos(t.rotateY); val sy = sin(t.rotateY)
-    val cz = cos(t.rotateZ); val sz = sin(t.rotateZ)
-    val r00 = cz * cy; val r01 = cz * sy * sx - sz * cx; val r02 = cz * sy * cx + sz * sx
-    val r10 = sz * cy; val r11 = sz * sy * sx + cz * cx; val r12 = sz * sy * cx - cz * sx
-    val r20 = -sy; val r21 = cy * sx; val r22 = cy * cx
-    return doubleArrayOf(
-        r00 * t.scaleX, r10 * t.scaleX, r20 * t.scaleX, 0.0,
-        r01 * t.scaleY, r11 * t.scaleY, r21 * t.scaleY, 0.0,
-        r02 * t.scaleZ, r12 * t.scaleZ, r22 * t.scaleZ, 0.0,
-        t.translateX, t.translateY, t.translateZ, 1.0,
-    )
-}
 
 private fun mulMat4(a: DoubleArray, b: DoubleArray): DoubleArray {
     val out = DoubleArray(16)

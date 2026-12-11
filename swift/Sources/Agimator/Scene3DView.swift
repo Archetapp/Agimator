@@ -766,6 +766,30 @@ final class BBAScene3DGraph {
   private var furShellNodes: [ObjectIdentifier: (geometry: ObjectIdentifier, length: Double, shells: [SCNNode])] = [:]
   /// Current pile length of each furry base material (animated by `pose.materials`), which sets its shells' lift.
   private var furLengthsByBase: [ObjectIdentifier: Double] = [:]
+  /// Skinned nodes (spec/scene3d.md §5.5): deformed on the CPU from the shared evaluators whenever their joints move,
+  /// bypassing the GPU wave/conform paths; fur shells then follow the skinned positions and normals.
+  private var skinnedNodes: Set<String> = []
+  /// Spring particles and fixed-step clock of the scene's rig (spec/scene3d.md §6.3.1).
+  private let rig = BBAScene3DRigState()
+  private var springsEnabled = true
+
+  /// True while a `springFollow` is still moving toward rest, so the host should keep drawing frames.
+  var rigUnsettled: Bool { springsEnabled && !rig.settled }
+
+  /// Turns `springFollow` lag on or off (off for Reduce Motion: springs then rest on their goals).
+  func setSpringsEnabled(_ enabled: Bool) {
+    guard springsEnabled != enabled else { return }
+    springsEnabled = enabled
+    rig.reset()
+  }
+
+  /// Solves rig constraints once for this frame, advancing springs on the rig clock (`rigTimeSec`, default media time).
+  private func solveRig(_ pose: BBAScene3DEvaluatedPose, rigTimeSec: Double?) -> BBAScene3DEvaluatedPose {
+    guard let model = sceneModel, !model.rigConstraints.isEmpty else { return pose }
+    if !springsEnabled { return BBAScene3DRig.solve(model, pose: pose) }
+    let now = rigTimeSec ?? CACurrentMediaTime()
+    return BBAScene3DRig.solve(model, pose: pose, state: rig, dt: rig.advance(now))
+  }
 
   init() {
     scnScene.background.contents = BBAPlatformColor.clear
@@ -792,6 +816,8 @@ final class BBAScene3DGraph {
     furLengthsByBase.removeAll()
     conformLocalBounds.removeAll()
     lastDeformBounds.removeAll()
+    skinnedNodes.removeAll()
+    rig.reset()
     for child in scnScene.rootNode.childNodes { child.removeFromParentNode() }
     scnScene.lightingEnvironment.contents = Self.studioEnvironmentImage(for: scene3d.environment)
     scnScene.lightingEnvironment.intensity = scene3d.environment == .dramaticDark ? 1.35 : 1.0
@@ -924,7 +950,8 @@ final class BBAScene3DGraph {
     SCNTransaction.disableActions = true
     for (name, spec) in scene3d.nodeMap {
       guard let node = scnNodes[name] else { continue }
-      node.position = SCNVector3(spec.base.translateX, spec.base.translateY, spec.base.translateZ)
+      let p = BBAScene3DRig.pivotTranslation(node: spec, spec.base)
+      node.position = SCNVector3(p.x, p.y, p.z)
       node.scale = SCNVector3(spec.base.scaleX, spec.base.scaleY, spec.base.scaleZ)
     }
     SCNTransaction.commit()
@@ -964,7 +991,9 @@ final class BBAScene3DGraph {
     setSlotImage(image, for: name)
   }
 
-  func applyPose(_ pose: BBAScene3DEvaluatedPose, cameraPositionOverride: BBAVec3? = nil) {
+  func applyPose(_ pose: BBAScene3DEvaluatedPose, cameraPositionOverride: BBAVec3? = nil, rigTimeSec: Double? = nil) {
+    // Rig constraints are solved once per drawn frame, on the final pose (spec/scene3d.md §6.3.1).
+    let pose = solveRig(pose, rigTimeSec: rigTimeSec)
     SCNTransaction.begin()
     SCNTransaction.disableActions = true
 
@@ -982,7 +1011,9 @@ final class BBAScene3DGraph {
 
     for (name, t) in pose.nodes {
       guard let node = scnNodes[name] else { continue }
-      node.position = SCNVector3(t.translateX, t.translateY, t.translateZ)
+      // SceneKit composes T · R · S; the pivot (spec/scene3d.md §5.5) folds into the translation `t + p − R·S·p`.
+      let p = BBAScene3DRig.pivotTranslation(node: sceneModel?.nodeMap[name], t)
+      node.position = SCNVector3(p.x, p.y, p.z)
       node.eulerAngles = SCNVector3(t.rotateX, t.rotateY, t.rotateZ)
       node.scale = SCNVector3(t.scaleX, t.scaleY, t.scaleZ)
       node.isHidden = !t.visible
@@ -992,6 +1023,23 @@ final class BBAScene3DGraph {
       for (name, spec) in model.nodeMap {
         guard let node = scnNodes[name] else { continue }
         let t = pose.nodes[name] ?? spec.base
+        if skinnedNodes.contains(name) {
+          // Re-skinned on the CPU only when its joints (or its own wave, morphs or `d`) moved.
+          guard t.visible else { continue }
+          let morphKey = t.morphWeights.sorted(by: { $0.key < $1.key }).map { "\($0.key)=\(Int(($0.value * 1000).rounded()))" }.joined(separator: ",")
+          let waveKey = [t.waveLobes, t.waveAmplitude, t.wavePhase, t.waveSecondaryLobes, t.waveSecondaryAmplitude, t.waveSecondaryPhase]
+            .map { String(Int(($0 * 1000).rounded())) }.joined(separator: ",")
+          let key = "skin:\(BBAScene3DRig.skinKey(model, node: spec, pose: pose))|\(waveKey)|\(morphKey)|\(t.d ?? "")|\(t.materials?.joined(separator: ",") ?? "")"
+          if lastSheetKeys[name] != key {
+            lastSheetKeys[name] = key
+            let meshes = BBAScene3DEvaluator.evaluateNodeMeshes(model, node: spec, pose: pose, conform: false).filter { !$0.indices.isEmpty }
+            if !meshes.isEmpty {
+              let matNames = (t.materials?.isEmpty == false ? t.materials! : spec.materials)
+              node.geometry = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: meshes, materials: matNames.compactMap { scnMaterials[$0] })
+            }
+          }
+          continue
+        }
         if spec.type == .peelingSheet {
           let isActiveAction = (pose.peel?.active == true && pose.peel?.sheetNode == name)
           let shouldShow = t.visible || isActiveAction
@@ -1303,7 +1351,7 @@ final class BBAScene3DGraph {
   }
 
   private func isGpuConformed(_ spec: BBAScene3DNode) -> Bool {
-    guard Self.gpuDeformEnabled, let hostName = spec.conformTo, hostName != spec.name else { return false }
+    guard Self.gpuDeformEnabled, spec.skin == nil, let hostName = spec.conformTo, hostName != spec.name else { return false }
     return sceneModel?.nodeMap[hostName]?.type == .waveSphere
   }
 
@@ -1365,14 +1413,22 @@ final class BBAScene3DGraph {
   private func buildNode(_ spec: BBAScene3DNode) -> SCNNode {
     let node = SCNNode()
     node.name = spec.name
-    node.position = SCNVector3(spec.base.translateX, spec.base.translateY, spec.base.translateZ)
+    let pivoted = BBAScene3DRig.pivotTranslation(node: spec, spec.base)
+    node.position = SCNVector3(pivoted.x, pivoted.y, pivoted.z)
     node.eulerAngles = SCNVector3(spec.base.rotateX, spec.base.rotateY, spec.base.rotateZ)
     node.scale = SCNVector3(spec.base.scaleX, spec.base.scaleY, spec.base.scaleZ)
     node.isHidden = !spec.base.visible
 
     let mats = spec.materials.compactMap { scnMaterials[$0] }
     switch spec.type {
-    case .group, .peelingSheet:
+    case _ where spec.skin != nil && sceneModel != nil:
+      // Skinned surfaces start from the shared evaluator's bind-pose mesh and are re-skinned on the CPU in
+      // `applyPose`, so they skip SceneKit primitives and the GPU wave/conform paths.
+      let rest = BBAScene3DEvaluatedPose(nodes: [:], cameraPosition: (0, 0, 0), cameraLookAt: (0, 0, 0), cameraFov: 30, peel: nil, materials: nil)
+      let meshes = BBAScene3DEvaluator.evaluateNodeMeshes(sceneModel!, node: spec, pose: rest, conform: false).filter { !$0.indices.isEmpty }
+      if !meshes.isEmpty { node.geometry = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: meshes, materials: mats) }
+      skinnedNodes.insert(spec.name)
+    case .group, .peelingSheet, .joint:
       break
     case .box:
       let box = SCNBox(
@@ -1458,7 +1514,8 @@ final class BBAScene3DGraph {
         radius: spec.tubeRadius,
         segments: spec.segments,
         tubeSegments: spec.tubeSegments,
-        closed: spec.closed
+        closed: spec.closed,
+        flatShading: spec.flatShading
       )
       node.geometry = BBAScene3DShapeFactory.indexedMeshGeometry(meshes: [mesh], materials: mats)
     case .sparkle:
@@ -1662,10 +1719,18 @@ public final class BBAScene3DView: SCNView {
   public func setSlotImage(_ image: BBAPlatformImage?, for slot: String) { graph.setSlotImage(image, for: slot) }
   public func setComponentTexture(_ spec: BBAComponentTexture, for name: String) { graph.setComponentTexture(spec, for: name) }
   public func applyPose(_ pose: BBAScene3DEvaluatedPose) {
+    graph.setSpringsEnabled(springsEnabled ?? !BBAPlayer.systemReduceMotion)
     graph.applyPose(pose)
     captureTransmissionIfNeeded()
   }
   public func resetPeelCache() { graph.resetPeelCache() }
+
+  /// `springFollow` secondary motion on or off (spec/scene3d.md §6.3.1); nil (default) follows the system
+  /// Reduce Motion setting, under which springs rest on their goals.
+  public var springsEnabled: Bool? = nil
+
+  /// True while a `springFollow` is still moving toward rest: the host should keep drawing frames.
+  public var rigUnsettled: Bool { graph.rigUnsettled }
 
   #if canImport(UIKit)
   public override func layoutSubviews() {
@@ -1752,6 +1817,36 @@ public final class BBAScene3DController: ObservableObject {
   private var currentColorSlots: [String: BBARGBA] = [:]
   public private(set) var timelineParams: [String: Double] = [:]
 
+  /// One animation layer's playback (spec/scene3d.md §6.7).
+  private struct LayerRuntime {
+    var layer: BBAScene3DLayer
+    var timeline: String
+    var prepared: BBATimeline
+    var startTime: CFTimeInterval
+    var fadeFrom: Double
+    var fadeTo: Double
+    var fadeStart: CFTimeInterval
+    var fadeMs: Double
+    var stopAfterFade: Bool
+  }
+
+  /// A layer now playing, as `playingLayers` reports it.
+  public struct PlayingLayer: Sendable, Equatable {
+    public let name: String
+    public let timeline: String
+    public let weight: Double
+  }
+
+  /// Animation layer playback, keyed by layer name.
+  private var layerRuntimes: [String: LayerRuntime] = [:]
+  /// The last pose drawn: `currentPose` with animation layers applied (rig constraints are solved by the view).
+  private var shownPose: BBAScene3DEvaluatedPose?
+  /// Clock (seconds) for layer playback and fades; tests swap in a virtual clock.
+  var clockNow: () -> CFTimeInterval = { CACurrentMediaTime() }
+  /// Asks the view whether a `springFollow` is still settling, so the frame loop keeps running until it rests.
+  /// `BBAScene3DRepresentable` wires it to its `BBAScene3DView`; hosts with their own view set it themselves.
+  public var isRigUnsettled: (() -> Bool)?
+
   public init(
     document: BBADocument,
     params: [String: Double] = [:],
@@ -1778,6 +1873,9 @@ public final class BBAScene3DController: ObservableObject {
     let initial = BBAScene3DEvaluator.evaluateState(resolved, state: resolved.initialState)
     self.currentRestPose = initial
     self.currentPose = initial
+    for layer in resolved.layers {
+      if let tl = layer.timeline { _ = startLayer(layer.name, timeline: tl, weight: layer.weight, blendMs: 0) }
+    }
     syncIdleLoop()
   }
 
@@ -1799,6 +1897,7 @@ public final class BBAScene3DController: ObservableObject {
       colorSlots: currentColorSlots
     ) else { return }
     self.scene3d = updated
+    adoptRebuiltScene()
     if transitionPlayer == nil && actionPlayer == nil {
       currentRestPose = BBAScene3DEvaluator.evaluateState(
         updated,
@@ -1810,7 +1909,7 @@ public final class BBAScene3DController: ObservableObject {
     }
     self.sceneVersion += 1
     self.onSceneChanged?(updated)
-    self.onPoseChanged?(currentPose)
+    present()
   }
 
   public func updateParams(_ params: [String: Double], colorSlots: [String: BBARGBA] = [:]) {
@@ -1825,6 +1924,7 @@ public final class BBAScene3DController: ObservableObject {
       colorSlots: currentColorSlots
     ) else { return }
     self.scene3d = updated
+    adoptRebuiltScene()
     if transitionPlayer == nil && actionPlayer == nil {
       currentRestPose = BBAScene3DEvaluator.evaluateState(
         updated,
@@ -1836,7 +1936,7 @@ public final class BBAScene3DController: ObservableObject {
     }
     self.sceneVersion += 1
     self.onSceneChanged?(updated)
-    self.onPoseChanged?(currentPose)
+    present()
   }
 
   public func snap(to state: String) {
@@ -1850,7 +1950,7 @@ public final class BBAScene3DController: ObservableObject {
     syncIdleLoop()
     currentRestPose = BBAScene3DEvaluator.evaluateState(scene3d, state: state)
     currentPose = applyActiveLoop(to: currentRestPose)
-    onPoseChanged?(currentPose)
+    present()
   }
 
   public func transition(to targetState: String) {
@@ -1873,7 +1973,7 @@ public final class BBAScene3DController: ObservableObject {
       syncIdleLoop()
       currentRestPose = BBAScene3DEvaluator.evaluateState(scene3d, state: targetState)
       currentPose = applyActiveLoop(to: currentRestPose)
-      onPoseChanged?(currentPose)
+      present()
       return
     }
 
@@ -1921,7 +2021,7 @@ public final class BBAScene3DController: ObservableObject {
         }
         self.currentRestPose = restPose
         self.currentPose = basePose
-        self.onPoseChanged?(self.currentPose)
+        self.present()
       }
       player.on("*") { [weak self] cue in
         self?.onCue?(cue.emit, cue.value)
@@ -1952,7 +2052,7 @@ public final class BBAScene3DController: ObservableObject {
       transitionBlendingLoops = false
       currentRestPose = BBAScene3DEvaluator.evaluateState(scene3d, state: targetState)
       currentPose = applyActiveLoop(to: currentRestPose)
-      onPoseChanged?(currentPose)
+      present()
       syncIdleLoop()
     }
   }
@@ -2016,7 +2116,7 @@ public final class BBAScene3DController: ObservableObject {
           }
         }
         self.currentPose = pose
-        self.onPoseChanged?(self.currentPose)
+        self.present()
       }
       for cue in document.timelines[action.timeline]?.cues ?? [] {
         let emit = cue.emit
@@ -2033,7 +2133,7 @@ public final class BBAScene3DController: ObservableObject {
             self.transition(to: nextState)
           } else {
             self.currentPose = evaluateLiveBase()
-            self.onPoseChanged?(self.currentPose)
+            self.present()
           }
         }
         onComplete?()
@@ -2043,7 +2143,7 @@ public final class BBAScene3DController: ObservableObject {
     } catch {
       NSLog("BrainblastAnimator: Failed to start scene3d action \(action.timeline): \(error)")
       currentPose = evaluateLiveBase()
-      onPoseChanged?(currentPose)
+      present()
       onComplete?()
     }
   }
@@ -2063,7 +2163,7 @@ public final class BBAScene3DController: ObservableObject {
       forward: forward
     )
     currentPose = pose
-    onPoseChanged?(currentPose)
+    present()
   }
 
   public func handleDragChanged(translation: CGSize) {
@@ -2119,6 +2219,138 @@ public final class BBAScene3DController: ObservableObject {
     actionPlayer = nil
     idleClock?.stop()
     idleClock = nil
+  }
+
+  // MARK: Animation layers (spec/scene3d.md §6.7)
+
+  /// Plays `timeline` (default: the layer's own) on animation layer `name`, fading its weight in over `blendMs`.
+  /// Returns false for an unknown layer or timeline.
+  @discardableResult
+  public func playLayer(_ name: String, timeline: String? = nil, blendMs: Double = 0, weight: Double? = nil) -> Bool {
+    guard let layer = scene3d.layers.first(where: { $0.name == name }), let tl = timeline ?? layer.timeline else { return false }
+    let ok = startLayer(name, timeline: tl, weight: max(0, min(1, weight ?? layer.weight)), blendMs: blendMs)
+    if ok { present() }
+    return ok
+  }
+
+  /// Fades animation layer `name` out over `blendMs` and stops it.
+  public func stopLayer(_ name: String, blendMs: Double = 0) {
+    guard var rt = layerRuntimes[name] else { return }
+    let now = clockNow()
+    let ms = max(0, blendMs)
+    if ms <= 0 {
+      layerRuntimes[name] = nil
+    } else {
+      rt.fadeFrom = layerWeight(rt, at: now)
+      rt.fadeTo = 0
+      rt.fadeStart = now
+      rt.fadeMs = ms
+      rt.stopAfterFade = true
+      layerRuntimes[name] = rt
+    }
+    present()
+  }
+
+  /// Moves animation layer `name`'s weight (0–1) to `weight` over `blendMs`.
+  public func setLayerWeight(_ name: String, _ weight: Double, blendMs: Double = 0) {
+    guard var rt = layerRuntimes[name] else { return }
+    let now = clockNow()
+    rt.fadeFrom = layerWeight(rt, at: now)
+    rt.fadeTo = max(0, min(1, weight))
+    rt.fadeStart = now
+    rt.fadeMs = max(0, blendMs)
+    rt.stopAfterFade = false
+    layerRuntimes[name] = rt
+    present()
+  }
+
+  /// Names, timelines and current weights of the layers now playing, in document order.
+  public var playingLayers: [PlayingLayer] {
+    let now = clockNow()
+    return scene3d.layers.compactMap { layer in
+      layerRuntimes[layer.name].map { PlayingLayer(name: $0.layer.name, timeline: $0.timeline, weight: layerWeight($0, at: now)) }
+    }
+  }
+
+  /// The pose last drawn: `currentPose` with animation layers applied (the view then solves the rig on it).
+  public var presentedPose: BBAScene3DEvaluatedPose { shownPose ?? currentPose }
+
+  private func startLayer(_ name: String, timeline: String, weight: Double, blendMs: Double) -> Bool {
+    guard let layer = scene3d.layers.first(where: { $0.name == name }), document.timelines[timeline] != nil else { return false }
+    guard let prepared = BBAPreparer.prepare(document, timeline: timeline, params: timelineParams, resolveColor: resolveColor).timeline else {
+      return false
+    }
+    let now = clockNow()
+    let prev = layerRuntimes[name]
+    let from = prev.map { layerWeight($0, at: now) } ?? 0
+    layerRuntimes[name] = LayerRuntime(
+      layer: layer,
+      timeline: timeline,
+      prepared: prepared,
+      startTime: prev?.timeline == timeline ? prev!.startTime : now,
+      fadeFrom: blendMs > 0 ? from : weight,
+      fadeTo: weight,
+      fadeStart: now,
+      fadeMs: max(0, blendMs),
+      stopAfterFade: false
+    )
+    return true
+  }
+
+  private func layerWeight(_ rt: LayerRuntime, at now: CFTimeInterval) -> Double {
+    if rt.fadeMs <= 0 { return rt.fadeTo }
+    let u = min(1, max(0, (now - rt.fadeStart) * 1000 / rt.fadeMs))
+    return rt.fadeFrom + (rt.fadeTo - rt.fadeFrom) * u
+  }
+
+  private func hasActiveLayers() -> Bool {
+    layerRuntimes.values.contains { BBAScene3DEvaluator.layerActive($0.layer, state: currentState) }
+  }
+
+  /// Applies every playing layer, in document order, on top of `pose`.
+  private func layeredPose(_ pose: BBAScene3DEvaluatedPose, now: CFTimeInterval) -> BBAScene3DEvaluatedPose {
+    if layerRuntimes.isEmpty { return pose }
+    var out = pose
+    for layer in scene3d.layers {
+      guard let rt = layerRuntimes[layer.name], BBAScene3DEvaluator.layerActive(layer, state: currentState) else { continue }
+      let weight = layerWeight(rt, at: now)
+      if rt.stopAfterFade && (now - rt.fadeStart) * 1000 >= rt.fadeMs {
+        layerRuntimes[layer.name] = nil
+        continue
+      }
+      if weight <= 0 || rt.prepared.duration <= 0 { continue }
+      let elapsedSec = max(0, now - rt.startTime)
+      let f = (elapsedSec * rt.prepared.fps * layer.speed).truncatingRemainder(dividingBy: rt.prepared.duration)
+      out = BBAScene3DEvaluator.applyLayer(
+        scene3d, restPose: currentRestPose, pose: out, layer: layer, frame: rt.prepared.sample(atFrame: f), weight: weight)
+    }
+    return out
+  }
+
+  /// After a re-prepare, playing layers rebind to the new layer definitions.
+  private func adoptRebuiltScene() {
+    for (name, rt) in layerRuntimes {
+      if let layer = scene3d.layers.first(where: { $0.name == name }) {
+        var next = rt
+        next.layer = layer
+        layerRuntimes[name] = next
+      } else {
+        layerRuntimes[name] = nil
+      }
+    }
+  }
+
+  /// Draws the current pose with animation layers applied, and keeps frames coming while layers play or springs settle.
+  private func present() {
+    let shown = layeredPose(currentPose, now: clockNow())
+    shownPose = shown
+    onPoseChanged?(shown)
+    if idleClock == nil && !isPaused && ((isRigUnsettled?() ?? false) || hasActiveLayers()) { syncIdleLoop() }
+  }
+
+  /// Whether anything still animates without a player driving it: a state/idle loop, a playing layer, or a spring.
+  private func needsFrameLoop() -> Bool {
+    idleTimeline != nil || hasActiveLayers() || (isRigUnsettled?() ?? false)
   }
 
   /// Pauses or resumes the background idle loop when the hosting view leaves or enters a window.
@@ -2182,7 +2414,7 @@ public final class BBAScene3DController: ObservableObject {
 
   private func syncIdleLoop() {
     prepareActiveLoopTimeline()
-    guard !isPaused, idleTimeline != nil else {
+    guard !isPaused, needsFrameLoop() else {
       idleClock?.stop()
       idleClock = nil
       return
@@ -2195,16 +2427,23 @@ public final class BBAScene3DController: ObservableObject {
   }
 
   private func tickIdleLoop() {
-    guard transitionPlayer == nil, actionPlayer == nil, idleTimeline != nil else { return }
-    let basePose = BBAScene3DEvaluator.evaluateState(
-      scene3d,
-      state: currentState,
-      orbitYaw: orbitYaw + activeDragYaw,
-      orbitPitch: orbitPitch + activeDragPitch
-    )
-    currentRestPose = basePose
-    currentPose = applyActiveLoop(to: basePose)
-    onPoseChanged?(currentPose)
+    guard transitionPlayer == nil, actionPlayer == nil else { return }
+    if idleTimeline != nil {
+      let basePose = BBAScene3DEvaluator.evaluateState(
+        scene3d,
+        state: currentState,
+        orbitYaw: orbitYaw + activeDragYaw,
+        orbitPitch: orbitPitch + activeDragPitch
+      )
+      currentRestPose = basePose
+      currentPose = applyActiveLoop(to: basePose)
+    }
+    present()
+    // Springs settled and nothing else animates: let the loop sleep until the next change wakes it.
+    if !needsFrameLoop() {
+      idleClock?.stop()
+      idleClock = nil
+    }
   }
 
   private func clearOrbitInternal() {
@@ -2223,7 +2462,7 @@ public final class BBAScene3DController: ObservableObject {
       orbitPitch: orbitPitch + activeDragPitch
     )
     currentPose = applyActiveLoop(to: currentRestPose)
-    onPoseChanged?(currentPose)
+    present()
   }
 
   private func performDefaultHapticIfNeeded(_ cue: String) {
@@ -2290,6 +2529,7 @@ public final class BBAScene3DSnapshotRenderer {
       orbitYaw: orbitYaw,
       orbitPitch: orbitPitch
     )
+    graph.setSpringsEnabled(false)
     graph.applyPose(pose, cameraPositionOverride: cameraPositionOverride)
 
     return renderer.snapshot(atTime: 0, with: pixelSize, antialiasingMode: .multisampling4X)
@@ -2361,13 +2601,14 @@ public struct BBAScene3DRepresentable: NSViewRepresentable {
     for (slot, color) in colorSlots { view.setSlotColorForce(color, for: slot) }
     for (slot, img) in imageSlots { view.setSlotImage(img, for: slot) }
     for (slot, comp) in componentTextures { view.setComponentTexture(comp, for: slot) }
-    view.applyPose(controller.currentPose)
+    view.applyPose(controller.presentedPose)
     controller.onPoseChanged = { [weak view] pose in view?.applyPose(pose) }
+    controller.isRigUnsettled = { [weak view] in view?.rigUnsettled ?? false }
     controller.onSceneChanged = { [weak view, weak coordinator = context.coordinator] scene in
       view?.configure(scene3d: scene)
       if let ctrl = coordinator?.controller {
         coordinator?.lastSceneVersion = ctrl.sceneVersion
-        view?.applyPose(ctrl.currentPose)
+        view?.applyPose(ctrl.presentedPose)
       }
     }
     if interactive {
@@ -2387,7 +2628,7 @@ public struct BBAScene3DRepresentable: NSViewRepresentable {
     for (slot, color) in colorSlots { nsView.setSlotColor(color, for: slot) }
     for (slot, img) in imageSlots { nsView.setSlotImage(img, for: slot) }
     for (slot, comp) in componentTextures { nsView.setComponentTexture(comp, for: slot) }
-    nsView.applyPose(controller.currentPose)
+    nsView.applyPose(controller.presentedPose)
   }
 }
 #elseif canImport(UIKit)
@@ -2453,13 +2694,14 @@ public struct BBAScene3DRepresentable: UIViewRepresentable {
     for (slot, color) in colorSlots { view.setSlotColorForce(color, for: slot) }
     for (slot, img) in imageSlots { view.setSlotImage(img, for: slot) }
     for (slot, comp) in componentTextures { view.setComponentTexture(comp, for: slot) }
-    view.applyPose(controller.currentPose)
+    view.applyPose(controller.presentedPose)
     controller.onPoseChanged = { [weak view] pose in view?.applyPose(pose) }
+    controller.isRigUnsettled = { [weak view] in view?.rigUnsettled ?? false }
     controller.onSceneChanged = { [weak view, weak coordinator = context.coordinator] scene in
       view?.configure(scene3d: scene)
       if let ctrl = coordinator?.controller {
         coordinator?.lastSceneVersion = ctrl.sceneVersion
-        view?.applyPose(ctrl.currentPose)
+        view?.applyPose(ctrl.presentedPose)
       }
     }
     if interactive {
@@ -2479,7 +2721,7 @@ public struct BBAScene3DRepresentable: UIViewRepresentable {
     for (slot, color) in colorSlots { uiView.setSlotColor(color, for: slot) }
     for (slot, img) in imageSlots { uiView.setSlotImage(img, for: slot) }
     for (slot, comp) in componentTextures { uiView.setComponentTexture(comp, for: slot) }
-    uiView.applyPose(controller.currentPose)
+    uiView.applyPose(controller.presentedPose)
   }
 }
 #endif

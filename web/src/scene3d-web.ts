@@ -16,7 +16,10 @@ import { sampleTimeline } from "./evaluate.js";
 import { Player, animationFrameClock, type Clock } from "./player.js";
 import { prepareTimeline } from "./prepare.js";
 import {
+  applyScene3DLayer,
   blendScene3DPoses,
+  scene3DLayerActive,
+  type Scene3DLayer,
   classifyExtrudeContours,
   evaluateExtrudeMesh,
   evaluateExtrudeShapes,
@@ -52,6 +55,7 @@ import {
 import type { Theme } from "./theme.js";
 import type { ColorResolver, Document, Frame, RGBA } from "./types.js";
 import { SCENE3D_FRAG_SRC, SCENE3D_VERT_SRC } from "./scene3d-shaders.js";
+import { Scene3DRigState, scene3DPivotTranslation, scene3DSkinKey, solveScene3DRig } from "./scene3d-rig.js";
 
 // MARK: - Minimal 4x4 Column-Major Matrix Math
 
@@ -1024,6 +1028,11 @@ export interface Scene3DRenderOptions {
   cameraFov?: number;
   /** Elapsed time in seconds for animated sparkle twinkle. */
   timeSec?: number;
+  /**
+   * Clock (seconds) that advances `springFollow` secondary motion (spec/scene3d.md §6.3.1); defaults to wall time.
+   * Pass a fixed value to hold springs still, or a scripted clock for deterministic captures.
+   */
+  rigTimeSec?: number;
 }
 
 interface PendingDraw {
@@ -1186,6 +1195,9 @@ export class Scene3DWebRenderer {
   private sparkleMesh: GLSubMesh | null = null;
   private lastSheetKeys = new Map<string, string>();
   private lastDynamicKeys = new Map<string, string>();
+  /** Spring particles and fixed-step clock of the scene's rig (spec/scene3d.md §6.3.1). */
+  private readonly rig = new Scene3DRigState();
+  private springsEnabled = true;
   /** waveSphere nodes drawn from a static (theta, phi, pole) lattice and deformed in VERT_SRC (uDeformMode 1). */
   private gpuWaveNodes = new Set<string>();
   /** Nodes conformed onto a waveSphere host, projected in VERT_SRC (uDeformMode 2). */
@@ -1276,10 +1288,31 @@ export class Scene3DWebRenderer {
     if (canvas) this.setSlotTexture(slot, canvas);
   }
 
+  /** Solves rig constraints once for this frame, advancing springs on the rig clock. */
+  private solveRig(pose: Scene3DEvaluatedPose, options: Scene3DRenderOptions): Scene3DEvaluatedPose {
+    if (this.scene.rigConstraints.length === 0) return pose;
+    if (!this.springsEnabled) return solveScene3DRig(this.scene, pose);
+    const now = options.rigTimeSec ?? (typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.001;
+    return solveScene3DRig(this.scene, pose, { state: this.rig, dt: this.rig.advance(now) });
+  }
+
+  /** True while a `springFollow` is still moving toward rest, so the host should keep drawing frames. */
+  rigUnsettled(): boolean {
+    return this.springsEnabled && !this.rig.settled;
+  }
+
+  /** Turns `springFollow` lag on or off (off for reduced motion: springs then rest on their goals). */
+  setSpringsEnabled(enabled: boolean): void {
+    if (this.springsEnabled === enabled) return;
+    this.springsEnabled = enabled;
+    this.rig.reset();
+  }
+
   render(pose: Scene3DEvaluatedPose, options: Scene3DRenderOptions = {}): void {
     const gl = this.gl;
     if (!gl || !this.program) return;
 
+    pose = this.solveRig(pose, options);
     this.syncDynamicMeshes(pose);
 
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -1896,6 +1929,16 @@ export class Scene3DWebRenderer {
   private buildSceneMeshes(nodes: Scene3DNode[]): void {
     for (const node of nodes) {
       let subs: SubMesh[] = [];
+      if (node.skin) {
+        // Skinned surfaces are deformed on the CPU each frame from the shared evaluators (syncDynamicMeshes), so
+        // they skip the GPU wave/conform paths; fur shells then follow the skinned positions and normals.
+        subs = evaluateScene3DNodeMeshes(this.scene, node, { nodes: {}, cameraPosition: [0, 0, 0], cameraLookAt: [0, 0, 0], cameraFov: 30 }, false)
+          .filter((m) => m.indices.length > 0)
+          .map(indexedToSubMesh);
+        if (subs.length > 0) this.meshes.set(node.name, subs.map((s) => this.uploadSubMesh(s)));
+        this.buildSceneMeshes(node.children);
+        continue;
+      }
       if (node.type === "box") subs = buildBoxSubMeshes(node.width, node.height, node.depth, node.chamferRadius);
       else if (node.type === "roundedBoard") {
         subs = buildRoundedBoardSubMeshes(node.width, node.height, node.depth, node.spineRadius, node.outerRadius, node.chamferRadius);
@@ -1978,6 +2021,16 @@ export class Scene3DWebRenderer {
     for (const node of Object.values(this.scene.nodeMap)) {
       const t = pose.nodes[node.name] ?? node.base;
       if (!t.visible) continue;
+
+      if (node.skin) {
+        const key = `skin:${scene3DSkinKey(this.scene, node, pose)}|${waveKeyOf(t)}|${morphKeyOf(t)}|${t.d ?? ""}`;
+        if (this.lastDynamicKeys.get(node.name) !== key) {
+          this.lastDynamicKeys.set(node.name, key);
+          const meshes = evaluateScene3DNodeMeshes(this.scene, node, pose, false).filter((m) => m.indices.length > 0);
+          if (meshes.length > 0) this.replaceNodeMeshes(node.name, meshes.map(indexedToSubMesh));
+        }
+        continue;
+      }
 
       if (this.gpuWaveNodes.has(node.name)) {
         continue;
@@ -2308,8 +2361,9 @@ export class Scene3DWebRenderer {
   ): void {
     const t = pose.nodes[node.name] ?? node.base;
     if (!t.visible) return;
+    const [ptx, pty, ptz] = scene3DPivotTranslation(node, t);
     const local = mat4TRS(
-      t.translateX, t.translateY, t.translateZ,
+      ptx, pty, ptz,
       t.rotateX, t.rotateY, t.rotateZ,
       t.scaleX, t.scaleY, t.scaleZ,
     );
@@ -2532,6 +2586,18 @@ export interface WebScene3DOptions {
   onStateChange?: (state: string) => void;
 }
 
+interface LayerRuntime {
+  layer: Scene3DLayer;
+  timeline: string;
+  prepared: ReturnType<typeof prepareTimeline> | null;
+  startMs: number;
+  fadeFrom: number;
+  fadeTo: number;
+  fadeStartMs: number;
+  fadeMs: number;
+  stopAfterFade: boolean;
+}
+
 interface RegisteredComponentTexture {
   doc: Document;
   width?: number;
@@ -2602,6 +2668,10 @@ export class WebScene3DController {
   private bindingSprings = new Map<number, BindingSpringState>();
   private prePressState: string | null = null;
   private preHoverState: string | null = null;
+  /** Animation layer playback (spec/scene3d.md §6.7), keyed by layer name. */
+  private layerRuntimes = new Map<string, LayerRuntime>();
+  /** The last pose drawn: `currentPose` with animation layers applied (rig constraints are solved by the renderer). */
+  private shownPose: Scene3DEvaluatedPose | null = null;
 
   constructor(
     private readonly document: Document,
@@ -2632,7 +2702,11 @@ export class WebScene3DController {
       theme: this.theme,
     });
     this.renderer = new Scene3DWebRenderer(canvas, this.scene);
+    this.renderer.setSpringsEnabled(!this.reduceMotion);
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
+    for (const layer of this.scene.layers) {
+      if (layer.timeline) this.startLayer(layer.name, layer.timeline, layer.weight, 0);
+    }
     this.currentState = this.scene.initialState;
     this.currentRestPose = evaluateScene3DState(this.scene, this.currentState);
     this.currentBasePose = this.currentRestPose;
@@ -2643,7 +2717,7 @@ export class WebScene3DController {
       }
     }
     this.syncComponentTextures();
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.present();
 
     if (options.interactive ?? true) {
       this.attachPointerGestures();
@@ -2738,7 +2812,128 @@ export class WebScene3DController {
     if (this.actionBlendOut) return true;
     if (this.scene.bindings.length > 0) return true;
     if (Object.values(this.scene.nodeMap).some((n) => n.type === "sparkle")) return true;
+    if (this.hasActiveLayers()) return true;
+    if (this.renderer.rigUnsettled()) return true;
     return false;
+  }
+
+  // MARK: Animation layers (spec/scene3d.md §6.7)
+
+  private hasActiveLayers(): boolean {
+    for (const rt of this.layerRuntimes.values()) {
+      if (rt.prepared && scene3DLayerActive(rt.layer, this.currentState)) return true;
+    }
+    return false;
+  }
+
+  private startLayer(name: string, timeline: string, weight: number, blendMs: number): boolean {
+    const layer = this.scene.layers.find((l) => l.name === name);
+    if (!layer || !this.document.timelines[timeline]) return false;
+    let prepared: ReturnType<typeof prepareTimeline>;
+    try {
+      prepared = prepareTimeline(this.document, timeline, { params: this.timelineParams });
+    } catch {
+      return false;
+    }
+    const now = this.nowMs();
+    const prev = this.layerRuntimes.get(name);
+    const from = prev?.prepared ? this.layerWeightAt(prev, now) : 0;
+    this.layerRuntimes.set(name, {
+      layer,
+      timeline,
+      prepared,
+      startMs: prev?.timeline === timeline ? prev.startMs : now,
+      fadeFrom: blendMs > 0 ? from : weight,
+      fadeTo: weight,
+      fadeStartMs: now,
+      fadeMs: Math.max(0, blendMs),
+      stopAfterFade: false,
+    });
+    return true;
+  }
+
+  private layerWeightAt(rt: LayerRuntime, now: number): number {
+    if (rt.fadeMs <= 0) return rt.fadeTo;
+    const u = Math.min(1, Math.max(0, (now - rt.fadeStartMs) / rt.fadeMs));
+    return rt.fadeFrom + (rt.fadeTo - rt.fadeFrom) * u;
+  }
+
+  /** Applies every playing layer, in document order, on top of `pose`. */
+  private layeredPose(pose: Scene3DEvaluatedPose, now: number): Scene3DEvaluatedPose {
+    if (this.layerRuntimes.size === 0) return pose;
+    let out = pose;
+    for (const layer of this.scene.layers) {
+      const rt = this.layerRuntimes.get(layer.name);
+      if (!rt?.prepared || !scene3DLayerActive(layer, this.currentState)) continue;
+      const weight = this.layerWeightAt(rt, now);
+      if (rt.stopAfterFade && now - rt.fadeStartMs >= rt.fadeMs) {
+        this.layerRuntimes.delete(layer.name);
+        continue;
+      }
+      if (weight <= 0 || rt.prepared.duration <= 0) continue;
+      const elapsedSec = Math.max(0, (now - rt.startMs) * 0.001);
+      const f = (elapsedSec * rt.prepared.fps * layer.speed) % rt.prepared.duration;
+      out = applyScene3DLayer(this.scene, this.currentRestPose, out, layer, sampleTimeline(rt.prepared, f), weight);
+    }
+    return out;
+  }
+
+  /** Draws `pose` (default: the current pose) with animation layers applied; keeps frames coming while springs settle. */
+  private present(pose: Scene3DEvaluatedPose = this.currentPose): void {
+    const now = this.nowMs();
+    this.shownPose = this.layeredPose(pose, now);
+    this.renderer.render(this.shownPose, { timeSec: this.timeSec });
+    if (!this.idleRaf && (this.renderer.rigUnsettled() || this.hasActiveLayers()) && this.needsFrameLoop()) this.syncIdleLoop();
+  }
+
+  /**
+   * Plays `timeline` (default: the layer's own) on animation layer `name`, fading its weight in over `blendMs`
+   * (spec/scene3d.md §6.7). Returns false for an unknown layer or timeline.
+   */
+  playLayer(name: string, timeline?: string, options: { blendMs?: number; weight?: number } = {}): boolean {
+    const layer = this.scene.layers.find((l) => l.name === name);
+    const tl = timeline ?? layer?.timeline;
+    if (!layer || !tl) return false;
+    const ok = this.startLayer(name, tl, Math.max(0, Math.min(1, options.weight ?? layer.weight)), options.blendMs ?? 0);
+    if (ok) this.present();
+    return ok;
+  }
+
+  /** Fades animation layer `name` out over `blendMs` and stops it. */
+  stopLayer(name: string, options: { blendMs?: number } = {}): void {
+    const rt = this.layerRuntimes.get(name);
+    if (!rt) return;
+    const now = this.nowMs();
+    const blendMs = Math.max(0, options.blendMs ?? 0);
+    if (blendMs <= 0) {
+      this.layerRuntimes.delete(name);
+    } else {
+      this.layerRuntimes.set(name, { ...rt, fadeFrom: this.layerWeightAt(rt, now), fadeTo: 0, fadeStartMs: now, fadeMs: blendMs, stopAfterFade: true });
+    }
+    this.present();
+  }
+
+  /** Moves animation layer `name`'s weight (0–1) to `weight` over `blendMs`. */
+  setLayerWeight(name: string, weight: number, options: { blendMs?: number } = {}): void {
+    const rt = this.layerRuntimes.get(name);
+    if (!rt) return;
+    const now = this.nowMs();
+    const w = Math.max(0, Math.min(1, weight));
+    this.layerRuntimes.set(name, { ...rt, fadeFrom: this.layerWeightAt(rt, now), fadeTo: w, fadeStartMs: now, fadeMs: Math.max(0, options.blendMs ?? 0), stopAfterFade: false });
+    this.present();
+  }
+
+  /** The pose last drawn, with animation layers applied on top of `currentPose`. */
+  get presentedPose(): Scene3DEvaluatedPose {
+    return this.shownPose ?? this.currentPose;
+  }
+
+  /** Names and timelines of the layers now playing. */
+  get playingLayers(): Array<{ name: string; timeline: string; weight: number }> {
+    const now = this.nowMs();
+    return [...this.layerRuntimes.values()]
+      .filter((rt) => rt.prepared)
+      .map((rt) => ({ name: rt.layer.name, timeline: rt.timeline, weight: this.layerWeightAt(rt, now) }));
   }
 
   private syncIdleLoop(): void {
@@ -2796,7 +2991,10 @@ export class WebScene3DController {
 
       this.currentPose = pose;
       this.syncComponentTextures();
-      this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+      this.shownPose = this.layeredPose(this.currentPose, now);
+      this.renderer.render(this.shownPose, { timeSec: this.timeSec });
+      // Springs settled and nothing else animates: let the loop sleep until the next change wakes it.
+      if (!this.needsFrameLoop()) this.stopIdleLoop();
     };
     this.idleRaf = requestAnimationFrame(tick);
   }
@@ -2825,7 +3023,7 @@ export class WebScene3DController {
 
   render(): void {
     this.syncComponentTextures();
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.present();
   }
 
   /** Registers a BrainblastAnimator 2D `component` document for live `component:<name>` texture sync. */
@@ -2841,7 +3039,7 @@ export class WebScene3DController {
       ...(options.resolveColor ? { resolveColor: options.resolveColor } : {}),
     });
     this.syncComponentTextures();
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.present();
   }
 
   private syncComponentTextures(): void {
@@ -2916,7 +3114,7 @@ export class WebScene3DController {
     this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
     this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
     this.syncComponentTextures();
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.present();
     this.onStateChange?.(state);
     if (!this.idleRaf && this.needsFrameLoop()) this.syncIdleLoop();
   }
@@ -2924,13 +3122,13 @@ export class WebScene3DController {
   setSlotColor(slot: string, rgba: RGBA): void {
     this.colorSlots.set(slot, rgba);
     this.renderer.setSlotColor(slot, rgba);
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.present();
   }
 
   setSlotTexture(slot: string, source: TexImageSource): void {
     this.slotTextures.set(slot, source);
     this.renderer.setSlotTexture(slot, source);
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.present();
   }
 
   /** Updates orthogonal `scene3d.props` (applying `variants`) live without losing state or orbit. */
@@ -2949,6 +3147,16 @@ export class WebScene3DController {
     this.rebuild();
   }
 
+  /** After a re-prepare: springs follow reduced motion, and playing layers rebind to the new layer definitions. */
+  private adoptRebuiltScene(): void {
+    this.renderer.setSpringsEnabled(!this.reduceMotion);
+    for (const [name, rt] of [...this.layerRuntimes]) {
+      const layer = this.scene.layers.find((l) => l.name === name);
+      if (layer) this.layerRuntimes.set(name, { ...rt, layer });
+      else this.layerRuntimes.delete(name);
+    }
+  }
+
   /** Re-prepares the scene and replaces the renderer, keeping state, orbit, color slots and slot textures. */
   private rebuild(): void {
     if (!this.document.scene3d) return;
@@ -2963,6 +3171,7 @@ export class WebScene3DController {
     });
     this.renderer.dispose();
     this.renderer = new Scene3DWebRenderer(this.canvas, this.scene);
+    this.adoptRebuiltScene();
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
     for (const [k, v] of this.slotTextures) this.renderer.setSlotTexture(k, v);
     for (const entry of this.componentTextures.values()) entry.lastKey = undefined;
@@ -2972,7 +3181,7 @@ export class WebScene3DController {
       this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
     }
     this.syncComponentTextures();
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.present();
   }
 
   updateParams(params: Record<string, number>, colorSlots?: Record<string, RGBA>): void {
@@ -2994,6 +3203,7 @@ export class WebScene3DController {
     });
     this.renderer.dispose();
     this.renderer = new Scene3DWebRenderer(this.canvas, this.scene);
+    this.adoptRebuiltScene();
     for (const [k, v] of this.colorSlots) this.renderer.setSlotColor(k, v);
     for (const [k, v] of this.slotTextures) this.renderer.setSlotTexture(k, v);
     for (const entry of this.componentTextures.values()) entry.lastKey = undefined;
@@ -3003,7 +3213,7 @@ export class WebScene3DController {
       this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
     }
     this.syncComponentTextures();
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.present();
   }
 
   /** Programmatically updates hover state & normalized pointer `(x, y)` in `[0, 1]` for reactive bindings & hover state. */
@@ -3031,7 +3241,7 @@ export class WebScene3DController {
       this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
       this.currentPose = this.applyBindingsInstant(this.currentBasePose, 1 / 60);
       this.syncComponentTextures();
-      this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+      this.present();
     }
   }
 
@@ -3202,7 +3412,7 @@ export class WebScene3DController {
       this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
       this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
       this.syncComponentTextures();
-      this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+      this.present();
       if (!this.idleRaf && this.needsFrameLoop()) this.syncIdleLoop();
       return;
     }
@@ -3238,7 +3448,7 @@ export class WebScene3DController {
         this.currentBasePose = basePose;
         this.currentPose = this.applyBindingsInstant(basePose, this.stepBindingsDt(now));
         this.syncComponentTextures();
-        this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+        this.present();
       },
       {
         params: this.timelineParams,
@@ -3252,7 +3462,7 @@ export class WebScene3DController {
       this.transitionBlendingLoops = false;
       this.currentRestPose = evaluateScene3DState(this.scene, toState, { yaw: this.orbitYaw, pitch: this.orbitPitch });
       this.syncComponentTextures();
-      this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+      this.present();
       if (!this.idleRaf && this.needsFrameLoop()) this.syncIdleLoop();
     });
     this.transitionPlayer = player;
@@ -3311,7 +3521,7 @@ export class WebScene3DController {
         this.currentBasePose = pose;
         this.currentPose = this.applyBindingsInstant(pose, this.stepBindingsDt(now));
         this.syncComponentTextures();
-        this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+        this.present();
       },
       {
         params: mergedParams,
@@ -3337,7 +3547,7 @@ export class WebScene3DController {
 
       if (action.then === "hold") {
         this.syncComponentTextures();
-        this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+        this.present();
         onComplete?.();
         return;
       }
@@ -3357,7 +3567,7 @@ export class WebScene3DController {
         this.currentBasePose = liveBase;
         this.currentPose = this.applyBindingsInstant(liveBase, 0);
         this.syncComponentTextures();
-        this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+        this.present();
         finishAction();
       }
     });
@@ -3379,7 +3589,7 @@ export class WebScene3DController {
     this.currentPose = pose;
     this.timeSec = timeSec;
     this.syncComponentTextures();
-    this.renderer.render(pose, { timeSec });
+    this.renderer.render(pose, { timeSec, rigTimeSec: timeSec });
   }
 
   /** Releases an externally frozen scrubbed frame and resumes live idle/binding loops. */
@@ -3437,7 +3647,7 @@ export class WebScene3DController {
     });
     this.currentBasePose = this.applyActiveLoopToPose(this.currentRestPose, this.nowMs());
     this.currentPose = this.applyBindingsInstant(this.currentBasePose, 0);
-    this.renderer.render(this.currentPose, { timeSec: this.timeSec });
+    this.present();
   }
 
   handleTap(normalizedX: number, normalizedY = 0.5): void {
