@@ -1,15 +1,18 @@
 import {
   COMPONENT_INPUTS,
   componentLooks,
+  componentParts,
   componentState,
   componentTransition,
   componentTimelineCues,
   layoutComponent,
+  mirrorComponentLooks,
   prepareComponentTimeline,
   resolveProps,
   sampleComponentTimeline,
   sampleComponentTransition,
   type Document,
+  type LayoutDirection,
   type LayoutFrame,
   type Look,
   type PropValue,
@@ -35,6 +38,8 @@ export interface ComponentCase {
   props?: Settings;
   inputs?: Record<string, boolean>;
   size: [number, number];
+  /** Lays out and draws in this direction (spec §4.1): frames mirror in their parents and looks are the ones drawn under it. */
+  direction?: LayoutDirection;
   state?: string;
   measured?: [number, number];
   frames?: Record<string, LayoutFrame>;
@@ -144,15 +149,18 @@ export function buildComponentExpected(doc: Document, header: ComponentExpected)
     const props = resolveProps(component, { ...(entry.props ?? {}) });
     const inputs = entry.inputs ?? {};
     const state = componentState(component, props, inputs);
-    const { size, frames } = layoutComponent(component, props, entry.size, measure, theme);
+    const direction = entry.direction ?? "ltr";
+    const { size, frames } = layoutComponent(component, props, entry.size, measure, theme, direction);
+    const looks = componentLooks(component, props, state, resolveColor, theme);
     return {
       ...(entry.props ? { props: entry.props } : {}),
       ...(entry.inputs ? { inputs: entry.inputs } : {}),
       size: entry.size,
+      ...(entry.direction ? { direction: entry.direction } : {}),
       state,
       measured: roundDeep(size) as [number, number],
       frames: Object.fromEntries(Object.entries(frames).map(([part, frame]) => [part, roundDeep(frame) as LayoutFrame])),
-      looks: roundLooks(componentLooks(component, props, state, resolveColor, theme)),
+      looks: roundLooks(direction === "rtl" ? mirrorComponentLooks(looks, componentParts(component)) : looks),
     };
   });
   const transitions = (header.transitions ?? []).map((entry) => {

@@ -14,6 +14,7 @@ import {
   componentTransition,
   layoutComponent,
   loadDocument,
+  mirrorComponentLooks,
   resolveProps,
   sampleComponentTransition,
   solidGeometry,
@@ -104,10 +105,11 @@ for (const { file, doc: docPath, expected: expectedPath } of PAIRS) {
       const props = resolveProps(component, entry.props ?? {});
       const state = componentState(component, props, entry.inputs ?? {});
       assert.equal(state, entry.state, `${where}: state`);
-      const { size, frames } = layoutComponent(component, props, entry.size, measure, theme);
+      const { size, frames } = layoutComponent(component, props, entry.size, measure, theme, entry.direction);
       close(size, entry.measured, `${where}: size`);
       for (const [part, frame] of Object.entries(entry.frames ?? {})) close(frames[part], frame, `${where}: ${part} frame`);
-      closeLooks(componentLooks(component, props, state, resolveColor, theme), entry.looks ?? {}, where);
+      const looks = componentLooks(component, props, state, resolveColor, theme);
+      closeLooks(entry.direction === "rtl" ? mirrorComponentLooks(looks, componentParts(component)) : looks, entry.looks ?? {}, where);
     });
     (expected.transitions ?? []).forEach((entry, index) => {
       const where = `${file} transition ${index}`;

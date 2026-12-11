@@ -1123,6 +1123,14 @@
             "$ref": "#/$defs/scalar",
             "description": "Slides a stroke's trim window along its outline, wrapping past the start (spec components §3.1); default 0."
           },
+          "mirrorInRTL": {
+            "type": "boolean",
+            "description": "On a group, rect, ellipse or path: in right-to-left layout, also reflects the part's own art (path data, gradient, corner radii, trim window, rotation and tilt), for chevrons, arrows and fills (spec components §4.1); default false."
+          },
+          "localizable": {
+            "type": "boolean",
+            "description": "On a text part: false marks literal text nobody reads (an invisible sizer, a letter used as art), so bba validate doesn't warn that it can't be translated (spec components §2.1); default true."
+          },
           "blendRadius": {
             "$ref": "#/$defs/scalar",
             "description": "On a group or rect: merges its childless rect and ellipse children into one liquid silhouette with a polynomial smooth-min of this radius in points (spec components §3.10); default 0 (off)."

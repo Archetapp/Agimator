@@ -11,6 +11,7 @@ import {
   layoutComponent,
   resolveProps,
   sampleComponentTransition,
+  type LayoutDirection,
   type LayoutFrame,
   type Look,
   type RawPart,
@@ -30,6 +31,7 @@ import {
   type ComponentPointer,
   type LookVelocities,
 } from "./component-bindings.js";
+import { mirrorComponentLooks } from "./component-direction.js";
 import { createShapeStroke, createPathDrawing, createSolid, css, drawPath, drawSolid, type Solid } from "./component-dom-draw.js";
 import { gooContours, gooPathData, gooShape, type GooShape } from "./component-goo.js";
 import {
@@ -78,6 +80,11 @@ export interface DomComponentOptions {
   resolveTextStyle?: TextStyleResolver;
   /** Defaults to the viewer's `prefers-reduced-motion`. */
   reduceMotion?: boolean;
+  /**
+   * Which way the component lays out (spec §4.1). Defaults to the CSS `direction` of the element it is mounted in,
+   * so a page or container with `dir="rtl"` mirrors it.
+   */
+  layoutDirection?: LayoutDirection;
 }
 
 function font(style: TextStyle): Partial<CSSStyleDeclaration> {
@@ -213,6 +220,7 @@ export class DomComponent {
   private shown: Record<string, Look>;
   private animation = 0;
   private stopAppearance: (() => void) | null = null;
+  private direction: LayoutDirection = "ltr";
   private readonly resolveTextStyle: TextStyleResolver;
   private readonly theme: Theme | undefined;
 
@@ -311,10 +319,24 @@ export class DomComponent {
     this.refresh();
   }
 
-  /** Updates normalized pointer coordinates `[0, 1]` and optional hover state for reactive bindings (spec §7.3). */
+  /** The direction the component is laid out in (spec §4.1). */
+  get layoutDirection(): LayoutDirection {
+    return this.direction;
+  }
+
+  /** Lays the component out right to left or left to right; null follows the CSS `direction` of its container again. */
+  setLayoutDirection(direction: LayoutDirection | null): void {
+    this.options = { ...this.options, layoutDirection: direction ?? undefined };
+    this.relayout();
+  }
+
+  /**
+   * Updates normalized pointer coordinates `[0, 1]` from the component's top-left corner, and optional hover state,
+   * for reactive bindings (spec §7.3). Under RTL bindings read `pointerX` from the right edge.
+   */
   setPointer(x: number, y: number, hovered?: boolean): void {
     const clamp = (value: number) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0.5);
-    const nx = clamp(x);
+    const nx = this.direction === "rtl" ? 1 - clamp(x) : clamp(x);
     const ny = clamp(y);
     const moved = nx !== this.pointer.x || ny !== this.pointer.y;
     this.pointer = { x: nx, y: ny };
@@ -398,11 +420,26 @@ export class DomComponent {
     if (box) this.resizeObserver.observe(box);
   }
 
+  /** The host's layout direction, or the CSS `direction` the component's container gives it. */
+  private resolveDirection(): LayoutDirection {
+    if (this.options.layoutDirection) return this.options.layoutDirection;
+    const host = this.element.parentElement;
+    if (!host || typeof getComputedStyle !== "function") return "ltr";
+    return getComputedStyle(host).direction === "rtl" ? "rtl" : "ltr";
+  }
+
   private relayout(propsChanged = false): void {
     const host = this.element.parentElement;
     const width = this.offeredWidth();
     const height = componentRootSize(this.component, this.props).height === "fill" ? host?.clientHeight ?? 0 : 100_000;
-    const { size, frames } = layoutComponent(this.component, this.props, [width, height], this.measure, this.theme);
+    const direction = this.resolveDirection();
+    if (direction !== this.direction) {
+      // The pointer is kept along the layout direction; keep it on the same spot on screen.
+      this.pointer = { x: 1 - this.pointer.x, y: this.pointer.y };
+      this.direction = direction;
+    }
+    this.element.dir = direction;
+    const { size, frames } = layoutComponent(this.component, this.props, [width, height], this.measure, this.theme, direction);
     if (this.playing && (propsChanged || size[0] !== this.laidOutSize[0] || size[1] !== this.laidOutSize[1])) {
       this.playing.timeline = prepareComponentTimeline(this.component, this.props, this.playing.timeline.name, this.doc.fps, this.playing.params, size);
     }
@@ -417,7 +454,9 @@ export class DomComponent {
       const element = this.elements.get(name)!;
       element.textContent = String(look?.text ?? "");
       Object.assign(element.style, font(this.resolveTextStyle(String(look?.style ?? ""))));
-      element.style.textAlign = look?.textAlign === "center" ? "center" : look?.textAlign === "end" ? "right" : "left";
+      const leading = direction === "rtl" ? "right" : "left";
+      const trailing = direction === "rtl" ? "left" : "right";
+      element.style.textAlign = look?.textAlign === "center" ? "center" : look?.textAlign === "end" ? trailing : leading;
       const lines = typeof look?.maxLines === "number" ? look.maxLines : 0;
       element.style.setProperty("display", lines > 0 ? "-webkit-box" : "");
       element.style.setProperty("-webkit-box-orient", lines > 0 ? "vertical" : "");
@@ -610,7 +649,8 @@ export class DomComponent {
     this.draw(this.currentRenderedLooks(looks));
   }
 
-  private draw(looks: Record<string, Look>): void {
+  private draw(logical: Record<string, Look>): void {
+    const looks = this.direction === "rtl" ? mirrorComponentLooks(logical, this.parts) : logical;
     for (const [name, look] of Object.entries(looks)) {
       const element = this.elements.get(name);
       if (!element) continue;
@@ -919,7 +959,11 @@ export class DomComponent {
   }
 
   /** Emits an interaction event to host listeners and runs the first matching declarative trigger (spec §7.2). */
-  private fireInteractionEvent(name: string, tap?: ComponentTapLocation): void {
+  private fireInteractionEvent(name: string, physicalTap?: ComponentTapLocation): void {
+    // Tap positions are read along the layout direction (spec §4.1), from the right edge under RTL.
+    const tap = physicalTap && this.direction === "rtl"
+      ? { ...physicalTap, x: 1 - physicalTap.x, ...(physicalTap.partX !== undefined ? { partX: 1 - physicalTap.partX } : {}) }
+      : physicalTap;
     this.emit(name);
     const resolved = resolveComponentTrigger(this.component, name, this.props, this.current, this.doc.fps, this.laidOutSize, tap);
     if (resolved) {
