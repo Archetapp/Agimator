@@ -145,8 +145,12 @@ public enum BBAScene3DFur {
   /// from `distance` world units through a camera of vertical field of view `fovDeg` on a viewport `viewportHeight`
   /// pixels tall: enough that neighboring shells sit about 1.25 px apart, between the minimum and the maximum.
   public static func shellCount(pileLength: Double, distance: Double, fovDeg: Double, viewportHeight: Double) -> Int {
+    shellCount(pileLength: pileLength, distance: distance, fovDeg: fovDeg, viewportHeight: viewportHeight, minimum: minShells)
+  }
+
+  static func shellCount(pileLength: Double, distance: Double, fovDeg: Double, viewportHeight: Double, minimum: Int) -> Int {
     let pixels = (pileLength * viewportHeight) / (2 * tan((fovDeg * Double.pi) / 360) * max(distance, 1e-3))
-    return min(maxShells, max(minShells, Int(jsRound(pixels / 1.25))))
+    return min(maxShells, max(minimum, Int(jsRound(pixels / 1.25))))
   }
 
   // MARK: Groom (spec/scene3d.md §4.1, Fur groom)

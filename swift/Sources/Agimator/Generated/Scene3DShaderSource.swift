@@ -560,6 +560,12 @@ struct BbaFurSample {
   float brightness;
 };
 
+// The reference pile has at least 16 layers. At phone playback sizes where eight
+// layers suffice, one sample represents two layers with combined alpha a + (1-a)*a.
+static float bbaFurShellCoverage(float alpha, float stepSize) {
+  return alpha + alpha * (1.0 - alpha) * clamp(16.0 * stepSize - 1.0, 0.0, 1.0);
+}
+
 // One strand column of the cube cell of strand space p (seed picks which of the cube's strands): x = its coverage
 // of the fragment, y = its brightness jitter. The strand stands along the normal through a random point of the
 // cube's middle. Its height (times heightScale) runs from 0.3 to 1, most strands short and a few long, and it
@@ -964,7 +970,7 @@ if (bbaFurLayer) {
     float bbaNoise = fract(52.9829189 * fract(dot(bbaFragGl, float2(0.06711056, 0.00583715))));
     float bbaLookT = clamp(bbaFurT + (bbaNoise - 0.5) * in.bbaFurFade.y, 0.0, 1.0);
     BbaFurSample bbaPile = bbaFurStrand(in.bbaFurBase.xyz, normalize(in.bbaFurNormal), bbaLookT, bbaFur.z, bbaFurLook.x, bbaFurLook.z, 1.0 - abs(bbaNDotV), bbaFootprint);
-    bbaCoverage = bbaPile.coverage * in.bbaFurFade.x;
+    bbaCoverage = bbaFurShellCoverage(bbaPile.coverage * in.bbaFurFade.x, in.bbaFurFade.y);
     bbaBrightness = bbaPile.brightness;
   }
   if (bbaCoverage < 0.004) discard_fragment();

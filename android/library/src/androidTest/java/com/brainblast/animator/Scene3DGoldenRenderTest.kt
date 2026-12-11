@@ -40,7 +40,7 @@ class Scene3DGoldenRenderTest {
                 val doc = Document.load(asset(path.str!!))
                 val scene = Scene3DEvaluator.prepare(doc, resolveColor = (doc.theme ?: theme).colorResolver(Appearance.Light))
                 val pose = Scene3DEvaluator.evaluateState(scene, scene.initialState)
-                val renderer = Scene3DGLSurfaceView.GLSceneRenderer({ scene }, { pose }) { _, _ -> }
+                val renderer = Scene3DGLSurfaceView.GLSceneRenderer({ scene }, { pose }) { }
                 renderer.onSurfaceCreated(null, null)
                 renderer.onSurfaceChanged(null, width, height)
                 renderer.onDrawFrame(null)

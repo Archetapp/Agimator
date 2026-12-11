@@ -274,10 +274,14 @@ const val SCENE3D_FUR_MAX_SHELLS = 32
  * pixels tall: enough that neighboring shells sit about 1.25 px apart, between the minimum and the maximum.
  */
 fun scene3dFurShellCount(pileLength: Double, distance: Double, fovDeg: Double, viewportHeight: Double): Int {
+    return scene3dFurShellCount(pileLength, distance, fovDeg, viewportHeight, SCENE3D_FUR_MIN_SHELLS)
+}
+
+internal fun scene3dFurShellCount(pileLength: Double, distance: Double, fovDeg: Double, viewportHeight: Double, minimum: Int): Int {
     val pixels = (pileLength * viewportHeight) / (2.0 * tan((fovDeg * PI) / 360.0) * max(distance, 1e-3))
     // JavaScript Math.round (half rounds up).
     val rounded = Math.floor(pixels / 1.25 + 0.5)
-    return min(SCENE3D_FUR_MAX_SHELLS.toDouble(), max(SCENE3D_FUR_MIN_SHELLS.toDouble(), rounded)).toInt()
+    return min(SCENE3D_FUR_MAX_SHELLS.toDouble(), max(minimum.toDouble(), rounded)).toInt()
 }
 
 // MARK: - Groom (spec/scene3d.md §4.1, Fur groom)

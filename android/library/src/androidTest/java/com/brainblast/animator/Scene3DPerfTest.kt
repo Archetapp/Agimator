@@ -40,7 +40,7 @@ class Scene3DPerfTest {
         val width = input.getInt("width")
         val height = input.getInt("height")
         val egl = Scene3DGoldenRenderTest.OffscreenEgl(width, height)
-        val renderer = Scene3DGLSurfaceView.GLSceneRenderer({ scene }, { pose }, { time }) { _, _ -> }
+        val renderer = Scene3DGLSurfaceView.GLSceneRenderer({ scene }, { pose }, { time }) { }
         val profiler = Scene3DFrameProfiler(frames)
         renderer.frameProfiler = profiler
         val totals = JSONArray()

@@ -4,7 +4,7 @@ import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { scene3DPhases, type Scene3DFrameSample } from "../../web/src/scene3d-profiler.js";
+import { scene3DPhases } from "../../web/src/scene3d-profiler.js";
 import { openScene3DPerfPage } from "./scene3d-goldens.js";
 
 const exec = promisify(execFile);
@@ -58,7 +58,7 @@ export function parsePerfArgs(args: readonly string[]): PerfOptions & { doc: str
 
 interface Measurements {
   backend: string;
-  samples: Scene3DFrameSample[];
+  samples: { phases: Record<string, number>; counters: Record<string, number> }[];
   waits?: number[];
   cpu: number[];
 }
@@ -98,7 +98,12 @@ function summarize(raw: Measurements, frames: number, platform: Platform, instru
     throw new Error(`Expected ${frames} measured frames, got ${raw.samples.length}`);
   }
   const timings: Table["timings"] = {};
-  for (const phase of scene3DPhases) {
+  // Native renderers can instrument additional phases, such as individual skinned surfaces.
+  const phases = new Set<string>(scene3DPhases);
+  for (const sample of raw.samples) {
+    for (const phase of Object.keys(sample.phases)) phases.add(phase);
+  }
+  for (const phase of phases) {
     if (instrumented || phase === "total") {
       timings[phase] = percentiles(raw.samples.map(sample => sample.phases[phase] ?? 0));
     }

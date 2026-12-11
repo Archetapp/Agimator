@@ -42,11 +42,16 @@ internal class Scene3DGLSurfaceView(
 
     @Volatile private var pendingPose: Scene3DEvaluatedPose = controller.currentPose
     @Volatile private var lastSceneRef: Scene3D = controller.scene
-    /** True once the software-rasterizer path has shrunk the buffer; ADPF scaling then leaves the size alone. */
-    @Volatile private var softwareScaled = false
-    private val glRenderer = GLSceneRenderer({ controller.scene }, { pendingPose }) { scaledW, scaledH ->
-        softwareScaled = true
-        post { holder.setFixedSize(scaledW, scaledH) }
+    private var softwareRenderer = false
+    private val coatTiming = CoatFrameTiming() // GL thread
+    private var timedScene: Scene3D? = null // GL thread
+    private var coatScale = 1f // UI thread
+    private var thermalRenderScale = 1f
+    private val glRenderer = GLSceneRenderer({ controller.scene }, { pendingPose }) { software ->
+        post {
+            softwareRenderer = software
+            applyRenderScale()
+        }
     }
     /** True while a Choreographer callback is queued to draw the next fur frame (see [keepFurMoving]). */
     private val furFrameQueued = AtomicBoolean(false)
@@ -61,7 +66,10 @@ internal class Scene3DGLSurfaceView(
     private val pacer = Scene3DFramePacer(context) { level ->
         // GL thread. Level 1+: smaller glass backdrop; level 2: 75% render resolution.
         glRenderer.setReducedBackdrop(level >= 1)
-        post { applyRenderScale(if (level >= 2) ADPF_RENDER_SCALE else 1f) }
+        post {
+            thermalRenderScale = if (level >= 2) ADPF_RENDER_SCALE else 1f
+            applyRenderScale()
+        }
     }
     private val poseListener: (Scene3DEvaluatedPose) -> Unit = { pose ->
         pacer.onPose()
@@ -72,20 +80,40 @@ internal class Scene3DGLSurfaceView(
     /** Paces and measures each frame around the shared renderer (the golden test drives [GLSceneRenderer] bare). */
     private val pacedRenderer = object : Renderer {
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+            coatTiming.resetWindow()
             pacer.onSurfaceLost()
             glRenderer.onSurfaceCreated(gl, config)
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+            coatTiming.resetWindow()
             pacer.onSurfaceLost()
             glRenderer.onSurfaceChanged(gl, width, height)
         }
 
         override fun onDrawFrame(gl: GL10?) {
             glRenderer.frameProfiler = controller.frameProfiler
+            val scene = controller.scene
+            if (timedScene !== scene) {
+                timedScene = scene
+                coatTiming.reset()
+            }
             pacer.beginFrame()
             glRenderer.onDrawFrame(gl)
             pacer.endFrame()
+            if (glRenderer.furAnimating && !glRenderer.reduceMotion) {
+                val previousScale = coatTiming.scale
+                coatTiming.frame(System.nanoTime())
+                val scale = coatTiming.scale
+                if (scale != previousScale) post {
+                    if (lastSceneRef === scene) {
+                        coatScale = scale
+                        applyRenderScale()
+                    }
+                }
+            } else {
+                coatTiming.resetWindow()
+            }
             // A spring still moving toward rest: ask the controller for more frames (it sleeps once they settle).
             if (glRenderer.rigUnsettled) post(requestRigFrames)
             keepFurMoving()
@@ -105,6 +133,7 @@ internal class Scene3DGLSurfaceView(
     }
 
     init {
+        glRenderer.minimumFurShells = 8
         glRenderer.setSpringsEnabled(!controller.reduceMotion)
         setEGLContextClientVersion(3)
         // 4x MSAA to match iOS (`antialiasingMode = .multisampling4X`); falls back to no MSAA if unavailable.
@@ -119,14 +148,27 @@ internal class Scene3DGLSurfaceView(
 
     fun syncScene(nextScene: Scene3D) {
         if (nextScene !== lastSceneRef) {
+            coatScale = 1f
             lastSceneRef = nextScene
+            applyRenderScale()
             pendingPose = controller.currentPose
             requestRender()
         }
     }
 
-    private fun applyRenderScale(scale: Float) {
-        if (softwareScaled || width <= 0 || height <= 0) return
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        applyRenderScale()
+    }
+
+    private fun applyRenderScale() {
+        if (width <= 0 || height <= 0) return
+        // Software rasterizers pay for every covered pixel on every fur layer.
+        val deviceScale = if (softwareRenderer) {
+            val shortSide = if (lastSceneRef.materials.values.any { it.fur > 0 }) 384f else 640f
+            min(1f, shortSide / min(width, height))
+        } else 1f
+        val scale = min(thermalRenderScale, deviceScale) * coatScale
         if (scale >= 1f) {
             holder.setSizeFromLayout()
         } else {
@@ -220,8 +262,9 @@ internal class Scene3DGLSurfaceView(
         private val poseProvider: () -> Scene3DEvaluatedPose,
         /** Clock (seconds) the fur motion steps by (spec/scene3d.md §4.1, Fur motion); tools may pass a fixed one. */
         private val furClock: () -> Double = { System.nanoTime() * 1e-9 },
-        private val onRequestBufferSize: (Int, Int) -> Unit,
+        private val onRendererReady: (software: Boolean) -> Unit,
     ) : Renderer {
+        var minimumFurShells = SCENE3D_FUR_MIN_SHELLS
         var frameProfiler: Scene3DFrameProfiler? = null
 
         /** Fur only hangs under gravity: no wind and no swing from motion (the system's Reduce Motion setting). */
@@ -233,7 +276,6 @@ internal class Scene3DGLSurfaceView(
 
         private var viewWidth = 1
         private var viewHeight = 1
-        private var appliedSoftwareScale = false
         private var transW = 256
         private var transH = 512
 
@@ -253,10 +295,6 @@ internal class Scene3DGLSurfaceView(
         private var uFur = -1; private var uFurLook = -1; private var uFurStrand = -1
         private var uFurBend = -1; private var uFurSwirl = -1; private var uFurWind = -1
         private var aStrand = -1; private var aGroom = -1
-        /** Height within the fur pile of the shell being drawn (0 = the surface itself). */
-        private var furShell = 0f
-        /** 1 / the shell count of the furry mesh being drawn (uFurLook.y: the fragment stage's height dither). */
-        private var furShellStep = 0f
         /** While drawing outline strands: uFurStrand (amount, radians per pixel, node world scale, 0); null otherwise. */
         private var furStrand: FloatArray? = null
         private val furStrandScratch = FloatArray(4)
@@ -281,6 +319,7 @@ internal class Scene3DGLSurfaceView(
         private var transmissionTex = 0
         private var transmissionDepth = 0
         private val meshes = HashMap<String, List<GLSubMesh>>()
+        private val skinSources = HashMap<String, List<Scene3DMeshData>>()
         private val lastDynamicKeys = HashMap<String, String>()
         private val baseExtrudeCache = HashMap<String, Pair<String, List<Scene3DMeshData>>>()
         private var scratchPosF = FloatArray(0)
@@ -350,6 +389,7 @@ internal class Scene3DGLSurfaceView(
             isSoftwareRenderer = rendererStr.contains("SwiftShader", ignoreCase = true) ||
                 rendererStr.contains("LLVM", ignoreCase = true)
 
+            onRendererReady(isSoftwareRenderer)
             litProg = linkProgram(Scene3DShaders.VERT, Scene3DShaders.FRAG)
             fun u(name: String) = GLES20.glGetUniformLocation(litProg, name)
             aPos = GLES20.glGetAttribLocation(litProg, "aPos")
@@ -383,12 +423,6 @@ internal class Scene3DGLSurfaceView(
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
             viewWidth = max(1, width)
             viewHeight = max(1, height)
-            // Software emulators (SwiftShader) rasterize every pixel on CPU; cap backing buffer to ~720px short side for locked 60fps
-            if (isSoftwareRenderer && !appliedSoftwareScale && min(viewWidth, viewHeight) > 680) {
-                appliedSoftwareScale = true
-                val ratio = 640.0 / min(viewWidth, viewHeight).toDouble()
-                onRequestBufferSize(max(1, (viewWidth * ratio).toInt()), max(1, (viewHeight * ratio).toInt()))
-            }
             // Aspect-matched half-res, mipmapped transmission FBO — same as iOS captureTransmissionTexture. The canonical
             // shader's texture2D lodBias (0.4–3.2) and 7-band dispersion smear rely on a mip pyramid: without one, every
             // refracted star stamps 7 discrete colored copies and thin highlights alias.
@@ -500,6 +534,7 @@ internal class Scene3DGLSurfaceView(
             furRest = null
             for (list in meshes.values) deleteSubMeshes(list)
             meshes.clear()
+            skinSources.clear()
             lastDynamicKeys.clear()
             baseExtrudeCache.clear()
             envIdx = when (currentScene.environment) {
@@ -579,7 +614,7 @@ internal class Scene3DGLSurfaceView(
                             // Skinned surfaces are deformed on the CPU from the shared evaluators (syncDynamicMeshes), so
                             // they skip the GPU wave/conform paths; fur shells then follow the skinned positions and normals.
                             lastDynamicKeys[node.name] = skinMeshKey(currentScene, node, pose)
-                            Scene3DEvaluator.evaluateNodeMeshes(currentScene, pose, node.name)
+                            skinnedMeshes(currentScene, node, pose)
                         }
                         node.type == Scene3DNodeType.WaveSphere && node.conformTo == null -> {
                             val segs = if (isSoftwareRenderer) min(node.segments, 84) else node.segments
@@ -672,13 +707,16 @@ internal class Scene3DGLSurfaceView(
                     val bm = built[idx]
                     val fCount = bm.positions.size
                     ensureScratchFloats(fCount)
+                    val sub = existing[idx]
+                    val pos = if (withTangents) sub.src?.positions ?: FloatArray(fCount) else scratchPosF
+                    val norm = if (withTangents) sub.src?.normals ?: FloatArray(fCount) else scratchNormF
                     for (k in 0 until fCount) {
-                        scratchPosF[k] = bm.positions[k].toFloat()
-                        scratchNormF[k] = bm.normals[k].toFloat()
+                        pos[k] = bm.positions[k].toFloat()
+                        norm[k] = bm.normals[k].toFloat()
                     }
-                    updateFloatBufInPlace(existing[idx].posBuf, scratchPosF, fCount)
-                    updateFloatBufInPlace(existing[idx].normBuf, scratchNormF, fCount)
-                    if (withTangents) reskinFur(name, existing[idx], bm, scratchPosF.copyOf(fCount), scratchNormF.copyOf(fCount))
+                    updateFloatBufInPlace(sub.posBuf, pos, fCount)
+                    updateFloatBufInPlace(sub.normBuf, norm, fCount)
+                    if (withTangents) reskinFur(name, sub, bm, pos, norm)
                 }
             } else {
                 frameProfiler?.count("meshes rebuilt", built.size)
@@ -730,6 +768,20 @@ internal class Scene3DGLSurfaceView(
             if (groom != null) updateFloatBufInPlace(strands.groomBuf, f.groom, f.groom.size)
         }
 
+        private fun skinnedMeshes(scene: Scene3D, node: Scene3DNode, pose: Scene3DEvaluatedPose): List<Scene3DMeshData> {
+            if (node.type == Scene3DNodeType.WaveSphere || node.type == Scene3DNodeType.Extrude || node.morphTargets.isNotEmpty()) {
+                return Scene3DEvaluator.evaluateNodeMeshes(scene, pose, node.name)
+            }
+            val cached = skinSources[node.name]
+            val source = if (cached != null) {
+                frameProfiler?.count("skin sources reused")
+                cached
+            } else {
+                Scene3DEvaluator.evaluateSkinSourceMeshes(scene, node, pose).also { skinSources[node.name] = it }
+            }
+            return Scene3DRig.skinMeshes(scene, node, pose, source)
+        }
+
         private fun syncDynamicMeshes(currentScene: Scene3D, pose: Scene3DEvaluatedPose) {
             for (node in currentScene.nodeMap.values) {
                 val t = pose.nodes[node.name] ?: node.base
@@ -740,7 +792,7 @@ internal class Scene3DGLSurfaceView(
                     if (lastDynamicKeys[node.name] != key) {
                         lastDynamicKeys[node.name] = key
                         frameProfiler?.begin("skinning")
-                        val built = Scene3DEvaluator.evaluateNodeMeshes(currentScene, pose, node.name).filter { it.indices.isNotEmpty() }
+                        val built = skinnedMeshes(currentScene, node, pose).filter { it.indices.isNotEmpty() }
                         frameProfiler?.end()
                         updateOrReplaceMeshes(node.name, built, withTangents = true)
                     }
@@ -1189,17 +1241,11 @@ internal class Scene3DGLSurfaceView(
                         sqrt(w[4] * w[4] + w[5] * w[5] + w[6] * w[6]) +
                         sqrt(w[8] * w[8] + w[9] * w[9] + w[10] * w[10])) / 3f
                     val shells = scene3dFurShellCount(
-                        mat.fur * worldScale, sqrt(item.distSq.toDouble()), pose.cameraFov, height.toDouble(),
+                        mat.fur * worldScale, sqrt(item.distSq.toDouble()), pose.cameraFov, height.toDouble(), minimumFurShells,
                     )
                     val groom = furGroomFor(currentScene, node, sub, mat)
                     profiler?.end()
-                    furShellStep = 1f / shells
-                    for (shell in 1..shells) {
-                        furShell = shell.toFloat() / shells
-                        drawLitSubMesh(currentScene, item, pose, cull = CULL_BACK, groomBuf = groom?.buf ?: 0)
-                    }
-                    furShell = 0f
-                    furShellStep = 0f
+                    drawLitSubMesh(currentScene, item, pose, cull = CULL_BACK, groomBuf = groom?.buf ?: 0, shellCount = shells)
                     profiler?.begin("fur strands/shells sync")
                     val strands = if (mat.furStrands > 0.0) furStrandsFor(currentScene, node, sub, mat, groom) else null
                     profiler?.end()
@@ -1364,6 +1410,7 @@ internal class Scene3DGLSurfaceView(
             mesh: GLSubMesh? = null,
             strandBuf: Int = 0,
             groomBuf: Int = 0,
+            shellCount: Int = 0,
         ) {
             val node = item.node ?: return
             val sub = mesh ?: item.sub ?: return
@@ -1393,8 +1440,8 @@ internal class Scene3DGLSurfaceView(
             GLES20.glUniform1f(uSheenRoughness, u.sheenRoughness)
             GLES20.glUniform1f(uAnisotropy, u.anisotropy)
             GLES20.glUniform1f(uAnisotropyRotation, u.anisotropyRotation)
-            GLES20.glUniform4f(uFur, if (u.furLength > 0f) furShell else 0f, u.furLength, u.furDensity, if (furStrand != null) 1f else 0f)
-            GLES20.glUniform4f(uFurLook, u.furClump, furShellStep, u.furCurl, u.furComb)
+            if (shellCount == 0) GLES20.glUniform4f(uFur, 0f, u.furLength, u.furDensity, if (furStrand != null) 1f else 0f)
+            GLES20.glUniform4f(uFurLook, u.furClump, if (shellCount > 0) 1f / shellCount else 0f, u.furCurl, u.furComb)
             GLES20.glUniform4fv(uFurStrand, 1, furStrand ?: furStrandOff, 0)
             val motion = furMotion
             GLES20.glUniform4fv(uFurBend, 1, motion?.bend ?: zero4, 0)
@@ -1442,7 +1489,15 @@ internal class Scene3DGLSurfaceView(
             }
 
             GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, sub.idxBuf)
-            GLES20.glDrawElements(GLES20.GL_TRIANGLES, sub.count, sub.indexType, 0)
+            if (shellCount > 0) {
+                // Every shell uses the same mesh and material; only its height changes.
+                for (shell in 1..shellCount) {
+                    GLES20.glUniform4f(uFur, shell.toFloat() / shellCount, u.furLength, u.furDensity, 0f)
+                    GLES20.glDrawElements(GLES20.GL_TRIANGLES, sub.count, sub.indexType, 0)
+                }
+            } else {
+                GLES20.glDrawElements(GLES20.GL_TRIANGLES, sub.count, sub.indexType, 0)
+            }
             if (aTangent >= 0) GLES20.glDisableVertexAttribArray(aTangent)
             if (bindStrand) {
                 GLES20.glDisableVertexAttribArray(aStrand)

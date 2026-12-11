@@ -143,7 +143,7 @@ if (bbaFurLayer) {
     float bbaNoise = fract(52.9829189 * fract(dot(bbaFragGl, float2(0.06711056, 0.00583715))));
     float bbaLookT = clamp(bbaFurT + (bbaNoise - 0.5) * in.bbaFurFade.y, 0.0, 1.0);
     BbaFurSample bbaPile = bbaFurStrand(in.bbaFurBase.xyz, normalize(in.bbaFurNormal), bbaLookT, bbaFur.z, bbaFurLook.x, bbaFurLook.z, 1.0 - abs(bbaNDotV), bbaFootprint);
-    bbaCoverage = bbaPile.coverage * in.bbaFurFade.x;
+    bbaCoverage = bbaFurShellCoverage(bbaPile.coverage * in.bbaFurFade.x, in.bbaFurFade.y);
     bbaBrightness = bbaPile.brightness;
   }
   if (bbaCoverage < 0.004) discard_fragment();
