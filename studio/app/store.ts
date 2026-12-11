@@ -63,6 +63,9 @@ export type Area = "components" | "animations" | "theme" | "explore";
 /** Filter pill in the Animations library sidebar. */
 export type AnimFilter = "all" | "standalone" | "3d" | "component";
 
+/** Which sidebar list owns ↑ / ↓ (and J / K) keyboard navigation. */
+export type SidebarFocus = "library" | "outline";
+
 /** Categories inside the Theme & Design System Studio. */
 export type ThemeSection = "colors" | "fonts" | "textStyles" | "radii" | "spacing" | "shadows" | "motion";
 
@@ -278,6 +281,8 @@ export interface StudioState {
   componentTriggerRun: ComponentTriggerRun | null;
   /** Active library sidebar search query (shared with keyboard navigation). */
   sidebarQuery: string;
+  /** Which list owns ↑ / ↓ (and J / K) keyboard navigation: the top library or the layers/outline pane. */
+  sidebarFocus: SidebarFocus;
   /** Active filter pill in the Animations library sidebar. */
   animFilter: AnimFilter;
   /** Active Theme gallery filter query (shared with keyboard navigation). */
@@ -558,6 +563,7 @@ let state: StudioState = {
   componentPreview: null,
   componentTriggerRun: null,
   sidebarQuery: "",
+  sidebarFocus: initialView.selection?.part || initialView.selection?.node ? "outline" : "library",
   animFilter: "all",
   themeQuery: "",
   shortcutsOpen: false,
@@ -576,6 +582,12 @@ export function update(change: Partial<StudioState> | ((previous: StudioState) =
   state = { ...state, ...(typeof change === "function" ? change(state) : change) };
   persistView(state);
   for (const listener of listeners) listener();
+}
+
+/** Switches which sidebar list receives ↑ / ↓ keyboard navigation, avoiding redundant updates. */
+export function setSidebarFocus(sidebarFocus: SidebarFocus): void {
+  if (state.sidebarFocus === sidebarFocus) return;
+  update({ sidebarFocus });
 }
 
 /** The whole editor state, re-rendering on every change. */
@@ -653,8 +665,16 @@ export function select(change: Partial<Selection>): void {
         : defaultComponentBottomTab(nextDocObj)
       : previous.componentBottomTab;
 
+    const nextSidebarFocus: SidebarFocus =
+      (change.part !== undefined && change.part !== null) || (change.node !== undefined && change.node !== null)
+        ? "outline"
+        : docChanged
+          ? "library"
+          : previous.sidebarFocus;
+
     return {
       selection: nextSelection,
+      sidebarFocus: nextSidebarFocus,
       previewProps: nextPreviewProps,
       menu: null,
       ...(docChanged
@@ -676,7 +696,7 @@ export function select(change: Partial<Selection>): void {
 /** Switches between Components, Animations, Theme, and Explore workspaces while preserving relevant context. */
 export function switchArea(targetArea: Area): void {
   if (targetArea === "explore") {
-    update({ area: "explore", playing: false, componentPreview: null, sidebarQuery: "" });
+    update({ area: "explore", playing: false, componentPreview: null, sidebarQuery: "", sidebarFocus: "library" });
     return;
   }
   const { documents, selection } = state;
@@ -686,12 +706,12 @@ export function switchArea(targetArea: Area): void {
       ? Object.keys(currentDoc.raw.component.timelines)
       : [];
   if (targetArea === "animations" && currentDoc?.kind === "component" && currentCompTimelines.length > 0) {
-    update({ area: "animations", frame: 0, playing: false, componentPreview: null, sidebarQuery: "" });
+    update({ area: "animations", frame: 0, playing: false, componentPreview: null, sidebarQuery: "", sidebarFocus: "library" });
     select({ timeline: selection.timeline ?? currentCompTimelines[0]!, track: null, key: null, cue: null });
     return;
   }
   if (targetArea === "components" && currentDoc?.kind === "component") {
-    update({ area: "components", playing: false, sidebarQuery: "" });
+    update({ area: "components", playing: false, sidebarQuery: "", sidebarFocus: "library" });
     return;
   }
   const kind = targetArea === "components" ? "component" : targetArea === "animations" ? "animation" : null;
@@ -701,7 +721,7 @@ export function switchArea(targetArea: Area): void {
         .map((document) => document.name)
         .sort()[0] ?? null
     : null;
-  update({ area: targetArea, sidebarQuery: "" });
+  update({ area: targetArea, sidebarQuery: "", sidebarFocus: "library" });
   if (targetArea !== "theme") select({ doc: first });
 }
 

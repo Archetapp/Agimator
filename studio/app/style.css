@@ -593,6 +593,21 @@ a:hover { text-decoration: underline; }
   flex-direction: column;
   gap: 1px;
 }
+.sidebar-scroll:focus,
+.outline-scroll:focus {
+  outline: none;
+}
+.sidebar-scroll:focus-visible,
+.outline-scroll:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: -2px;
+}
+.sidebar-outline.focused {
+  border-top-color: color-mix(in srgb, var(--s-accent) 45%, var(--s-border));
+}
+.sidebar-outline.focused .outline-header {
+  color: var(--s-text);
+}
 
 .head {
   display: flex;

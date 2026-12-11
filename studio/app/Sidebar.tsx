@@ -12,6 +12,7 @@ import {
   previewComponentTimeline,
   run,
   select,
+  setSidebarFocus,
   update,
   useStudio,
   type AnimFilter,
@@ -71,7 +72,7 @@ function nodeIcon(type: string): string {
 }
 
 function ComponentOutline({ document }: { document: WorkspaceDocument }): ReactElement {
-  const { selection, hoveredPart, playing, componentBottomTab } = useStudio();
+  const { selection, hoveredPart, playing, componentBottomTab, sidebarFocus } = useStudio();
   const scrollRef = useRef<HTMLDivElement>(null);
   const parts = componentParts(document.raw.component as unknown as RawComponent);
   const timelinesMap = componentTimelines(document);
@@ -85,7 +86,11 @@ function ComponentOutline({ document }: { document: WorkspaceDocument }): ReactE
     scrollRef.current?.querySelector<HTMLElement>(".row.on")?.scrollIntoView({ block: "nearest" });
   }, [selection.part, document.name]);
   return (
-    <div className="sidebar-outline">
+    <div
+      className={`sidebar-outline${sidebarFocus === "outline" ? " focused" : ""}`}
+      onMouseDown={() => setSidebarFocus("outline")}
+      onFocus={() => setSidebarFocus("outline")}
+    >
       <div className="outline-header">
         <span>Layers · <b>{document.name}</b></span>
         <button
@@ -97,9 +102,11 @@ function ComponentOutline({ document }: { document: WorkspaceDocument }): ReactE
           <Icon name="plus" size={13} />
         </button>
       </div>
-      <div className="outline-scroll" ref={scrollRef}>
+      <div className="outline-scroll" ref={scrollRef} tabIndex={0} role="listbox" aria-label={`Layers · ${document.name}`}>
         <div
           className={`row${selection.part === null ? " on" : ""}`}
+          role="option"
+          aria-selected={selection.part === null}
           onClick={() => select({ part: null })}
         >
           <Icon name="components" size={13} />
@@ -110,6 +117,8 @@ function ComponentOutline({ document }: { document: WorkspaceDocument }): ReactE
           <div
             key={info.name}
             className={`row${selection.part === info.name ? " on" : ""}${hoveredPart === info.name ? " hovered" : ""}`}
+            role="option"
+            aria-selected={selection.part === info.name}
             style={{ paddingLeft: 10 + (depth(info.name) + 1) * 13 }}
             onClick={() => select({ part: info.name })}
             onMouseEnter={() => update({ hoveredPart: info.name })}
@@ -165,7 +174,7 @@ function ComponentOutline({ document }: { document: WorkspaceDocument }): ReactE
 }
 
 function AnimationOutline({ document }: { document: WorkspaceDocument }): ReactElement {
-  const { selection, scene3dStage } = useStudio();
+  const { selection, scene3dStage, sidebarFocus } = useStudio();
   const scrollRef = useRef<HTMLDivElement>(null);
   const targets = isObject(document.raw.targets) ? Object.keys(document.raw.targets) : [];
   const nodes = isObject(document.raw.nodes) ? Object.entries(document.raw.nodes as JsonObject) : [];
@@ -189,7 +198,11 @@ function AnimationOutline({ document }: { document: WorkspaceDocument }): ReactE
   }, [selection.state, selection.part, selection.timeline, selection.node, document.name]);
 
   return (
-    <div className="sidebar-outline">
+    <div
+      className={`sidebar-outline${sidebarFocus === "outline" ? " focused" : ""}`}
+      onMouseDown={() => setSidebarFocus("outline")}
+      onFocus={() => setSidebarFocus("outline")}
+    >
       <div className="outline-header">
         <span>Scene · <b>{document.name}</b></span>
         <button
@@ -201,7 +214,7 @@ function AnimationOutline({ document }: { document: WorkspaceDocument }): ReactE
           <Icon name="sliders" size={12} />
         </button>
       </div>
-      <div className="outline-scroll" ref={scrollRef}>
+      <div className="outline-scroll" ref={scrollRef} tabIndex={0} role="listbox" aria-label={`Scene · ${document.name}`}>
         {scene3d ? (
           <>
             <Head title="3D States" action="+" onAction={() => openPalette("scene3d.setState", { doc: document.name })} />
@@ -311,14 +324,18 @@ function AnimationOutline({ document }: { document: WorkspaceDocument }): ReactE
 }
 
 function ComponentTimelineOutline({ document }: { document: WorkspaceDocument }): ReactElement {
-  const { selection } = useStudio();
+  const { selection, sidebarFocus } = useStudio();
   const scrollRef = useRef<HTMLDivElement>(null);
   const names = Object.keys(componentTimelines(document));
   useEffect(() => {
     scrollRef.current?.querySelector<HTMLElement>(".row.on")?.scrollIntoView({ block: "nearest" });
   }, [selection.timeline, document.name]);
   return (
-    <div className="sidebar-outline">
+    <div
+      className={`sidebar-outline${sidebarFocus === "outline" ? " focused" : ""}`}
+      onMouseDown={() => setSidebarFocus("outline")}
+      onFocus={() => setSidebarFocus("outline")}
+    >
       <div className="outline-header">
         <span>Timelines · <b>{document.name}</b></span>
         <button
@@ -330,7 +347,7 @@ function ComponentTimelineOutline({ document }: { document: WorkspaceDocument })
           <Icon name="plus" size={13} />
         </button>
       </div>
-      <div className="outline-scroll" ref={scrollRef}>
+      <div className="outline-scroll" ref={scrollRef} tabIndex={0} role="listbox" aria-label={`Timelines · ${document.name}`}>
         {names.map((name) => (
           <div
             key={name}
@@ -358,7 +375,7 @@ function ComponentTimelineOutline({ document }: { document: WorkspaceDocument })
 
 /** The left column: searchable Library (top) + pinned Outline for the active document (bottom). */
 export function Sidebar(): ReactElement {
-  const { documents, area, selection, status, sidebarQuery, animFilter } = useStudio();
+  const { documents, area, selection, status, sidebarQuery, animFilter, sidebarFocus } = useStudio();
   const libraryScrollRef = useRef<HTMLDivElement>(null);
 
   const componentsList = useMemo(
@@ -388,7 +405,11 @@ export function Sidebar(): ReactElement {
 
   return (
     <aside className="panel left">
-      <div className="sidebar-library">
+      <div
+        className={`sidebar-library${sidebarFocus === "library" ? " focused" : ""}`}
+        onMouseDown={() => setSidebarFocus("library")}
+        onFocus={() => setSidebarFocus("library")}
+      >
         <div className="sidebar-search">
           <Icon name="search" size={13} />
           <input
@@ -454,7 +475,7 @@ export function Sidebar(): ReactElement {
           </div>
         ) : null}
 
-        <div className="sidebar-scroll" ref={libraryScrollRef} role="listbox" aria-label={area === "components" ? "Components" : "Animations"}>
+        <div className="sidebar-scroll" ref={libraryScrollRef} tabIndex={0} role="listbox" aria-label={area === "components" ? "Components" : "Animations"}>
           {area === "components" ? (
             <>
               <Head

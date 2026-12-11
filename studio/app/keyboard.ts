@@ -11,6 +11,7 @@ import {
   save,
   select,
   setComponentPreviewProp,
+  setSidebarFocus,
   switchArea,
   toast,
   undo,
@@ -55,7 +56,7 @@ export const STUDIO_SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: "Navigation",
     items: [
       { keys: ["1", "2", "3", "4"], label: "Switch Components / Animations / Theme / Explore" },
-      { keys: ["↑", "↓"], label: "Previous / next library item or token (also J / K)" },
+      { keys: ["↑", "↓"], label: "Previous / next item in active list (Library, Layers, or Tokens; also J / K)" },
       { keys: ["⇧↑", "⇧↓"], label: "Previous / next layer, outline item, or theme group" },
       { keys: ["[", "]"], label: "Cycle states, timelines, or theme sections" },
       { keys: ["/"], label: "Focus library / theme filter" },
@@ -621,9 +622,16 @@ export function focusSearchInput(): boolean {
   if (typeof document === "undefined") return false;
   const el = document.querySelector<HTMLInputElement>("[data-studio-search]");
   if (!el) return false;
+  setSidebarFocus("library");
   el.focus();
   el.select();
   return true;
+}
+
+function shouldStepOutline(st: StudioState): boolean {
+  if (st.sidebarFocus !== "outline") return false;
+  if (st.area === "theme") return true;
+  return getOutlineItems(st).length > 0;
 }
 
 /** Main global keydown handler for Agimator Studio. */
@@ -716,16 +724,16 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
     return;
   }
 
-  // Primary & secondary list navigation (↑/↓ or j/k; Shift+↑/↓ for layers/outline)
+  // Primary & secondary list navigation (↑/↓ or j/k follows focused list; Shift+↑/↓ always steps layers/outline)
   if (key === "ArrowDown" || (!event.shiftKey && lower === "j")) {
     event.preventDefault();
-    if (event.shiftKey) stepSecondaryList(1);
+    if (event.shiftKey || shouldStepOutline(st)) stepSecondaryList(1);
     else stepPrimaryList(1);
     return;
   }
   if (key === "ArrowUp" || (!event.shiftKey && lower === "k")) {
     event.preventDefault();
-    if (event.shiftKey) stepSecondaryList(-1);
+    if (event.shiftKey || shouldStepOutline(st)) stepSecondaryList(-1);
     else stepPrimaryList(-1);
     return;
   }
@@ -897,6 +905,8 @@ export function handleStudioKeyDown(event: KeyboardEvent): void {
       select({ part: null });
     } else if (selection.state) {
       select({ state: null });
+    } else if (st.sidebarFocus === "outline") {
+      setSidebarFocus("library");
     }
   }
 }

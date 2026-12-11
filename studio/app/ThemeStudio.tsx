@@ -18,7 +18,7 @@ import { EasingCurveSvg, EasingPicker } from "./EasingPicker.js";
 import { Group, Head } from "./fields.js";
 import { Icon } from "./icons.js";
 import { stepPrimaryList } from "./keyboard.js";
-import { select, toast, update, updateTheme, useStudio, type ThemeSection } from "./store.js";
+import { select, setSidebarFocus, toast, update, updateTheme, useStudio, type ThemeSection } from "./store.js";
 import { cssColor, webTextStyle } from "./theme-css.js";
 
 /* ==========================================================================
@@ -213,7 +213,7 @@ export function ThemeSidebar(): ReactElement {
           <div
             key={sec.id}
             className={`row${themeSection === sec.id ? " on" : ""}`}
-            onClick={() => update({ themeSection: sec.id, themeSelection: null })}
+            onClick={() => update({ themeSection: sec.id, themeSelection: null, sidebarFocus: "library" })}
           >
             <Icon name={sec.icon} size={13} />
             <span className="row-name">{sec.label}</span>
@@ -226,7 +226,7 @@ export function ThemeSidebar(): ReactElement {
             <Head title="Color Groups" />
             <div
               className={`row${themeNamespace === null ? " on" : ""}`}
-              onClick={() => update({ themeNamespace: null })}
+              onClick={() => update({ themeNamespace: null, sidebarFocus: "outline" })}
             >
               <span className="row-name">All colors</span>
               <span className="meta">{counts.colors}</span>
@@ -235,7 +235,7 @@ export function ThemeSidebar(): ReactElement {
               <div
                 key={ns}
                 className={`row${themeNamespace === ns ? " on" : ""}`}
-                onClick={() => update({ themeNamespace: ns })}
+                onClick={() => update({ themeNamespace: ns, sidebarFocus: "outline" })}
               >
                 <span className="row-name">{ns}</span>
                 <span className="meta">{count}</span>
@@ -610,7 +610,7 @@ export function ThemeCanvas(): ReactElement {
         </div>
       ) : null}
 
-      <div className="theme-browser" ref={browserRef}>
+      <div className="theme-browser" ref={browserRef} onMouseDown={() => setSidebarFocus("library")}>
         {themeSection === "colors" ? (
           groupedColors.map(([group, tokens]) => (
             <div key={group}>

@@ -15,7 +15,7 @@ import {
   stepPrimaryList,
   stepSecondaryList,
 } from "../../studio/app/keyboard.js";
-import { current, select, switchArea, update } from "../../studio/app/store.js";
+import { current, select, setSidebarFocus, switchArea, update } from "../../studio/app/store.js";
 
 function makeDocs(): Record<string, WorkspaceDocument> {
   return {
@@ -304,4 +304,105 @@ test("Theme navigation walks tokens, namespaces, and sections cleanly", () => {
   fireKey("d");
   assert.notEqual(current().appearance, prevApp);
   switchArea("components");
+});
+
+test("ArrowUp / ArrowDown walks Layers when outline has focus (including from root)", () => {
+  const docs = makeDocs();
+  update({
+    documents: docs,
+    area: "components",
+    sidebarQuery: "",
+    sidebarFocus: "library",
+    palette: { open: false, command: null, args: {} },
+    sourceOpen: false,
+    menu: null,
+    shortcutsOpen: false,
+  });
+  select({ doc: "depthButton", part: null, state: null });
+  assert.equal(current().selection.part, null);
+  assert.equal(current().sidebarFocus, "library");
+
+  // Focusing the Layers outline (e.g. clicking the root row) routes plain ArrowDown/ArrowUp to layers
+  setSidebarFocus("outline");
+  assert.equal(fireKey("ArrowDown").prevented, true);
+  assert.equal(current().selection.doc, "depthButton");
+  assert.equal(current().selection.part, "body");
+
+  assert.equal(fireKey("ArrowDown").prevented, true);
+  assert.equal(current().selection.doc, "depthButton");
+  assert.equal(current().selection.part, "label");
+
+  // Clamped at bottom of layers — does NOT jump to the next component in the library
+  assert.equal(fireKey("ArrowDown").prevented, true);
+  assert.equal(current().selection.doc, "depthButton");
+  assert.equal(current().selection.part, "label");
+
+  // ArrowUp / k walk back up to root
+  assert.equal(fireKey("ArrowUp").prevented, true);
+  assert.equal(current().selection.part, "body");
+  assert.equal(fireKey("k").prevented, true);
+  assert.equal(current().selection.part, null);
+
+  // Clamped at root — stays on depthButton
+  assert.equal(fireKey("ArrowUp").prevented, true);
+  assert.equal(current().selection.doc, "depthButton");
+  assert.equal(current().selection.part, null);
+
+  // Escape from root in Layers steps focus back out to Library
+  fireKey("Escape");
+  assert.equal(current().sidebarFocus, "library");
+
+  // Plain ArrowDown now walks the Components library again
+  assert.equal(fireKey("ArrowDown").prevented, true);
+  assert.equal(current().selection.doc, "tabSelection");
+  assert.equal(current().selection.part, null);
+
+  // Selecting a part (e.g. clicking on the canvas) focuses outline so arrows step layers
+  select({ doc: "depthButton" });
+  select({ part: "body" });
+  assert.equal(current().sidebarFocus, "outline");
+  assert.equal(fireKey("ArrowDown").prevented, true);
+  assert.equal(current().selection.part, "label");
+
+  // Escape first clears part -> root (keeping outline focus), second Escape -> library
+  fireKey("Escape");
+  assert.equal(current().selection.part, null);
+  assert.equal(current().sidebarFocus, "outline");
+  fireKey("Escape");
+  assert.equal(current().sidebarFocus, "library");
+});
+
+test("ArrowUp / ArrowDown walks Animation outline when outline has focus", () => {
+  const docs = makeDocs();
+  update({
+    documents: docs,
+    area: "animations",
+    animFilter: "all",
+    sidebarQuery: "",
+    sidebarFocus: "library",
+    palette: { open: false, command: null, args: {} },
+    sourceOpen: false,
+    menu: null,
+    shortcutsOpen: false,
+  });
+  select({ doc: "confettiBurst" });
+
+  // Focus the Scene outline and step from timeline -> timeline -> scene node
+  setSidebarFocus("outline");
+  assert.equal(fireKey("ArrowDown").prevented, true);
+  assert.equal(current().selection.doc, "confettiBurst");
+  assert.equal(current().selection.timeline, "settle");
+
+  assert.equal(fireKey("ArrowDown").prevented, true);
+  assert.equal(current().selection.doc, "confettiBurst");
+  assert.equal(current().selection.node, "particles");
+
+  assert.equal(fireKey("ArrowUp").prevented, true);
+  assert.equal(current().selection.node, null);
+  assert.equal(current().selection.timeline, "settle");
+
+  // Returning focus to Library walks documents again
+  setSidebarFocus("library");
+  assert.equal(fireKey("ArrowDown").prevented, true);
+  assert.equal(current().selection.doc, "hardcoverBook");
 });
