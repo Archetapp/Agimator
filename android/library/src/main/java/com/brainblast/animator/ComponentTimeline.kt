@@ -17,7 +17,51 @@ class ComponentTimeline internal constructor(
     val blendIn: BlendSpec? = null,
     /** Optional crossfade duration in ms or `"token:motion.*"` when leaving this timeline. */
     val blendOut: BlendSpec? = null,
+    /** Path morph tracks (`field == "d"`), sampled via normalized cubic Bézier interpolation (spec §3.9). */
+    val pathTracks: List<PathTrack> = emptyList(),
 ) {
+    /** One keyframe on a component timeline path morph track (`path.d`, spec §3.9). */
+    data class PathKey(val frame: Double, val value: String, val easing: Easing)
+
+    /** A component timeline track animating a `path` part's SVG `d` string. */
+    data class PathTrack(val target: String, val prop: String = "d", val keys: List<PathKey>) {
+        fun sample(frame: Double, fps: Double): String {
+            var low = 0
+            var high = keys.size - 1
+            var found = -1
+            while (low <= high) {
+                val mid = (low + high) ushr 1
+                if (keys[mid].frame <= frame) {
+                    found = mid
+                    low = mid + 1
+                } else {
+                    high = mid - 1
+                }
+            }
+            if (found < 0) return keys[0].value
+            if (found == keys.size - 1) return keys[found].value
+            val start = keys[found]
+            val end = keys[found + 1]
+            if (start.easing.isHold) return start.value
+            val length = end.frame - start.frame
+            val progress = start.easing.progress((frame - start.frame) / length, length / fps)
+            return PathData.interpolate(start.value, end.value, progress)
+        }
+    }
+
+    /** Sampled SVG path `d` strings by part at [frame]. */
+    fun samplePaths(frame: Double): Map<String, String> {
+        if (pathTracks.isEmpty()) return emptyMap()
+        val values = LinkedHashMap<String, String>()
+        for (track in pathTracks) {
+            values[track.target] = track.sample(frame, fps)
+        }
+        return values
+    }
+
+    /** Samples both scalar and path morph tracks at [frame] and applies them on top of [looks]. */
+    fun apply(frame: Double, looks: Map<String, Look>): Map<String, Look> =
+        apply(sample(frame), looks, samplePaths(frame))
     /** Every track's value at [frame], by part then field. Tracks on one field stack: translations add, scales multiply, others take the later track. */
     fun sample(frame: Double): Map<String, Map<String, Double>> {
         val values = LinkedHashMap<String, LinkedHashMap<String, Double>>()
@@ -92,12 +136,25 @@ class ComponentTimeline internal constructor(
                 return out.toString()
             }
             val tracks = mutableListOf<Track>()
+            val pathTracks = mutableListOf<PathTrack>()
             raw.tracks.forEachIndexed { index, track ->
                 val trackPath = "$path.tracks[$index]"
                 fun emit(iterScope: Map<String, Double>) {
                     val dynamic = track.part.contains('{')
                     val target = if (dynamic) interpolatePart(track.part, iterScope, trackPath) else track.part
                     if (dynamic && component.part(target) == null) return
+                    if (track.field == "d") {
+                        val keys = track.keys.mapIndexed { keyIndex, (frame, value, easing) ->
+                            val pathData = value.str ?: throw ComponentException("$trackPath.keys[$keyIndex][1] needs SVG path data")
+                            PathKey(
+                                ComponentResolver.number(frame, iterScope, "$trackPath.keys[$keyIndex][0]"),
+                                pathData,
+                                Easing.parse(easing),
+                            )
+                        }.sortedBy { it.frame }
+                        pathTracks += PathTrack(target, "d", keys)
+                        return
+                    }
                     val keys = track.keys.mapIndexed { keyIndex, (frame, value, easing) ->
                         Key(
                             ComponentResolver.number(frame, iterScope, "$trackPath.keys[$keyIndex][0]"),
@@ -128,22 +185,33 @@ class ComponentTimeline internal constructor(
             val cues = raw.cues.mapIndexed { order, cue ->
                 Cue(ComponentResolver.number(cue.at, scope, "$path.cues[$order].at"), cue.emit, cue.value, order)
             }.sortedWith(compareBy({ it.frame }, { it.order }))
-            return ComponentTimeline(name, fps, ComponentResolver.number(raw.duration, scope, "$path.duration"), raw.loop, raw.hold, tracks, cues, raw.blendIn, raw.blendOut)
+            return ComponentTimeline(name, fps, ComponentResolver.number(raw.duration, scope, "$path.duration"), raw.loop, raw.hold, tracks, cues, raw.blendIn, raw.blendOut, pathTracks)
         }
 
         /** The looks with a timeline frame on top: translations add to the state's, scales multiply it, other fields replace it. */
-        fun apply(frame: Map<String, Map<String, Double>>, looks: Map<String, Look>): Map<String, Look> = looks.mapValues { (name, look) ->
-            val values = frame[name] ?: return@mapValues look
+        fun apply(
+            frame: Map<String, Map<String, Double>>,
+            looks: Map<String, Look>,
+            paths: Map<String, String> = emptyMap(),
+        ): Map<String, Look> = looks.mapValues { (name, look) ->
+            val values = frame[name]
+            val pathData = paths[name]
+            if (values == null && pathData == null) return@mapValues look
             val next = LinkedHashMap(look)
-            for ((field, amount) in values) {
-                val base = (look[field] as? LookValue.Num)?.value
-                next[field] = LookValue.Num(
-                    when (field) {
-                        in ADDS -> (base ?: 0.0) + amount
-                        in MULTIPLIES -> (base ?: 1.0) * amount
-                        else -> amount
-                    },
-                )
+            if (values != null) {
+                for ((field, amount) in values) {
+                    val base = (look[field] as? LookValue.Num)?.value
+                    next[field] = LookValue.Num(
+                        when (field) {
+                            in ADDS -> (base ?: 0.0) + amount
+                            in MULTIPLIES -> (base ?: 1.0) * amount
+                            else -> amount
+                        },
+                    )
+                }
+            }
+            if (pathData != null) {
+                next["d"] = LookValue.Txt(pathData)
             }
             next
         }

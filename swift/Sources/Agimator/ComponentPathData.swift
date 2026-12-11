@@ -252,4 +252,303 @@ public struct BBAPathData: Equatable, Sendable {
       return values + end
     }
   }
+
+  // MARK: - Animatable SVG Path Morphing (spec §3.9)
+
+  /// One absolute cubic Bézier segment from the previous point to `(x, y)`.
+  public struct CubicSegment: Equatable, Sendable {
+    public var x1: Double
+    public var y1: Double
+    public var x2: Double
+    public var y2: Double
+    public var x: Double
+    public var y: Double
+  }
+
+  /// One normalized subpath consisting solely of cubic Bézier segments.
+  public struct CubicSubpath: Equatable, Sendable {
+    public var startX: Double
+    public var startY: Double
+    public var segments: [CubicSegment]
+    public var closed: Bool
+  }
+
+  /// Parses an SVG path `d` string into normalized absolute cubic Bézier subpaths.
+  public static func parseCubicSubpaths(_ source: String) -> [CubicSubpath] {
+    let parsed = BBAPathData(source)
+    var subpaths: [CubicSubpath] = []
+    var cx = 0.0
+    var cy = 0.0
+    var sx = 0.0
+    var sy = 0.0
+
+    func ensureSubpath() {
+      if subpaths.isEmpty {
+        subpaths.append(CubicSubpath(startX: cx, startY: cy, segments: [], closed: false))
+      }
+    }
+
+    func lineToCubic(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double) -> CubicSegment {
+      CubicSegment(
+        x1: x0 + (x1 - x0) / 3.0, y1: y0 + (y1 - y0) / 3.0,
+        x2: x0 + 2.0 * (x1 - x0) / 3.0, y2: y0 + 2.0 * (y1 - y0) / 3.0,
+        x: x1, y: y1)
+    }
+
+    for command in parsed.commands {
+      switch command {
+      case .move(let x, let y):
+        subpaths.append(CubicSubpath(startX: x, startY: y, segments: [], closed: false))
+        sx = x
+        sy = y
+        cx = x
+        cy = y
+      case .line(let x, let y):
+        ensureSubpath()
+        subpaths[subpaths.count - 1].segments.append(lineToCubic(cx, cy, x, y))
+        cx = x
+        cy = y
+      case .cubic(let x1, let y1, let x2, let y2, let x, let y):
+        ensureSubpath()
+        subpaths[subpaths.count - 1].segments.append(
+          CubicSegment(x1: x1, y1: y1, x2: x2, y2: y2, x: x, y: y))
+        cx = x
+        cy = y
+      case .close:
+        if !subpaths.isEmpty {
+          if hypot(cx - sx, cy - sy) > 1e-6 {
+            subpaths[subpaths.count - 1].segments.append(lineToCubic(cx, cy, sx, sy))
+          }
+          subpaths[subpaths.count - 1].closed = true
+        }
+        cx = sx
+        cy = sy
+      }
+    }
+
+    for i in subpaths.indices where subpaths[i].segments.isEmpty {
+      let x = subpaths[i].startX
+      let y = subpaths[i].startY
+      subpaths[i].segments.append(CubicSegment(x1: x, y1: y, x2: x, y2: y, x: x, y: y))
+    }
+    return subpaths
+  }
+
+  private static func segmentStart(_ sub: CubicSubpath, _ index: Int) -> (Double, Double) {
+    if index == 0 { return (sub.startX, sub.startY) }
+    let prev = sub.segments[index - 1]
+    return (prev.x, prev.y)
+  }
+
+  private static func controlPolygonLength(_ x0: Double, _ y0: Double, _ seg: CubicSegment)
+    -> Double
+  {
+    hypot(seg.x1 - x0, seg.y1 - y0)
+      + hypot(seg.x2 - seg.x1, seg.y2 - seg.y1)
+      + hypot(seg.x - seg.x2, seg.y - seg.y2)
+  }
+
+  private static func splitCubicHalf(_ x0: Double, _ y0: Double, _ seg: CubicSegment) -> (
+    CubicSegment, CubicSegment
+  ) {
+    let x01 = (x0 + seg.x1) * 0.5
+    let y01 = (y0 + seg.y1) * 0.5
+    let x12 = (seg.x1 + seg.x2) * 0.5
+    let y12 = (seg.y1 + seg.y2) * 0.5
+    let x23 = (seg.x2 + seg.x) * 0.5
+    let y23 = (seg.y2 + seg.y) * 0.5
+    let x012 = (x01 + x12) * 0.5
+    let y012 = (y01 + y12) * 0.5
+    let x123 = (x12 + x23) * 0.5
+    let y123 = (y12 + y23) * 0.5
+    let mx = (x012 + x123) * 0.5
+    let my = (y012 + y123) * 0.5
+    return (
+      CubicSegment(x1: x01, y1: y01, x2: x012, y2: y012, x: mx, y: my),
+      CubicSegment(x1: x123, y1: y123, x2: x23, y2: y23, x: seg.x, y: seg.y)
+    )
+  }
+
+  private static func subdivide(_ sub: CubicSubpath, to targetCount: Int) -> CubicSubpath {
+    guard sub.segments.count < targetCount else { return sub }
+    var segments = sub.segments
+    while segments.count < targetCount {
+      var bestIdx = 0
+      var bestLen = -1.0
+      var px = sub.startX
+      var py = sub.startY
+      for i in segments.indices {
+        let seg = segments[i]
+        let len = controlPolygonLength(px, py, seg)
+        if len > bestLen + 1e-9 {
+          bestLen = len
+          bestIdx = i
+        }
+        px = seg.x
+        py = seg.y
+      }
+      let (sx, sy) = bestIdx == 0 ? (sub.startX, sub.startY) : (segments[bestIdx - 1].x, segments[bestIdx - 1].y)
+      let (left, right) = splitCubicHalf(sx, sy, segments[bestIdx])
+      segments.replaceSubrange(bestIdx...bestIdx, with: [left, right])
+    }
+    return CubicSubpath(startX: sub.startX, startY: sub.startY, segments: segments, closed: sub.closed)
+  }
+
+  private static func reverseClosed(_ sub: CubicSubpath) -> CubicSubpath {
+    let n = sub.segments.count
+    var reversed: [CubicSegment] = []
+    reversed.reserveCapacity(n)
+    for i in 0..<n {
+      let srcIdx = n - 1 - i
+      let seg = sub.segments[srcIdx]
+      let (prevX, prevY) = segmentStart(sub, srcIdx)
+      reversed.append(CubicSegment(x1: seg.x2, y1: seg.y2, x2: seg.x1, y2: seg.y1, x: prevX, y: prevY))
+    }
+    let last = sub.segments[n - 1]
+    return CubicSubpath(startX: last.x, startY: last.y, segments: reversed, closed: sub.closed)
+  }
+
+  private static func rotateClosed(_ sub: CubicSubpath, shift: Int) -> CubicSubpath {
+    let n = sub.segments.count
+    let r = ((shift % n) + n) % n
+    if r == 0 { return sub }
+    let (sx, sy) = segmentStart(sub, r)
+    var rotated: [CubicSegment] = []
+    rotated.reserveCapacity(n)
+    for i in 0..<n {
+      rotated.append(sub.segments[(r + i) % n])
+    }
+    return CubicSubpath(startX: sx, startY: sy, segments: rotated, closed: sub.closed)
+  }
+
+  private static func alignmentCost(_ a: CubicSubpath, _ b: CubicSubpath) -> Double {
+    var cost = 0.0
+    for i in a.segments.indices {
+      let sa = a.segments[i]
+      let sb = b.segments[i]
+      let dx1 = sa.x1 - sb.x1
+      let dy1 = sa.y1 - sb.y1
+      let dx2 = sa.x2 - sb.x2
+      let dy2 = sa.y2 - sb.y2
+      let dx = sa.x - sb.x
+      let dy = sa.y - sb.y
+      cost += dx1 * dx1 + dy1 * dy1 + dx2 * dx2 + dy2 * dy2 + dx * dx + dy * dy
+    }
+    return cost
+  }
+
+  private static func alignClosed(_ a: CubicSubpath, _ b: CubicSubpath) -> CubicSubpath {
+    let n = a.segments.count
+    var best = b
+    var bestCost = alignmentCost(a, b)
+    for shift in 1..<n {
+      let candidate = rotateClosed(b, shift: shift)
+      let cost = alignmentCost(a, candidate)
+      if cost < bestCost - 1e-9 {
+        bestCost = cost
+        best = candidate
+      }
+    }
+    let rev = reverseClosed(b)
+    for shift in 0..<n {
+      let candidate = rotateClosed(rev, shift: shift)
+      let cost = alignmentCost(a, candidate)
+      if cost < bestCost - 1e-9 {
+        bestCost = cost
+        best = candidate
+      }
+    }
+    return best
+  }
+
+  private static func collapsedSubpath(for reference: CubicSubpath) -> CubicSubpath {
+    var minX = reference.startX
+    var maxX = reference.startX
+    var minY = reference.startY
+    var maxY = reference.startY
+    for seg in reference.segments {
+      if seg.x < minX { minX = seg.x }
+      if seg.x > maxX { maxX = seg.x }
+      if seg.y < minY { minY = seg.y }
+      if seg.y > maxY { maxY = seg.y }
+    }
+    let cx = (minX + maxX) * 0.5
+    let cy = (minY + maxY) * 0.5
+    return CubicSubpath(
+      startX: cx, startY: cy,
+      segments: [CubicSegment(x1: cx, y1: cy, x2: cx, y2: cy, x: cx, y: cy)],
+      closed: reference.closed)
+  }
+
+  private static func formatNumber(_ value: Double) -> String {
+    let rounded = floor(value * 10000.0 + 0.5) / 10000.0
+    let normalized = rounded == 0 ? 0.0 : rounded
+    if normalized.rounded() == normalized && abs(normalized) < 1e15 {
+      return String(Int64(normalized))
+    }
+    var s = String(format: "%.4f", normalized)
+    while s.last == "0" { s.removeLast() }
+    if s.last == "." { s.removeLast() }
+    return s == "-0" ? "0" : s
+  }
+
+  /// Serializes normalized cubic subpaths back to a canonical SVG path `d` string.
+  public static func serialize(_ subpaths: [CubicSubpath]) -> String {
+    subpaths.map { sub in
+      var out = "M\(formatNumber(sub.startX)) \(formatNumber(sub.startY))"
+      for seg in sub.segments {
+        out +=
+          " C\(formatNumber(seg.x1)) \(formatNumber(seg.y1)) \(formatNumber(seg.x2)) \(formatNumber(seg.y2)) \(formatNumber(seg.x)) \(formatNumber(seg.y))"
+      }
+      if sub.closed { out += " Z" }
+      return out
+    }.joined(separator: " ")
+  }
+
+  /// Smoothly morphs between two SVG path `d` strings at normalized `progress` (matching `web/src/component-path.ts`).
+  public static func interpolate(_ fromD: String, _ toD: String, progress: Double) -> String {
+    if fromD == toD { return toD }
+    if progress == 0 { return fromD }
+    if progress == 1 { return toD }
+    if fromD.isEmpty || toD.isEmpty { return progress < 0.5 ? fromD : toD }
+
+    let rawFrom = parseCubicSubpaths(fromD)
+    let rawTo = parseCubicSubpaths(toD)
+    guard !rawFrom.isEmpty, !rawTo.isEmpty else { return progress < 0.5 ? fromD : toD }
+
+    let count = max(rawFrom.count, rawTo.count)
+    var out: [CubicSubpath] = []
+    out.reserveCapacity(count)
+    for i in 0..<count {
+      let aRaw = i < rawFrom.count ? rawFrom[i] : collapsedSubpath(for: rawTo[i])
+      let bRaw = i < rawTo.count ? rawTo[i] : collapsedSubpath(for: rawFrom[i])
+      let segCount = max(aRaw.segments.count, bRaw.segments.count)
+      let a = subdivide(aRaw, to: segCount)
+      var b = subdivide(bRaw, to: segCount)
+      if a.closed && b.closed {
+        b = alignClosed(a, b)
+      }
+      var segments: [CubicSegment] = []
+      segments.reserveCapacity(segCount)
+      for j in 0..<segCount {
+        let sa = a.segments[j]
+        let sb = b.segments[j]
+        segments.append(
+          CubicSegment(
+            x1: sa.x1 + (sb.x1 - sa.x1) * progress,
+            y1: sa.y1 + (sb.y1 - sa.y1) * progress,
+            x2: sa.x2 + (sb.x2 - sa.x2) * progress,
+            y2: sa.y2 + (sb.y2 - sa.y2) * progress,
+            x: sa.x + (sb.x - sa.x) * progress,
+            y: sa.y + (sb.y - sa.y) * progress))
+      }
+      out.append(
+        CubicSubpath(
+          startX: a.startX + (b.startX - a.startX) * progress,
+          startY: a.startY + (b.startY - a.startY) * progress,
+          segments: segments,
+          closed: a.closed || b.closed))
+    }
+    return serialize(out)
+  }
 }

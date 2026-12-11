@@ -60,7 +60,7 @@ test("the chip's widgetShake and the slot's shake run 0, -8, 7, -5, 3, 0 over 0.
     const resolved = resolveProps(raw, props);
     const prepared = prepareComponentTimeline(raw, resolved, timeline, 60, {}, layout(raw, resolved, [343, 1000]).size);
     assert.equal(prepared.duration, 19.2);
-    const at = (frame: number) => sampleComponentTimeline(prepared, frame)[part]!.translateX!;
+    const at = (frame: number) => Number(sampleComponentTimeline(prepared, frame)[part]!.translateX!);
     [0, -8, 7, -5, 3, 0].forEach((value, index) => assert.ok(Math.abs(at(index * 3.84) - value) < 1e-9, `${name} key ${index}`));
     assert.ok(Math.abs(at(1.92) - -4) < 1e-9, `${name} is linear between keys`);
   }
@@ -86,7 +86,7 @@ test("the widget card's skeleton is 68 tall and its bars pulse 0.4 to 1 and back
   assert.deepEqual(size({ tagTone: "red", bodyHeight: 60 }).frames.body, [16, 16 + 20.32 + 10, 311, 60]);
   const resolved = resolveProps(raw, { loading: true });
   const prepared = prepareComponentTimeline(raw, resolved, "pulse", 60, {}, [343, 68]);
-  const opacity = (frame: number) => sampleComponentTimeline(prepared, frame).topBar!.opacity!;
+  const opacity = (frame: number) => Number(sampleComponentTimeline(prepared, frame).topBar!.opacity!);
   assert.ok(Math.abs(opacity(0) - 0.4) < 1e-9 && Math.abs(opacity(45) - 1) < 1e-9 && Math.abs(opacity(22.5) - 0.7) < 1e-9);
   assert.equal(looks(raw, { loading: true }, "idle").topBar!.opacity, 1, "Reduce Motion rests at 1");
 });
@@ -122,7 +122,7 @@ test("the composer's waveform dims to 0.3 in 0.35s, then lights bar by bar every
   assert.equal(sampleComponentTimeline(start, 21).bar4!.opacity, 0.3);
   const listen = prepareComponentTimeline(raw, props, "listen", 60, {}, [291, 48]);
   assert.equal(listen.duration, 99.6);
-  const opacity = (bar: number, frame: number) => sampleComponentTimeline(listen, frame)[`bar${bar}`]!.opacity!;
+  const opacity = (bar: number, frame: number) => Number(sampleComponentTimeline(listen, frame)[`bar${bar}`]!.opacity!);
   for (let bar = 1; bar <= 6; bar += 1) {
     const lit = 7.416 * (bar - 1) + 9.3;
     assert.ok(Math.abs(opacity(bar, lit) - 1) < 1e-9, `bar ${bar} peaks`);

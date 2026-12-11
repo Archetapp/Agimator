@@ -59,7 +59,7 @@ export interface ComponentTimelineCase {
   /** The component's laid-out size the timeline plays at: its `width` and `height` (spec §7.1). */
   size?: [number, number];
   duration?: number;
-  samples: Array<{ frame: number; values?: Record<string, Record<string, number>> }>;
+  samples: Array<{ frame: number; values?: Record<string, Record<string, number | string>> }>;
   cues?: Array<{ frame: number; emit: string; value?: number }>;
 }
 
@@ -191,7 +191,7 @@ export function buildComponentExpected(doc: Document, header: ComponentExpected)
       duration: round(timeline.duration),
       samples: entry.samples.map(({ frame }) => {
         const values = sampleComponentTimeline(timeline, frame);
-        return { frame, values: Object.fromEntries(Object.entries(values).map(([part, fields]) => [part, Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, round(value)]))])) };
+        return { frame, values: Object.fromEntries(Object.entries(values).map(([part, fields]) => [part, Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, typeof value === "string" ? value : round(value)]))])) };
       }),
       cues: componentTimelineCues(timeline, -1, timeline.duration).map((cue) => ({ frame: round(cue.frame), emit: cue.emit, ...(cue.value !== undefined ? { value: cue.value } : {}) })),
     };

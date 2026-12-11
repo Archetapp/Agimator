@@ -581,3 +581,85 @@ test("DomComponent.releaseTimelineFrame resumes state-bound timelines after scru
   assert.ok(result.triggerRotated < -0.25, `expected celebrate(dir: -1) to rotate negatively without being stomped, got ${result.triggerRotated}`);
   assert.equal(result.postTriggerResumedDiff, true, "breathe should resume via then: resumeStateTimeline after celebrate finishes");
 });
+
+test("DomComponent morphs SVG path.d smoothly across state transitions and timeline scrubbing (#17)", { skip: !existsSync(CHROME) }, async () => {
+  const pill = "M 14 2 C 18 2 21 6 21 14 C 21 22 18 26 14 26 C 10 26 7 22 7 14 C 7 6 10 2 14 2 Z";
+  const happy = "M 4 17 C 7 8 21 8 24 17 C 20 13 8 13 4 17 Z";
+  const sleepy = "M 4 11 C 7 20 21 20 24 11 C 20 15 8 15 4 11 Z";
+
+  const result = await inBrowser<{
+    dIdle: string;
+    dMidState: string;
+    dHappy: string;
+    dMidTimeline: string;
+  }>(`(async () => {
+    ${SETUP}
+    const pill = ${JSON.stringify(pill)};
+    const happy = ${JSON.stringify(happy)};
+    const sleepy = ${JSON.stringify(sleepy)};
+    const doc = BBA.loadDocument(JSON.stringify({
+      bba: 0,
+      name: "morphEyeDom",
+      fps: 60,
+      component: {
+        width: 28,
+        height: 28,
+        props: { mood: { type: "enum", values: ["idle", "happy", "sleepy"], default: "idle" } },
+        parts: {
+          leftEye: { type: "path", viewBox: [0, 0, 28, 28], d: pill, fill: "token:shared.text.primary" },
+        },
+        states: {
+          idle: {},
+          happy: { "leftEye.d": happy },
+          sleepy: { "leftEye.d": sleepy },
+        },
+        machine: [
+          { when: { mood: "happy" }, state: "happy" },
+          { when: { mood: "sleepy" }, state: "sleepy" },
+          { state: "idle" },
+        ],
+        transitions: [{ from: "*", to: "*", duration: 12, easing: "linear" }],
+        timelines: {
+          wink: {
+            duration: 24,
+            tracks: [{ part: "leftEye", field: "d", keys: [[0, pill, "linear"], [12, happy, "linear"], [24, sleepy]] }],
+          },
+        },
+      },
+    }));
+
+    const box = document.createElement("div");
+    box.style.width = "28px";
+    document.body.append(box);
+    const comp = new BBA.DomComponent(doc, {
+      theme: THEME,
+      resolveTextStyle: style,
+      resolveColor: () => [1, 1, 1, 1],
+      reduceMotion: false,
+    });
+    comp.mount(box);
+
+    const pathEl = comp.partElement("leftEye").querySelector("path");
+    const dIdle = pathEl.getAttribute("d") || "";
+    comp.showTransitionAt("idle", "happy", 0.5);
+    const dMidState = pathEl.getAttribute("d") || "";
+    comp.showTransitionAt("idle", "happy", 1);
+    const dHappy = pathEl.getAttribute("d") || "";
+    comp.showTimelineFrame("wink", 18);
+    const dMidTimeline = pathEl.getAttribute("d") || "";
+
+    comp.destroy();
+    return { dIdle, dMidState, dHappy, dMidTimeline };
+  })()`);
+
+  assert.equal(result.dIdle, pill);
+  assert.equal(
+    result.dMidState,
+    "M14 6.125 C18.125 6.125 21.75 9.25 22.5 15.5 C21.5 18.5 18 20 14 20 C10 20 6.5 18.5 5.5 15.5 C6.25 9.25 9.875 6.125 14 6.125 Z",
+  );
+  assert.equal(result.dHappy, happy);
+  assert.equal(
+    result.dMidTimeline,
+    "M4 14 C7.5 11.5 20.5 11.5 24 14 C20.5 16.5 7.5 16.5 4 14 Z",
+  );
+});

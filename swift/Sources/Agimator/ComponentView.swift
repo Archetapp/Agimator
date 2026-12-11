@@ -430,7 +430,7 @@
     /// The settled looks with a frozen timeline frame on top, if a preview froze one.
     var settled: [String: BBALook] {
       guard let frozen else { return shown }
-      return BBAComponentTimeline.apply(frozen.timeline.sample(atFrame: frozen.frame), to: shown)
+      return frozen.timeline.apply(atFrame: frozen.frame, to: shown)
     }
 
     // MARK: - States and transitions
@@ -488,9 +488,9 @@
     func basePoseWithBlend(_ looks: [String: BBALook]) -> [String: BBALook] {
       let target: [String: BBALook]
       if let run = playing {
-        target = BBAComponentTimeline.apply(run.timeline.sample(atFrame: run.frame), to: looks)
+        target = run.timeline.apply(atFrame: run.frame, to: looks)
       } else if let frozen {
-        target = BBAComponentTimeline.apply(frozen.timeline.sample(atFrame: frozen.frame), to: looks)
+        target = frozen.timeline.apply(atFrame: frozen.frame, to: looks)
       } else {
         target = looks
       }

@@ -179,7 +179,7 @@ export const componentTimelineCommands: Command[] = [
     name: "component.addTrack",
     title: "Add timeline track",
     area: "component",
-    doc: "Adds a track animating one number field of one part (translateX/Y, scale, scaleX/Y, rotate, opacity, extrude, tiltX/Y, shadow numbers). Tracks on one field stack: translations add, scales multiply. Returns the track's index.",
+    doc: "Adds a track animating one animatable field of one part (translateX/Y, scale, scaleX/Y, rotate, opacity, extrude, tiltX/Y, shadow numbers, wave.* scalars, or SVG path d morphing on path parts). Tracks on one field stack: translations add, scales multiply. Returns the track's index.",
     args: {
       doc: docArg,
       timeline: timelineArg,

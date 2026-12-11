@@ -84,7 +84,7 @@ Rects and ellipses are **solids**: they take fills, strokes, shadows, extrusion 
 | `perspective` | rect, ellipse without `extrude` or a shadow | number, points from the eye to the anchor; 0 is no perspective (§3.4) | no | 0 |
 | `clip` | rect, ellipse | `true` clips children to the part's outline | no | `false` |
 | `outset` | rect, ellipse without children | number, points the part draws past its laid-out frame on every side (§4) | no | 0 |
-| `d` | path | SVG path data starting with `M` (optional when `wave` is set) | no | required unless `wave` is set |
+| `d` | path | SVG path data starting with `M` (optional when `wave` is set); morphs smoothly across states, transitions, and timelines (§3.9) | yes | required unless `wave` is set |
 | `viewBox` | path | `[x, y, width, height]` of the path's coordinates (optional when `wave` is set; defaults to `[0, 0, 2R, 2R]` where `R = baseRadius + \|amplitude\| + \|secondaryAmplitude\|`) | no | required unless `wave` is set |
 | `wave` | path | procedural harmonic radial contour `{ lobes?, baseRadius, amplitude?, phase?, secondaryLobes?, secondaryAmplitude?, secondaryPhase?, centerX?, centerY?, samples? }` (§3.8); sub-fields `wave.phase`, `wave.amplitude`, `wave.secondaryPhase`, `wave.secondaryAmplitude`, `wave.baseRadius`, `wave.lobes`, `wave.secondaryLobes` are animatable | sub-fields: yes | none |
 | `text` | text | string; `"=name"` reads a text prop | no | `""` |
@@ -187,6 +187,36 @@ A `path` part with a `wave` object generates a smooth, closed C1-continuous cubi
 - If `viewBox` is omitted on a `wave` path, it defaults to `[cx - extent, cy - extent, 2 * extent, 2 * extent]` where `extent = baseRadius + |amplitude| + |secondaryAmplitude|` (with default `cx = cy = extent`, so `[0, 0, 2 * extent, 2 * extent]`).
 - `wave.phase`, `wave.amplitude`, `wave.secondaryPhase`, `wave.secondaryAmplitude`, `wave.baseRadius`, `wave.lobes`, and `wave.secondaryLobes` are animatable scalar fields usable in `states`, `transitions`, `timelines`, and `bindings`. Every runtime synthesizes the same SVG path from the current look so `fill`, `gradient`, `stroke`, `trim`, and `trimStart` work identically across Web, Apple, Android, Flutter, and React Native.
 
+### 3.9 Animatable SVG path morphing (`path.d`)
+
+`d` on a `path` part is animatable across `states`, `transitions`, timeline `blendIn`/`blendOut` crossfades, and `timelines`:
+
+```json
+{
+  "parts": {
+    "leftEye": {
+      "type": "path",
+      "viewBox": [0, 0, 28, 28],
+      "d": "M 14 2 C 18 2 21 6 21 14 C 21 22 18 26 14 26 C 10 26 7 22 7 14 C 7 6 10 2 14 2 Z",
+      "fill": "token:shared.surfaces.page"
+    }
+  },
+  "states": {
+    "happy": {
+      "leftEye.d": "M 4 17 C 7 8 21 8 24 17 C 20 13 8 13 4 17 Z"
+    }
+  }
+}
+```
+
+Every runtime (`web/src/component-path.ts`, Swift `BBAPathData.interpolate`, Kotlin `PathData.interpolate`, Dart `interpolateAgimPathData`, and React Native) performs the same deterministic normalization and interpolation:
+
+1. **Canonical cubic normalization**: All SVG commands (`M/m`, `L/l`, `H/h`, `V/v`, `C/c`, `S/s`, `Q/q`, `T/t`, `A/a`, `Z/z`) are converted into absolute cubic Bézier subpaths (exact degree elevation for lines and quadratics; SVG 1.1 Appendix F.6 cubic approximation for elliptical arcs; explicit closing segment on `Z` only when the current point differs from the subpath start by more than `1e-6`).
+2. **Subpath matching**: Multi-subpath paths pair subpaths by index; if one side has fewer subpaths, extra subpaths are paired with a zero-area collapsed subpath at the bounding-box center of the corresponding target subpath.
+3. **Exact De Casteljau subdivision**: When paired subpaths have different cubic segment counts ($m \neq n$), the shorter subpath is subdivided up to $\max(m, n)$ segments by repeatedly splitting its longest segment (by control-polygon length, first-index tie-break) at $u = 0.5$, preserving the original geometry exactly.
+4. **Optimal closed-loop alignment**: For closed subpaths, every cyclic rotation in both forward and reversed winding is evaluated by squared control-point and endpoint travel cost, picking the minimum-travel alignment (so morphing between shapes with different start points or opposite winding never twists or turns inside-out). Open subpaths preserve start-to-end order.
+5. **Interpolation**: At eased progress $p$ (including spring overshoot outside $[0, 1]$), each start point, control point, and endpoint interpolates linearly `a + (b - a) * p` and serializes back to canonical `M ... C ... [Z]` path data rounded to 4 decimal places. Identical endpoints or exact `0` / `1` return the original authored string unchanged.
+
 ## 4. Layout
 
 Layout runs top-down, in points (dp on Android, CSS px on the web), with no rounding. The host proposes a size for the root; the root's own `width` and `height` (in `component.width` and `component.height`, defaulting to `"fill"` and `"hug"`) decide how much it takes.
@@ -286,7 +316,7 @@ A runtime tracks presses on the component root when the machine reads `pressed`,
 
 - `duration` in frames; `params` are numbers with defaults the host can override when it plays. `"loop": true` plays it again from the start at its end until the host stops it, firing its cues every time round (the coin's pulsing ring, the idle glint sweep).
 - `blendIn` / `blendOut` (optional): crossfade durations in milliseconds (number $\ge 0$) or a theme motion token (`"token:motion.<name>"`). When starting or interrupting a timeline, the runtime captures the current rendered pose and blends smoothly into the new timeline over `blendIn`; when a non-looping, non-holding timeline finishes, it blends smoothly over `blendOut` back into the active state's bound timeline (or resting state look).
-- Each track animates one number field of one part (`translateX`, `translateY`, `scale`, `scaleX`, `scaleY`, `rotate`, `opacity`, `strokeWidth`, the shadow numbers, `extrude`, `tiltX`, `tiltY`, `trim`, `trimStart`, or `wave.phase`, `wave.amplitude`, `wave.secondaryPhase`, `wave.secondaryAmplitude`, `wave.baseRadius`, `wave.lobes`, `wave.secondaryLobes` on `path` parts). `part` may interpolate `{expr}` over the timeline scope (rounded to an integer), skipping the track if no part with the resolved name exists. A track may carry `"repeat": { "from"?, "to"? | "count"?, "as"? }` (`from` defaults to 1, `as` defaults to `"i"`), emitting one track per integer from `from` through `to` (inclusive) with `as` bound in the scope for both `part` and `keys`. Keys are `[frame, value, easing?]` like animation keys (format §5): frames and values may be expressions over the number and bool props, the params, `fps`, and `width` and `height`: the component's laid-out size when it plays, so a motion can scale with the element (the depth button's `bounce` damps its squash on wide buttons and sweeps its sheen across the whole face); a runtime resolves the timeline again when the component is laid out at a new size; the easing of a key shapes the segment it starts; two keys on one frame jump.
+- Each track animates one animatable field of one part (`translateX`, `translateY`, `scale`, `scaleX`, `scaleY`, `rotate`, `opacity`, `strokeWidth`, the shadow numbers, `extrude`, `tiltX`, `tiltY`, `trim`, `trimStart`, or on `path` parts `d` for SVG path morphing and `wave.phase`, `wave.amplitude`, `wave.secondaryPhase`, `wave.secondaryAmplitude`, `wave.baseRadius`, `wave.lobes`, `wave.secondaryLobes`). `part` may interpolate `{expr}` over the timeline scope (rounded to an integer), skipping the track if no part with the resolved name exists. A track may carry `"repeat": { "from"?, "to"? | "count"?, "as"? }` (`from` defaults to 1, `as` defaults to `"i"`), emitting one track per integer from `from` through `to` (inclusive) with `as` bound in the scope for both `part` and `keys`. Keys are `[frame, value, easing?]` like animation keys (format §5): for scalar tracks, frames and values may be expressions over the number and bool props, the params, `fps`, and `width` and `height` (the component's laid-out size when it plays, so a motion can scale with the element — the depth button's `bounce` damps its squash on wide buttons and sweeps its sheen across the whole face); for `path.d` tracks, frames may be expressions and values are SVG path strings morphed via §3.9; a runtime resolves the timeline again when the component is laid out at a new size; the easing of a key shapes the segment it starts; two keys on one frame jump.
 - Tracks on the same field stack: translations add, scales multiply, other fields take the later track. The result applies on top of the current state's look the same way: translations add to it, scales multiply it, other fields replace it. Fields no track animates keep the state's value, so a timeline can play in any state.
 - `cues` are `{ "at", "emit", "value"? }`; they fire in frame order through the same handlers as events.
 - `with` (optional) maps props to the values the host sets as it plays the timeline: the look it is designed around and ends on (the level button's `complete` plays with `glints` on and `ring` none). Runtimes ignore it; previews and playgrounds apply it before playing, so a timeline shows as the app plays it.

@@ -5,15 +5,19 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import {
   applyComponentTimeline,
+  blendLooks,
   checkDocument,
   componentLooks,
   componentParts,
   componentStateTimeline,
   componentTimelineCues,
+  componentTransition,
   evaluateComponentBindings,
   hasRootTapTrigger,
+  interpolatePathData,
   layoutComponent,
   loadDocument,
+  parseSvgSubpaths,
   prepareScene,
   prepareComponentTimeline,
   resolveBlendConfig,
@@ -22,6 +26,7 @@ import {
   resolvedPathData,
   resolveProps,
   sampleComponentTimeline,
+  sampleComponentTransition,
   solidGeometry,
   stepComponentBindings,
   type BindingSpringState,
@@ -90,7 +95,7 @@ test("ellipses, paths, clip, view angle, color references and timelines work tog
   const fall = prepareComponentTimeline(component, props, "fall", 60, { flips: 1 });
   const start = sampleComponentTimeline(fall, 0);
   assert.equal(start.face!.translateY, -170, "translations on one field add");
-  assert.ok(Math.abs(start.face!.tiltX! + 2 * Math.PI) < 1e-12, "params override their defaults");
+  assert.ok(Math.abs(Number(start.face!.tiltX!) + 2 * Math.PI) < 1e-12, "params override their defaults");
   assert.equal(sampleComponentTimeline(fall, 44).face!.extrude, 3, "two keys on one frame jump; the later wins");
   const shown = applyComponentTimeline(looks, sampleComponentTimeline(fall, 22));
   assert.ok((shown.face!.translateY as number) < 0 && shown.face!.fill === looks.face!.fill, "a frame overrides only the animated fields");
@@ -331,9 +336,9 @@ test("repeated parts, present, list props and parameterized timelines drive leve
 
   const repair5 = prepareComponentTimeline(bar, barProps, "repair", 60, {}, [320, 44]);
   const r0 = sampleComponentTimeline(repair5, 0);
-  assert.ok(Math.abs(r0.capsule1!.scaleX! - (305 / 4) / (300 / 5)) < 1e-6);
-  assert.ok(Math.abs(r0.capsule2!.translateX! - (305 / 4 - 300 / 5)) < 1e-6);
-  assert.ok(Math.abs(r0.capsule4!.translateX! - 3 * (305 / 4 - 300 / 5)) < 1e-6);
+  assert.ok(Math.abs(Number(r0.capsule1!.scaleX!) - (305 / 4) / (300 / 5)) < 1e-6);
+  assert.ok(Math.abs(Number(r0.capsule2!.translateX!) - (305 / 4 - 300 / 5)) < 1e-6);
+  assert.ok(Math.abs(Number(r0.capsule4!.translateX!) - 3 * (305 / 4 - 300 / 5)) < 1e-6);
   assert.equal(r0.capsule5!.scale, 0.1);
   assert.equal(r0.capsule5!.opacity, 0);
 
@@ -428,7 +433,7 @@ test("declarative tap-to-timeline triggers validate and resolve static, conditio
   const leftTwist = resolveComponentTrigger(comp, "pokeLeft", idleProps, "idle", 60, [200, 200]);
   assert.deepEqual(leftTwist, { timeline: "twist", params: { dir: -1 } });
   const twistTl = prepareComponentTimeline(comp, idleProps, leftTwist!.timeline, 60, leftTwist!.params, [200, 200]);
-  assert.ok(Math.abs(sampleComponentTimeline(twistTl, 12).body!.rotate! - -0.5) < 1e-12);
+  assert.ok(Math.abs(Number(sampleComponentTimeline(twistTl, 12).body!.rotate!) - -0.5) < 1e-12);
 
   // 3. Root tap with auto-bound tapX/tapY/partTapX + expression param dir
   const rightTap = resolveComponentTrigger(comp, "tap", idleProps, "idle", 60, [200, 200], { x: 0.75, y: 0.25 });
@@ -437,8 +442,8 @@ test("declarative tap-to-timeline triggers validate and resolve static, conditio
     params: { tapX: 0.75, tapY: 0.25, partTapX: 0.75, dir: 0.5 },
   });
   const pokeTl = prepareComponentTimeline(comp, idleProps, rightTap!.timeline, 60, rightTap!.params, [200, 200]);
-  assert.ok(Math.abs(sampleComponentTimeline(pokeTl, 9).body!.translateX! - 10) < 1e-12);
-  assert.ok(Math.abs(sampleComponentTimeline(pokeTl, 9).body!.translateY! - -10) < 1e-12);
+  assert.ok(Math.abs(Number(sampleComponentTimeline(pokeTl, 9).body!.translateX!) - 10) < 1e-12);
+  assert.ok(Math.abs(Number(sampleComponentTimeline(pokeTl, 9).body!.translateY!) - -10) < 1e-12);
 
   // 4. Part-space trigger normalizes tapX/tapY to part bounds and reads numeric props
   const cheekTap = resolveComponentTrigger(comp, "pokeCheek", idleProps, "idle", 60, [200, 200], {
@@ -733,5 +738,134 @@ test("state-bound looping timelines and trigger/timeline blendIn/blendOut (#15) 
     "component.states.idle.blendIn",
     "component.states.idle.timeline",
     "component.triggers[0].then",
+  ]);
+});
+
+test("animatable SVG path morphing (path.d) across states, transitions, and timelines (#17)", () => {
+  const pill = "M 14 2 C 18 2 21 6 21 14 C 21 22 18 26 14 26 C 10 26 7 22 7 14 C 7 6 10 2 14 2 Z";
+  const happy = "M 4 17 C 7 8 21 8 24 17 C 20 13 8 13 4 17 Z";
+  const sleepy = "M 4 11 C 7 20 21 20 24 11 C 20 15 8 15 4 11 Z";
+
+  // Exact endpoints preserve original strings
+  assert.equal(interpolatePathData(pill, happy, 0), pill);
+  assert.equal(interpolatePathData(pill, happy, 1), happy);
+  assert.equal(interpolatePathData(pill, pill, 0.5), pill);
+
+  // Auto-subdivided closed curves + optimal cyclic rotation & winding alignment (zero twist / zero bowtie)
+  assert.equal(
+    interpolatePathData(pill, happy, 0.5),
+    "M14 6.125 C18.125 6.125 21.75 9.25 22.5 15.5 C21.5 18.5 18 20 14 20 C10 20 6.5 18.5 5.5 15.5 C6.25 9.25 9.875 6.125 14 6.125 Z",
+  );
+  assert.equal(
+    interpolatePathData(pill, sleepy, 0.5),
+    "M14 8 C18 8 21.5 9.5 22.5 12.5 C21.75 18.75 18.125 21.875 14 21.875 C9.875 21.875 6.25 18.75 5.5 12.5 C6.5 9.5 10 8 14 8 Z",
+  );
+  assert.equal(
+    interpolatePathData(happy, sleepy, 0.5),
+    "M4 14 C7.5 11.5 20.5 11.5 24 14 C20.5 16.5 7.5 16.5 4 14 Z",
+  );
+
+  // Open paths preserve endpoint order (no cyclic rotation/reversal)
+  const openA = "M 0 0 L 10 0";
+  const openB = "M 0 10 Q 5 20 10 10";
+  const openMid = interpolatePathData(openA, openB, 0.5);
+  assert.ok(openMid.startsWith("M0 5 C") && !openMid.endsWith(" Z"));
+  assert.equal(parseSvgSubpaths(openMid)[0]!.segments[0]!.x, 10);
+  assert.equal(parseSvgSubpaths(openMid)[0]!.segments[0]!.y, 5);
+
+  // Arcs and multi-subpath paths normalize and morph cleanly
+  const circleArc = "M 0 10 A 10 10 0 1 1 20 10 A 10 10 0 1 1 0 10 Z";
+  const diamond = "M 10 0 L 20 10 L 10 20 L 0 10 Z";
+  const arcMorph = interpolatePathData(circleArc, diamond, 0.5);
+  assert.equal(parseSvgSubpaths(arcMorph)[0]!.segments.length, 4);
+
+  // Spring overshoot outside [0, 1] extrapolates cleanly
+  const overshoot = interpolatePathData(happy, sleepy, 1.1);
+  assert.ok(overshoot.startsWith("M4 10.4 C"));
+
+  // Component with states, transitions, and timeline tracks animating path.d
+  const eyeDoc = {
+    bba: 0,
+    name: "morphEye",
+    fps: 60,
+    component: {
+      width: 28,
+      height: 28,
+      props: {
+        mood: { type: "enum", values: ["idle", "happy", "sleepy"], default: "idle" },
+      },
+      parts: {
+        leftEye: {
+          type: "path",
+          viewBox: [0, 0, 28, 28],
+          d: pill,
+          fill: "token:shared.surfaces.page",
+        },
+      },
+      states: {
+        idle: {},
+        happy: { "leftEye.d": happy },
+        sleepy: { "leftEye.d": sleepy },
+      },
+      machine: [
+        { when: { mood: "happy" }, state: "happy" },
+        { when: { mood: "sleepy" }, state: "sleepy" },
+        { state: "idle" },
+      ],
+      transitions: [
+        { from: "*", to: "*", duration: 12, easing: "linear" },
+      ],
+      timelines: {
+        wink: {
+          duration: 24,
+          tracks: [
+            {
+              part: "leftEye",
+              field: "d",
+              keys: [
+                [0, pill, "linear"],
+                [12, happy, "linear"],
+                [24, sleepy],
+              ],
+            },
+          ],
+        },
+      },
+    },
+  };
+
+  assert.deepEqual(checkDocument(eyeDoc).issues, []);
+  const doc = loadDocument(JSON.stringify(eyeDoc));
+  const comp = doc.component!;
+  const grey = () => [0.5, 0.5, 0.5, 1] as RGBA;
+  const idleLooks = componentLooks(comp, resolveProps(comp, { mood: "idle" }), "idle", grey);
+  const happyLooks = componentLooks(comp, resolveProps(comp, { mood: "happy" }), "happy", grey);
+  const transition = componentTransition(comp, "idle", "happy", 60)!;
+  const midTransition = sampleComponentTransition(transition, idleLooks, happyLooks, 6, 60);
+  assert.equal(midTransition.leftEye!.d, interpolatePathData(pill, happy, 0.5));
+
+  // Interruptible mid-transition morphing (blend from midTransition to sleepy)
+  const sleepyLooks = componentLooks(comp, resolveProps(comp, { mood: "sleepy" }), "sleepy", grey);
+  const chained = blendLooks(midTransition, sleepyLooks, 0.5);
+  assert.equal(parseSvgSubpaths(String(chained.leftEye!.d))[0]!.segments.length, 4);
+
+  // Timeline path morph track sampling + applying
+  const wink = prepareComponentTimeline(comp, resolveProps(comp), "wink", 60, {}, [28, 28]);
+  assert.equal(sampleComponentTimeline(wink, 0).leftEye!.d, pill);
+  assert.equal(sampleComponentTimeline(wink, 6).leftEye!.d, interpolatePathData(pill, happy, 0.5));
+  assert.equal(sampleComponentTimeline(wink, 12).leftEye!.d, happy);
+  assert.equal(sampleComponentTimeline(wink, 18).leftEye!.d, interpolatePathData(happy, sleepy, 0.5));
+  assert.equal(sampleComponentTimeline(wink, 24).leftEye!.d, sleepy);
+  const applied = applyComponentTimeline(idleLooks, sampleComponentTimeline(wink, 6));
+  assert.equal(applied.leftEye!.d, interpolatePathData(pill, happy, 0.5));
+
+  // Validation rejects invalid SVG path data in states, variants, and timelines, and rejects d on non-path parts
+  const broken = structuredClone(eyeDoc) as Record<string, any>;
+  broken.component.states.happy["leftEye.d"] = "not a path";
+  broken.component.timelines.wink.tracks[0].keys[1][1] = 42;
+  const badPaths = checkDocument(broken).issues.map((i) => i.path).sort();
+  assert.deepEqual(badPaths, [
+    "component.states.happy.leftEye.d",
+    "component.timelines.wink.tracks[0].keys[1]",
   ]);
 });

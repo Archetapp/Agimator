@@ -7,8 +7,8 @@ import { Icon } from "./icons.js";
 import { commitEdits, showPreview } from "./CanvasHandles.js";
 import { askAgent, run, select, update, useStudio } from "./store.js";
 
-/** Fields that are the same in every state (layout, anchors, text, path geometry); spec/components.md §3.1. */
-const STATIC = new Set(["width", "height", "minWidth", "minHeight", "alignX", "alignY", "padding", "stack", "gap", "anchorX", "anchorY", "text", "style", "d", "viewBox"]);
+/** Fields that are the same in every state (layout, anchors, text, viewBox); spec/components.md §3.1. */
+const STATIC = new Set(["width", "height", "minWidth", "minHeight", "alignX", "alignY", "padding", "stack", "gap", "anchorX", "anchorY", "text", "style", "viewBox"]);
 const ALIGN: Array<[string, string]> = [["start", "Start"], ["center", "Center"], ["end", "End"]];
 
 interface Access {
@@ -167,7 +167,7 @@ function Appearance({ a, type }: { a: Access; type: string }): ReactElement {
 function PathGroup({ a }: { a: Access }): ReactElement {
   return (
     <Group title="Vector Path" collapsible>
-      <ValueField label="d" value={a.value("d")} onCommit={(v) => a.commit("d", v)} hint="SVG path data" />
+      <ValueField label="d" value={a.value("d")} overridden={a.overridden("d")} onClear={a.clear("d")} onCommit={(v) => a.commit("d", v)} hint="SVG path data (morphs smoothly across states and timelines)" />
       <ValueField label="viewBox" value={a.value("viewBox")} onCommit={(v) => a.commit("viewBox", v)} hint="[minX, minY, width, height]" />
     </Group>
   );

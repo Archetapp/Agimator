@@ -1,4 +1,5 @@
 import { COMPONENT_INPUTS, FIELDS, IDENTIFIER, STATIC_FIELDS, TOKEN, propScope, resolveProps, type PartType, type RawComponent } from "./component.js";
+import { isValidPathData } from "./component-path.js";
 import { WAVE_ANIMATABLE_FIELDS } from "./component-wave.js";
 import { EasingError, parseEasing } from "./easing.js";
 import { ExpressionError, evaluateExpression } from "./expr.js";
@@ -7,6 +8,11 @@ export const ANIMATABLE_SCALAR_FIELDS = new Set<string>([
   "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "strokeWidth", "shadowOpacity", "shadowRadius",
   "shadowOffsetX", "shadowOffsetY", "extrude", "tiltX", "tiltY", "trim", "trimStart",
   ...WAVE_ANIMATABLE_FIELDS,
+]);
+
+export const ANIMATABLE_TIMELINE_FIELDS = new Set<string>([
+  ...ANIMATABLE_SCALAR_FIELDS,
+  "d",
 ]);
 
 export function isValidBlendDuration(value: unknown): boolean {
@@ -96,20 +102,23 @@ export function checkComponentTimelines(
         const matches = [...partTypes.entries()].filter(([candidate]) => pattern.test(candidate));
         if (matches.length === 0) return fail(`${trackPath}.part`, `No part matches ${JSON.stringify(track.part)}`);
         for (const [, type] of matches) {
-          if (!FIELDS[type].has(field) || STATIC_FIELDS.has(field) || !ANIMATABLE_SCALAR_FIELDS.has(field)) {
+          if (!FIELDS[type].has(field) || STATIC_FIELDS.has(field) || !ANIMATABLE_TIMELINE_FIELDS.has(field)) {
             return fail(`${trackPath}.field`, `A ${type}'s "${field}" can't be animated on a timeline`);
           }
         }
       } else {
         const type = partTypes.get(track.part);
         if (!type) return fail(`${trackPath}.part`, `No part named ${JSON.stringify(track.part)}`);
-        if (!FIELDS[type].has(field) || STATIC_FIELDS.has(field) || !ANIMATABLE_SCALAR_FIELDS.has(field)) return fail(`${trackPath}.field`, `A ${type}'s "${field}" can't be animated on a timeline`);
+        if (!FIELDS[type].has(field) || STATIC_FIELDS.has(field) || !ANIMATABLE_TIMELINE_FIELDS.has(field)) return fail(`${trackPath}.field`, `A ${type}'s "${field}" can't be animated on a timeline`);
       }
       if (!Array.isArray(track.keys) || track.keys.length === 0) return fail(`${trackPath}.keys`, "Needs at least one key");
+      const isPathTrack = field === "d";
       let last = -Infinity;
       track.keys.forEach((key: unknown, keyIndex: number) => {
         const keyPath = `${trackPath}.keys[${keyIndex}]`;
-        if (!Array.isArray(key) || key.length < 2 || key.length > 3 || !expression(key[0]) || !expression(key[1])) return fail(keyPath, "Must be [frame, value] or [frame, value, easing]");
+        if (!Array.isArray(key) || key.length < 2 || key.length > 3 || !expression(key[0]) || (isPathTrack ? !isValidPathData(key[1]) : !expression(key[1]))) {
+          return fail(keyPath, isPathTrack ? "Must be [frame, svgPath] or [frame, svgPath, easing] with SVG path data starting with M" : "Must be [frame, value] or [frame, value, easing]");
+        }
         if (typeof key[0] === "number") {
           if (key[0] < last) fail(keyPath, "Keys must be in frame order");
           last = key[0];

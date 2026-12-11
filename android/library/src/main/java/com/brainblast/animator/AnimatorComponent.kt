@@ -132,13 +132,13 @@ fun AnimatorComponent(
     val inputsMap = mapOf("pressed" to pressed, "hovered" to hovered, "focused" to focused) + partPress
     val currentInputs by rememberUpdatedState(inputsMap)
     var pointer by remember(component) { mutableStateOf(PointerLocation()) }
-    val overlay = remember(component) { mutableStateOf<Map<String, Map<String, Double>>?>(null) }
+    val overlay = remember(component) { mutableStateOf<Pair<Map<String, Map<String, Double>>, Map<String, String>>?>(null) }
     val blendFrom = remember(component) { mutableStateOf<Map<String, Look>?>(null) }
     val blendProgress = remember(component) { mutableStateOf(1.0) }
     val boundLooks = remember(component) { mutableStateOf<Map<String, Look>?>(null) }
     val baseDisplayed = remember(component) {
         derivedStateOf {
-            val withTl = overlay.value?.let { ComponentTimeline.apply(it, shown.value) } ?: shown.value
+            val withTl = overlay.value?.let { ComponentTimeline.apply(it.first, shown.value, it.second) } ?: shown.value
             val from = blendFrom.value
             val p = blendProgress.value
             if (from != null && p < 1.0) ComponentResolver.blend(from, withTl, p) else withTl
@@ -253,7 +253,12 @@ fun AnimatorComponent(
         fun prepared(size: Pair<Double, Double>) = ComponentTimeline.prepare(component, resolved, asked.name, document.fps, asked.params, size)
         var timeline = prepared(laidOutSize.value)
         asked.frozenAt?.let { frame ->
-            snapshotFlow { laidOutSize.value }.collect { size -> overlay.value = prepared(size).let { it.sample(frame.coerceIn(0.0, it.duration)) } }
+            snapshotFlow { laidOutSize.value }.collect { size ->
+                overlay.value = prepared(size).let {
+                    val f = frame.coerceIn(0.0, it.duration)
+                    it.sample(f) to it.samplePaths(f)
+                }
+            }
             return@LaunchedEffect
         }
         val blendInSpec = asked.blendIn ?: timeline.blendIn
@@ -288,7 +293,7 @@ fun AnimatorComponent(
             }
             val finished = !timeline.loop && frame >= timeline.duration
             if (finished && !timeline.hold) {
-                overlay.value = timeline.sample(timeline.duration)
+                overlay.value = timeline.sample(timeline.duration) to timeline.samplePaths(timeline.duration)
                 fire(timeline.cues(last, frame))
                 val resumeBind = if (asked.then != "stop") ComponentBindings.stateTimeline(component, currentProps, currentState) else null
                 if (resumeBind != null) {
@@ -301,7 +306,7 @@ fun AnimatorComponent(
                 }
                 return@LaunchedEffect
             }
-            overlay.value = timeline.sample(frame)
+            overlay.value = timeline.sample(frame) to timeline.samplePaths(frame)
             fire(timeline.cues(last, frame))
             last = frame
             if (finished) break

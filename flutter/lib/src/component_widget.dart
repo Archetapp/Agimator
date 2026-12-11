@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import 'component_path.dart';
 import 'easing.dart';
 import 'evaluator.dart';
 import 'expr.dart';
@@ -85,7 +86,7 @@ class _AgimatorComponentWidgetState extends State<AgimatorComponentWidget>
   String _activeThen = 'resumeStateTimeline';
   double _timelineFrame = -1.0;
   bool _timelineHeld = false;
-  Map<String, Map<String, double>>? _timelineOverlay;
+  Map<String, Map<String, Object>>? _timelineOverlay;
   Map<String, _PartLook>? _blendFromLooks;
   double _blendDurationMs = 0.0;
   AgimEasing? _blendEasing;
@@ -842,6 +843,22 @@ class _PreparedComponentTrack {
   const _PreparedComponentTrack(this.target, this.field, this.keys);
 }
 
+class _PreparedPathKey {
+  final double frame;
+  final String value;
+  final AgimEasing easing;
+
+  const _PreparedPathKey(this.frame, this.value, this.easing);
+}
+
+class _PreparedPathTrack {
+  final String target;
+  final String field;
+  final List<_PreparedPathKey> keys;
+
+  const _PreparedPathTrack(this.target, this.field, this.keys);
+}
+
 class _PreparedComponentCue {
   final double frame;
   final String emit;
@@ -860,6 +877,7 @@ class _PreparedComponentTimeline {
   final Object? blendIn;
   final Object? blendOut;
   final List<_PreparedComponentTrack> tracks;
+  final List<_PreparedPathTrack> pathTracks;
   final List<_PreparedComponentCue> cues;
 
   const _PreparedComponentTimeline({
@@ -871,6 +889,7 @@ class _PreparedComponentTimeline {
     this.blendIn,
     this.blendOut,
     required this.tracks,
+    this.pathTracks = const [],
     required this.cues,
   });
 }
@@ -914,6 +933,7 @@ _PreparedComponentTimeline _prepareComponentTimeline(
   }
   final partNames = _expandComponentParts(component).keys.toSet();
   final tracks = <_PreparedComponentTrack>[];
+  final pathTracks = <_PreparedPathTrack>[];
   for (final track in raw.tracks) {
     void emitTrack(Map<String, double> iterScope) {
       final dynamicPart = track.part.contains('{');
@@ -921,6 +941,26 @@ _PreparedComponentTimeline _prepareComponentTimeline(
           ? _interpolateTrackPart(track.part, iterScope)
           : track.part;
       if (dynamicPart && !partNames.contains(target)) return;
+      if (track.field == 'd') {
+        final keys = <_PreparedPathKey>[];
+        for (final rawKey in track.keys) {
+          if (rawKey.length < 2) continue;
+          final pathValue = rawKey[1];
+          if (pathValue is! String) continue;
+          keys.add(
+            _PreparedPathKey(
+              _evalTimelineNumber(rawKey[0], iterScope),
+              pathValue,
+              parseEasing(rawKey.length > 2 ? rawKey[2] as String? : null),
+            ),
+          );
+        }
+        keys.sort((a, b) => a.frame.compareTo(b.frame));
+        if (keys.isNotEmpty) {
+          pathTracks.add(_PreparedPathTrack(target, 'd', keys));
+        }
+        return;
+      }
       final keys = <_PreparedComponentKey>[];
       for (final rawKey in track.keys) {
         if (rawKey.length < 2) continue;
@@ -979,8 +1019,32 @@ _PreparedComponentTimeline _prepareComponentTimeline(
     blendIn: raw.blendIn,
     blendOut: raw.blendOut,
     tracks: tracks,
+    pathTracks: pathTracks,
     cues: cues,
   );
+}
+
+String _sampleComponentPathTrack(_PreparedPathTrack track, double frame, double fps) {
+  final keys = track.keys;
+  if (keys.isEmpty) return '';
+  if (frame <= keys.first.frame) return keys.first.value;
+  var leftIndex = 0;
+  for (var i = 0; i < keys.length; i += 1) {
+    if (keys[i].frame <= frame) {
+      leftIndex = i;
+    } else {
+      break;
+    }
+  }
+  if (leftIndex >= keys.length - 1) return keys.last.value;
+  final a = keys[leftIndex];
+  final b = keys[leftIndex + 1];
+  if (a.easing.isHold) return a.value;
+  final span = b.frame - a.frame;
+  if (span <= 0) return b.value;
+  final t = ((frame - a.frame) / span).clamp(0.0, 1.0);
+  final eased = a.easing.progress(t, span / fps);
+  return interpolateAgimPathData(a.value, b.value, eased);
 }
 
 double _sampleComponentTrack(_PreparedComponentTrack track, double frame, double fps) {
@@ -1005,16 +1069,16 @@ double _sampleComponentTrack(_PreparedComponentTrack track, double frame, double
   return a.value + (b.value - a.value) * eased;
 }
 
-Map<String, Map<String, double>> _sampleComponentTimeline(
+Map<String, Map<String, Object>> _sampleComponentTimeline(
   _PreparedComponentTimeline timeline,
   double frame,
 ) {
-  final values = <String, Map<String, double>>{};
+  final values = <String, Map<String, Object>>{};
   for (final track in timeline.tracks) {
-    final part = values.putIfAbsent(track.target, () => <String, double>{});
+    final part = values.putIfAbsent(track.target, () => <String, Object>{});
     final next = _sampleComponentTrack(track, frame, timeline.fps);
     final prev = part[track.field];
-    if (prev == null) {
+    if (prev is! double) {
       part[track.field] = next;
     } else if (_timelineAdds.contains(track.field)) {
       part[track.field] = prev + next;
@@ -1024,12 +1088,16 @@ Map<String, Map<String, double>> _sampleComponentTimeline(
       part[track.field] = next;
     }
   }
+  for (final track in timeline.pathTracks) {
+    final part = values.putIfAbsent(track.target, () => <String, Object>{});
+    part[track.field] = _sampleComponentPathTrack(track, frame, timeline.fps);
+  }
   return values;
 }
 
 Map<String, _PartLook> _applyComponentTimeline(
   Map<String, _PartLook> looks,
-  Map<String, Map<String, double>> frame,
+  Map<String, Map<String, Object>> frame,
 ) {
   final result = <String, _PartLook>{};
   for (final entry in looks.entries) {
@@ -1040,14 +1108,20 @@ Map<String, _PartLook> _applyComponentTimeline(
     }
     final next = _PartLook.from(entry.value);
     for (final change in values.entries) {
+      final val = change.value;
+      if (val is String) {
+        next[change.key] = val;
+        continue;
+      }
+      final numVal = (val as num).toDouble();
       final base = entry.value[change.key];
       final baseNum = base is num ? base.toDouble() : null;
       if (_timelineAdds.contains(change.key)) {
-        next[change.key] = (baseNum ?? 0.0) + change.value;
+        next[change.key] = (baseNum ?? 0.0) + numVal;
       } else if (_timelineMultiplies.contains(change.key)) {
-        next[change.key] = (baseNum ?? 1.0) * change.value;
+        next[change.key] = (baseNum ?? 1.0) * numVal;
       } else {
-        next[change.key] = change.value;
+        next[change.key] = numVal;
       }
     }
     result[entry.key] = next;
@@ -2286,6 +2360,8 @@ Map<String, _PartLook> _blendLooks(
           (i) => was[i] + (value[i] - was[i]) * progress,
           growable: false,
         );
+      } else if (f.key == 'd' && value is String && was is String) {
+        look[f.key] = interpolateAgimPathData(was, value, progress);
       } else {
         look[f.key] = value;
       }

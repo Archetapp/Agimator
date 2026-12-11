@@ -395,7 +395,8 @@
                       "type": "string"
                     },
                     "field": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Animatable field name (scalar motion/appearance/wave.* fields, or 'd' on path parts for SVG path morphing)."
                     },
                     "keys": {
                       "type": "array",
@@ -403,7 +404,8 @@
                       "items": {
                         "type": "array",
                         "minItems": 2,
-                        "maxItems": 3
+                        "maxItems": 3,
+                        "description": "[frame, value, easing?]: value is a number/expression for scalar fields, or an SVG path 'd' string for path.d tracks."
                       }
                     },
                     "repeat": {

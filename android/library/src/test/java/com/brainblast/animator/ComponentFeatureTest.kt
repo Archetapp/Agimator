@@ -336,4 +336,97 @@ class ComponentFeatureTest {
             ComponentTimeline.resolveTrigger(component, "pokeRight", props, "idle", 60.0, laid.width to laid.height),
         )
     }
+
+    @Test
+    fun animatableSvgPathMorphingInStatesTransitionsAndTimelines() {
+        val pill = "M 14 2 C 18 2 21 6 21 14 C 21 22 18 26 14 26 C 10 26 7 22 7 14 C 7 6 10 2 14 2 Z"
+        val happy = "M 4 17 C 7 8 21 8 24 17 C 20 13 8 13 4 17 Z"
+        val sleepy = "M 4 11 C 7 20 21 20 24 11 C 20 15 8 15 4 11 Z"
+
+        // Exact cross-platform byte-for-byte parity with Web/TS, Swift, and Flutter/Dart
+        assertEquals(pill, PathData.interpolate(pill, happy, 0.0))
+        assertEquals(happy, PathData.interpolate(pill, happy, 1.0))
+        assertEquals(
+            "M14 6.125 C18.125 6.125 21.75 9.25 22.5 15.5 C21.5 18.5 18 20 14 20 C10 20 6.5 18.5 5.5 15.5 C6.25 9.25 9.875 6.125 14 6.125 Z",
+            PathData.interpolate(pill, happy, 0.5),
+        )
+        assertEquals(
+            "M14 8 C18 8 21.5 9.5 22.5 12.5 C21.75 18.75 18.125 21.875 14 21.875 C9.875 21.875 6.25 18.75 5.5 12.5 C6.5 9.5 10 8 14 8 Z",
+            PathData.interpolate(pill, sleepy, 0.5),
+        )
+        assertEquals(
+            "M4 14 C7.5 11.5 20.5 11.5 24 14 C20.5 16.5 7.5 16.5 4 14 Z",
+            PathData.interpolate(happy, sleepy, 0.5),
+        )
+
+        val json = """
+            {
+              "bba": 0,
+              "name": "morphEyeAndroid",
+              "fps": 60,
+              "component": {
+                "width": 28,
+                "height": 28,
+                "props": {
+                  "mood": { "type": "enum", "values": ["idle", "happy", "sleepy"], "default": "idle" }
+                },
+                "parts": {
+                  "leftEye": {
+                    "type": "path",
+                    "viewBox": [0, 0, 28, 28],
+                    "d": "$pill",
+                    "fill": "token:shared.surfaces.page"
+                  }
+                },
+                "states": {
+                  "idle": {},
+                  "happy": { "leftEye.d": "$happy" },
+                  "sleepy": { "leftEye.d": "$sleepy" }
+                },
+                "machine": [
+                  { "when": { "mood": "happy" }, "state": "happy" },
+                  { "when": { "mood": "sleepy" }, "state": "sleepy" },
+                  { "state": "idle" }
+                ],
+                "transitions": [
+                  { "from": "*", "to": "*", "duration": 12, "easing": "linear" }
+                ],
+                "timelines": {
+                  "wink": {
+                    "duration": 24,
+                    "tracks": [
+                      {
+                        "part": "leftEye",
+                        "field": "d",
+                        "keys": [
+                          [0, "$pill", "linear"],
+                          [12, "$happy", "linear"],
+                          [24, "$sleepy"]
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val doc = Document.load(json)
+        val component = doc.component!!
+        val resolveColor: ColorResolver = { listOf(0.5, 0.5, 0.5, 1.0) }
+        val idleLooks = ComponentResolver.looks(component, ComponentResolver.resolveProps(component, mapOf("mood" to PropValue.Text("idle"))), "idle", resolveColor)
+        val happyLooks = ComponentResolver.looks(component, ComponentResolver.resolveProps(component, mapOf("mood" to PropValue.Text("happy"))), "happy", resolveColor)
+        val tr = ComponentResolver.transition(component, "idle", "happy", 60.0)!!
+        val midState = ComponentResolver.sample(tr, idleLooks, happyLooks, 6.0, 60.0)
+        assertEquals(
+            PathData.interpolate(pill, happy, 0.5),
+            (midState["leftEye"]!!["d"] as LookValue.Txt).value,
+        )
+
+        val wink = ComponentTimeline.prepare(component, ComponentResolver.resolveProps(component), "wink", 60.0, emptyMap(), 28.0 to 28.0)
+        assertEquals(PathData.interpolate(pill, happy, 0.5), wink.samplePaths(6.0)["leftEye"])
+        assertEquals(PathData.interpolate(happy, sleepy, 0.5), wink.samplePaths(18.0)["leftEye"])
+        val applied = wink.apply(18.0, idleLooks)
+        assertEquals(PathData.interpolate(happy, sleepy, 0.5), (applied["leftEye"]!!["d"] as LookValue.Txt).value)
+    }
 }

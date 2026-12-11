@@ -342,4 +342,93 @@ final class ComponentFeatureTests: XCTestCase {
         timeline: "twist", params: ["dir": 1],
         blendIn: .milliseconds(120), blendOut: .milliseconds(220), then: "resumeStateTimeline"))
   }
+
+  func testAnimatableSvgPathMorphingInStatesTransitionsAndTimelines() throws {
+    let pill = "M 14 2 C 18 2 21 6 21 14 C 21 22 18 26 14 26 C 10 26 7 22 7 14 C 7 6 10 2 14 2 Z"
+    let happy = "M 4 17 C 7 8 21 8 24 17 C 20 13 8 13 4 17 Z"
+    let sleepy = "M 4 11 C 7 20 21 20 24 11 C 20 15 8 15 4 11 Z"
+
+    // Exact cross-platform byte-for-byte parity with Web/TS, Android/Kotlin, and Flutter/Dart
+    XCTAssertEqual(BBAPathData.interpolate(pill, happy, progress: 0), pill)
+    XCTAssertEqual(BBAPathData.interpolate(pill, happy, progress: 1), happy)
+    XCTAssertEqual(
+      BBAPathData.interpolate(pill, happy, progress: 0.5),
+      "M14 6.125 C18.125 6.125 21.75 9.25 22.5 15.5 C21.5 18.5 18 20 14 20 C10 20 6.5 18.5 5.5 15.5 C6.25 9.25 9.875 6.125 14 6.125 Z")
+    XCTAssertEqual(
+      BBAPathData.interpolate(pill, sleepy, progress: 0.5),
+      "M14 8 C18 8 21.5 9.5 22.5 12.5 C21.75 18.75 18.125 21.875 14 21.875 C9.875 21.875 6.25 18.75 5.5 12.5 C6.5 9.5 10 8 14 8 Z")
+    XCTAssertEqual(
+      BBAPathData.interpolate(happy, sleepy, progress: 0.5),
+      "M4 14 C7.5 11.5 20.5 11.5 24 14 C20.5 16.5 7.5 16.5 4 14 Z")
+
+    let json = """
+      {
+        "bba": 0,
+        "name": "morphEyeSwift",
+        "fps": 60,
+        "component": {
+          "width": 28,
+          "height": 28,
+          "props": {
+            "mood": { "type": "enum", "values": ["idle", "happy", "sleepy"], "default": "idle" }
+          },
+          "parts": {
+            "leftEye": {
+              "type": "path",
+              "viewBox": [0, 0, 28, 28],
+              "d": "\(pill)",
+              "fill": "token:shared.surfaces.page"
+            }
+          },
+          "states": {
+            "idle": {},
+            "happy": { "leftEye.d": "\(happy)" },
+            "sleepy": { "leftEye.d": "\(sleepy)" }
+          },
+          "machine": [
+            { "when": { "mood": "happy" }, "state": "happy" },
+            { "when": { "mood": "sleepy" }, "state": "sleepy" },
+            { "state": "idle" }
+          ],
+          "transitions": [
+            { "from": "*", "to": "*", "duration": 12, "easing": "linear" }
+          ],
+          "timelines": {
+            "wink": {
+              "duration": 24,
+              "tracks": [
+                {
+                  "part": "leftEye",
+                  "field": "d",
+                  "keys": [
+                    [0, "\(pill)", "linear"],
+                    [12, "\(happy)", "linear"],
+                    [24, "\(sleepy)"]
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+      """
+    let doc = try BBADocument(json: json)
+    let comp = try XCTUnwrap(doc.component)
+    let resolveColor: BBAColorResolver = { _ in (0.5, 0.5, 0.5, 1) }
+    let idleLooks = try comp.looks(
+      props: try comp.resolveProps(["mood": .text("idle")]), state: "idle", resolveColor: resolveColor)
+    let happyLooks = try comp.looks(
+      props: try comp.resolveProps(["mood": .text("happy")]), state: "happy", resolveColor: resolveColor)
+    let tr = try XCTUnwrap(comp.transition(from: "idle", to: "happy", fps: 60))
+    let midState = BBAComponent.sample(tr, from: idleLooks, to: happyLooks, frame: 6, fps: 60)
+    XCTAssertEqual(
+      midState["leftEye"]?["d"]?.text,
+      BBAPathData.interpolate(pill, happy, progress: 0.5))
+
+    let wink = try comp.prepareTimeline("wink", props: try comp.resolveProps(), fps: 60, size: (28, 28))
+    XCTAssertEqual(wink.samplePaths(atFrame: 6)["leftEye"], BBAPathData.interpolate(pill, happy, progress: 0.5))
+    XCTAssertEqual(wink.samplePaths(atFrame: 18)["leftEye"], BBAPathData.interpolate(happy, sleepy, progress: 0.5))
+    let applied = wink.apply(atFrame: 18, to: idleLooks)
+    XCTAssertEqual(applied["leftEye"]?["d"]?.text, BBAPathData.interpolate(happy, sleepy, progress: 0.5))
+  }
 }

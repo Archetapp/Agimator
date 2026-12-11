@@ -196,17 +196,17 @@
       guard let run = playing else { return }
       removeAnimations(prefix: Self.timelineKeyPrefix)
       let timeline = run.timeline
-      let animated = Set(timeline.tracks.map(\.target))
+      let animated = Set(timeline.tracks.map(\.target)).union(timeline.pathTracks.map(\.target))
       let moving = animated.filter { name in
-        timeline.tracks.allSatisfy { $0.target != name || Self.moveFields.contains($0.prop) }
+        timeline.pathTracks.allSatisfy { $0.target != name }
+          && timeline.tracks.allSatisfy { $0.target != name || Self.moveFields.contains($0.prop) }
       }
       if timeline.loop {
         let cycle = timeline.duration / timeline.fps
         guard cycle > 0 else { return }
         let count = max(2, Int((cycle * 120).rounded(.up)) + 1)
         let samples = (0..<count).map { index in
-          BBAComponentTimeline.apply(
-            timeline.sample(atFrame: timeline.duration * Double(index) / Double(count - 1)), to: shown)
+          timeline.apply(atFrame: timeline.duration * Double(index) / Double(count - 1), to: shown)
         }
         if run.lastFrame < 0 || run.pending != nil {
           hold(run, samples, seconds: cycle, from: 0, parts: animated, moving: moving)
@@ -223,7 +223,7 @@
       let count = max(2, Int((seconds * 120).rounded(.up)) + 1)
       let samples = (0..<count).map { index in
         let frame = from + (timeline.duration - from) * Double(index) / Double(count - 1)
-        return BBAComponentTimeline.apply(timeline.sample(atFrame: frame), to: shown)
+        return timeline.apply(atFrame: frame, to: shown)
       }
       if run.lastFrame < 0 || run.pending != nil {
         hold(run, samples, seconds: seconds, from: from, parts: animated, moving: moving)

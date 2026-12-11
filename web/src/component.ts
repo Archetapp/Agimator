@@ -1,5 +1,6 @@
 import { resolveColorRef, resolveGradient } from "./component-color.js";
 import type { RawComponentBinding } from "./component-bindings.js";
+import { interpolatePathData } from "./component-path.js";
 import { WAVE_ANIMATABLE_FIELDS, WAVE_STATIC_FIELDS, defaultWaveSamples, waveDefaultViewBox, type RawWave } from "./component-wave.js";
 import { parseEasing } from "./easing.js";
 import { ExpressionError, evaluateExpression } from "./expr.js";
@@ -163,7 +164,7 @@ const NUMBER_FIELDS = new Set([
 ]);
 const COLOR_FIELDS = new Set(["fill", "stroke", "shadowColor", "color", "extrudeFill", "backFill"]);
 const LAYOUT_FIELDS = new Set(["width", "height", "minWidth", "minHeight", "maxWidth", "alignX", "alignY", "padding", "stack", "gap", "present"]);
-export const STATIC_FIELDS = new Set([...LAYOUT_FIELDS, "anchorX", "anchorY", "text", "style", "clip", "lit", "viewAngle", "perspective", "d", "viewBox", "wave", ...WAVE_STATIC_FIELDS, "gradient", "src", "fit", "outset", "textAlign", "maxLines", "strokeAlign", "cornerStyle", "hugLines", "minScale"]);
+export const STATIC_FIELDS = new Set([...LAYOUT_FIELDS, "anchorX", "anchorY", "text", "style", "clip", "lit", "viewAngle", "perspective", "viewBox", "wave", ...WAVE_STATIC_FIELDS, "gradient", "src", "fit", "outset", "textAlign", "maxLines", "strokeAlign", "cornerStyle", "hugLines", "minScale"]);
 
 const MOTION_FIELDS = ["translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "opacity", "anchorX", "anchorY"];
 const SOLID_FIELDS = [
@@ -841,7 +842,7 @@ export function componentTransition(component: RawComponent, from: string, to: s
   return frames > 0 ? { frames, easing: parseEasing(entry.easing ?? preset?.easing) } : null;
 }
 
-/** Looks part way through a transition: numbers and colors eased from `from` to `to`; everything else takes `to`. */
+/** Looks part way through a transition: numbers, colors, and SVG paths (`d`) eased from `from` to `to`; everything else takes `to`. */
 export function blendLooks(from: Record<string, Look>, to: Record<string, Look>, progress: number): Record<string, Look> {
   const blended: Record<string, Look> = {};
   for (const [name, target] of Object.entries(to)) {
@@ -851,6 +852,7 @@ export function blendLooks(from: Record<string, Look>, to: Record<string, Look>,
       const was = start[field];
       if (typeof value === "number" && typeof was === "number") look[field] = was + (value - was) * progress;
       else if (Array.isArray(value) && Array.isArray(was) && was.length === value.length) look[field] = value.map((part, index) => was[index]! + (part - was[index]!) * progress);
+      else if (field === "d" && typeof value === "string" && typeof was === "string") look[field] = interpolatePathData(was, value, progress);
       else look[field] = value;
     }
     blended[name] = look;

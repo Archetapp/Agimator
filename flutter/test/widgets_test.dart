@@ -272,4 +272,113 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AgimatorComponentWidget), findsOneWidget);
   });
+
+  testWidgets('Animatable SVG path morphing (#17) matches cross-platform parity in Flutter',
+      (WidgetTester tester) async {
+    const pill =
+        'M 14 2 C 18 2 21 6 21 14 C 21 22 18 26 14 26 C 10 26 7 22 7 14 C 7 6 10 2 14 2 Z';
+    const happy = 'M 4 17 C 7 8 21 8 24 17 C 20 13 8 13 4 17 Z';
+    const sleepy = 'M 4 11 C 7 20 21 20 24 11 C 20 15 8 15 4 11 Z';
+
+    // Exact byte-for-byte cross-platform parity with Web/TS, Swift, and Android/Kotlin
+    expect(interpolateAgimPathData(pill, happy, 0.0), equals(pill));
+    expect(interpolateAgimPathData(pill, happy, 1.0), equals(happy));
+    expect(
+      interpolateAgimPathData(pill, happy, 0.5),
+      equals(
+        'M14 6.125 C18.125 6.125 21.75 9.25 22.5 15.5 C21.5 18.5 18 20 14 20 C10 20 6.5 18.5 5.5 15.5 C6.25 9.25 9.875 6.125 14 6.125 Z',
+      ),
+    );
+    expect(
+      interpolateAgimPathData(pill, sleepy, 0.5),
+      equals(
+        'M14 8 C18 8 21.5 9.5 22.5 12.5 C21.75 18.75 18.125 21.875 14 21.875 C9.875 21.875 6.25 18.75 5.5 12.5 C6.5 9.5 10 8 14 8 Z',
+      ),
+    );
+    expect(
+      interpolateAgimPathData(happy, sleepy, 0.5),
+      equals('M4 14 C7.5 11.5 20.5 11.5 24 14 C20.5 16.5 7.5 16.5 4 14 Z'),
+    );
+
+    final doc = loadAgimDocument('''
+    {
+      "bba": 0,
+      "name": "morphEyeFlutter",
+      "fps": 60,
+      "component": {
+        "width": 28,
+        "height": 28,
+        "props": {
+          "mood": { "type": "enum", "values": ["idle", "happy", "sleepy"], "default": "idle" }
+        },
+        "parts": {
+          "leftEye": {
+            "type": "path",
+            "viewBox": [0, 0, 28, 28],
+            "d": "$pill",
+            "fill": "token:shared.surfaces.page"
+          }
+        },
+        "states": {
+          "idle": {},
+          "happy": { "leftEye.d": "$happy" },
+          "sleepy": { "leftEye.d": "$sleepy" }
+        },
+        "machine": [
+          { "when": { "mood": "happy" }, "state": "happy" },
+          { "when": { "mood": "sleepy" }, "state": "sleepy" },
+          { "state": "idle" }
+        ],
+        "transitions": [
+          { "from": "*", "to": "*", "duration": 12, "easing": "linear" }
+        ],
+        "timelines": {
+          "wink": {
+            "duration": 24,
+            "tracks": [
+              {
+                "part": "leftEye",
+                "field": "d",
+                "keys": [
+                  [0, "$pill", "linear"],
+                  [12, "$happy", "linear"],
+                  [24, "$sleepy"]
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+    ''');
+
+    // Render idle -> happy transition & pump mid-frame cleanly
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: AgimatorComponentWidget(
+            document: doc,
+            props: const {'mood': 'idle'},
+            reduceMotion: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: AgimatorComponentWidget(
+            document: doc,
+            props: const {'mood': 'happy'},
+            reduceMotion: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.byType(AgimatorComponentWidget), findsOneWidget);
+  });
 }

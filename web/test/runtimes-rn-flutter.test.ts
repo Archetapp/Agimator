@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkTheme, loadDocument, type RGBA } from "../src/index.js";
-import { evaluateRnComponent, RnTimelineSession } from "../../react-native/src/index.js";
+import { evaluateRnComponent, interpolatePathData, prepareComponentTimeline, RnTimelineSession, sampleComponentTimeline } from "../../react-native/src/index.js";
 import { reactNativeWrapperSource } from "../../tools/bba/codegen-react-native.js";
 import { flutterWrapperSource } from "../../tools/bba/codegen-flutter.js";
 
@@ -143,4 +143,54 @@ test("React Native runtime evaluates wave contours (#13), hover pointer bindings
   assert.deepEqual(cloud.pathViewBox, [0, 0, 112, 112]);
   const eye = evalRes.nodes.find((n) => n.name === "eyeGaze")!;
   assert.deepEqual(eye.style.transform, [{ translateX: 15 }]);
+});
+
+test("React Native runtime supports animatable SVG path.d morphing in states and timelines (#17)", () => {
+  const pill = "M 14 2 C 18 2 21 6 21 14 C 21 22 18 26 14 26 C 10 26 7 22 7 14 C 7 6 10 2 14 2 Z";
+  const happy = "M 4 17 C 7 8 21 8 24 17 C 20 13 8 13 4 17 Z";
+  const sleepy = "M 4 11 C 7 20 21 20 24 11 C 20 15 8 15 4 11 Z";
+
+  const doc = loadDocument(JSON.stringify({
+    bba: 0,
+    name: "morphEyeRn",
+    fps: 60,
+    component: {
+      width: 28,
+      height: 28,
+      props: { mood: { type: "enum", values: ["idle", "happy", "sleepy"], default: "idle" } },
+      parts: {
+        leftEye: { type: "path", viewBox: [0, 0, 28, 28], d: pill, fill: "token:shared.text.primary" },
+      },
+      states: {
+        idle: {},
+        happy: { "leftEye.d": happy },
+        sleepy: { "leftEye.d": sleepy },
+      },
+      machine: [
+        { when: { mood: "happy" }, state: "happy" },
+        { when: { mood: "sleepy" }, state: "sleepy" },
+        { state: "idle" },
+      ],
+      timelines: {
+        wink: {
+          duration: 24,
+          tracks: [{ part: "leftEye", field: "d", keys: [[0, pill, "linear"], [12, happy, "linear"], [24, sleepy]] }],
+        },
+      },
+    },
+  }));
+
+  const happyEval = evaluateRnComponent(doc, { props: { mood: "happy" } });
+  assert.equal(happyEval.nodes.find((n) => n.name === "leftEye")?.pathD, happy);
+
+  const tl = prepareComponentTimeline(doc.component!, { mood: "idle" }, "wink", 60, {}, [28, 28]);
+  const midEval = evaluateRnComponent(doc, { timelineFrame: sampleComponentTimeline(tl, 6) });
+  assert.equal(
+    midEval.nodes.find((n) => n.name === "leftEye")?.pathD,
+    "M14 6.125 C18.125 6.125 21.75 9.25 22.5 15.5 C21.5 18.5 18 20 14 20 C10 20 6.5 18.5 5.5 15.5 C6.25 9.25 9.875 6.125 14 6.125 Z",
+  );
+  assert.equal(
+    interpolatePathData(happy, sleepy, 0.5),
+    "M4 14 C7.5 11.5 20.5 11.5 24 14 C20.5 16.5 7.5 16.5 4 14 Z",
+  );
 });

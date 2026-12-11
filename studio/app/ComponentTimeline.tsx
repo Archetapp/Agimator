@@ -5,6 +5,7 @@ import {
   componentTimelineCues,
   prepareComponentTimeline,
   resolveProps,
+  sampleComponentPathTrack,
   sampleTrack,
   themeColor,
   themeColorResolver,
@@ -412,11 +413,13 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
       </div>
       {tracks.map((track, trackIndex) => {
         const hasRepeat = isObject(track.repeat);
-        const preparedTrack = hasRepeat ? undefined : prepared?.tracks.find((candidate) => candidate.target === String(track.part) && candidate.prop === String(track.field));
+        const isPathTrack = String(track.field) === "d";
+        const preparedTrack = hasRepeat || isPathTrack ? undefined : prepared?.tracks.find((candidate) => candidate.target === String(track.part) && candidate.prop === String(track.field));
+        const preparedPathTrack = hasRepeat || !isPathTrack ? undefined : prepared?.pathTracks?.find((candidate) => candidate.target === String(track.part));
         const frames = (track.keys as Json[][]).map((key, keyIndex) =>
           dragging?.kind === "key" && dragging.track === trackIndex && dragging.index === keyIndex
             ? dragging.frame
-            : (preparedTrack?.keys[keyIndex]?.frame ?? (typeof key[0] === "number" ? key[0] : 0)),
+            : (preparedTrack?.keys[keyIndex]?.frame ?? preparedPathTrack?.keys[keyIndex]?.frame ?? (typeof key[0] === "number" ? key[0] : 0)),
         );
         return (
           <div className="track-row" key={trackIndex}>
@@ -436,7 +439,9 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
               className="lane"
               onDoubleClick={(event) => {
                 const at = toFrame(event.clientX);
-                const value = preparedTrack && prepared ? round(sampleTrack(preparedTrack, at, prepared.fps) as number) : 0;
+                const value: Json = isPathTrack
+                  ? (preparedPathTrack && prepared ? sampleComponentPathTrack(preparedPathTrack, at, prepared.fps) : String((track.keys as Json[][])[0]?.[1] ?? "M0 0 Z"))
+                  : (preparedTrack && prepared ? round(sampleTrack(preparedTrack, at, prepared.fps) as number) : 0);
                 setKeys(trackIndex, [...keysOf(trackIndex), [at, value]], at);
               }}
             >
@@ -602,7 +607,13 @@ export function ComponentTimelineInspector({ document, name, inline = false }: {
         <Group title={`Keyframe · ${String(track.part)}.${String(track.field)}`}>
           {track.doc ? <div className="note">{String(track.doc)}</div> : null}
           <ValueField label="at (frame)" value={key[0]} onPreview={(v) => previewKey(0, v)} onCommit={(value) => setKey(0, value)} hint="Frame, or an expression like 44*0.5" />
-          <ValueField label="value" value={key[1]} onPreview={(v) => previewKey(1, v)} onCommit={(value) => setKey(1, value)} hint="Number or expression over props and params" />
+          <ValueField
+            label="value"
+            value={key[1]}
+            onPreview={(v) => previewKey(1, v)}
+            onCommit={(value) => setKey(1, value)}
+            hint={String(track.field) === "d" ? "SVG path data starting with M" : "Number or expression over props and params"}
+          />
           <EasingPicker value={String(key[2] ?? "")} onCommit={(easing) => setKey(2, easing)} />
         </Group>
       ) : null}

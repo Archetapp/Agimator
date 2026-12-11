@@ -3,6 +3,7 @@
 library agimator_flutter;
 
 export 'src/animation_widget.dart';
+export 'src/component_path.dart';
 export 'src/component_widget.dart';
 export 'src/easing.dart';
 export 'src/evaluator.dart';

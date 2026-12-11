@@ -1,5 +1,56 @@
 import Foundation
 
+/// One keyframe on a component timeline path morph track (`path.d`, spec §3.9).
+public struct BBAComponentPathKey: Sendable {
+  public let frame: Double
+  public let value: String
+  public let easing: BBAEasing
+
+  public init(frame: Double, value: String, easing: BBAEasing) {
+    self.frame = frame
+    self.value = value
+    self.easing = easing
+  }
+}
+
+/// A component timeline track animating a `path` part's SVG `d` string.
+public struct BBAComponentPathTrack: Sendable {
+  public let target: String
+  public let prop: String
+  public let keys: [BBAComponentPathKey]
+
+  public init(target: String, prop: String = "d", keys: [BBAComponentPathKey]) {
+    self.target = target
+    self.prop = prop
+    self.keys = keys
+  }
+
+  /// The path string at `frame`, matching `BBATrack.value(atFrame:fps:)` key/hold/easing semantics.
+  public func value(atFrame frame: Double, fps: Double) -> String {
+    var low = 0
+    var high = keys.count - 1
+    var found: Int?
+    while low <= high {
+      let mid = (low + high) / 2
+      if keys[mid].frame <= frame {
+        found = mid
+        low = mid + 1
+      } else {
+        high = mid - 1
+      }
+    }
+    guard let index = found else { return keys[0].value }
+    if index == keys.count - 1 { return keys[index].value }
+    let start = keys[index]
+    let end = keys[index + 1]
+    if start.easing.isHold { return start.value }
+    let length = end.frame - start.frame
+    let progress = start.easing.progress(
+      (frame - start.frame) / length, segmentSeconds: length / fps)
+    return BBAPathData.interpolate(start.value, end.value, progress: progress)
+  }
+}
+
 /// A component timeline ready to sample (spec §7.1). Matches `web/src/component-timeline.ts`.
 public struct BBAComponentTimeline: Sendable {
   public let name: String
@@ -13,8 +64,10 @@ public struct BBAComponentTimeline: Sendable {
   public let blendIn: BBABlendSpec?
   /// Optional crossfade duration in ms or `"token:motion.*"` when leaving this timeline.
   public let blendOut: BBABlendSpec?
-  /// Tracks on the component's own parts: `target` is the part, `prop` the field.
+  /// Scalar tracks on the component's own parts: `target` is the part, `prop` the field.
   public let tracks: [BBATrack]
+  /// Path morph tracks (`field == "d"`), sampled via normalized cubic Bézier interpolation (spec §3.9).
+  public let pathTracks: [BBAComponentPathTrack]
   /// Cues in time order, ties in file order.
   public let cues: [BBACue]
 
@@ -40,13 +93,30 @@ public struct BBAComponentTimeline: Sendable {
     return values
   }
 
+  /// Sampled SVG path `d` strings by part at `frame`.
+  public func samplePaths(atFrame frame: Double) -> [String: String] {
+    guard !pathTracks.isEmpty else { return [:] }
+    var values: [String: String] = [:]
+    for track in pathTracks {
+      values[track.target] = track.value(atFrame: frame, fps: fps)
+    }
+    return values
+  }
+
+  /// Samples both scalar and path morph tracks at `frame` and applies them on top of `looks`.
+  public func apply(atFrame frame: Double, to looks: [String: BBALook]) -> [String: BBALook] {
+    Self.apply(sample(atFrame: frame), paths: samplePaths(atFrame: frame), to: looks)
+  }
+
   /// Cues in `(from, to]`; pass `from = -1` at the start so frame-0 cues fire.
   public func cues(after from: Double, through to: Double) -> [BBACue] {
     cues.filter { $0.frame > from && $0.frame <= to }
   }
 
   /// The looks with a timeline frame on top: translations add to the state's, scales multiply it, other fields replace it.
-  public static func apply(_ frame: [String: [String: Double]], to looks: [String: BBALook])
+  public static func apply(
+    _ frame: [String: [String: Double]], paths: [String: String] = [:], to looks: [String: BBALook]
+  )
     -> [String: BBALook]
   {
     var result = looks
@@ -62,6 +132,11 @@ public struct BBAComponentTimeline: Sendable {
           look[field] = .number(amount)
         }
       }
+      result[part] = look
+    }
+    for (part, pathData) in paths {
+      guard var look = result[part] else { continue }
+      look["d"] = .text(pathData)
       result[part] = look
     }
     return result
@@ -108,12 +183,32 @@ extension BBAComponent {
       return out
     }
     var tracks: [BBATrack] = []
+    var pathTracks: [BBAComponentPathTrack] = []
     for (index, track) in raw.tracks.enumerated() {
       let trackPath = "\(path).tracks[\(index)]"
       func emit(_ iterScope: [String: Double]) throws {
         let dynamic = track.part.contains("{")
         let target = dynamic ? try interpolatePart(track.part, iterScope, trackPath) : track.part
         if dynamic && partIndex[target] == nil { return }
+        if track.field == "d" {
+          let keys = try track.keys.enumerated().map { keyIndex, key -> BBAComponentPathKey in
+            guard let pathData = key.value.string else {
+              throw BBAComponentError(description: "\(trackPath).keys[\(keyIndex)][1] needs SVG path data")
+            }
+            return BBAComponentPathKey(
+              frame: try Self.number(key.frame, iterScope, "\(trackPath).keys[\(keyIndex)][0]"),
+              value: pathData,
+              easing: try BBAEasing(parsing: key.easing))
+          }
+          pathTracks.append(
+            BBAComponentPathTrack(
+              target: target, prop: "d",
+              keys: keys.enumerated().sorted {
+                $0.element.frame != $1.element.frame
+                  ? $0.element.frame < $1.element.frame : $0.offset < $1.offset
+              }.map(\.element)))
+          return
+        }
         let keys = try track.keys.enumerated().map { keyIndex, key in
           BBAKey(
             frame: try Self.number(key.frame, iterScope, "\(trackPath).keys[\(keyIndex)][0]"),
@@ -163,7 +258,7 @@ extension BBAComponent {
     return BBAComponentTimeline(
       name: name, fps: fps, duration: try Self.number(raw.duration, scope, "\(path).duration"),
       loop: raw.loop, hold: raw.hold, blendIn: raw.blendIn, blendOut: raw.blendOut,
-      tracks: tracks, cues: cues)
+      tracks: tracks, pathTracks: pathTracks, cues: cues)
   }
 
   /// Resolves the first matching declarative trigger for `event` (spec §7.2).

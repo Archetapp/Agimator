@@ -36,6 +36,7 @@ export {
   type MachineEntry,
   type PartInfo,
   type PartRepeat,
+  type PartType,
   type PropValue,
   type RawComponent,
   type RawComponentTrack,
@@ -47,6 +48,14 @@ export {
   type TextMeasurer,
   type TrackRepeat,
 } from "./component.js";
+export {
+  interpolatePathData,
+  isValidPathData,
+  parseSvgSubpaths,
+  serializeSvgSubpaths,
+  type CubicSegment,
+  type CubicSubpath,
+} from "./component-path.js";
 export {
   WAVE_ALL_KEYS,
   WAVE_ANIMATABLE_FIELDS,
@@ -83,10 +92,14 @@ export {
   hasRootTapTrigger,
   prepareComponentTimeline,
   resolveComponentTrigger,
+  sampleComponentPathTrack,
   sampleComponentTimeline,
+  type ComponentPathKey,
+  type ComponentPathTrack,
   type ComponentTapLocation,
   type ComponentTimeline,
   type ComponentTimelineFrame,
+  type ComponentTimelineValue,
   type ResolvedComponentTrigger,
 } from "./component-timeline.js";
 export { DomComponent, domTextMeasurer, type DomComponentOptions, type PlayTimelineOptions, type TextStyle, type TextStyleResolver } from "./component-dom.js";

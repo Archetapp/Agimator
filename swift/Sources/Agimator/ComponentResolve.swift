@@ -420,6 +420,8 @@ extension BBAComponent {
           look[field] = .number(was + (now - was) * progress)
         case (.vector(let was)?, .vector(let now)) where was.count == now.count:
           look[field] = .vector(zip(was, now).map { $0 + ($1 - $0) * progress })
+        case (.text(let was)?, .text(let now)) where field == "d":
+          look[field] = .text(BBAPathData.interpolate(was, now, progress: progress))
         default:
           look[field] = value
         }

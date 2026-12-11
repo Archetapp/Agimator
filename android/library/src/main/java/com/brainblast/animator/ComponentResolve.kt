@@ -315,6 +315,8 @@ object ComponentResolver {
                 value is LookValue.Num && was is LookValue.Num -> LookValue.Num(was.value + (value.value - was.value) * progress)
                 value is LookValue.Vec && was is LookValue.Vec && was.parts.size == value.parts.size ->
                     LookValue.Vec(was.parts.zip(value.parts) { a, b -> a + (b - a) * progress })
+                field == "d" && value is LookValue.Txt && was is LookValue.Txt ->
+                    LookValue.Txt(PathData.interpolate(was.value, value.value, progress))
                 else -> value
             }
         }

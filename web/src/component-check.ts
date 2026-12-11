@@ -1,6 +1,7 @@
 import { gradientProblem, parseColorRef } from "./component-color.js";
 import { CORNER_STYLES } from "./corners.js";
 import { checkComponentBindings, checkComponentTimelines, checkComponentTriggers, isValidBlendDuration } from "./component-check-timelines.js";
+import { isValidPathData } from "./component-path.js";
 import { WAVE_ALL_KEYS } from "./component-wave.js";
 import { EasingError, parseEasing } from "./easing.js";
 import {
@@ -100,7 +101,7 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
         }
       }
       if (!hasWave || part.d !== undefined) {
-        if (typeof part.d !== "string" || !/^[MmLlHhVvCcSsQqTtAaZz0-9.,\s+-eE]+$/.test(part.d) || !/^\s*[Mm]/.test(part.d)) fail(`${partPath}.d`, "Needs SVG path data starting with M");
+        if (!isValidPathData(part.d)) fail(`${partPath}.d`, "Needs SVG path data starting with M");
       }
       if (!hasWave || part.viewBox !== undefined) {
         const box = part.viewBox;
@@ -226,6 +227,10 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
               fail(`${path}.${key}`, `States can't change "${field}"; use a variant`);
               break;
             }
+            if (field === "d" && !isValidPathData((overrides as Record<string, unknown>)[key])) {
+              fail(`${path}.${key}`, "Needs SVG path data starting with M");
+              break;
+            }
           }
         }
         continue;
@@ -234,6 +239,7 @@ export function checkComponent(raw: unknown, issues: Issue[]): void {
       if (!type) fail(`${path}.${key}`, `No part named "${part}"`);
       else if (!FIELDS[type].has(field)) fail(`${path}.${key}`, `A ${type} has no "${field}"`);
       else if (statesOnly && STATIC_FIELDS.has(field)) fail(`${path}.${key}`, `States can't change "${field}"; use a variant`);
+      else if (field === "d" && !isValidPathData((overrides as Record<string, unknown>)[key])) fail(`${path}.${key}`, "Needs SVG path data starting with M");
     }
   };
   const states = isObject(raw.states) ? raw.states : {};
