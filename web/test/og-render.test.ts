@@ -93,4 +93,25 @@ test("renderDefaultOgSvg produces a valid 1200x630 branded SVG", () => {
   assert.ok(svg.includes('width="1200" height="630"'));
   assert.ok(svg.includes("Agimator"));
   assert.ok(svg.includes("agimator.com"));
+  assert.ok(!svg.includes('font-family="Inter"'), "SVG text should include generic sans-serif fallback");
+  assert.ok(!svg.includes('font-family="JetBrains Mono"'), "SVG mono text should include generic monospace fallback");
+});
+
+test("renderShareOgSvg applies theme web font stack with sans-serif fallback on component text", () => {
+  const theme = pruneThemeForDocument(
+    TACTILE_BUTTON_RAW as unknown as JsonObject,
+    DEMO_THEME_RAW as unknown as JsonObject,
+  );
+  const svg = renderShareOgSvg(
+    {
+      v: 1,
+      doc: { name: "tactileButton", kind: "component", raw: TACTILE_BUTTON_RAW as unknown as JsonObject },
+      ...(theme ? { theme } : {}),
+      appearance: "light",
+    },
+    { stageOnly: true },
+  );
+  assert.ok(svg.includes("SHIP TO 3 PLATFORMS"));
+  assert.ok(!svg.includes('font-family="Inter"'), "component SVG text must not emit bare Inter without fallback");
+  assert.ok(svg.includes("-apple-system") && svg.includes("sans-serif"));
 });

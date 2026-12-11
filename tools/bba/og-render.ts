@@ -50,6 +50,8 @@ const CARD_W = 1200;
 const CARD_H = 630;
 const FOOTER_H = 98;
 const STAGE_H = CARD_H - FOOTER_H;
+const OG_SANS_FONT = "Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif";
+const OG_MONO_FONT = "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace";
 
 export interface OgMetadata {
   title: string;
@@ -217,6 +219,7 @@ export function extractShareMetadata(payload: SharePayload): OgMetadata {
 // ============================================================================
 
 interface ResolvedFontStyle {
+  fontFamily: string;
   fontSize: number;
   fontWeight: number;
   lineHeight: number;
@@ -227,14 +230,16 @@ function resolveFontStyle(theme: Theme | undefined, token: string): ResolvedFont
   const ts = theme ? themeTextStyle(theme, token, "web") : undefined;
   if (ts) {
     const w = typeof ts.weight === "number" ? ts.weight : Number(ts.weight) || 400;
+    const family = ts.family?.trim();
     return {
+      fontFamily: family || OG_SANS_FONT,
       fontSize: ts.size,
       fontWeight: w,
       lineHeight: ts.lineHeight,
       letterSpacing: ts.tracking ?? 0,
     };
   }
-  return { fontSize: 15, fontWeight: 600, lineHeight: 20, letterSpacing: 0 };
+  return { fontFamily: OG_SANS_FONT, fontSize: 15, fontWeight: 600, lineHeight: 20, letterSpacing: 0 };
 }
 
 function charAdvanceEm(ch: string): number {
@@ -647,7 +652,7 @@ function renderComponentStage(
       const tspans = lines
         .map((line, i) => `<tspan x="${fmt(xPos)}" y="${fmt(startY + i * fs.lineHeight)}">${escapeXml(line)}</tspan>`)
         .join("");
-      return `<g ${gAttrs}><text font-family="Inter" font-weight="${weight}" font-size="${fmt(fs.fontSize)}" fill="${color.color}" fill-opacity="${color.opacity}" text-anchor="${anchor}"${lsAttr}>${tspans}</text></g>`;
+      return `<g ${gAttrs}><text font-family="${escapeXml(fs.fontFamily)}" font-weight="${weight}" font-size="${fmt(fs.fontSize)}" fill="${color.color}" fill-opacity="${color.opacity}" text-anchor="${anchor}"${lsAttr}>${tspans}</text></g>`;
     }
 
     return "";
@@ -1985,15 +1990,15 @@ export function renderShareOgSvg(payload: SharePayload, options?: RenderOgOption
     `<line x1="0" y1="${STAGE_H}" x2="${CARD_W}" y2="${STAGE_H}" stroke="${border}" stroke-width="1.5" />` +
     // Brand mark + Title + Subtitle
     agimatorMarkSvg(44, STAGE_H + 29, 40, dark) +
-    `<text x="100" y="${STAGE_H + 47}" font-family="Inter" font-weight="700" font-size="26" fill="${ink}" letter-spacing="-0.4">${escapeXml(title)}</text>` +
-    `<text x="100" y="${STAGE_H + 73}" font-family="Inter" font-weight="400" font-size="15.5" fill="${muted}">${escapeXml(subtitle)}</text>` +
+    `<text x="100" y="${STAGE_H + 47}" font-family="${OG_SANS_FONT}" font-weight="700" font-size="26" fill="${ink}" letter-spacing="-0.4">${escapeXml(title)}</text>` +
+    `<text x="100" y="${STAGE_H + 73}" font-family="${OG_SANS_FONT}" font-weight="400" font-size="15.5" fill="${muted}">${escapeXml(subtitle)}</text>` +
     // Right pills
     `<rect x="${kindX}" y="${pillY}" width="${kindW}" height="${pillH}" rx="8" fill="${pillBg}" stroke="${pillBorder}" stroke-width="1" />` +
-    `<text x="${kindX + kindW / 2}" y="${pillY + 22}" font-family="JetBrains Mono" font-weight="500" font-size="13.5" fill="${pillInk}" text-anchor="middle">${escapeXml(kindText)}</text>` +
+    `<text x="${kindX + kindW / 2}" y="${pillY + 22}" font-family="${OG_MONO_FONT}" font-weight="500" font-size="13.5" fill="${pillInk}" text-anchor="middle">${escapeXml(kindText)}</text>` +
     `<rect x="${sizeX}" y="${pillY}" width="${sizeW}" height="${pillH}" rx="8" fill="${pillBg}" stroke="${pillBorder}" stroke-width="1" />` +
-    `<text x="${sizeX + sizeW / 2}" y="${pillY + 22}" font-family="JetBrains Mono" font-weight="500" font-size="13.5" fill="${pillInk}" text-anchor="middle">${escapeXml(sizeText)}</text>` +
+    `<text x="${sizeX + sizeW / 2}" y="${pillY + 22}" font-family="${OG_MONO_FONT}" font-weight="500" font-size="13.5" fill="${pillInk}" text-anchor="middle">${escapeXml(sizeText)}</text>` +
     `<rect x="${domainX}" y="${pillY}" width="${domainW}" height="${pillH}" rx="8" fill="${dark ? "#f4f4f5" : "#111318"}" />` +
-    `<text x="${domainX + domainW / 2}" y="${pillY + 22}" font-family="JetBrains Mono" font-weight="500" font-size="13.5" fill="${dark ? "#111318" : "#fafafa"}" text-anchor="middle">${domainText}</text>` +
+    `<text x="${domainX + domainW / 2}" y="${pillY + 22}" font-family="${OG_MONO_FONT}" font-weight="500" font-size="13.5" fill="${dark ? "#111318" : "#fafafa"}" text-anchor="middle">${domainText}</text>` +
     `</svg>`
   );
 }
@@ -2022,21 +2027,21 @@ export function renderDefaultOgSvg(): string {
     `<rect width="${CARD_W}" height="${CARD_H}" fill="url(#og-default-dots)" opacity="0.55" />` +
     // Left editorial column
     agimatorMarkSvg(76, 86, 48, false) +
-    `<text x="142" y="120" font-family="Inter" font-weight="700" font-size="28" fill="${ink}" letter-spacing="-0.5">Agimator</text>` +
-    `<text x="76" y="250" font-family="Inter" font-weight="700" font-size="56" fill="${ink}" letter-spacing="-1.6">Declarative 2D &amp; 3D UI.</text>` +
-    `<text x="76" y="318" font-family="Inter" font-weight="700" font-size="56" fill="${muted}" letter-spacing="-1.6">Authored once in JSON.</text>` +
-    `<text x="76" y="388" font-family="Inter" font-weight="400" font-size="23" fill="${muted}">One tiny .agim file runs natively on Swift, Web, and Android.</text>` +
-    `<text x="76" y="422" font-family="Inter" font-weight="400" font-size="23" fill="${muted}">Inspect live in Browser Studio or author directly via MCP.</text>` +
+    `<text x="142" y="120" font-family="${OG_SANS_FONT}" font-weight="700" font-size="28" fill="${ink}" letter-spacing="-0.5">Agimator</text>` +
+    `<text x="76" y="250" font-family="${OG_SANS_FONT}" font-weight="700" font-size="56" fill="${ink}" letter-spacing="-1.6">Declarative 2D &amp; 3D UI.</text>` +
+    `<text x="76" y="318" font-family="${OG_SANS_FONT}" font-weight="700" font-size="56" fill="${muted}" letter-spacing="-1.6">Authored once in JSON.</text>` +
+    `<text x="76" y="388" font-family="${OG_SANS_FONT}" font-weight="400" font-size="23" fill="${muted}">One tiny .agim file runs natively on Swift, Web, and Android.</text>` +
+    `<text x="76" y="422" font-family="${OG_SANS_FONT}" font-weight="400" font-size="23" fill="${muted}">Inspect live in Browser Studio or author directly via MCP.</text>` +
     // Bottom spec pills
     `<rect x="76" y="502" width="144" height="40" rx="10" fill="#111318" />` +
-    `<text x="148" y="527" font-family="JetBrains Mono" font-weight="500" font-size="15" fill="#fafafa" text-anchor="middle">agimator.com</text>` +
+    `<text x="148" y="527" font-family="${OG_MONO_FONT}" font-weight="500" font-size="15" fill="#fafafa" text-anchor="middle">agimator.com</text>` +
     `<rect x="234" y="502" width="160" height="40" rx="10" fill="#ffffff" stroke="${border}" stroke-width="1.5" />` +
-    `<text x="314" y="527" font-family="JetBrains Mono" font-weight="500" font-size="14.5" fill="#3f3f46" text-anchor="middle">0 runtime deps</text>` +
+    `<text x="314" y="527" font-family="${OG_MONO_FONT}" font-weight="500" font-size="14.5" fill="#3f3f46" text-anchor="middle">0 runtime deps</text>` +
     `<rect x="408" y="502" width="212" height="40" rx="10" fill="#ffffff" stroke="${border}" stroke-width="1.5" />` +
-    `<text x="514" y="527" font-family="JetBrains Mono" font-weight="500" font-size="14.5" fill="#3f3f46" text-anchor="middle">Swift · Web · Kotlin</text>` +
+    `<text x="514" y="527" font-family="${OG_MONO_FONT}" font-weight="500" font-size="14.5" fill="#3f3f46" text-anchor="middle">Swift · Web · Kotlin</text>` +
     // Right card showcasing tactile 2.5D + 3D primitives cleanly
     `<rect x="780" y="96" width="344" height="446" rx="22" fill="#ffffff" stroke="${border}" stroke-width="1.5" />` +
-    `<text x="812" y="136" font-family="JetBrains Mono" font-weight="500" font-size="13" fill="#71717a">STUDIO PREVIEW · 1.4 KB .AGIM</text>` +
+    `<text x="812" y="136" font-family="${OG_MONO_FONT}" font-weight="500" font-size="13" fill="#71717a">STUDIO PREVIEW · 1.4 KB .AGIM</text>` +
     `<line x1="780" y1="156" x2="1124" y2="156" stroke="${border}" stroke-width="1" />` +
     // Golden 3D medallion illustration
     `<ellipse cx="952" cy="368" rx="68" ry="14" fill="#09090b" opacity="0.11" filter="url(#og-soft-shadow)" />` +
@@ -2049,7 +2054,7 @@ export function renderDefaultOgSvg(): string {
     `<rect x="844" y="424" width="216" height="58" rx="16" fill="#1e3a8a" opacity="0.22" filter="url(#og-soft-shadow)" />` +
     `<rect x="844" y="420" width="216" height="56" rx="16" fill="url(#og-btn-wall)" />` +
     `<rect x="844" y="410" width="216" height="56" rx="16" fill="url(#og-btn-face)" stroke="#60a5fa" stroke-width="1.2" />` +
-    `<text x="952" y="445" font-family="Inter" font-weight="700" font-size="19" fill="#ffffff" text-anchor="middle">Open in Studio</text>` +
+    `<text x="952" y="445" font-family="${OG_SANS_FONT}" font-weight="700" font-size="19" fill="#ffffff" text-anchor="middle">Open in Studio</text>` +
     `</svg>`
   );
 }
