@@ -8,14 +8,18 @@ import {
   autoComponentZoom,
   componentAxes,
   isCompactComponent,
+  isComponentTimelineEngaged,
+  isInteractiveComponent,
   propDrivesMachineState,
   resolveComponentPreviewProps,
   resolveGroupTileState,
   revealPartProps,
+  shouldSuppressPartHandles,
 } from "../../studio/app/component-preview.js";
 import {
   activeDuration,
   setActivePlayable,
+  stopPlayback,
   type Playable,
 } from "../../studio/app/playback.js";
 import {
@@ -361,5 +365,90 @@ test("switching animations while playing preserves playback and resumes on the n
       documents: prev.documents,
       selection: prev.selection,
     });
+  }
+});
+
+test("Live mode suppresses PartHandles on interactive components and only engages timeline scrubbing explicitly (#16)", () => {
+  const orbi = (JSON.parse(readFileSync(join(ROOT, "components", "orbi.agim"), "utf8")) as JsonObject).component as JsonObject;
+  const depthButton = loadComponent("depthButton");
+  const tierLogo = loadComponent("tierLogo");
+  const bankCoin = loadComponent("bankCoin");
+
+  assert.equal(isInteractiveComponent(orbi), true);
+  assert.equal(isInteractiveComponent(depthButton), true);
+  assert.equal(isInteractiveComponent(tierLogo), false);
+  assert.equal(isInteractiveComponent(bankCoin), false);
+
+  // In Live mode (state === null), PartHandles stay out of the way on interactive components so clicks reach DomComponent.
+  assert.equal(shouldSuppressPartHandles({ component: orbi, state: null, playing: false }), true);
+  assert.equal(shouldSuppressPartHandles({ component: depthButton, state: null, playing: false }), true);
+  // Switching to an explicit state restores PartHandles for direct editing.
+  assert.equal(shouldSuppressPartHandles({ component: orbi, state: "idle", playing: false }), false);
+  assert.equal(shouldSuppressPartHandles({ component: depthButton, state: "pressed", playing: false }), false);
+  // Non-interactive single-state components keep PartHandles active even when state === null.
+  assert.equal(shouldSuppressPartHandles({ component: tierLogo, state: null, playing: false }), false);
+  // Playing any timeline always suppresses PartHandles.
+  assert.equal(shouldSuppressPartHandles({ component: tierLogo, state: "idle", playing: true }), true);
+
+  // Timeline scrubbing only engages when explicitly previewing, playing, or at a non-zero frame.
+  assert.equal(
+    isComponentTimelineEngaged({ activeTimeline: "breathe", isPreviewForDoc: false, playing: false, frame: 0 }),
+    false,
+  );
+  assert.equal(
+    isComponentTimelineEngaged({ activeTimeline: "breathe", isPreviewForDoc: true, playing: false, frame: 0 }),
+    true,
+  );
+  assert.equal(
+    isComponentTimelineEngaged({ activeTimeline: "breathe", isPreviewForDoc: false, playing: true, frame: 0 }),
+    true,
+  );
+  assert.equal(
+    isComponentTimelineEngaged({ activeTimeline: "breathe", isPreviewForDoc: false, playing: false, frame: 12 }),
+    true,
+  );
+  assert.equal(
+    isComponentTimelineEngaged({ activeTimeline: null, isPreviewForDoc: true, playing: true, frame: 12 }),
+    false,
+  );
+});
+
+test("stopPlayback synchronously halts active playback without toggling it back on (#16)", () => {
+  const prev = current();
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+  let paused = 0;
+  let cancelled = 0;
+  globalThis.requestAnimationFrame = () => 77;
+  globalThis.cancelAnimationFrame = () => {
+    cancelled += 1;
+  };
+  const playable: Playable = {
+    frame: 0,
+    duration: 60,
+    fps: 60,
+    play() {},
+    pause() {
+      paused += 1;
+    },
+    show() {},
+  };
+
+  try {
+    update({ playing: true, frame: 10 });
+    setActivePlayable(playable);
+    assert.equal(current().playing, true);
+    stopPlayback();
+    assert.equal(current().playing, false);
+    assert.ok(paused >= 1);
+    assert.ok(cancelled >= 1);
+    // Calling stopPlayback again stays stopped (never toggles back on).
+    stopPlayback();
+    assert.equal(current().playing, false);
+  } finally {
+    setActivePlayable(null);
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancelRaf;
+    update({ playing: prev.playing, frame: prev.frame });
   }
 });

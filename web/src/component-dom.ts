@@ -182,6 +182,7 @@ export class DomComponent {
     frame: number;
     frameId: number;
     isStateTimeline: boolean;
+    isFrozenFrame?: boolean;
     blendOut?: number | string;
     then: "resumeStateTimeline" | "stop";
   } | null = null;
@@ -755,14 +756,40 @@ export class DomComponent {
   /** Shows a timeline frozen at `frame`, for previews and renders; `null` goes back to the state. */
   showTimelineFrame(name: string | null, frame = 0, params: Record<string, number> = {}): void {
     if (name === null) {
-      this.stop();
+      this.releaseTimelineFrame();
       return;
     }
     this.playbackGeneration++;
     if (this.playing) cancelAnimationFrame(this.playing.frameId);
     const timeline = prepareComponentTimeline(this.component, this.props, name, this.doc.fps, params, this.laidOutSize);
-    this.playing = { timeline, params, start: 0, frame: Math.max(0, Math.min(frame, timeline.duration)), frameId: 0, isStateTimeline: false, then: "stop" };
+    this.playing = {
+      timeline,
+      params,
+      start: 0,
+      frame: Math.max(0, Math.min(frame, timeline.duration)),
+      frameId: 0,
+      isStateTimeline: false,
+      isFrozenFrame: true,
+      then: "stop",
+    };
     this.applyLooks(this.shown);
+  }
+
+  /**
+   * Releases an externally frozen/scrubbed timeline frame (`showTimelineFrame`) and restores
+   * native live state behavior (including any state-bound looping timeline).
+   * Leaves native `play()` and triggered timelines untouched so live interactions are never stomped.
+   */
+  releaseTimelineFrame(): void {
+    if (this.playing && !this.playing.isFrozenFrame) return;
+    if (this.playing) {
+      this.playbackGeneration++;
+      cancelAnimationFrame(this.playing.frameId);
+      this.playing = null;
+      this.timelineBlend = null;
+      this.applyLooks(this.shown);
+    }
+    this.syncStateTimeline(false);
   }
 
   /** Shows a state transition frozen at normalized progress `t` (0..1) using the declared transition easing. */

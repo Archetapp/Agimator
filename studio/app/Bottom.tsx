@@ -5,7 +5,7 @@ import { ComponentTimelinePanel, componentTimelines } from "./ComponentTimeline.
 import { CurveGraphEditor } from "./EasingPicker.js";
 import { formatValue, parseValue } from "./fields.js";
 import { Icon } from "./icons.js";
-import { seekFrame, togglePlay } from "./playback.js";
+import { seekFrame, stopPlayback, togglePlay } from "./playback.js";
 import { openMenu, openPalette, run, select, update, useStudio, type MenuItem } from "./store.js";
 
 const EASINGS = ["linear", "easeIn", "easeOut", "easeInOut", "quadOut", "spring(0.55)", "spring(0.8)", "hold"];
@@ -302,7 +302,14 @@ function StatesPanel({ document }: { document: WorkspaceDocument }): ReactElemen
   return (
     <div className="states-panel">
       <div className="state-card-strip">
-        <button className={`state-pill${selection.state === null ? " on" : ""}`} onClick={() => select({ state: null })}>
+        <button
+          className={`state-pill${selection.state === null ? " on" : ""}`}
+          onClick={() => {
+            stopPlayback();
+            update({ componentPreview: null, frame: 0, playing: false });
+            select({ state: null });
+          }}
+        >
           Live (Machine)
         </button>
         {states.map((state) => {

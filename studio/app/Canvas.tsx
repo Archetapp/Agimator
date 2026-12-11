@@ -20,13 +20,16 @@ import {
   autoComponentZoom,
   componentAxes,
   isCompactComponent,
+  isComponentTimelineEngaged,
+  isInteractiveComponent,
   resolveComponentPreviewProps,
   resolveGroupTileState,
+  shouldSuppressPartHandles,
   type ComponentAxis,
 } from "./component-preview.js";
 import { ComponentTimelineCanvas, componentTimelines } from "./ComponentTimeline.js";
 import { Icon } from "./icons.js";
-import { replay, seekFrame, setActivePlayable, togglePlay, type Playable } from "./playback.js";
+import { replay, seekFrame, setActivePlayable, stopPlayback, togglePlay, type Playable } from "./playback.js";
 import { Scene3DCanvas } from "./Scene3DCanvas.js";
 import { EditorStage } from "./stage.js";
 import {
@@ -82,6 +85,7 @@ interface SurfaceProps {
   zoom: number;
   fitsContent: boolean;
   engagedTimeline: string | null;
+  onLiveInteract?: () => void;
   onMountInstance: (instance: DomComponent, tileKey: string | null) => void;
   onUnmountInstance: (instance: DomComponent) => void;
 }
@@ -109,6 +113,7 @@ function Surface({
   zoom,
   fitsContent,
   engagedTimeline,
+  onLiveInteract,
   onMountInstance,
   onUnmountInstance,
 }: SurfaceProps): ReactElement {
@@ -223,6 +228,9 @@ function Surface({
     setHoverOutline(m ? m.box : null);
   }, [hoveredPart, part, state, source, previewWidth, zoom]);
 
+  const rawComponent = isObject(raw.component) ? (raw.component as JsonObject) : undefined;
+  const liveInteractive = state === null && isInteractiveComponent(rawComponent);
+  const suppressHandles = shouldSuppressPartHandles({ component: rawComponent, state, playing });
   const type = part ? componentParts(raw.component as unknown as RawComponent).get(part)?.type : undefined;
 
   return (
@@ -234,6 +242,10 @@ function Surface({
         ...(fitsContent && !previewWidth ? { overflow: "hidden" } : {}),
       }}
       onPointerMove={(event) => {
+        if (liveInteractive) {
+          if (current().hoveredPart) update({ hoveredPart: null });
+          return;
+        }
         if ((event.target as HTMLElement).closest(".handles, .width-handle")) return;
         const hit = partAt(slot.current, event.clientX, event.clientY) ?? null;
         if (hit !== current().hoveredPart) update({ hoveredPart: hit });
@@ -243,6 +255,15 @@ function Surface({
       }}
       onPointerDownCapture={(event) => {
         if ((event.target as HTMLElement).closest(".handles, .width-handle")) return;
+        if (liveInteractive) {
+          const insideSlot = Boolean(slot.current?.contains(event.target as Node));
+          if (insideSlot) {
+            if (engagedTimeline) onLiveInteract?.();
+            return;
+          }
+          select({ part: null });
+          return;
+        }
         const hit = partAt(slot.current, event.clientX, event.clientY);
         select({ part: hit ?? null });
       }}
@@ -283,7 +304,7 @@ function Surface({
           onPointerDown={(event) => widthDrag(event, slot.current?.clientWidth ?? 360)}
         />
       </div>
-      {showGuides && !playing && hoverOutline ? <div className="part-hover-outline" style={hoverOutline} /> : null}
+      {showGuides && !playing && !liveInteractive && hoverOutline ? <div className="part-hover-outline" style={hoverOutline} /> : null}
       {showGuides && !playing && outline ? <div className="part-outline" style={outline} /> : null}
       {showGuides && !playing && outline && part ? (
         <div className="part-tag" style={{ left: outline.left, top: outline.top }}>
@@ -291,7 +312,7 @@ function Surface({
           {dragging ? " · release to apply" : ""}
         </div>
       ) : null}
-      {showGuides && !playing && outline && part && type ? (
+      {showGuides && !suppressHandles && outline && part && type ? (
         <PartHandles
           box={outline}
           pivot={pivot}
@@ -382,7 +403,7 @@ function GroupCell({
         // Ignore
       }
     } else if (!shouldApply && instance.current) {
-      instance.current.stop();
+      instance.current.releaseTimelineFrame();
     }
   }, [propsKey, shouldApply, engagedTimeline]);
 
@@ -549,7 +570,7 @@ class MultiDomTimelinePlayer implements Playable {
     const exactScrub = !current().playing;
     for (const [inst, tileKey] of this.getEntries()) {
       try {
-        if (targetKey !== null && tileKey !== targetKey) inst.stop();
+        if (targetKey !== null && tileKey !== targetKey) inst.releaseTimelineFrame();
         else {
           if (exactScrub) inst.clearTimelineBlend();
           inst.showTimelineFrame(this.timeline.name, this.frame);
@@ -640,9 +661,13 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
   const isPreviewForDoc = componentPreview?.doc === document.name;
   targetKeyRef.current = isPreviewForDoc ? componentPreview!.targetKey : null;
 
-  const timelineEngaged =
-    Boolean(activeTimelineName) &&
-    (componentBottomTab === "timeline" || isPreviewForDoc || playing || frame > 0);
+  const isInteractive = isInteractiveComponent(component);
+  const timelineEngaged = isComponentTimelineEngaged({
+    activeTimeline: activeTimelineName,
+    isPreviewForDoc,
+    playing,
+    frame,
+  });
   const engagedTimeline = timelineEngaged ? activeTimelineName : null;
 
   const effectiveZoom = componentZoom ?? autoComponentZoom(component);
@@ -721,10 +746,10 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
     }
   }, [preparedTimeline]);
 
-  // Only call inst.stop() when explicitly LEAVING timeline preview mode (never on prop/layer changes!).
+  // Only release externally frozen timeline frames when leaving timeline preview mode (never stomp native triggers/state timelines!).
   useEffect(() => {
     if (wasEngagedRef.current && !timelineEngaged) {
-      for (const inst of mountedRef.current.keys()) inst.stop();
+      for (const inst of mountedRef.current.keys()) inst.releaseTimelineFrame();
     }
     wasEngagedRef.current = timelineEngaged;
   }, [timelineEngaged]);
@@ -778,11 +803,20 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
     else togglePlay();
   };
 
-  const resetToLive = () => {
-    if (playing) togglePlay();
+  const disengageTimelineToLive = (opts?: { selectLiveState?: boolean; closeTimelineTab?: boolean }) => {
+    stopPlayback();
+    for (const inst of mountedRef.current.keys()) inst.releaseTimelineFrame();
     stopComponentTimelinePreview();
-    update({ frame: 0, playing: false, componentBottomTab: "states" });
-    for (const inst of mountedRef.current.keys()) inst.stop();
+    update({
+      frame: 0,
+      playing: false,
+      ...(opts?.closeTimelineTab ? { componentBottomTab: "states" } : {}),
+    });
+    if (opts?.selectLiveState) select({ state: null });
+  };
+
+  const resetToLive = () => {
+    disengageTimelineToLive({ closeTimelineTab: false });
   };
 
   const setAxisValue = (axis: ComponentAxis, value: Json) => {
@@ -861,11 +895,15 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
               ))}
             </span>
             {previewWidth && ![343, 390, 520].includes(previewWidth) ? <span className="chip on">{previewWidth} pt</span> : null}
-            {states.length > 1 ? (
+            {states.length > 1 || (states.length === 1 && isInteractive) ? (
               <>
                 <span className="tool-sep" />
                 <span className="seg" title="Quick-switch active component state">
-                  <button className={selection.state === null ? "on" : ""} onClick={() => select({ state: null })}>
+                  <button
+                    className={selection.state === null && !timelineEngaged ? "on" : ""}
+                    title="Run live state machine, hover bindings, state timelines, and tap triggers"
+                    onClick={() => disengageTimelineToLive({ selectLiveState: true })}
+                  >
                     Live
                   </button>
                   {states.slice(0, 6).map((st) => (
@@ -955,7 +993,11 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
         {effectiveViewMode === "single" ? (
           <button
             className={`chip${showGuides ? " on" : ""}`}
-            title="Toggle selection outlines and drag handles"
+            title={
+              selection.state === null && isInteractive
+                ? "Selection outlines visible; switch to a state (e.g. idle) to drag handles while Live mode handles clicks"
+                : "Toggle selection outlines and drag handles"
+            }
             onClick={() => update({ showGuides: !showGuides })}
           >
             <Icon name="guide" size={12} /> Handles
@@ -1153,11 +1195,11 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
             <Icon name="loop" size={11} /> Loop
           </button>
 
-          {timelineEngaged && componentBottomTab !== "timeline" ? (
+          {timelineEngaged ? (
             <button
               type="button"
               className="chip"
-              title="Reset back to resting component look"
+              title="Stop scrubbing and return to live component state"
               onClick={resetToLive}
             >
               Reset
@@ -1244,6 +1286,7 @@ function ComponentCanvas({ document }: { document: WorkspaceDocument }): ReactEl
                 zoom={effectiveZoom}
                 fitsContent={fitsContent}
                 engagedTimeline={engagedTimeline}
+                onLiveInteract={() => disengageTimelineToLive()}
                 onMountInstance={onMountInstance}
                 onUnmountInstance={onUnmountInstance}
               />

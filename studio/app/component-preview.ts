@@ -285,3 +285,65 @@ export function resolveComponentPreviewProps(
   const withProps = isObject(rawTimeline?.with) ? (rawTimeline.with as Record<string, PropValue>) : {};
   return { ...samples, ...withProps, ...(userPreview as Record<string, PropValue>) };
 }
+
+/**
+ * True when a component has native live interactive behavior in `DomComponent`:
+ * part tap zones (`part.tap`), declarative `triggers`, hover pointer `bindings`,
+ * interactive `machine` inputs (`pressed`, `hovered`, `focused`, `*Pressed`),
+ * root `events.tap`, or state-bound looping timelines (`states.<name>.timeline`).
+ */
+export function isInteractiveComponent(component: JsonObject | undefined): boolean {
+  if (!isObject(component)) return false;
+  if (Array.isArray(component.triggers) && component.triggers.length > 0) return true;
+  if (Array.isArray(component.bindings) && component.bindings.length > 0) return true;
+  if (isObject(component.events) && "tap" in component.events) return true;
+  if (isObject(component.states)) {
+    for (const st of Object.values(component.states as Record<string, unknown>)) {
+      if (isObject(st) && typeof st.timeline === "string" && st.timeline.length > 0) return true;
+    }
+  }
+  if (Array.isArray(component.machine)) {
+    for (const rule of component.machine) {
+      if (!isObject(rule) || !isObject(rule.when)) continue;
+      for (const key of Object.keys(rule.when)) {
+        if (key === "pressed" || key === "hovered" || key === "focused" || key.endsWith("Pressed")) return true;
+      }
+    }
+  }
+  try {
+    for (const part of componentParts(component as unknown as RawComponent).values()) {
+      if (typeof part.raw.tap === "string" && part.raw.tap.length > 0) return true;
+    }
+  } catch {
+    // Ignore transient invalid component trees while editing
+  }
+  return false;
+}
+
+/**
+ * True only when the user is explicitly playing, previewing, or scrubbing a component timeline
+ * on the Studio canvas. Merely keeping the bottom Timelines tab open at frame 0 (paused, with no
+ * active preview) leaves Live mode in control so state-bound timelines and tap triggers run natively.
+ */
+export function isComponentTimelineEngaged(opts: {
+  activeTimeline: string | null;
+  isPreviewForDoc: boolean;
+  playing: boolean;
+  frame: number;
+}): boolean {
+  return Boolean(opts.activeTimeline) && (opts.isPreviewForDoc || opts.playing || opts.frame > 0);
+}
+
+/**
+ * True when canvas part-selection drag handles (`PartHandles`) must stay out of the way so
+ * pointer events reach `DomComponent` directly: while playing a timeline, or in Live mode
+ * (`state === null`) on an interactive component.
+ */
+export function shouldSuppressPartHandles(opts: {
+  component: JsonObject | undefined;
+  state: string | null;
+  playing: boolean;
+}): boolean {
+  if (opts.playing) return true;
+  return opts.state === null && isInteractiveComponent(opts.component);
+}

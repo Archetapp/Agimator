@@ -125,6 +125,13 @@ function startPlayback(fromFrame: number): void {
   rafId = requestAnimationFrame(follow);
 }
 
+/** Stops active transport playback synchronously without toggling it back on. */
+export function stopPlayback(): void {
+  if (active) active.pause();
+  if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+  if (current().playing) update({ playing: false });
+}
+
 /** Plays or pauses what is open from the playhead. */
 export function togglePlay(): void {
   const state = current();

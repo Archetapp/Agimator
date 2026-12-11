@@ -21,7 +21,7 @@ import { EasingPicker } from "./EasingPicker.js";
 import { Group, ValueField, formatValue } from "./fields.js";
 import { Icon } from "./icons.js";
 import { InteractivePreviewGroup } from "./Inspector.js";
-import { replay, setActivePlayable, type Playable } from "./playback.js";
+import { replay, seekFrame, setActivePlayable, type Playable } from "./playback.js";
 import { current, openMenu, openPalette, run, select, toast, update, useStudio, type MenuItem } from "./store.js";
 import { cssColor, webTextStyle } from "./theme-css.js";
 
@@ -374,6 +374,25 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
       },
     },
   ];
+  const scrubAt = (at: number) => {
+    const st = current();
+    if (
+      st.area === "components" &&
+      (st.componentPreview?.doc !== document.name || st.componentPreview.timeline !== name || st.componentPreview.playing)
+    ) {
+      update({
+        componentPreview: {
+          doc: document.name,
+          timeline: name,
+          playing: false,
+          loop: st.loop,
+          runId: 0,
+          targetKey: null,
+        },
+      });
+    }
+    seekFrame(at);
+  };
   return (
     <div className="tracks">
       <div className="track-row ruler">
@@ -383,7 +402,7 @@ export function ComponentTimelinePanel({ document, name }: { document: Workspace
             {+duration.toFixed(1)}f · {(duration / fps).toFixed(2)}s
           </span>
         </div>
-        <div className="lane" ref={lane} onPointerDown={(event) => dragFrames(event, toFrame, (at) => update({ frame: at }), (at) => update({ frame: at }))}>
+        <div className="lane" ref={lane} onPointerDown={(event) => dragFrames(event, toFrame, scrubAt, scrubAt)}>
           {Array.from({ length: Math.floor(duration / step) + 1 }, (_, index) => index * step).map((at) => (
             <span key={at} className="tick" style={{ left: x(at) }}>
               {at}

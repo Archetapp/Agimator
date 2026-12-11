@@ -1,7 +1,7 @@
 import { componentParts, type RawComponent, type Theme } from "../../web/src/index.js";
 import { isObject, type Json, type JsonObject, type WorkspaceDocument } from "../core/index.js";
 import { componentAxes } from "./component-preview.js";
-import { activeDuration, replay, seekFrame, stepFrame, togglePlay } from "./playback.js";
+import { activeDuration, replay, seekFrame, stepFrame, stopPlayback, togglePlay } from "./playback.js";
 import {
   current,
   openPalette,
@@ -442,6 +442,10 @@ export function stepContextTab(delta: number): boolean {
       const cycle: Array<string | null> = [null, ...states];
       const idx = cycle.indexOf(st.selection.state);
       const nextState = cycle[stepIndex(idx, cycle.length, delta, true)] ?? null;
+      if (nextState === null) {
+        stopPlayback();
+        update({ componentPreview: null, frame: 0, playing: false });
+      }
       select({ state: nextState });
       return true;
     }

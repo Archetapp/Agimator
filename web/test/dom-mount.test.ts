@@ -470,3 +470,114 @@ test("DomComponent renders animated wave contours (#13), tracks hover pointerX/Y
   assert.ok(Math.abs(r.eyeRest[0]) < 2 && Math.abs(r.eyeRest[1]) < 2, `expected eyes to spring back near (0, 0), got ${JSON.stringify(r.eyeRest)}`);
   assert.notEqual(r.dResumed1, r.dResumed2, "state-bound breathe timeline should resume animating after triggered twist finishes");
 });
+
+test("DomComponent.releaseTimelineFrame resumes state-bound timelines after scrubbing without stomping active triggers (#16)", { skip: !existsSync(CHROME) }, async () => {
+  const result = await inBrowser<{
+    frozenDiff: boolean;
+    resumedDiff: boolean;
+    triggerRotated: number;
+    postTriggerResumedDiff: boolean;
+  }>(`(async () => {
+    ${SETUP}
+    const doc = BBA.loadDocument(JSON.stringify({
+      bba: 0,
+      name: "orbiRelease",
+      fps: 60,
+      component: {
+        width: 160,
+        height: 160,
+        events: { pokeLeft: {}, pokeRight: {} },
+        parts: {
+          body: { type: "rect", width: 120, height: 120, alignX: "center", alignY: "center", fill: "token:shared.button.primaryBackground" },
+          zoneLeft: { type: "rect", width: 80, height: 160, alignX: "start", tap: "pokeLeft" },
+          zoneRight: { type: "rect", width: 80, height: 160, alignX: "end", tap: "pokeRight" },
+        },
+        states: {
+          idle: { timeline: "breathe", blendIn: 60 },
+        },
+        machine: [{ state: "idle" }],
+        timelines: {
+          breathe: {
+            duration: 24,
+            loop: true,
+            tracks: [{ part: "body", field: "translateY", keys: [[0, 0], [12, -20], [24, 0]] }],
+          },
+          celebrate: {
+            duration: 18,
+            params: { dir: { default: 1 } },
+            tracks: [{ part: "body", field: "rotate", keys: [[0, 0], [9, "1.2 * dir"], [18, 0]] }],
+          },
+        },
+        triggers: [
+          { on: "pokeLeft", play: "celebrate", params: { dir: -1 }, then: "resumeStateTimeline" },
+          { on: "pokeRight", play: "celebrate", params: { dir: 1 }, then: "resumeStateTimeline" },
+        ],
+      },
+    }));
+
+    const box = document.createElement("div");
+    box.style.width = "160px";
+    document.body.append(box);
+    const comp = new BBA.DomComponent(doc, {
+      theme: THEME,
+      resolveTextStyle: style,
+      resolveColor: () => [0.2, 0.4, 0.9, 1],
+      reduceMotion: false,
+    });
+    comp.mount(box);
+
+    const readTransform = () => comp.partElement("body").style.transform;
+    const readRotate = () => {
+      const m = readTransform().match(/rotate\\(([-0-9.]+)rad\\)/);
+      return m ? Number(m[1]) : 0;
+    };
+
+    // 1. Freeze on a scrubbed frame — state timeline stops advancing while frozen.
+    comp.showTimelineFrame("breathe", 12);
+    const frozen1 = readTransform();
+    await new Promise((r) => setTimeout(r, 90));
+    const frozen2 = readTransform();
+    const frozenDiff = frozen1 !== frozen2;
+
+    // 2. Release frozen frame — state-bound breathe resumes automatically.
+    comp.releaseTimelineFrame();
+    const res1 = readTransform();
+    await new Promise((r) => setTimeout(r, 120));
+    const res2 = readTransform();
+    const resumedDiff = res1 !== res2;
+
+    // 3. Tap zoneLeft to fire pokeLeft -> celebrate(dir: -1), then call releaseTimelineFrame()
+    //    (simulating React's timelineEngaged effect cleanup) — must NOT stomp celebrate!
+    const rect = comp.element.getBoundingClientRect();
+    const leftX = rect.left + rect.width * 0.25;
+    const midY = rect.top + rect.height * 0.5;
+    comp.element.dispatchEvent(new PointerEvent("pointerdown", { button: 0, clientX: leftX, clientY: midY, bubbles: true }));
+    comp.element.dispatchEvent(new PointerEvent("pointerup", { button: 0, clientX: leftX, clientY: midY, bubbles: true }));
+    comp.releaseTimelineFrame();
+
+    let minRot = 0;
+    for (let i = 0; i < 12; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      minRot = Math.min(minRot, readRotate());
+    }
+
+    // 4. After celebrate finishes, breathe resumes cleanly via then: "resumeStateTimeline".
+    await new Promise((r) => setTimeout(r, 260));
+    const post1 = readTransform();
+    await new Promise((r) => setTimeout(r, 120));
+    const post2 = readTransform();
+
+    comp.destroy();
+    return {
+      frozenDiff,
+      resumedDiff,
+      triggerRotated: minRot,
+      postTriggerResumedDiff: post1 !== post2,
+    };
+  })()`);
+
+  assert.equal(result.frozenDiff, false, "showTimelineFrame should hold frozen frame");
+  assert.equal(result.resumedDiff, true, "releaseTimelineFrame should resume state-bound breathe timeline");
+  assert.ok(result.triggerRotated < -0.25, `expected celebrate(dir: -1) to rotate negatively without being stomped, got ${result.triggerRotated}`);
+  assert.equal(result.postTriggerResumedDiff, true, "breathe should resume via then: resumeStateTimeline after celebrate finishes");
+});
